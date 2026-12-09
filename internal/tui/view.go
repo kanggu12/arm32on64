@@ -452,7 +452,8 @@ func pathLines(path string, w int) []string {
 		n := min(len(p), w)
 		if n < len(p) {
 			for i := n; i > w/2; i-- {
-				if strings.ContainsRune("/-_.", p[i-1]) {
+				// Either slash: a Windows path parts its names with a backslash.
+				if strings.ContainsRune(`/\-_.`, p[i-1]) {
 					n = i
 					break
 				}

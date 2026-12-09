@@ -3,7 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
-	"path/filepath"
+	"path"
 	"sort"
 	"time"
 
@@ -91,7 +91,7 @@ func (s *testService) Report(ctx context.Context, serial, pkg, outDir string) (s
 	if msg, ok := s.Fail["Report"]; ok {
 		return "", errors.New(msg)
 	}
-	return filepath.Join(outDir, "arm32on64-report-"+pkg+".zip"), nil
+	return path.Join(outDir, "arm32on64-report-"+pkg+".zip"), nil
 }
 
 // KeyInfo is the made-up key, a new one once one was imported, or none.
@@ -136,8 +136,8 @@ type memFS struct {
 func newMemFS() *memFS {
 	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 10, 0, 0, 0, time.UTC) }
 	fs := &memFS{entries: map[string]fileEntry{}, homeDir: "/home/user", startDir: "/home/user/Downloads"}
-	add := func(path string, dir bool, size int64, mod time.Time) {
-		fs.entries[path] = fileEntry{name: filepath.Base(path), dir: dir, size: size, mod: mod}
+	add := func(p string, dir bool, size int64, mod time.Time) {
+		fs.entries[p] = fileEntry{name: path.Base(p), dir: dir, size: size, mod: mod}
 	}
 	add("/home", true, 0, time.Time{})
 	add("/home/user", true, 0, time.Time{})
@@ -168,7 +168,7 @@ func (f *memFS) readDir(dir string) ([]fileEntry, error) {
 	}
 	var out []fileEntry
 	for p, e := range f.entries {
-		if filepath.Dir(p) == dir && p != dir {
+		if path.Dir(p) == dir && p != dir {
 			out = append(out, e)
 		}
 	}
@@ -177,11 +177,11 @@ func (f *memFS) readDir(dir string) ([]fileEntry, error) {
 }
 
 // stat describes a made-up path.
-func (f *memFS) stat(path string) (fileEntry, error) {
-	if e, ok := f.entries[filepath.Clean(path)]; ok {
+func (f *memFS) stat(p string) (fileEntry, error) {
+	if e, ok := f.entries[path.Clean(p)]; ok {
 		return e, nil
 	}
-	return fileEntry{}, errors.New("stat " + path + ": no such file or directory")
+	return fileEntry{}, errors.New("stat " + p + ": no such file or directory")
 }
 
 // home is the made-up home folder.
@@ -189,3 +189,10 @@ func (f *memFS) home() string { return f.homeDir }
 
 // start is the made-up folder the command ran in.
 func (f *memFS) start() string { return f.startDir }
+
+// paths are forward slashes on every computer: the made-up folders are the
+// same wherever the tests run, Windows included.
+func (f *memFS) paths() pathRules { return slashPaths }
+
+// slashPaths are the path rules of the made-up folders.
+var slashPaths = pathRules{sep: "/", join: path.Join, dir: path.Dir, base: path.Base, clean: path.Clean, isAbs: path.IsAbs}

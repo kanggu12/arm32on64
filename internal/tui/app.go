@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"maps"
-	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -174,12 +173,12 @@ func (m model) gotReport(msg reportMsg) model {
 		return m
 	}
 	m.ap.report = msg.path
-	d := &dialog{cat: catNative, mark: "✓", title: "Report saved", path: tilde(msg.path, m.fs.home())}
+	d := &dialog{cat: catNative, mark: "✓", title: "Report saved", path: m.tilde(msg.path)}
 	if m.open != nil {
-		open := m.open
+		open, dir := m.open, m.fs.paths().dir
 		d.more = []dialogKey{{key: "o", words: "Open the folder", do: func(m model) (model, tea.Cmd) {
 			m.dlg = nil
-			return m, func() tea.Msg { return openedMsg{path: msg.path, err: open(filepath.Dir(msg.path))} }
+			return m, func() tea.Msg { return openedMsg{path: msg.path, err: open(dir(msg.path))} }
 		}}}
 	}
 	m.dlg = d
@@ -314,7 +313,7 @@ func (m model) reportWords() string {
 	if m.ap.report == "" {
 		return "None saved yet"
 	}
-	return tilde(m.ap.report, m.fs.home())
+	return m.tilde(m.ap.report)
 }
 
 // appHits are the tiles a click selects.

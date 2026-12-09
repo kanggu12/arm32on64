@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -123,11 +122,11 @@ func (m model) readFolder(dir, sel string) tea.Cmd {
 // selected or the one named.
 func (m model) gotFolder(msg folderMsg) model {
 	if msg.err != nil {
-		m.dlg = errorBox("Could not open "+tilde(msg.dir, m.fs.home()), msg.err)
+		m.dlg = errorBox("Could not open "+m.tilde(msg.dir), msg.err)
 		return m
 	}
 	shown, hidden := listing(msg.entries)
-	if parent := filepath.Dir(msg.dir); parent != msg.dir {
+	if parent := m.fs.paths().dir(msg.dir); parent != msg.dir {
 		shown = append([]fileEntry{{name: "..", dir: true}}, shown...)
 	}
 	m.wiz.dir, m.wiz.entries, m.wiz.hidden, m.wiz.sel = msg.dir, shown, hidden, 0
@@ -168,7 +167,7 @@ func (m model) gotInspect(msg inspectMsg) model {
 	m.wiz.inspecting = false
 	if msg.err != nil {
 		m.wiz.step = wFile
-		m.dlg = errorBox("Could not read "+filepath.Base(msg.path), msg.err)
+		m.dlg = errorBox("Could not read "+m.fs.paths().base(msg.path), msg.err)
 		return m
 	}
 	m.wiz.info = msg.info
@@ -375,7 +374,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // fileKey takes a key on the file page.
 func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
-	w := &m.wiz
+	w, paths := &m.wiz, m.fs.paths()
 	switch key {
 	case "up":
 		w.sel = max(0, w.sel-1)
@@ -386,8 +385,8 @@ func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
 	case "pgdown":
 		w.sel = min(len(w.entries)-1, w.sel+10)
 	case "left", "backspace":
-		if parent := filepath.Dir(w.dir); parent != w.dir {
-			return m, m.readFolder(parent, filepath.Base(w.dir))
+		if parent := paths.dir(w.dir); parent != w.dir {
+			return m, m.readFolder(parent, paths.base(w.dir))
 		}
 	case "~":
 		if h := m.fs.home(); h != "" {
@@ -402,11 +401,11 @@ func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
 		e := w.entries[w.sel]
 		switch {
 		case e.name == "..":
-			return m, m.readFolder(filepath.Dir(w.dir), filepath.Base(w.dir))
+			return m, m.readFolder(paths.dir(w.dir), paths.base(w.dir))
 		case e.dir:
-			return m, m.readFolder(filepath.Join(w.dir, e.name), "")
+			return m, m.readFolder(paths.join(w.dir, e.name), "")
 		case key == "enter":
-			return m.inspect(filepath.Join(w.dir, e.name))
+			return m.inspect(paths.join(w.dir, e.name))
 		}
 	}
 	return m, nil
@@ -414,32 +413,32 @@ func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
 
 // pathBox asks for a path to go to: a folder opens, an app file is chosen.
 func (m model) pathBox() *dialog {
-	home := m.fs.home()
-	f := field{label: "Path", hint: "~/Downloads/app.apk", value: []rune(tilde(m.wiz.dir, home) + string(filepath.Separator))}
+	home, paths := m.fs.home(), m.fs.paths()
+	f := field{label: "Path", hint: "~/Downloads/app.apk", value: []rune(m.tilde(m.wiz.dir) + paths.sep)}
 	return &dialog{cat: catNeeds, mark: block, title: "Go to a folder or an app file", fields: []field{f}, yes: "Go",
 		ok: func(m model) (model, tea.Cmd) {
-			p := untilde(strings.TrimSpace(m.dlg.fields[0].text()), home)
+			p := paths.untilde(strings.TrimSpace(m.dlg.fields[0].text()), home)
 			if p == "" {
 				m.dlg.err = "Type a path first."
 				return m, nil
 			}
-			if !filepath.IsAbs(p) {
-				p = filepath.Join(m.wiz.dir, p)
+			if !paths.isAbs(p) {
+				p = paths.join(m.wiz.dir, p)
 			}
 			e, err := m.fs.stat(p)
 			switch {
 			case err != nil:
-				m.dlg.err = "Nothing is at " + tilde(p, home) + "."
+				m.dlg.err = "Nothing is at " + m.tilde(p) + "."
 				return m, nil
 			case e.dir:
 				m.dlg = nil
-				return m, m.readFolder(filepath.Clean(p), "")
+				return m, m.readFolder(paths.clean(p), "")
 			case appKind(p) == "":
 				m.dlg.err = "That is not an app file: choose an .apk, .apks, .xapk or .apkm."
 				return m, nil
 			}
 			m.dlg = nil
-			m.wiz.dir = filepath.Dir(p)
+			m.wiz.dir = paths.dir(p)
 			return m.inspect(p)
 		}}
 }
@@ -453,8 +452,8 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 		return m.startApp(w.run.serial, core.InstalledApp{Label: info.Label, Package: info.Package})
 	case "Show the packed file":
 		out := w.res.Pack.Output
-		open := m.open
-		return m, func() tea.Msg { return openedMsg{path: out, err: open(filepath.Dir(out))} }
+		open, dir := m.open, m.fs.paths().dir
+		return m, func() tea.Msg { return openedMsg{path: out, err: open(dir(out))} }
 	case "Pack another app":
 		return m.openWizard()
 	case "Back to devices":
@@ -474,7 +473,7 @@ func (m model) gotOpened(msg openedMsg) model {
 		m.dlg.path = msg.path
 		return m
 	}
-	m.toast = &toast{cat: catNative, text: "Opened " + tilde(filepath.Dir(msg.path), m.fs.home())}
+	m.toast = &toast{cat: catNative, text: "Opened " + m.tilde(m.fs.paths().dir(msg.path))}
 	return m
 }
 
@@ -754,7 +753,7 @@ func (m model) filePage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 	t := m.th
 	wz := m.wiz
 	sf := surface{t: t, on: panel}
-	lines := []string{bold(t.ink).Render("Choose an app file"), fg(t.muted).Render(middle(tilde(wz.dir, m.fs.home()), w)), ""}
+	lines := []string{bold(t.ink).Render("Choose an app file"), fg(t.muted).Render(middle(m.tilde(wz.dir), w)), ""}
 	// The columns: a mark, the name, its kind, its size, when it changed;
 	// the time goes first where there is no room.
 	const kindW, sizeW, dateW = 4, 9, 10
@@ -863,7 +862,7 @@ func androidOf(sdk int) string {
 func (m model) appPage(w, h int) []string {
 	t := m.th
 	if m.wiz.inspecting {
-		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+filepath.Base(m.wiz.path)))
+		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+m.fs.paths().base(m.wiz.path)))
 	}
 	info := m.wiz.info
 	cat, verdict, _ := appVerdict(info)
@@ -923,7 +922,7 @@ func (m model) appPage(w, h int) []string {
 	if e := engineWords(info.Engine); e != "" {
 		pairs = append(pairs, [2]string{"Engine", e})
 	}
-	pairs = append(pairs, [2]string{"Runs on", words(android)}, [2]string{"Files", files}, [2]string{"From", middle(tilde(m.wiz.path, m.fs.home()), w-12)})
+	pairs = append(pairs, [2]string{"Runs on", words(android)}, [2]string{"Files", files}, [2]string{"From", middle(m.tilde(m.wiz.path), w-12)})
 	lines = append(lines, "")
 	return append(lines, m.facts(w, pairs...)...)
 }
@@ -1065,7 +1064,7 @@ func (m model) donePage(w int) ([]string, []hit) {
 		// copied.
 		var files []string
 		if out := wz.res.Pack.Output; out != "" {
-			files = append(files, fg(t.ink).Render(middle(tilde(out, m.fs.home()), w)))
+			files = append(files, fg(t.ink).Render(middle(m.tilde(out), w)))
 		}
 		if n := len(wz.res.OBBs); n > 0 {
 			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))

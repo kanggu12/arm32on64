@@ -27,10 +27,32 @@ type fileSystem interface {
 	start() string
 	// stat describes one path: a typed one, to tell a folder from a file.
 	stat(path string) (fileEntry, error)
+	// paths is how this file system writes its paths.
+	paths() pathRules
 }
+
+// pathRules is how a file system writes its paths. The computer's own folders
+// follow its rules, a backslash and a drive letter on Windows; the made-up
+// folders the tests browse are written with forward slashes on every
+// computer, so a test reads the same wherever it runs.
+type pathRules struct {
+	sep   string                      // what parts two names
+	join  func(elem ...string) string // names joined into one clean path
+	dir   func(string) string         // the folder a path is in
+	base  func(string) string         // a path's last name
+	clean func(string) string         // a path without doubled or dotted names
+	isAbs func(string) bool           // whether a path starts at the top, not in the open folder
+}
+
+// osPaths are the computer's own path rules.
+var osPaths = pathRules{sep: string(filepath.Separator), join: filepath.Join, dir: filepath.Dir,
+	base: filepath.Base, clean: filepath.Clean, isAbs: filepath.IsAbs}
 
 // osFS reads the computer's own folders.
 type osFS struct{}
+
+// paths are the computer's own rules.
+func (osFS) paths() pathRules { return osPaths }
 
 // readDir lists a folder, with each file's size and time.
 func (osFS) readDir(dir string) ([]fileEntry, error) {
@@ -115,29 +137,34 @@ func listing(entries []fileEntry) (shown []fileEntry, hidden int) {
 
 // tilde writes a path under the home folder with "~" for it, shorter and
 // the way people say it.
-func tilde(path, home string) string {
+func (r pathRules) tilde(path, home string) string {
 	if home == "" {
 		return path
 	}
 	if path == home {
 		return "~"
 	}
-	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
-		return "~" + string(filepath.Separator) + rest
+	if rest, ok := strings.CutPrefix(path, home+r.sep); ok {
+		return "~" + r.sep + rest
 	}
 	return path
 }
 
-// untilde expands a typed path that starts with "~".
-func untilde(path, home string) string {
+// tilde writes a path with "~" for the home folder, by the open file
+// system's rules.
+func (m model) tilde(path string) string { return m.fs.paths().tilde(path, m.fs.home()) }
+
+// untilde expands a typed path that starts with "~", followed by either
+// slash: people on Windows type both.
+func (r pathRules) untilde(path, home string) string {
 	if path == "~" {
 		return home
 	}
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		return filepath.Join(home, rest)
+		return r.join(home, rest)
 	}
 	if rest, ok := strings.CutPrefix(path, `~\`); ok {
-		return filepath.Join(home, rest)
+		return r.join(home, rest)
 	}
 	return path
 }

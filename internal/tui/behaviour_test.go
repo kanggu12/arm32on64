@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -139,7 +140,9 @@ func TestTypedPathsOpenFoldersAndRefuseOtherFiles(t *testing.T) {
 	if m.dlg != nil || m.wiz.dir != "/home/user/Downloads/old-builds" {
 		t.Fatalf("after a folder's path: box %v, folder %q", m.dlg != nil, m.wiz.dir)
 	}
-	m = press(m, "/", "ctrl+u")
+	if m = press(m, "/", "ctrl+u"); m.dlg == nil {
+		t.Fatal("/ opened no path box")
+	}
 	m.dlg.fields[0].value = []rune("~/Downloads/notes.pdf")
 	m = press(m, "enter")
 	if m.dlg == nil || !strings.Contains(m.dlg.err, "not an app file") {
@@ -246,7 +249,11 @@ func TestStoppingAPackCancelsIt(t *testing.T) {
 	// p starts the pack; its first message is the step it reports.
 	next, cmd := m.Update(snapshotKey("p"))
 	m = next.(model)
+	// A pack that never started has no run to wait on: say so, not crash.
 	r := m.wiz.run
+	if r == nil {
+		t.Fatalf("p started no pack: step %d, box %+v", m.wiz.step, m.dlg)
+	}
 	msg := r.wait()()
 	next, _ = m.Update(msg)
 	m = next.(model)
@@ -361,5 +368,32 @@ func TestPathsBreakBetweenNames(t *testing.T) {
 	}
 	if got := pathLines(strings.Repeat("x", 25), 10); len(got) != 3 || got[0] != strings.Repeat("x", 10) {
 		t.Errorf("a path with nothing to break at: %q", got)
+	}
+	if got := pathLines(`C:\Users\someone\Downloads\app.apk`, 24); got[0] != `C:\Users\someone\` {
+		t.Errorf("a Windows path: %q", got)
+	}
+}
+
+// TestHomeIsATildeOnThisComputer holds the computer's own path rules: the
+// home folder written as "~" with this computer's slash, and a typed "~/"
+// or, on Windows, "~\" read back to the same folder.
+func TestHomeIsATildeOnThisComputer(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "someone")
+	app := filepath.Join(home, "Downloads", "app.apk")
+	if got, want := osPaths.tilde(app, home), "~"+string(filepath.Separator)+filepath.Join("Downloads", "app.apk"); got != want {
+		t.Errorf("tilde: %q, want %q", got, want)
+	}
+	typed := []string{"~/Downloads/app.apk"}
+	if filepath.Separator == '\\' {
+		typed = append(typed, `~\Downloads\app.apk`)
+	}
+	for _, in := range typed {
+		if got := osPaths.untilde(in, home); got != app {
+			t.Errorf("untilde(%q): %q, want %q", in, got, app)
+		}
+	}
+	// A folder that only starts like the home folder is not under it.
+	if got := osPaths.tilde(home+"-old", home); got != home+"-old" {
+		t.Errorf("a neighbour of the home folder: %q", got)
 	}
 }

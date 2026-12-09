@@ -2,7 +2,6 @@ package tui
 
 import (
 	"crypto/sha256"
-	"path/filepath"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -45,8 +44,8 @@ const minPassword = 8
 
 // exportBox asks where to save the key and the password to lock it with.
 func (m model) exportBox() *dialog {
-	home := m.fs.home()
-	start := tilde(filepath.Join(home, "arm32on64-signing-key.json"), home)
+	home, paths := m.fs.home(), m.fs.paths()
+	start := m.tilde(paths.join(home, "arm32on64-signing-key.json"))
 	fields := []field{
 		{label: "Save to", value: []rune(start)},
 		{label: "Password", mask: true, hint: "8 characters or more"},
@@ -57,7 +56,7 @@ func (m model) exportBox() *dialog {
 		text: []string{"The file holds the key, locked with the password."},
 		ok: func(m model) (model, tea.Cmd) {
 			f := m.dlg.fields
-			path := untilde(strings.TrimSpace(f[0].text()), home)
+			path := paths.untilde(strings.TrimSpace(f[0].text()), home)
 			switch {
 			case path == "":
 				m.dlg.err, m.dlg.focus = "Type where to save it.", 0
@@ -86,7 +85,7 @@ func (m model) exportBox() *dialog {
 // importBox asks for the key's file and its password, then whether to
 // replace the key.
 func (m model) importBox() *dialog {
-	home := m.fs.home()
+	home, paths := m.fs.home(), m.fs.paths()
 	fields := []field{
 		{label: "Key file", hint: "~/arm32on64-signing-key.json"},
 		{label: "Password", mask: true},
@@ -95,13 +94,13 @@ func (m model) importBox() *dialog {
 	return &dialog{cat: catNeeds, mark: block, title: "Import a signing key", fields: fields, yes: "Next",
 		ok: func(m model) (model, tea.Cmd) {
 			f := m.dlg.fields
-			path := untilde(strings.TrimSpace(f[0].text()), home)
+			path := paths.untilde(strings.TrimSpace(f[0].text()), home)
 			if path == "" {
 				m.dlg.err, m.dlg.focus = "Type where the key file is.", 0
 				return m, nil
 			}
 			if e, err := m.fs.stat(path); err != nil || e.dir {
-				m.dlg.err, m.dlg.focus = "No file is at "+tilde(path, home)+".", 0
+				m.dlg.err, m.dlg.focus = "No file is at "+m.tilde(path)+".", 0
 				return m, nil
 			}
 			pass := f[1].text()
@@ -123,7 +122,7 @@ func (m model) importBox() *dialog {
 			}
 			// A key is there: say which is replaced by which, and ask.
 			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Replace the signing key?",
-				text: []string{"The key " + shortPrint(m.key.info.Fingerprint) + " is replaced by the one in " + filepath.Base(path) + "."},
+				text: []string{"The key " + shortPrint(m.key.info.Fingerprint) + " is replaced by the one in " + paths.base(path) + "."},
 				yes:  "Replace", ok: doImport}
 			return m, nil
 		}}
@@ -132,7 +131,7 @@ func (m model) importBox() *dialog {
 // gotKeyDone says how the export or the import went.
 func (m model) gotKeyDone(msg keyDoneMsg) (tea.Model, tea.Cmd) {
 	m.key.working = false
-	where := tilde(msg.path, m.fs.home())
+	where := m.tilde(msg.path)
 	switch {
 	case msg.err != nil && msg.export:
 		m.dlg = errorBox("Could not export the key", msg.err)
@@ -299,7 +298,7 @@ func (m model) keyView() string {
 			created = info.Created.Format("Jan 2, 2006")
 		}
 		for _, l := range m.facts(w, [2]string{"Algorithm", info.Algorithm}, [2]string{"Created", created},
-			[2]string{"Kept at", middle(tilde(info.Path, m.fs.home()), w-12)}) {
+			[2]string{"Kept at", middle(m.tilde(info.Path), w-12)}) {
 			body = append(body, "  "+l)
 		}
 	}
