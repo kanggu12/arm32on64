@@ -40,6 +40,7 @@ type appState struct {
 // settings, the ones set on the device, then the properties for every app and for this one.
 func (st appState) effective() core.Settings {
 	out := core.Settings{}
+	// The runtime's own read order, lowest first, so a later layer overwrites an earlier one.
 	for _, layer := range []map[string]string{st.packed, st.device, st.global, st.props} {
 		for k, v := range layer {
 			// Only the runtime's settings: a packing-only key in the packed file changes nothing.
@@ -53,14 +54,18 @@ func (st appState) effective() core.Settings {
 
 // readState reads one packed app's version, its settings from every source, and its name.
 func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState, error) {
+	// Empty maps, not nil: callers write into them and read them without checks.
 	st := appState{packed: core.Settings{}, device: core.Settings{}, global: map[string]string{}, props: map[string]string{}}
+	// The name goes into shell commands: only a package name is let through.
 	if err := adb.CheckPackage(pkg); err != nil {
 		return st, err
 	}
+	// The version and ABI, which only the package manager knows.
 	out, err := c.Shell(ctx, serial, "dumpsys package "+pkg)
 	if err != nil {
 		return st, err
 	}
+	// Older adb gives \r\n line ends through shell.
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
 		line = strings.TrimSpace(line)
 		// The first of each: a package can list an older, hidden version after.
@@ -78,8 +83,10 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 	} else if err != nil {
 		return st, fmt.Errorf("reading the settings of %s: %w", pkg, err)
 	}
+	// Each row names where it comes from; a source this version does not know is skipped.
 	for _, r := range rows {
 		switch r["source"] {
+		// What the app is and what packed it, from its manifest and the packed file's comments.
 		case "about":
 			switch r["name"] {
 			case "label":
@@ -97,6 +104,7 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 			st.device[r["name"]] = r["value"]
 		}
 	}
+	// All properties in one call: the runtime reads two names per key, and there are seven keys.
 	props, err := c.Shell(ctx, serial, "getprop")
 	if err != nil {
 		return st, err
@@ -106,9 +114,11 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 		name, value, ok := strings.Cut(strings.TrimSpace(line), "]: [")
 		name, isOurs := strings.CutPrefix(name, "["+propPrefix)
 		value = strings.TrimSuffix(value, "]")
+		// Other properties, and ours set to nothing, say nothing about this app.
 		if !ok || !isOurs || value == "" {
 			continue
 		}
+		// debug.arm32on64.<this package>.<key>: for this app alone.
 		if key, ok := strings.CutPrefix(name, pkg+"."); ok {
 			st.props[key] = value
 		} else if _, known := core.Setting(name); known {
@@ -129,6 +139,7 @@ func providerRows(ctx context.Context, c *adb.Client, serial, uri string, column
 	}
 	var rows []map[string]string
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		// "No result found." and blank lines are no rows.
 		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Row: ")
 		if !ok {
 			continue
@@ -136,14 +147,18 @@ func providerRows(ctx context.Context, c *adb.Client, serial, uri string, column
 		// After the row number.
 		_, rest, _ = strings.Cut(rest, " ")
 		row := map[string]string{}
+		// The last column first: its name is the last ", name=" in the line.
 		for i := len(columns) - 1; i >= 1; i-- {
 			j := strings.LastIndex(rest, ", "+columns[i]+"=")
+			// A column missing: the row is not the shape asked for.
 			if j < 0 {
 				break
 			}
+			// After ", " and "=", around the name.
 			row[columns[i]] = rest[j+len(columns[i])+3:]
 			rest = rest[:j]
 		}
+		// What is left is the first column; a row missing any column is not used.
 		v, ok := strings.CutPrefix(rest, columns[0]+"=")
 		if !ok || len(row) != len(columns)-1 {
 			continue
@@ -157,7 +172,7 @@ func providerRows(ctx context.Context, c *adb.Client, serial, uri string, column
 // providerFailed puts a provider's failure in words a person can act on.
 func providerFailed(pkg string, err error) error {
 	if errors.Is(err, adb.ErrNoProvider) {
-		return fmt.Errorf("%s has no arm32on64 provider to keep settings: pack it and install it again", pkg)
+		return fmt.Errorf("%s was not packed by arm32on64: pack it and install it again", pkg)
 	}
 	return fmt.Errorf("%s did not take the settings: %w", pkg, err)
 }
@@ -166,15 +181,18 @@ func providerFailed(pkg string, err error) error {
 // through its provider, so they last across restarts and go when the app is uninstalled;
 // the runtime reads them at the app's next start. "" puts a setting back to the packed value.
 func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
+	// Checked here too: a program calling the service has no command line to check them.
 	settings, err := settings.Validate()
 	if err != nil {
 		return err
 	}
+	// Nothing to set is a mistake in the call, not a success.
 	if len(settings) == 0 {
 		return errors.New("no settings given: give key=value, such as framerate=60")
 	}
 	keys := make([]string, 0, len(settings))
 	for k := range settings {
+		// raisetarget changes the packed file itself; the runtime never reads it.
 		if info, _ := core.Setting(k); info.Packing {
 			return fmt.Errorf("%s only applies when packing: pack and install the app again to change it", k)
 		}
@@ -186,17 +204,21 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	if err != nil {
 		return err
 	}
+	// A device that is not ready says why, before anything is asked of it.
 	if _, err := s.device(ctx, c, serial); err != nil {
 		return err
 	}
+	// The name goes into shell commands: only a package name is let through.
 	if err := adb.CheckPackage(pkg); err != nil {
 		return err
 	}
+	// Only a packed app has the provider that keeps settings.
 	pkgs, err := packedPackages(ctx, c, serial)
 	if err != nil {
 		return err
 	}
 	if !contains(pkgs, pkg) {
+		// Two different fixes: pack the installed app, or check the name.
 		if ok, _ := c.Installed(ctx, serial, pkg); ok {
 			return fmt.Errorf("%s on %s was not packed by arm32on64: pack it and install it again", pkg, serial)
 		}
@@ -238,6 +260,7 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 			unset = append(unset, fmt.Sprintf("setprop %s%s.%s ''", propPrefix, pkg, k))
 		}
 	}
+	// One shell call for all of them.
 	if len(unset) > 0 {
 		if _, err := c.Shell(ctx, serial, strings.Join(unset, " && ")); err != nil {
 			return fmt.Errorf("removing the properties that hid the settings: %w", err)
