@@ -9,7 +9,8 @@
 #                     library, and the expansion file
 #
 # They have only 32-bit ARM code: the inputs packing is for. Needs a JDK, the Android
-# SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or ~/android-sdk.
+# SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or where Android
+# Studio puts it.
 set -eu
 
 # This script's folder, the repository's, and the output folder.
@@ -19,7 +20,18 @@ out=$root/build/test-apps
 mkdir -p "$out"
 
 # The SDK and its parts.
-sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}
+# ANDROID_HOME or ANDROID_SDK_ROOT when set, else the first of the usual places that has one:
+# Android Studio's on Linux and on macOS, then a folder of its own in the home folder.
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+if [ -z "$sdk" ]; then
+    for d in "$HOME/Android/Sdk" "$HOME/Library/Android/sdk" "$HOME/android-sdk"; do
+        if [ -d "$d/build-tools" ]; then
+            sdk=$d
+            break
+        fi
+    done
+fi
+sdk=${sdk:-$HOME/Android/Sdk}
 jar=$sdk/platforms/android-34/android.jar
 bt=$sdk/build-tools/34.0.0
 ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/25.* 2>/dev/null | tail -n 1)}
