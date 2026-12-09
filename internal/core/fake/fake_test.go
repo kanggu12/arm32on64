@@ -14,7 +14,7 @@ func TestInstallAddsAndSetChanges(t *testing.T) {
 	ctx := context.Background()
 	s := New()
 	devices, err := s.Devices(ctx)
-	if err != nil || len(devices) != 2 || devices[0].Supports32 {
+	if err != nil || len(devices) != 3 || devices[0].Supports32 || devices[2].State != "unauthorized" {
 		t.Fatalf("devices: %v %+v", err, devices)
 	}
 	serial := devices[0].Serial

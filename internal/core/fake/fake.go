@@ -39,8 +39,9 @@ type Service struct {
 	key core.KeyInfo
 }
 
-// New returns a service with two devices: a phone that runs only 64-bit code, with
-// three packed apps on it, and an older phone that still runs 32-bit code, with none.
+// New returns a service with three devices: a phone that runs only 64-bit code, with
+// three packed apps on it, an older phone that still runs 32-bit code, with none, and a
+// phone that waits for its owner to allow USB debugging.
 func New() *Service {
 	return &Service{
 		Fail: map[string]string{},
@@ -77,19 +78,21 @@ func (s *Service) failed(method string) error {
 	return nil
 }
 
-// Devices returns the two made-up devices, the 64-bit-only phone first.
+// Devices returns the three made-up devices, the 64-bit-only phone first.
 func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
 	// A planned failure stands for adb missing or refusing.
 	if err := s.failed("Devices"); err != nil {
 		return nil, err
 	}
 	return []core.Device{
-		// A recent flagship: its chip has no 32-bit mode, so abilist32 is empty.
-		{Serial: "R5CX10ABCDE", State: "device", Model: "Galaxy S26 Ultra", Android: "17", SDK: 37,
+		// A recent phone, under a made-up name: its chip has no 32-bit mode, so abilist32 is empty.
+		{Serial: "R5CX10ABCDE", State: "device", Model: "Example Phone X9", Android: "17", SDK: 37,
 			ABIs: []string{"arm64-v8a"}, Supports32: false},
 		// An emulator of an older phone that still lists 32-bit ABIs.
 		{Serial: "emulator-5554", State: "device", Model: "sdk_gphone64_arm64", Android: "13", SDK: 33,
 			ABIs: []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true},
+		// A phone whose owner has not allowed USB debugging yet: adb knows nothing more of it.
+		{Serial: "0B3F2C7A19DE", State: "unauthorized"},
 	}, nil
 }
 
