@@ -141,11 +141,11 @@ func TestTablesLineUp(t *testing.T) {
 		}
 		head, app := find("DEVICES"), find("PACKED APPS")
 		checks := []struct{ line, head, row, value string }{
-			{head, "ANDROID", find("Galaxy S26 Ultra"), "17"},
-			{head, "32-BIT APPS", find("Galaxy S26 Ultra"), "needs arm32on64"},
+			{head, "ANDROID", find("Example Phone X9"), "17"},
+			{head, "32-BIT APPS", find("Example Phone X9"), "needs arm32on64"},
 			{app, "VERSION", find("Pixel Farm"), "3.0.1"},
 			{app, "SETTINGS", find("Pixel Farm"), "60 fps"},
-			{head, "DEVICES", find("Galaxy S26 Ultra"), "Galaxy"},
+			{head, "DEVICES", find("Example Phone X9"), "Example"},
 			{app, "PACKED APPS", find("Pixel Farm"), "Pixel Farm"},
 		}
 		for _, c := range checks {

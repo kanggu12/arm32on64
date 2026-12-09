@@ -1,4 +1,4 @@
- ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Galaxy S26 Ultra 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
  ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
   Settings  2 changes to apply                              │  Field Notes                                              
                                                             │  Packed with arm32on64 0.1.0                              
@@ -8,10 +8,10 @@
     CPU accuracy               ▌ Performance HUD            │  Version  2.4                                             
     Exact •                    ▌ On •                       │                                                           
                                                             │  Device                                                   
-    Statistics                   Trace log                  │  Model    Galaxy S26 Ultra                                
+    Statistics                   Trace log                  │  Model    Example Phone X9                                
     Off                          Off                        │  Android  17 · SDK 37                                     
                                                             │  Serial   R5CX10ABCDE                                     
-  Frame rate and CPU time drawn over the app.               │                                                           
+  Frame rate and frame times drawn over the app.            │                                                           
                                                             │  Report                                                   
                                                             │  None saved yet                                           
                                                             │                                                           

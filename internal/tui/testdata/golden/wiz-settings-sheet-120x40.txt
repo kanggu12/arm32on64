@@ -9,7 +9,7 @@
   ▪ Done          ▌ Match the display                 On                          ○ 60 fps                              
                                                                                   ○ 90 fps                              
                     CPU accuracy                      Performance HUD             ○ 120 fps                             
-                    Fast                              Off                         ○ No limit                            
+                    Fast                              Off                         ○ As the app sets                     
                                                                                                                         
                     Trace log                         Target SDK                                                        
                     Off                               Raise to 24                                                       

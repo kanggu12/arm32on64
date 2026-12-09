@@ -18,8 +18,6 @@ type scene struct {
 	keys string
 	// setup changes the made-up service before the interface starts.
 	setup func(s *testService)
-	// bare uses the made-up service without the extras.
-	bare bool
 	// loading is the frame before the devices are read.
 	loading bool
 }
@@ -44,7 +42,6 @@ var scenes = []scene{
 		s.Fail["Devices"] = "adb was not found: install the Android platform tools and put adb on PATH"
 	}},
 	{name: "home-list-error", setup: func(s *testService) { s.Fail["List"] = "the device stopped answering" }},
-	{name: "home-bare", bare: true, keys: "tab"},
 	{name: "wiz-file", keys: "p"},
 	{name: "wiz-file-sub", keys: "p up up enter"},
 	{name: "wiz-path", keys: "p /"},
@@ -71,7 +68,7 @@ var scenes = []scene{
 	}},
 	{name: "app", keys: "tab enter"},
 	{name: "app-sheet", keys: "tab enter enter"},
-	{name: "app-pending", keys: "tab enter enter down down enter right down enter down enter"},
+	{name: "app-pending", keys: "tab enter enter down down enter right down enter up enter"},
 	{name: "app-applied", keys: "tab enter enter down down enter a"},
 	{name: "app-leave", keys: "tab enter enter down down enter esc"},
 	{name: "app-set-error", keys: "tab enter enter down down enter a", setup: func(s *testService) {
@@ -79,12 +76,12 @@ var scenes = []scene{
 	}},
 	{name: "app-report", keys: "tab enter r"},
 	{name: "key", keys: "k"},
-	{name: "key-none", keys: "k", setup: func(s *testService) { s.key = KeyInfo{} }},
+	{name: "key-none", keys: "k", setup: func(s *testService) { s.noKey = true }},
 	{name: "key-export", keys: "k e"},
 	{name: "key-export-mismatch", keys: "k e tab type:password1 tab type:password2 enter"},
 	{name: "key-import", keys: "k i"},
-	{name: "key-import-confirm", keys: "k i type:~/arm32on64-signing-key.p12 tab type:secret-words enter"},
-	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.p12 tab type:secret-words enter enter"},
+	{name: "key-import-confirm", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter"},
+	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter enter"},
 	{name: "help", keys: "?"},
 }
 
@@ -104,9 +101,6 @@ func (sc scene) model(w, h int, dark bool) model {
 		sc.setup(s)
 	}
 	var svc core.Service = s
-	if sc.bare {
-		svc = bareService{s.Service}
-	}
 	if sc.loading {
 		m := newModel(context.Background(), svc, newMemFS(), dark)
 		m.width, m.height, m.still, m.now = w, h, true, snapshotNow

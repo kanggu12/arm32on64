@@ -1,11 +1,11 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Signing key                                                                                   
  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
                                                                                                                         
-  ▄▄  ▄▄████▄▄  ▄▄    Packed apps are signed with this key                                                              
-  ▄▀▀ ▄▀▀  ▀▀▄ ▀▀▄                                                                                                      
-  ▄  ██▄▄▀▀▄▄██  ▄    Fingerprint                                                                                       
-  ▄ ▀ ▄█▄  ▄█▄ ▀ ▄    3FA2 1C9B 77D0 4E15 A9C3 0B62 D8F1 2E47                                                           
-                      90AB 5C3D E812 6F04 B7A9 31CE 0D58 E19C                                                           
+  ▄▀▀ █▀▀▀▀▀▀█ ▀▀▄    Packed apps are signed with this key                                                              
+  ██▄ ▄▄    ▄▄ ▄██                                                                                                      
+   ▄ █▀██▀▀██▀█ ▄     Fingerprint                                                                                       
+  █▄█ ▀▄▄▄▄▄▄▀ █▄█    3f9a 6c0e 1b7d 2a59 48e0 c3b6 f1a7 d9e2                                                           
+                      c4b8 a0f6 e3d1 c7b5 a9e2 f4d6 c8b0 a1e3                                                           
                                                                                                                         
   Algorithm  RSA 3072                                                                                                   
                                                                                                                         
@@ -16,7 +16,7 @@
                             │    The file holds the key, locked with the password.         │                            
                             │                                                              │                            
                             │    Save to                                                   │                            
-                            │     ~/arm32on64-signing-key.p12                              │                            
+                            │     ~/arm32on64-signing-key.json                             │                            
                             │                                                              │                            
                             │    Password                                                  │                            
                             │     •••••••••                                                │                            

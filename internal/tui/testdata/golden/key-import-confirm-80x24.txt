@@ -1,17 +1,17 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Signing key                                           
  ────────────────────────────────────────────────────────────────────────────── 
                                                                                 
-  ▄▄  ▄▄████▄▄  ▄▄    Packed apps are signed with this key                      
-  ▄▀▀ ▄▀▀  ▀▀▄ ▀▀▄                                                              
-  ▄  ██▄▄▀▀▄▄██  ▄    Fingerprint                                               
-  ▄ ▀ ▄█▄  ▄█▄ ▀ ▄    3FA2 1C9B 77D0 4E15 A9C3 0B62 D8F1 2E47                   
+  ▄▀▀ █▀▀▀▀▀▀█ ▀▀▄    Packed apps are signed with this key                      
+  ██▄ ▄▄    ▄▄ ▄██                                                              
+   ▄ █▀██▀▀██▀█ ▄     Fingerprint                                               
+  █▄█ ▀▄▄▄▄▄▄▀ █▄█    3f9a 6c0e 1b7d 2a59 48e0 c3b6 f1a7 d9e2                   
                                                                                 
         ┌──────────────────────────────────────────────────────────────┐        
         │                                                              │        
         │  ? Replace the signing key?                                  │        
         │                                                              │        
-        │    The key 3FA2 … E19C is replaced by the one in             │        
-        │    arm32on64-signing-key.p12.                                │        
+        │    The key 3f9a … a1e3 is replaced by the one in             │        
+        │    arm32on64-signing-key.json.                               │        
         │                                                              │        
         └──────────────────────────────────────────────────────────────┘        
                                                                                 

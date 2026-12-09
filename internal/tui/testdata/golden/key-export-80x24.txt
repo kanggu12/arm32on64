@@ -9,7 +9,7 @@
         │    The file holds the key, locked with the password.         │        
         │                                                              │        
         │    Save to                                                   │        
-        │     ~/arm32on64-signing-key.p12▌                             │        
+        │     ~/arm32on64-signing-key.json▌                            │        
         │                                                              │        
         │    Password                                                  │        
         │      8 characters or more                                    │        

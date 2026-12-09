@@ -1,15 +1,15 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Signing key                                           
  ────────────────────────────────────────────────────────────────────────────── 
                                                                                 
-  ▄▄  ▄▄████▄▄  ▄▄    Packed apps are signed with this key                      
-  ▄▀▀ ▄▀▀  ▀▀▄ ▀▀▄                                                              
+  ▄▀▀ █▀▀▀▀▀▀█ ▀▀▄    Packed apps are signed with this key                      
+  ██▄ ▄▄    ▄▄ ▄██                                                              
                                                                                 
         ┌──────────────────────────────────────────────────────────────┐        
         │                                                              │        
         │  ▪ Import a signing key                                      │        
         │                                                              │        
         │    Key file                                                  │        
-        │     ▌~/arm32on64-signing-key.p12                             │        
+        │     ▌~/arm32on64-signing-key.json                            │        
         │                                                              │        
         │    Password                                                  │        
         │                                                              │        

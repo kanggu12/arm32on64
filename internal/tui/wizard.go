@@ -259,10 +259,11 @@ func (m model) doneActions() []string {
 		return []string{"Try again", "Change settings", "Back to devices"}
 	}
 	var out []string
-	if _, ok := m.svc.(Starter); ok && w.run != nil && w.run.serial != "" {
+	if w.run != nil && w.run.serial != "" {
 		out = append(out, "Start the app")
 	}
-	if m.open != nil {
+	// An install keeps no packed file: the service packs it aside.
+	if m.open != nil && w.res.Pack.Output != "" {
 		out = append(out, "Show the packed file")
 	}
 	return append(out, "Pack another app", "Back to devices")
@@ -1040,9 +1041,17 @@ func (m model) donePage(w int) ([]string, []hit) {
 				lines = append(lines, lead+fg(t.ink).Render(l))
 			}
 		}
-		lines = append(lines, "", bold(t.ink).Render("Files"), fg(t.ink).Render(middle(tilde(wz.res.Pack.Output, m.fs.home()), w)))
+		// The packed file, where one was kept, and the expansion files
+		// copied.
+		var files []string
+		if out := wz.res.Pack.Output; out != "" {
+			files = append(files, fg(t.ink).Render(middle(tilde(out, m.fs.home()), w)))
+		}
 		if n := len(wz.res.OBBs); n > 0 {
-			lines = append(lines, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))
+			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))
+		}
+		if len(files) > 0 {
+			lines = append(append(lines, "", bold(t.ink).Render("Files")), files...)
 		}
 	}
 	lines = append(lines, "")

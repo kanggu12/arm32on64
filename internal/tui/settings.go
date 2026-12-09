@@ -16,56 +16,61 @@ type choice struct {
 
 // setting is one of the runtime's settings as the screen offers it: a tile
 // on the wizard's Settings page and on an app's page, changed in a sheet.
+// What the setting takes, its default and whether only packing reads it
+// are core's (core.Setting); the words are the screen's.
 type setting struct {
 	key     string   // core's key
 	name    string   // the tile's label
 	about   string   // one line in the sheet: what it does
-	choices []choice // the values offered, the default first
-	// packOnly is a setting only packing reads: not on an app's page.
-	packOnly bool
+	choices []choice // the values offered
+	// same are values core takes that mean what an offered one does,
+	// shown with its words: "off" is "0" for the frame rate.
+	same map[string]string
 	// unity is a setting only Unity games read: offered for those alone.
 	unity bool
 }
 
-// onOff is the two choices of a switch, on first.
+// onOff is the two choices of a switch.
 var onOff = []choice{{"on", "On"}, {"off", "Off"}}
-
-// offOn is a switch that is off unless turned on.
-var offOn = []choice{{"off", "Off"}, {"on", "On"}}
 
 // catalogue is every setting, in the order the tiles show them: those that
 // change how the app runs, then those that only record.
 var catalogue = []setting{
 	{key: core.KeyFrameRate, name: "Frame rate", about: "How often the app may draw a frame.",
-		choices: []choice{{"auto", "Match the display"}, {"30", "30 fps"}, {"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"0", "No limit"}}},
-	{key: core.KeyPacing, name: "Frame pacing", about: "Spaces frames evenly, so motion stays smooth.", choices: onOff},
-	{key: core.KeyUnityFPS, name: "Unity frame rate", about: "Overrides the frame rate a Unity game asks for.", unity: true,
+		choices: []choice{{"auto", "Match the display"}, {"30", "30 fps"}, {"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"0", "As the app sets"}},
+		same:    map[string]string{"off": "0"}},
+	{key: core.KeyPacing, name: "Frame pacing", about: "Holds each frame to whole display refreshes, so motion stays even.", choices: onOff},
+	{key: core.KeyUnityFPS, name: "Unity frame rate", about: "Raises the frame rate a Unity game caps itself at.", unity: true,
 		choices: []choice{{"off", "As the game sets"}, {"auto", "Match the display"}, {"60", "60 fps"}, {"120", "120 fps"}}},
-	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast skips checks almost no app needs; exact keeps all.",
+	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with; exact takes none.",
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},
-	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and CPU time drawn over the app.", choices: offOn},
-	{key: core.KeyStats, name: "Statistics", about: "Counts of translated code, kept for a report.", choices: offOn},
-	{key: core.KeyTrace, name: "Trace log", about: "Each call between the app and Android, kept for a report.", choices: offOn},
-	{key: core.KeyRaiseTarget, name: "Target SDK", about: "Raises a target below 24, which newer Android refuses.", packOnly: true,
+	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and frame times drawn over the app.", choices: onOff},
+	{key: core.KeyStats, name: "Statistics", about: "Logs performance every five seconds, kept for a report.", choices: onOff},
+	{key: core.KeyTrace, name: "Trace log", about: "Logs signals and hang dumps, kept for a report.", choices: onOff},
+	{key: core.KeyRaiseTarget, name: "Target SDK", about: "Raises a target below 24, which newer Android refuses.",
 		choices: []choice{{"on", "Raise to 24"}, {"off", "Keep as it is"}}},
 }
 
-// defaults are the settings an app is packed with when none is changed:
-// each setting's first choice.
-func defaults() core.Settings {
-	s := core.Settings{}
-	for _, c := range catalogue {
-		s[c.key] = c.choices[0].value
-	}
-	return s
+// defaults are the settings an app is packed with when none is changed,
+// as core has them.
+func defaults() core.Settings { return core.Defaults() }
+
+// packOnly reports whether only packing reads the setting, so that an
+// installed app's page leaves it out.
+func (c setting) packOnly() bool {
+	info, _ := core.Setting(c.key)
+	return info.Packing
 }
+
+// def is the setting's default value, as core has it.
+func (c setting) def() string { return core.Defaults()[c.key] }
 
 // shownSettings are the settings offered for an app: those packing reads
 // only when packing, the Unity one only for a Unity game.
 func shownSettings(packing bool, engine string) []setting {
 	var out []setting
 	for _, c := range catalogue {
-		if c.packOnly && !packing {
+		if c.packOnly() && !packing {
 			continue
 		}
 		if c.unity && !strings.HasPrefix(engine, "unity") {
@@ -80,33 +85,54 @@ func shownSettings(packing bool, engine string) []setting {
 // or the value itself for one the screen does not offer (a rate the
 // command line set, such as 75).
 func (c setting) valueWords(v string) string {
+	if v == "" {
+		v = c.def()
+	}
+	if s, ok := c.same[v]; ok {
+		v = s
+	}
 	for _, ch := range c.choices {
 		if ch.value == v {
 			return ch.words
 		}
 	}
-	if v == "" {
-		return c.choices[0].words
+	// A rate is a number of frames a second.
+	if info, _ := core.Setting(c.key); info.Rate && strings.Trim(v, "0123456789") == "" {
+		return v + " fps"
 	}
 	return v
 }
 
-// index is the place of a value among the choices, or 0 for one not offered.
+// index is the place of a value among the choices, or the default's for
+// one not offered.
 func (c setting) index(v string) int {
+	if s, ok := c.same[v]; ok {
+		v = s
+	}
 	for i, ch := range c.choices {
 		if ch.value == v {
+			return i
+		}
+	}
+	for i, ch := range c.choices {
+		if ch.value == c.def() {
 			return i
 		}
 	}
 	return 0
 }
 
-// valueOf is a setting's value in s, or its default where s has none.
+// valueOf is a setting's value in s, or its default where s has none; a
+// value that means what an offered one does is that one.
 func valueOf(s core.Settings, c setting) string {
-	if v, ok := s[c.key]; ok && v != "" {
-		return v
+	v := strings.ToLower(s[c.key])
+	if v == "" {
+		return c.def()
 	}
-	return c.choices[0].value
+	if same, ok := c.same[v]; ok {
+		return same
+	}
+	return v
 }
 
 // tileGrid lays settings tiles out in w cells: as many columns as fit
@@ -208,7 +234,7 @@ func (t theme) tiles(list []setting, s, applied core.Settings, cur, w int, bg su
 				continue
 			}
 			v := valueOf(s, list[i])
-			st := tileState{cursor: i == cur, custom: v != list[i].choices[0].value}
+			st := tileState{cursor: i == cur, custom: v != list[i].def()}
 			if applied != nil {
 				st.changed = v != valueOf(applied, list[i])
 			}

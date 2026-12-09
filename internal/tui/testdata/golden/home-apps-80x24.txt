@@ -1,9 +1,9 @@
  ▄▄▀▀ arm32on64 0.1.0                       ▪ 2 devices ready  ·  3 packed apps 
  ────────────────────────────────────────────────────────────────────────────── 
     DEVICES                 ANDROID  32-BIT APPS                                
- ▏▪ Galaxy S26 Ultra        17       needs arm32on64                            
+ ▏▪ Example Phone X9        17       needs arm32on64                            
   ▪ sdk_gphone64_arm64      13       runs natively                              
-  ▪ R3CW70QX2LM             —        allow debugging                            
+  ▪ 0B3F2C7A19DE            —        allow debugging                            
                                                                                 
     PACKED APPS             VERSION   RUNTIME  SETTINGS                         
   ▪ Field Notes             2.4       0.1.0    exact CPU                        
@@ -16,7 +16,7 @@
   App                                                                           
   Package  com.example.fieldnotes                                               
   Version  2.4                                                                  
-  Device   Galaxy S26 Ultra                                                     
+  Device   Example Phone X9                                                     
                                                                                 
                                                                                 
                                                                                 

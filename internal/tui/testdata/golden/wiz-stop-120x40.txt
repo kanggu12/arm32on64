@@ -3,7 +3,7 @@
                                                                                                                         
   ✓ File                                                                                                                
   ✓ The app       Packing Marble Run                                                                                    
-  ✓ Device        for Galaxy S26 Ultra                                                                                  
+  ✓ Device        for Example Phone X9                                                                                  
   ✓ Settings                                                                                                            
   ▪ Packing       ✓ Reading             ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪  done                                  
   ▪ Done          ✓ Adding the runtime  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪  done                                  

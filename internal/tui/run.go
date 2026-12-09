@@ -14,6 +14,10 @@ import (
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
+// Version is this build's version, as the header shows it beside the name;
+// the command line sets it from its own before Run.
+var Version = "dev"
+
 // Run opens the interface on the terminal and returns when it is closed.
 // A pack still running then is stopped.
 func Run(s core.Service) error {

@@ -125,7 +125,7 @@ type (
 		err   error
 	}
 	keyInfoMsg struct {
-		info KeyInfo
+		info core.KeyInfo
 		err  error
 	}
 	keyDoneMsg struct {

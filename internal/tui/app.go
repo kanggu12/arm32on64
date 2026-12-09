@@ -52,7 +52,7 @@ func (p appPage) pending() core.Settings {
 		if v := valueOf(p.settings, c); v != valueOf(p.app.Settings, c) {
 			// The default is set as no value, so the app follows the
 			// runtime's default from then on.
-			if v == c.choices[0].value {
+			if v == c.def() {
 				v = ""
 			}
 			out[c.key] = v
@@ -206,10 +206,7 @@ func (m model) appView() string {
 	if len(p.pending()) > 0 {
 		keys = append(keys, [2]string{"a", "Apply"}, [2]string{"u", "Undo changes"})
 	}
-	keys = append(keys, [2]string{"r", "Report"})
-	if _, ok := m.svc.(Starter); ok {
-		keys = append(keys, [2]string{"s", "Start"})
-	}
+	keys = append(keys, [2]string{"r", "Report"}, [2]string{"s", "Start"})
 	keys = append(keys, [2]string{"←→↑↓", "Choose"}, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
 	if p.sheet != nil {
 		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}

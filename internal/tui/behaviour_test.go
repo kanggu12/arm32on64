@@ -31,7 +31,7 @@ func start(s core.Service, w, h int) model {
 func TestApplySetsOnlyWhatChanged(t *testing.T) {
 	s := newTestService()
 	// Field Notes, its frame rate to 60 fps and its HUD on, then apply.
-	m := press(start(s, 120, 40), strings.Fields("tab enter enter down down enter right down enter down enter a")...)
+	m := press(start(s, 120, 40), strings.Fields("tab enter enter down down enter right down enter up enter a")...)
 	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
 	var got core.Settings
 	for _, a := range apps {
@@ -84,7 +84,7 @@ func TestThePackGetsTheSettingsShown(t *testing.T) {
 	if s.packed.Settings[core.KeyFrameRate] != "60" || s.packed.Settings[core.KeyRaiseTarget] != "on" {
 		t.Errorf("the pack's settings: %v", s.packed.Settings)
 	}
-	if s.packed.Input != "/home/dev/Downloads/marble-run.apk" || s.installedOn != "R5CX10ABCDE" {
+	if s.packed.Input != "/home/user/Downloads/marble-run.apk" || s.installedOn != "R5CX10ABCDE" {
 		t.Errorf("packed %q on %q", s.packed.Input, s.installedOn)
 	}
 }
@@ -136,7 +136,7 @@ func TestAnAppWith64BitCodeIsNotPacked(t *testing.T) {
 // opens, a file that is not an app is refused in the box.
 func TestTypedPathsOpenFoldersAndRefuseOtherFiles(t *testing.T) {
 	m := press(start(newTestService(), 80, 24), "p", "/", "type:old-builds", "enter")
-	if m.dlg != nil || m.wiz.dir != "/home/dev/Downloads/old-builds" {
+	if m.dlg != nil || m.wiz.dir != "/home/user/Downloads/old-builds" {
 		t.Fatalf("after a folder's path: box %v, folder %q", m.dlg != nil, m.wiz.dir)
 	}
 	m = press(m, "/", "ctrl+u")
@@ -170,7 +170,7 @@ func TestExportRefusesAShortPassword(t *testing.T) {
 	if m = press(m, "enter"); m.dlg == nil || !strings.Contains(m.dlg.err, "already") || m.dlg.focus != 0 {
 		t.Fatalf("a taken name: %+v", m.dlg)
 	}
-	m.dlg.fields[0].value = []rune("~/backup-key.p12")
+	m.dlg.fields[0].value = []rune("~/backup-key.json")
 	if m = press(m, "enter"); m.dlg != nil || m.toast == nil || !strings.Contains(m.toast.text, "Exported") {
 		t.Errorf("a good password: box %+v, toast %+v", m.dlg, m.toast)
 	}
@@ -179,27 +179,13 @@ func TestExportRefusesAShortPassword(t *testing.T) {
 // TestImportReplacesTheKeyAfterAsking holds that importing over a key asks
 // first and then shows the new key.
 func TestImportReplacesTheKeyAfterAsking(t *testing.T) {
-	m := press(start(newTestService(), 80, 24), "k", "i", "type:~/arm32on64-signing-key.p12", "tab", "type:secret-words", "enter")
+	m := press(start(newTestService(), 80, 24), "k", "i", "type:~/arm32on64-signing-key.json", "tab", "type:secret-words", "enter")
 	if m.dlg == nil || m.dlg.title != "Replace the signing key?" {
 		t.Fatalf("importing over a key does not ask: %+v", m.dlg)
 	}
 	m = press(m, "enter")
-	if !strings.HasPrefix(m.key.info.Fingerprint, "A7C0") {
+	if !strings.HasPrefix(m.key.info.Fingerprint, "a7c0") {
 		t.Errorf("the page shows the key %s after the import", m.key.info.Fingerprint)
-	}
-}
-
-// TestServicesWithoutExtrasHideThem holds that a service without starting
-// and the signing key offers neither.
-func TestServicesWithoutExtrasHideThem(t *testing.T) {
-	m := start(bareService{newTestService().Service}, 120, 40)
-	m = press(m, "tab")
-	bar := strings.Split(ansi.Strip(m.render()), "\n")[39]
-	if strings.Contains(bar, "Start") || strings.Contains(bar, "Signing key") {
-		t.Errorf("keys offered without the service's extras: %q", bar)
-	}
-	if m = press(m, "k"); m.screen != scrHome {
-		t.Errorf("k opened screen %d without a key keeper", m.screen)
 	}
 }
 
@@ -295,6 +281,39 @@ func TestBackgroundGuess(t *testing.T) {
 	for v, dark := range map[string]bool{"": true, "15;0": true, "0;15": false, "0;7": false, "15;default;0": true, "junk": true} {
 		if got := guessDark(v); got != dark {
 			t.Errorf("COLORFGBG=%q: dark %v, want %v", v, got, dark)
+		}
+	}
+}
+
+// TestTheTilesAreCoresSettings holds the tiles to core's settings: one tile
+// for every key, each offered value one core takes, and the default among
+// the values offered.
+func TestTheTilesAreCoresSettings(t *testing.T) {
+	keys := map[string]bool{}
+	for _, c := range catalogue {
+		keys[c.key] = true
+		if _, ok := core.Setting(c.key); !ok {
+			t.Errorf("a tile for %q, which is not a setting", c.key)
+		}
+		offered := false
+		for _, ch := range c.choices {
+			if _, err := (core.Settings{c.key: ch.value}).Validate(); err != nil {
+				t.Errorf("%s offers %q: %v", c.key, ch.value, err)
+			}
+			offered = offered || ch.value == core.Defaults()[c.key]
+		}
+		if !offered {
+			t.Errorf("%s does not offer its default %q", c.key, core.Defaults()[c.key])
+		}
+		for from, to := range c.same {
+			if _, err := (core.Settings{c.key: from}).Validate(); err != nil || c.index(from) != c.index(to) {
+				t.Errorf("%s: %q stands for %q, which core or the choices do not have", c.key, from, to)
+			}
+		}
+	}
+	for _, k := range core.SettingKeys {
+		if !keys[k] {
+			t.Errorf("no tile for %q", k)
 		}
 	}
 }

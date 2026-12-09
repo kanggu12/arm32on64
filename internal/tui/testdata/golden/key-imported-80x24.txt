@@ -4,12 +4,12 @@
   ▄▀▀▄▀▀█▀▀█▀▀▄▀▀▄    Packed apps are signed with this key                      
   ▀▄▄▀▄▀████▀▄▀▄▄▀                                                              
   ▄█▀  ▀█▄▄█▀  ▀█▄    Fingerprint                                               
-   █▄██▄▀▀▀▀▄██▄█     A7C0 E219 4B5D 88F3 1C6A 0E97 D2B4 F506                   
-                      1E8C 3A9D 7B2F 40E6 C195 8D3A 0F7E 2B64                   
+   █▄██▄▀▀▀▀▄██▄█     a7c0 e219 4b5d 88f3 1c6a 0e97 d2b4 f506                   
+                      1e8c 3a9d 7b2f 40e6 c195 8d3a 0f7e 2b64                   
                                                                                 
   Algorithm  RSA 3072                                                           
   Created    Dec 9, 2026                                                        
-  Kept at    ~/.config/arm32on64/signing-key.p12                                
+  Kept at    ~/.config/arm32on64/signing-key.pem                                
                                                                                 
                                                                                 
                                                                                 
@@ -20,5 +20,5 @@
                                                                                 
                                                                                 
                                                                                 
- ✓ Imported the key from ~/arm32on64-signing-key.p12                            
+ ✓ Imported the key from ~/arm32on64-signing-key.json                           
   e  Export   i  Import   esc  Back   ?  Help                                   

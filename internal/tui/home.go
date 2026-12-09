@@ -49,7 +49,7 @@ func ready(d core.Device) bool { return d.State == "device" }
 // brief is a setting's value in the fewest words, for a table's cell; ""
 // for a value that is the default.
 func brief(c setting, v string) string {
-	if v == c.choices[0].value {
+	if v == c.def() {
 		return ""
 	}
 	switch c.key {
@@ -76,7 +76,7 @@ func brief(c setting, v string) string {
 func settingsBrief(s core.Settings) string {
 	var out []string
 	for _, c := range catalogue {
-		if c.packOnly {
+		if c.packOnly() {
 			continue
 		}
 		if b := brief(c, valueOf(s, c)); b != "" {
@@ -93,7 +93,7 @@ func settingsBrief(s core.Settings) string {
 func changedCount(s core.Settings) int {
 	n := 0
 	for _, c := range catalogue {
-		if !c.packOnly && valueOf(s, c) != c.choices[0].value {
+		if !c.packOnly() && valueOf(s, c) != c.def() {
 			n++
 		}
 	}
@@ -408,11 +408,11 @@ func (m model) appDetails(w int) [][]string {
 	for _, c := range catalogue {
 		v := valueOf(a.Settings, c)
 		// The Unity setting only where it is set; the packing one never.
-		if c.packOnly || (c.unity && v == c.choices[0].value) {
+		if c.packOnly() || (c.unity && v == c.def()) {
 			continue
 		}
 		val := fg(t.muted).Render(c.valueWords(v))
-		if v != c.choices[0].value {
+		if v != c.def() {
 			val = bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
 		}
 		set = append(set, fg(t.muted).Render(padCells(c.name, nameW+2))+val)
@@ -435,10 +435,7 @@ func (m model) homeKeys() [][2]string {
 	}
 	keys := [][2]string{}
 	if m.focus == 1 && len(m.appsOn()) > 0 {
-		keys = append(keys, [2]string{"⏎", "Settings"})
-		if _, ok := m.svc.(Starter); ok {
-			keys = append(keys, [2]string{"s", "Start"})
-		}
+		keys = append(keys, [2]string{"⏎", "Settings"}, [2]string{"s", "Start"})
 	}
 	keys = append(keys, [2]string{"p", "Pack an app"})
 	if len(m.devices) > 0 {
@@ -451,10 +448,7 @@ func (m model) homeKeys() [][2]string {
 		}
 		keys = append(keys, [2]string{"tab", to})
 	}
-	if _, ok := m.svc.(KeyKeeper); ok {
-		keys = append(keys, [2]string{"k", "Signing key"})
-	}
-	return append(keys, [2]string{"r", "Reload"}, [2]string{"?", "Help"}, [2]string{"q", "Quit"})
+	return append(keys, [2]string{"k", "Signing key"}, [2]string{"r", "Reload"}, [2]string{"?", "Help"}, [2]string{"q", "Quit"})
 }
 
 // homeKey takes a key on the home screen.
@@ -469,9 +463,7 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "p":
 		return m.openWizard()
 	case "k":
-		if _, ok := m.svc.(KeyKeeper); ok {
-			return m.openKey()
-		}
+		return m.openKey()
 	}
 	if !m.loaded || len(m.devices) == 0 {
 		return m, nil
@@ -514,15 +506,11 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// startApp starts an app on a device, where the service can.
+// startApp starts an app on a device.
 func (m model) startApp(serial string, a core.InstalledApp) (tea.Model, tea.Cmd) {
-	st, ok := m.svc.(Starter)
-	if !ok {
-		return m, nil
-	}
-	ctx := m.ctx
+	svc, ctx := m.svc, m.ctx
 	return m, func() tea.Msg {
-		return startMsg{label: a.Label, err: st.Start(ctx, serial, a.Package)}
+		return startMsg{label: a.Label, err: svc.Start(ctx, serial, a.Package)}
 	}
 }
 

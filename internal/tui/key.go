@@ -6,13 +6,14 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/kanggu12/arm32on64/internal/core"
 )
 
 // keyPage is the signing key's page.
 type keyPage struct {
 	loading bool
 	working bool
-	info    KeyInfo
+	info    core.KeyInfo
 	err     error
 }
 
@@ -24,8 +25,7 @@ func (m model) openKey() (tea.Model, tea.Cmd) {
 
 // readKey reads what the key is.
 func (m model) readKey() (model, tea.Cmd) {
-	kk := m.svc.(KeyKeeper)
-	ctx := m.ctx
+	kk, ctx := m.svc, m.ctx
 	m.key.loading = true
 	m, tick := m.animate()
 	return m, tea.Batch(func() tea.Msg {
@@ -46,13 +46,13 @@ const minPassword = 8
 // exportBox asks where to save the key and the password to lock it with.
 func (m model) exportBox() *dialog {
 	home := m.fs.home()
-	start := tilde(filepath.Join(home, "arm32on64-signing-key.p12"), home)
+	start := tilde(filepath.Join(home, "arm32on64-signing-key.json"), home)
 	fields := []field{
 		{label: "Save to", value: []rune(start)},
 		{label: "Password", mask: true, hint: "8 characters or more"},
 		{label: "Password again", mask: true},
 	}
-	kk := m.svc.(KeyKeeper)
+	kk := m.svc
 	return &dialog{cat: catNeeds, mark: block, title: "Export the signing key", fields: fields, yes: "Export",
 		text: []string{"The file holds the key, locked with the password."},
 		ok: func(m model) (model, tea.Cmd) {
@@ -88,10 +88,10 @@ func (m model) exportBox() *dialog {
 func (m model) importBox() *dialog {
 	home := m.fs.home()
 	fields := []field{
-		{label: "Key file", hint: "~/arm32on64-signing-key.p12"},
+		{label: "Key file", hint: "~/arm32on64-signing-key.json"},
 		{label: "Password", mask: true},
 	}
-	kk := m.svc.(KeyKeeper)
+	kk := m.svc
 	return &dialog{cat: catNeeds, mark: block, title: "Import a signing key", fields: fields, yes: "Next",
 		ok: func(m model) (model, tea.Cmd) {
 			f := m.dlg.fields
@@ -172,16 +172,17 @@ func (m model) keyScreenKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // shortPrint is a fingerprint as its first and last four characters, as
 // people compare keys at a glance.
 func shortPrint(fp string) string {
-	fp = strings.ToUpper(strings.ReplaceAll(fp, ":", ""))
+	fp = strings.ToLower(strings.ReplaceAll(fp, ":", ""))
 	if len(fp) < 8 {
 		return fp
 	}
 	return fp[:4] + " … " + fp[len(fp)-4:]
 }
 
-// groups writes a fingerprint in groups of four, n groups a line.
+// groups writes a fingerprint in groups of four, n groups a line, in
+// lower case as `arm32on64 key show` and apksigner print it.
 func groups(fp string, n int) []string {
-	fp = strings.ToUpper(strings.ReplaceAll(fp, ":", ""))
+	fp = strings.ToLower(strings.ReplaceAll(fp, ":", ""))
 	var gs []string
 	for len(fp) > 0 {
 		k := min(4, len(fp))

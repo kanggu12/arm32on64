@@ -2,7 +2,7 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                                                         
   ✓ File                                                                                                                
-  ✓ The app       ✓ Installed on Galaxy S26 Ultra                                                                       
+  ✓ The app       ✓ Installed on Example Phone X9                                                                       
   ✓ Device                                                                                                              
   ✓ Settings      What changed                                                                                          
   ✓ Packing       ✓ Added the runtime for arm64-v8a beside the 32-bit libraries                                         
@@ -10,13 +10,13 @@
                   ✓ Signed with this computer's key                                                                     
                                                                                                                         
                   Files                                                                                                 
-                  ~/Downloads/survey-kit-arm32on64.xapk                                                                 
                   1 expansion file copied to the device                                                                 
                                                                                                                         
                   ▌ ● Start the app                                                                                     
-                    ○ Show the packed file                                                                              
                     ○ Pack another app                                                                                  
                     ○ Back to devices                                                                                   
+                                                                                                                        
+                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

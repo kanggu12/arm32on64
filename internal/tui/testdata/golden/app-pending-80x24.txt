@@ -1,4 +1,4 @@
- ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Galaxy S26 Ultra 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
  ────────────────────────────────────────────────────────────────────────────── 
   com.example.fieldnotes · 2.4 · packed with arm32on64 0.1.0                    
                                                                                 
@@ -10,9 +10,9 @@
     Performance HUD         ▌ Statistics                Trace log               
     Off                     ▌ On •                      Off                     
                                                                                 
-  Counts of translated code, kept for a report.                                 
+  Logs performance every five seconds, kept for a report.                       
                                                                                 
-  Device  Galaxy S26 Ultra · Android 17 · R5CX10ABCDE                           
+  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
                                                                                 
                                                                                 
