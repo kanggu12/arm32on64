@@ -38,8 +38,11 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 		return err
 	}
 	defer f.Close()
+	// zipx keeps copied entries byte for byte and aligns the stored ones, as zipalign would.
 	w := zipx.NewWriter(f, flate.DefaultCompression)
+	// SHA-1 for Android before 4.3, which knows no other; SHA-256 after.
 	d := digestFor(minSDK)
+	// One digest per entry, in archive order, for the JAR manifest.
 	var digests []entryDigest
 	for _, e := range r.File {
 		// The old signature is replaced.
@@ -63,6 +66,7 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 	if err != nil {
 		return fmt.Errorf("making the v1 signature: %w", err)
 	}
+	// The JAR signature's three files, in the order jarsigner writes them: manifest first.
 	for _, add := range []struct {
 		name string
 		data []byte
@@ -75,6 +79,7 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 			return err
 		}
 	}
+	// Close writes the central directory; the file's own Close reports a full disk.
 	if err := w.Close(); err != nil {
 		return err
 	}
@@ -83,6 +88,7 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 
 // digestOf returns the digest of an entry's uncompressed data.
 func digestOf(e *zip.File, d v1Digest) ([]byte, error) {
+	// The data as an app reads it: the digest is of the uncompressed bytes.
 	rc, err := e.Open()
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", e.Name, err)
@@ -103,14 +109,17 @@ func writeBlock(in, out string, k *Key, minSDK int) error {
 		return err
 	}
 	defer f.Close()
+	// Where the entries end and the central directory starts: the block goes between.
 	l, err := findLayout(f)
 	if err != nil {
 		return err
 	}
+	// The digest covers the archive as it will be, in 1 MiB chunks, as v2 defines it.
 	digest, err := chunkedDigest(f, l)
 	if err != nil {
 		return fmt.Errorf("digesting the APK: %w", err)
 	}
+	// v2 and v3 sign the same digest; one block carries both.
 	block, err := signingBlock(k, digest, minSDK)
 	if err != nil {
 		return fmt.Errorf("making the v2 and v3 signatures: %w", err)
@@ -130,6 +139,7 @@ func writeBlock(in, out string, k *Key, minSDK int) error {
 	if _, err := io.Copy(o, io.NewSectionReader(f, l.cdOffset, l.cdSize)); err != nil {
 		return err
 	}
+	// The end record, comment and all, to change one field of.
 	end := make([]byte, l.size-l.eocd)
 	if _, err := f.ReadAt(end, l.eocd); err != nil {
 		return err
@@ -139,5 +149,6 @@ func writeBlock(in, out string, k *Key, minSDK int) error {
 	if _, err := o.Write(end); err != nil {
 		return err
 	}
+	// Close's error is a write error too: a signed APK cut short must not pass as done.
 	return o.Close()
 }

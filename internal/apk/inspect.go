@@ -19,6 +19,7 @@ const iconSize = 192
 
 // Info says what the app file is, as core.ApkInfo.
 func (in *Input) Info() core.ApkInfo {
+	// The base APK holds the manifest that names the app; splits only add to it.
 	base := in.Base()
 	info := core.ApkInfo{
 		Path:        in.Path,
@@ -37,6 +38,7 @@ func (in *Input) Info() core.ApkInfo {
 	if info.Packed {
 		info.Has64 = false
 	}
+	// The parts of a bundle by their names inside it, as a person unpacking it sees them.
 	if in.Bundle {
 		for _, a := range in.APKs {
 			info.Splits = append(info.Splits, a.Name)
@@ -46,8 +48,10 @@ func (in *Input) Info() core.ApkInfo {
 		info.OBBs = append(info.OBBs, o.Name)
 	}
 	tables := in.tables()
+	// A name written in the manifest, or the one its resource reference points at.
 	info.Label = base.Info.Label
 	if info.Label == "" && base.Info.LabelRef != 0 {
+		// The first table that has it: the base's, or a language split's.
 		for _, t := range tables {
 			if s, ok := t.String(base.Info.LabelRef); ok && s != "" {
 				info.Label = s
@@ -69,10 +73,13 @@ func (in *Input) tables() []*arsc.Table {
 	var out []*arsc.Table
 	for _, a := range in.APKs {
 		e := find(a.Zip, "resources.arsc")
+		// A split with only code or libraries has no table.
 		if e == nil {
 			continue
 		}
+		// A limit: a table larger than any real app's is not read into memory.
 		data, err := readEntry(e, 64<<20)
+		// A table that cannot be read costs the name and icon, not the inspection.
 		if err != nil {
 			continue
 		}
@@ -88,6 +95,7 @@ func (in *Input) tables() []*arsc.Table {
 // only an XML icon has no icon here.
 func (in *Input) icon(tables []*arsc.Table) []byte {
 	base := in.Base().Info
+	// Every file the icon resource names, across densities and splits.
 	var candidates []arsc.Value
 	for _, ref := range []uint32{base.IconRef, base.RoundIcon} {
 		if ref == 0 {
@@ -101,13 +109,16 @@ func (in *Input) icon(tables []*arsc.Table) []byte {
 			break
 		}
 	}
+	// The densest bitmap wins: it shrinks better than a small one grows.
 	bestDensity := -1
 	var best image.Image
 	for _, c := range candidates {
+		// Bitmaps only: an XML drawing would need Android to draw it.
 		name := strings.ToLower(c.String)
 		if !strings.HasSuffix(name, ".png") && !strings.HasSuffix(name, ".webp") {
 			continue
 		}
+		// No density or any density: the least wanted, as Android ranks them.
 		d := int(c.Config.Density)
 		if c.Config.Density == arsc.DensityNone || c.Config.Density == arsc.DensityAny {
 			d = 0
@@ -115,6 +126,7 @@ func (in *Input) icon(tables []*arsc.Table) []byte {
 		if d <= bestDensity {
 			continue
 		}
+		// An icon larger than 8 MiB is not an icon.
 		data, err := in.ReadFile(c.String, 8<<20)
 		if err != nil {
 			continue
@@ -141,9 +153,11 @@ func (in *Input) icon(tables []*arsc.Table) []byte {
 			w, h = iconSize*b.Dx()/b.Dy(), iconSize
 		}
 		dst := image.NewNRGBA(image.Rect(0, 0, w, h))
+		// Catmull-Rom keeps edges sharp when shrinking, where bilinear blurs them.
 		draw.CatmullRom.Scale(dst, dst.Bounds(), best, b, draw.Src, nil)
 		best = dst
 	}
+	// PNG whatever it was: every terminal and toolkit reads it.
 	var out bytes.Buffer
 	if err := png.Encode(&out, best); err != nil {
 		return nil
@@ -157,6 +171,7 @@ func Inspect(file string) (core.ApkInfo, error) {
 	if err != nil {
 		return core.ApkInfo{}, err
 	}
+	// The file stays open while Info reads entries from it, and no longer.
 	defer in.Close()
 	return in.Info(), nil
 }
