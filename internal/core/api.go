@@ -7,32 +7,32 @@ import "context"
 
 // Device is one Android device that adb can see.
 type Device struct {
-	Serial     string   // adb's name for the device, as `adb devices` prints it
-	State      string   // adb's state word: "device", "unauthorized", "offline"
-	Model      string   // ro.product.model, for people to tell devices apart
-	Android    string   // ro.build.version.release, such as "17"
-	SDK        int      // ro.build.version.sdk, which decides what an install needs
-	ABIs       []string // ro.product.cpu.abilist, in the device's order of preference
-	Supports32 bool     // true when ro.product.cpu.abilist32 is not empty: 32-bit code runs natively
+	Serial     string   `json:"serial"`     // adb's name for the device, as `adb devices` prints it
+	State      string   `json:"state"`      // adb's state word: "device", "unauthorized", "offline"
+	Model      string   `json:"model"`      // ro.product.model, for people to tell devices apart
+	Android    string   `json:"android"`    // ro.build.version.release, such as "17"
+	SDK        int      `json:"sdk"`        // ro.build.version.sdk, which decides what an install needs
+	ABIs       []string `json:"abis"`       // ro.product.cpu.abilist, in the device's order of preference
+	Supports32 bool     `json:"supports32"` // true when ro.product.cpu.abilist32 is not empty: 32-bit code runs natively
 }
 
 // ApkInfo is what Inspect reads from an app file without changing it.
 type ApkInfo struct {
-	Path        string   // the file that was read: .apk, .apks, .xapk or .apkm
-	Package     string   // the package name, which stays the same after packing
-	Label       string   // the app's name as the launcher shows it (default locale)
-	VersionName string   // the version people read, such as "2.4.1"
-	VersionCode int64    // the version Android compares on update
-	MinSDK      int      // the oldest Android the app accepts
-	TargetSDK   int      // the Android behaviour the app asks for
-	ABIs        []string // native code folders found, such as "armeabi-v7a"
-	Has64       bool     // true when the app already has arm64-v8a code and needs no packing
-	Packed      bool     // true when the file was already packed by this tool
-	Engine      string   // "unity-il2cpp", "unity-mono", "unreal", "cocos2d", "native" or ""
-	Splits      []string // the split APKs of a bundle, base first
-	OBBs        []string // the expansion files a bundle carries
-	SizeBytes   int64    // the size of everything that gets installed
-	IconPNG     []byte   // the launcher icon, when one can be read as PNG
+	Path        string   `json:"path"`             // the file that was read: .apk, .apks, .xapk or .apkm
+	Package     string   `json:"package"`          // the package name, which stays the same after packing
+	Label       string   `json:"label"`            // the app's name as the launcher shows it (default locale)
+	VersionName string   `json:"version_name"`     // the version people read, such as "2.4.1"
+	VersionCode int64    `json:"version_code"`     // the version Android compares on update
+	MinSDK      int      `json:"min_sdk"`          // the oldest Android the app accepts
+	TargetSDK   int      `json:"target_sdk"`       // the Android behaviour the app asks for
+	ABIs        []string `json:"abis"`             // native code folders found, such as "armeabi-v7a"
+	Has64       bool     `json:"has64"`            // true when the app already has arm64-v8a code and needs no packing
+	Packed      bool     `json:"packed"`           // true when the file was already packed by this tool
+	Engine      string   `json:"engine"`           // "unity-il2cpp", "unity-mono", "unreal", "cocos2d", "native" or ""
+	Splits      []string `json:"splits,omitempty"` // the split APKs of a bundle, base first
+	OBBs        []string `json:"obbs,omitempty"`   // the expansion files a bundle carries
+	SizeBytes   int64    `json:"size_bytes"`       // the size of everything that gets installed
+	IconPNG     []byte   `json:"-"`                // the launcher icon, when one can be read as PNG
 }
 
 // Settings are the runtime's switches for one app. Keys are the names below; a value of ""
@@ -54,43 +54,43 @@ const (
 
 // PackOptions says what to pack and how.
 type PackOptions struct {
-	Input    string   // the app file to read
-	Output   string   // where to write the packed file; "" puts it next to the input
-	HostABI  string   // "arm64-v8a" for phones; "x86_64" only for testing on an emulator
-	Settings Settings // written into the packed app
+	Input    string   `json:"input"`              // the app file to read
+	Output   string   `json:"output,omitempty"`   // where to write the packed file; "" puts it next to the input
+	HostABI  string   `json:"host_abi,omitempty"` // "arm64-v8a" for phones; "x86_64" only for testing on an emulator
+	Settings Settings `json:"settings,omitempty"` // written into the packed app
 }
 
 // PackResult describes the packed app.
 type PackResult struct {
-	Output  string   // the file written: an .apk, or an .apks for a bundle
-	Files   []string // every APK inside it, base first, as an install takes them
-	Info    ApkInfo  // the packed app as Inspect would read it
-	Changes []string // one plain line per change made, such as "target SDK 22 raised to 24"
+	Output  string   `json:"output"`  // the file written: an .apk, or an .apks for a bundle
+	Files   []string `json:"files"`   // every APK inside it, base first, as an install takes them
+	Info    ApkInfo  `json:"info"`    // the packed app as Inspect would read it
+	Changes []string `json:"changes"` // one plain line per change made, such as "target SDK 22 raised to 24"
 }
 
 // InstallResult describes an install on a device.
 type InstallResult struct {
-	Pack    PackResult // what was packed and installed
-	Serial  string     // the device it went to
-	Updated bool       // true when an earlier install was updated and its data kept
-	OBBs    []string   // expansion files copied to the device
+	Pack    PackResult `json:"pack"`           // what was packed and installed
+	Serial  string     `json:"serial"`         // the device it went to
+	Updated bool       `json:"updated"`        // true when an earlier install was updated and its data kept
+	OBBs    []string   `json:"obbs,omitempty"` // expansion files copied to the device
 }
 
 // InstalledApp is a packed app found on a device.
 type InstalledApp struct {
-	Package        string   // the package name
-	Label          string   // the app's name
-	VersionName    string   // the app's own version
-	RuntimeVersion string   // the version of this tool that packed it
-	Settings       Settings // the settings in effect: packed ones, with the device's changes over them
+	Package        string   `json:"package"`        // the package name
+	Label          string   `json:"label"`          // the app's name
+	VersionName    string   `json:"version_name"`   // the app's own version
+	RuntimeVersion string   `json:"packer_version"` // the version of this tool that packed it
+	Settings       Settings `json:"settings"`       // the settings in effect: packed ones, with the device's changes over them
 }
 
 // Step reports progress: Name is a short phrase such as "Signing", and Done of Total says
 // how far it is (Total is 0 when the step cannot tell).
 type Step struct {
-	Name  string
-	Done  int64
-	Total int64
+	Name  string `json:"name"`
+	Done  int64  `json:"done"`
+	Total int64  `json:"total"`
 }
 
 // Service is every action. A method returns an error whose text is one plain sentence a

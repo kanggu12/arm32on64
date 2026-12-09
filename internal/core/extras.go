@@ -14,11 +14,11 @@ type Starter interface {
 
 // KeyInfo describes the key packed apps are signed with.
 type KeyInfo struct {
-	Exists      bool      // false until the first pack makes one
-	Fingerprint string    // the certificate's SHA-256, as lowercase hex, as apksigner prints it
-	Algorithm   string    // such as "RSA 3072"
-	Created     time.Time // when it was made or imported
-	Path        string    // where it is kept
+	Exists      bool      `json:"exists"`      // false until the first pack makes one
+	Fingerprint string    `json:"fingerprint"` // the certificate's SHA-256, as lowercase hex, as apksigner prints it
+	Algorithm   string    `json:"algorithm"`   // such as "RSA 3072"
+	Created     time.Time `json:"created"`     // when it was made or imported
+	Path        string    `json:"path"`        // where it is kept
 }
 
 // KeyKeeper shows, exports and imports the signing key. Android updates an app only
