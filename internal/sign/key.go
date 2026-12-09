@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -282,15 +283,9 @@ func sealer(password string, salt []byte, iterations int) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-// Fingerprint returns the SHA-256 of the certificate as Android tools print it.
+// Fingerprint returns the SHA-256 of the certificate as lowercase hex, as apksigner
+// prints it.
 func (k *Key) Fingerprint() string {
 	sum := sha256.Sum256(k.Cert.Raw)
-	out := make([]byte, 0, 95)
-	for i, b := range sum {
-		if i > 0 {
-			out = append(out, ':')
-		}
-		out = append(out, fmt.Sprintf("%02X", b)...)
-	}
-	return string(out)
+	return hex.EncodeToString(sum[:])
 }
