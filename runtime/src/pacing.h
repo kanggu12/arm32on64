@@ -24,6 +24,8 @@ float followed_window_rate();
 // Reads the phone's thermal status for the frame rate's next check. A call into the system: from a
 // thread of its own, every few seconds.
 void pacing_thermal_tick();
+// Called when the app makes a window surface: only those are paced.
+void pacing_window_surface(EGLSurface surface);
 // Called when the app destroys a surface: a new one at the same address starts over.
 void pacing_surface_destroyed(EGLSurface surface);
 // eglSwapBuffers with pacing: the frame is shown a whole number of refreshes after the one before,

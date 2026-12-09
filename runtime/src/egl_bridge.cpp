@@ -150,8 +150,11 @@ std::uint64_t egl_CreateWindowSurface(Thread& t) {
     const EGLint* asked = ptr<const EGLint>(w.u32());
     EGLSurface s = fn ? fn(d, c, static_cast<EGLNativeWindowType>(win), asked) : nullptr;
     if (g_trace) log("trace: eglCreateWindowSurface(window %p) -> %p, error %#x", win, s, host_error());
-    // The window the app renders to: the one asked for the frame rate.
-    if (s) app_window_surface(static_cast<ANativeWindow*>(win));
+    // The window the app renders to: the one asked for the frame rate, and paced.
+    if (s) {
+        app_window_surface(static_cast<ANativeWindow*>(win));
+        pacing_window_surface(s);
+    }
     return put(HandleKind::kEglSurface, s);
 }
 

@@ -72,6 +72,7 @@
 #include <string>
 #include <time.h>
 #include <unistd.h>
+#include <unordered_set>
 #include <vector>
 
 namespace arm32 {
@@ -203,6 +204,9 @@ struct Session {
 // The rates and pacing_active() are atomics, read without it.
 std::mutex g_lock;
 Pacer g_pacer;
+// The app's window surfaces: the only ones paced. A pbuffer has no window to time, and Android's
+// eglPresentationTimeANDROID dereferences a pbuffer's missing window (a crash on Android 11).
+std::unordered_set<EGLSurface> g_windows;
 Session g_session;
 std::atomic<Nanos> g_active_until{0};
 // The swap interval the app last asked for (EGL's default until it asks), and the one in place for
@@ -323,10 +327,16 @@ EGLint pacing_swap_interval(EGLint asked) {
     return paced > 0 ? paced : asked;
 }
 
+void pacing_window_surface(EGLSurface s) {
+    std::lock_guard<std::mutex> lock(g_lock);
+    g_windows.insert(s);
+}
+
 void pacing_surface_destroyed(EGLSurface s) {
     // A new surface may get the same address; its window starts with timestamps off again, and
     // with the swap interval the app asks for.
     std::lock_guard<std::mutex> lock(g_lock);
+    g_windows.erase(s);
     if (g_pacer.surface == s) {
         g_pacer.surface = nullptr;
         g_paced_interval.store(0, std::memory_order_relaxed);
@@ -357,6 +367,11 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
     const bool follow = frame_rate_follows_display() && e.compositor_timing;
     if (!pace && !count && !follow) return e.swap(d, s);
     std::unique_lock<std::mutex> lock(g_lock);
+    // Not a window (a pbuffer): out as it is.
+    if (!g_windows.count(s)) {
+        lock.unlock();
+        return e.swap(d, s);
+    }
     Pacer& p = g_pacer;
     const Nanos now = now_ns();
     // One surface is paced: the window. Another one swapped meanwhile (a second surface, another

@@ -37,7 +37,7 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
 - **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
-  short or the phone runs hot.
+  short or the phone runs hot. Only window surfaces are paced.
 - **Diagnostics** (`src/diag.cpp`, `src/log.cpp`): performance counters every five seconds, a dump of every guest
   thread when frames stop, and a session log in the app's report folder.
 
