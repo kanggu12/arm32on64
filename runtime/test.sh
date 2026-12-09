@@ -1,0 +1,183 @@
+#!/bin/sh
+# Runs the runtime's tests: the guest test programs through the runner, the app bridge, the JNI test in ART with the
+# settings and the report folder, and the benchmark against native code.
+#
+#   runtime/test.sh          on a device or emulator over adb (build first: runtime/build.sh <its ABI>)
+#   runtime/test.sh linux    on this machine, in the build's container (build first: runtime/build.sh linux); no JNI test
+#   runtime/test.sh host     the host unit tests (tests/host), built with this machine's c++ (CXX)
+#
+# adb is ADB (default adb); it picks the device and its server as it always does (ANDROID_SERIAL,
+# ANDROID_ADB_SERVER_PORT). SIGNAL_RUNS (default 5) is how many times the signal test runs: thread handshakes are where
+# timing bugs show, and they show rarely. Exits 1 when a test failed.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+out=$(dirname "$here")/build/runtime
+
+if [ "${1:-}" = host ]; then
+    # Each test is one file with the sources it checks; it prints ALL CHECKS PASSED, or what failed.
+    mkdir -p "$out/host"
+    status=0
+    # Each test, a colon, and the source file it checks beside its own (none for a header's test).
+    for t in follow_test:src/follow.cpp shadow_cache_test:; do
+        name=${t%%:*}
+        src=${t#*:}
+        [ -n "$src" ] && src=$here/$src
+        # shellcheck disable=SC2086 # src is one path or nothing
+        ${CXX:-c++} -std=c++20 -O1 -Wall -Wextra -I"$here/src" -o "$out/host/$name" "$here/tests/host/$name.cpp" $src
+        if "$out/host/$name" > "$out/host/$name.log"; then
+            echo "PASS $name ($(grep " checks$" "$out/host/$name.log"))"
+        else
+            echo "FAIL $name"
+            sed 's/^/    /' "$out/host/$name.log"
+            status=1
+        fi
+    done
+    exit $status
+fi
+runs=${SIGNAL_RUNS:-5}
+mode=adb
+[ "${1:-}" = linux ] && mode=linux
+
+# The Linux runner runs in a container of its own: a new PID namespace keeps thread ids below 65536, which Android 6's C
+# library needs (its recursive mutexes keep the holding thread's id in 16 bits, and a host whose pid_max is larger, as
+# systemd sets it, gives ids that do not fit: the guest then waits on its own lock forever).
+if [ "$mode" = linux ] && [ -z "${ARM32ON64_IN_CONTAINER:-}" ]; then
+    repo=$(dirname "$here")
+    exec docker run --rm --name "a32o64-runtime-test-$$" --platform linux/amd64 -u "$(id -u):$(id -g)" \
+        -e ARM32ON64_IN_CONTAINER=1 -e SIGNAL_RUNS="$runs" -v "$repo:/r" -w /r arm32on64-runtime-dev:local sh /r/runtime/test.sh linux
+fi
+adb=${ADB:-adb}
+failed=0
+passed=0
+
+# Where the runner, the guest system and the test programs are, as the runner sees them, and a command run there.
+if [ "$mode" = linux ]; then
+    runner=$out/linux/arm32run
+    [ -x "$runner" ] || { echo "no runner for this machine; run runtime/build.sh linux" >&2; exit 1; }
+    dir=$out/guest
+    sysroot=$out/sysroot
+    native=$out/linux/bench-native
+    on() { (cd "$dir" && sh -c "$1" 2>&1) || true; }
+else
+    dir=/data/local/tmp/arm32on64
+    sysroot=$dir/sysroot
+    abi=$($adb shell getprop ro.product.cpu.abi | tr -d '\r')
+    runner=$out/$abi/arm32run
+    [ -f "$runner" ] || { echo "no runner for $abi; run runtime/build.sh $abi" >&2; exit 1; }
+    native=$dir/bench-native
+    on() { $adb shell "cd $dir && $1 2>&1" | tr -d '\r' || true; }
+    $adb shell "rm -rf $dir && mkdir -p $dir/sysroot"
+    $adb push -q "$out/sysroot/." "$dir/sysroot/"
+    $adb push -q "$runner" "$dir/arm32run"
+    $adb push -q "$out/guest/." "$dir/"
+    $adb push -q "$out/$abi/bench-native" "$dir/bench-native"
+    $adb shell "chmod 755 $dir/arm32run $dir/bench-native"
+    runner=$dir/arm32run
+fi
+
+# One result: PASS, or FAIL with the output indented under it.
+result() {
+    if [ "$1" = 0 ]; then
+        echo "PASS $2"
+        passed=$((passed + 1))
+    else
+        echo "FAIL $2"
+        printf '%s\n' "$3" | sed 's/^/    /'
+        failed=1
+    fi
+}
+
+# The guest test programs, each to its "ALL CHECKS PASSED". The time zones need the phone's own file: the Linux runner
+# has none (the guest keeps to GMT there), so zones runs over adb only.
+tests="basic"
+i=0
+while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
+tests="$tests interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
+[ "$mode" = adb ] && tests="$tests zones"
+for test in $tests "dl $dir/libplugin.so"; do
+    text=$(on "$runner --sysroot $sysroot $dir/$test")
+    echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result $code "${test%% *}" "$text"
+done
+echo "signals ran $runs times"
+
+# With fastmem, a store into a PROT_NONE page (a thread's stack guard) must still fault: the
+# runtime ends the process there, so the line after the store never prints.
+text=$(on "$runner --sysroot $sysroot --fastmem $dir/guard")
+echo "$text" | grep -q "touching a PROT_NONE page" && ! echo "$text" | grep -q "did not fault" && code=0 || code=1
+result $code guard "$text"
+
+# The app bridge: four host threads become guest threads and call into a guest library.
+text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
+[ "$(echo "$text" | grep -c 'returned 1005')" = 4 ] && code=0 || code=1
+result $code bridge "$text"
+# Eight host threads become guest threads, 5 ms apart, while the ones already running create and
+# join guest threads: every clone must run its own start routine, none may land on a host thread
+# that waits for a guest thread. Each guest thread ends with its host thread.
+text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_spawn --threads 8 --stagger 5 100")
+[ "$(echo "$text" | grep -c 'returned 100$')" = 8 ] && code=0 || code=1
+result $code bridge-spawn "$text"
+
+if [ "$mode" = adb ]; then
+    # JNI in ART: an app-style library folder (runtime, proxy, guest files under their prefixes, the settings file) and a
+    # Java test run with app_process under a package's name, so that the runtime finds that package's settings and
+    # report folder as in an app.
+    app=$dir/app
+    package=com.example.arm32on64test
+    reports=/sdcard/Android/data/$package/files/arm32on64
+    $adb shell "rm -rf $app && mkdir -p $app"
+    $adb push -q "$out/$abi/libarm32.so" "$app/libarm32.so"
+    $adb push -q "$out/$abi/libarm32proxy.so" "$app/libjnitest.so"
+    $adb push -q "$out/sysroot/bin/linker" "$app/libarm32s-linker.so"
+    for f in "$out"/sysroot/lib/*.so; do $adb push -q "$f" "$app/libarm32s-$(basename "$f")"; done
+    $adb push -q "$out/guest/arm32-agent" "$app/libarm32s-arm32-agent.so"
+    $adb push -q "$out/guest/libarm32g-libjnitest.so" "$app/"
+    $adb push -q "$out/guest/libplugin.so" "$app/libarm32g-libplugin.so"
+    $adb push -q "$out/guest/jnitest.dex" "$app/test.dex"
+    # A settings file as a packer writes one, with a comment and spaces around a value.
+    $adb shell "printf 'stats=on\n# a comment\n unityfps = auto \n' > $app/libarm32on64-settings.so"
+    # Android 11 and later keep the shell user out of other apps' data folders: there the report folder can be made
+    # only as root (adb root, on an emulator or a debug build), and without it the report check is skipped.
+    $adb shell "rm -rf /sdcard/Android/data/$package; mkdir -p $reports" 2>/dev/null && can_report=1 || can_report=0
+    jni() { $adb shell "app_process -cp $app/test.dex /system/bin --nice-name=$package Arm32JniTest $app 2>&1" | tr -d '\r' || true; }
+    text=$(jni)
+    echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result $code jni "$text"
+    # The file's settings, read as written.
+    echo "$text" | grep -q "arm32: settings: unityfps=auto (file), stats=on (file)" && code=0 || code=1
+    result $code settings-file "$(echo "$text" | grep 'settings:' || echo 'no settings line')"
+    # The app's own property comes before the file, the device-wide one after the app's.
+    $adb shell "setprop debug.arm32on64.$package.stats off; setprop debug.arm32on64.stats on; setprop debug.arm32on64.trace on"
+    text=$(jni)
+    $adb shell "setprop debug.arm32on64.$package.stats ''; setprop debug.arm32on64.stats ''; setprop debug.arm32on64.trace ''"
+    echo "$text" | grep -q "arm32: settings: unityfps=auto (file), stats=off (app), trace=on (device)" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result $code settings-properties "$(echo "$text" | grep 'settings:' || echo 'no settings line')"
+    if [ "$can_report" = 1 ]; then
+        # Two more sessions: four in all, of which the report folder keeps the last three, each starting with the header.
+        jni >/dev/null
+        jni >/dev/null
+        sessions=$($adb shell "ls $reports" | tr -d '\r' | grep -c '^session-.*\.log$' || true)
+        header=$($adb shell "head -n 1 \$(ls -d $reports/session-*.log | tail -n 1)" | tr -d '\r')
+        lines=$($adb shell "cat $reports/session-*.log | wc -l" | tr -d '\r ')
+        [ "$sessions" = 3 ] && echo "$header" | grep -q "^arm32on64 runtime " && [ "$lines" -gt 10 ] && code=0 || code=1
+        result $code reports "$sessions sessions kept, $lines lines; header: $header"
+        $adb shell "rm -rf /sdcard/Android/data/$package"
+    else
+        echo "SKIP reports (the shell user may not make $reports; adb root first)"
+    fi
+fi
+
+# The benchmark, translated against native, and each line's ratio (guest time over native time).
+guest=$(on "$runner --sysroot $sysroot $dir/bench")
+host=$(on "$native")
+echo "bench (guest / native):"
+for name in sieve matmul memcpy atomic clock shared neon; do
+    # Each line's name, then its number (seconds or nanoseconds; the same unit in both runs).
+    g=$(echo "$guest" | awk -v k=$name '$1 == k { print $2; exit }')
+    n=$(echo "$host" | awk -v k=$name '$1 == k { print $2; exit }')
+    awk -v k=$name -v g="${g:-0}" -v n="${n:-0}" 'BEGIN { if (g > 0 && n > 0) printf "  %-7s guest %9.3f  native %9.3f  x%.2f\n", k, g, n, g / n; else printf "  %-7s missing\n", k }'
+done
+
+echo "$passed passed"
+[ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
+exit $failed
