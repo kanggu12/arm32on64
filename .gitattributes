@@ -1,0 +1,11 @@
+# Every text file keeps LF line ends, a Windows checkout included: the shell scripts run in
+# containers and on Linux runners, the tests read sources and fixtures byte for byte, and
+# the installers a release carries are written from these files.
+* text=auto eol=lf
+# Built files kept in the repository: never touched as text.
+*.dex binary
+*.apk binary
+*.so binary
+*.bin binary
+*.arsc binary
+*.png binary
