@@ -5,9 +5,12 @@ package apk
 
 import (
 	"archive/zip"
+	"bytes"
+	"compress/flate"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -84,17 +87,21 @@ func (in *Input) Close() error {
 func Open(file string) (*Input, error) {
 	f, err := os.Open(file)
 	if err != nil {
-		return nil, err
+		return nil, openError(file, err)
 	}
 	st, err := f.Stat()
 	if err != nil {
 		f.Close()
-		return nil, err
+		return nil, openError(file, err)
+	}
+	if st.IsDir() {
+		f.Close()
+		return nil, fmt.Errorf("%s is a folder: give the app file in it", file)
 	}
 	z, err := zip.NewReader(f, st.Size())
 	if err != nil {
-		f.Close()
-		return nil, fmt.Errorf("%s is not an APK or a bundle of APKs: %w", filepath.Base(file), err)
+		defer f.Close()
+		return nil, notZip(f, file, st.Size(), err)
 	}
 	in := &Input{Path: file, closers: []io.Closer{f}}
 	// A plain APK has its manifest at the top.
@@ -102,7 +109,7 @@ func Open(file string) (*Input, error) {
 		a, err := readAPK(filepath.Base(file), z, st.Size())
 		if err != nil {
 			in.Close()
-			return nil, err
+			return nil, Damaged(file, err)
 		}
 		in.APKs = []*APK{a}
 		in.OBBs = obbsBeside(file, a.Info.Package)
@@ -110,9 +117,59 @@ func Open(file string) (*Input, error) {
 	}
 	if err := in.openBundle(f, z); err != nil {
 		in.Close()
-		return nil, err
+		return nil, Damaged(file, err)
 	}
 	return in, nil
+}
+
+// openError says in one sentence why an app file cannot be opened, and what to do.
+func openError(file string, err error) error {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("there is no file %s: check its name and folder", file)
+	case errors.Is(err, fs.ErrPermission):
+		return fmt.Errorf("%s may not be read by this user: make it readable, or copy it somewhere you can read", file)
+	}
+	return fmt.Errorf("%s cannot be read (%v): copy it somewhere else and try again", file, cause(err))
+}
+
+// cause is the reason inside a file error, without the operation and path the message
+// names in its own words.
+func cause(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}
+
+// notZip says what a file that is not a readable zip is: empty, a zip cut short or
+// damaged (a download that stopped, mostly), or something else than an app file.
+func notZip(f *os.File, file string, size int64, err error) error {
+	name := filepath.Base(file)
+	if size == 0 {
+		return fmt.Errorf("%s is empty: download it again", name)
+	}
+	// A zip starts with a file header; one that has it but no directory at its end was
+	// cut short.
+	head := make([]byte, 4)
+	if _, rerr := f.ReadAt(head, 0); rerr == nil && bytes.Equal(head, []byte("PK\x03\x04")) {
+		return fmt.Errorf("%s is cut short or damaged (%v): download it again", name, err)
+	}
+	return fmt.Errorf("%s is not an app file: arm32on64 takes .apk, .xapk, .apks and .apkm files", name)
+}
+
+// Damaged gives an error from reading an app file's contents, a checksum or data that
+// cannot be unpacked, in words that say the file is damaged, and passes others through.
+func Damaged(file string, err error) error {
+	var corrupt flate.CorruptInputError
+	if errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrChecksum) || errors.Is(err, zip.ErrAlgorithm) ||
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &corrupt) {
+		name := filepath.Base(file)
+		// The file's name once, though the reader that failed may have named it too.
+		return fmt.Errorf("%s is damaged (%s): download it again", name, strings.TrimPrefix(err.Error(), name+": "))
+	}
+	return err
 }
 
 // find returns the entry with that exact name, or nil.

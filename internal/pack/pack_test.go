@@ -390,3 +390,30 @@ func TestRaiseTargetOff(t *testing.T) {
 		t.Fatal("a target that was not raised is marked as raised")
 	}
 }
+
+// TestDamagedInput says the app file is damaged when an entry's data does not match its
+// checksum, and leaves nothing behind.
+func TestDamagedInput(t *testing.T) {
+	dir := t.TempDir()
+	in := sampleAPK(t, dir)
+	data := read(t, in)
+	// libmain.so is stored: change a byte of its data, and its checksum no longer matches.
+	i := bytes.Index(data, libMain[:20])
+	if i < 0 {
+		t.Fatal("no stored library in the sample")
+	}
+	data[i+100] ^= 0xff
+	if err := os.WriteFile(in, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := options(t, in)
+	o.Output = filepath.Join(dir, "out.apk")
+	_, err := Pack(context.Background(), o)
+	if err == nil || !strings.Contains(err.Error(), "sample.apk is damaged (") || !strings.HasSuffix(err.Error(), "download it again") {
+		t.Fatalf("%v", err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("left behind: %v", entries)
+	}
+}

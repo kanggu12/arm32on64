@@ -103,8 +103,15 @@ type plan struct {
 	changes  []string // what was changed, in words
 }
 
-// Pack writes the packed app.
+// Pack writes the packed app. An app file whose contents cannot be read says it is
+// damaged, whichever entry that is found in.
 func Pack(ctx context.Context, o Options) (Result, error) {
+	res, err := packApp(ctx, o)
+	return res, apk.Damaged(o.Input, err)
+}
+
+// packApp is Pack.
+func packApp(ctx context.Context, o Options) (Result, error) {
 	if o.HostABI == "" {
 		o.HostABI = "arm64-v8a"
 	}
