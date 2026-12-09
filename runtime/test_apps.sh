@@ -1,7 +1,8 @@
 #!/bin/sh
 # Packs the repository's GLES test app (tests/apps/gles: a NativeActivity with the NDK's native app glue) with this
-# runtime and runs it on the device adb sees: it has to start, draw frames, take touches, and stop drawing in the
-# background and draw again when it comes back.
+# runtime and runs it on the device adb sees: it has to start, draw frames, take touches, stop drawing in the
+# background and draw again when it comes back, and draw the performance overlay (hud) cheaply and without changing
+# the app's GL state.
 #
 #   runtime/test_apps.sh     (build first: runtime/bundle.sh and tests/apps/build.sh; needs Go for the packer)
 #
@@ -93,6 +94,27 @@ crashes=$($adb logcat -d -T "$t0" -b crash | tr -d '\r' | grep -c "$package" || 
 $adb shell pidof $package >/dev/null && [ "$crashes" = 0 ] && code=0 || code=1
 result $code alive "$crashes crash lines"
 $adb shell am force-stop $package
+
+# The performance overlay, set for the app as properties (cleared again on the way out): drawn every frame, costing
+# under 0.3 ms a frame on the swapping thread (the stats line every 600 frames; the second one, past the first frame's
+# set-up, counts), and with the test aid hudcheck the GL state the overlay keeps equal to the driver's before and after
+# every frame.
+props=debug.arm32on64.$package
+clear_props() { $adb shell "setprop $props.hud ''; setprop $props.stats ''; setprop $props.hudcheck ''" >/dev/null 2>&1 || true; }
+trap clear_props EXIT
+$adb shell "setprop $props.hud on; setprop $props.stats on; setprop $props.hudcheck on"
+t4=$(now)
+$adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
+sleep 22
+renderer=$(log_since "$t4" | grep "arm32: hud: drawing with" | tail -n 1 | sed 's/.*drawing with //')
+checks=$(log_since "$t4" | grep -c "arm32: hud: state check: 600 frames, 0 with the copy unlike the driver's state before drawing, 0 after$" || true)
+unlike=$(log_since "$t4" | grep "arm32: hud: state check:" | grep -v -c ": 600 frames, 0 with .* 0 after$" || true)
+cost=$(log_since "$t4" | grep "stats: hud " | sed -n 's/.*stats: hud \([0-9.]*\) ms.*/\1/p' | tail -n 1)
+$adb shell am force-stop $package
+clear_props
+[ -n "$renderer" ] && [ "$checks" -ge 2 ] && [ "$unlike" = 0 ] && awk -v c="$cost" 'BEGIN { exit !(c != "" && c < 0.3) }' && code=0 || code=1
+result $code hud "$(log_since "$t4" | grep -E "hud" | tail -n 6)"
+echo "    $cost ms a frame, $checks state checks of 600 frames matched, on $renderer"
 
 echo "$passed passed"
 [ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"

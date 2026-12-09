@@ -9,6 +9,7 @@
 // ANativeActivity_onCreate, which does the same with the 32-bit library's. The settings the app
 // was packed with are libarm32on64-settings.so beside them (settings.h).
 #include "gl_bridge.h"
+#include "hud.h"
 #include "jni_bridge.h"
 #include "native_activity.h"
 #include "settings.h"
@@ -85,8 +86,6 @@ bool start(JavaVM* vm, const std::string& self) {
             log("arm32: accuracy: fastmem %s, fast NEON %s, fast atomics %s, FPSCR flags %s", g.proc.fastmem ? "on" : "off",
                 g.proc.fast_neon ? "on" : "off", g.proc.fast_atomics ? "on" : "off", g.proc.fp_flags ? "exact" : "ignored");
         }
-        // The heads-up display is not drawn by this version of the runtime: said once, so that a report shows it.
-        if (setting_on("hud", false)) log("arm32: hud: not available in this runtime version; the setting is ignored");
         std::string error;
         g_started = g.start(g_dir, "/system/bin/arm32-agent",
                             {"PATH=/system/bin", "ANDROID_ROOT=/system", "ANDROID_DATA=/data", "LD_LIBRARY_PATH=/arm32/lib"}, error);
@@ -106,7 +105,11 @@ bool start(JavaVM* vm, const std::string& self) {
         start_diagnostics(g.proc);
         // The watch thread (Unity's focus, the phone's temperature); here FindClass still sees the app's classes.
         JNIEnv* env = nullptr;
-        if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) focus_watch_start(vm, env);
+        if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) {
+            focus_watch_start(vm, env);
+            // The overlay's display density, read here on a Java thread before the app's first frame.
+            hud_init(env);
+        }
     });
     return g_started;
 }

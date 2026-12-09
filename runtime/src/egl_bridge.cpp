@@ -2,6 +2,7 @@
 // are host pointers, so the guest holds 32-bit handles; strings are copied into guest memory.
 #include "egl_numbers.h"
 #include "gl_bridge.h"
+#include "hud.h"
 #include "pacing.h"
 #include "unity.h"
 
@@ -253,7 +254,10 @@ std::uint64_t egl_CreateContext(Thread& t) {
     void* share = ctx(w.u32());
     const EGLint* asked = ptr<const EGLint>(w.u32());
     if (!fn) return 0;
-    return put(HandleKind::kEglContext, fn(d, c, share, asked));
+    EGLContext made = fn(d, c, share, asked);
+    // The overlay starts over in it (setting hud).
+    hud_context_created(made);
+    return put(HandleKind::kEglContext, made);
 }
 
 std::uint64_t egl_DestroyContext(Thread& t) {
@@ -274,6 +278,8 @@ std::uint64_t egl_MakeCurrent(Thread& t) {
     void* read = srf(w.u32());
     void* context = ctx(w.u32());
     EGLBoolean ok = fn ? fn(d, draw, read, context) : EGL_FALSE;
+    // The overlay follows the app's state in the thread's current context (setting hud).
+    if (ok) hud_context_current(context);
     if (g_trace) log("trace: eglMakeCurrent(draw %p, ctx %p) on %d -> %d", draw, context, t.tid, ok);
     return ok;
 }
@@ -309,6 +315,8 @@ std::uint64_t egl_SwapBuffers(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     void* s = srf(w.u32());
+    // The overlay goes into the frame before it is handed over (setting hud).
+    hud_before_swap(d, s);
     EGLBoolean ok = paced_swap(d, s);
     note_frame();
     unsigned n = static_cast<unsigned>(g_frames.load());
@@ -346,7 +354,10 @@ std::uint64_t egl_QueryAPI(Thread&) {
 
 std::uint64_t egl_ReleaseThread(Thread&) {
     FN(EGLBoolean (*)(), eglReleaseThread);
-    return fn ? fn() : EGL_TRUE;
+    EGLBoolean ok = fn ? fn() : EGL_TRUE;
+    // No context current on the thread after it (setting hud).
+    if (ok) hud_context_current(EGL_NO_CONTEXT);
+    return ok;
 }
 
 std::uint64_t egl_WaitClient(Thread&) {

@@ -38,6 +38,12 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
   short or the phone runs hot. Only window surfaces are paced.
+- **Overlay** (`src/hud.cpp`, `src/hud_layout.cpp`): with `hud` on, a small box at the top left of the app's own frame,
+  drawn just before each swap: the frame rate and mean frame time, the frame times of the last two seconds (a column
+  every 21 ms, amber where a frame took more than half again the target), and the process's CPU use. It sizes itself
+  by the display's density and keeps clear of the status bar and a camera cut-out. It draws with the app's context and
+  sets back every piece of GL state it changes; it knows that state from the app's own GL calls (the bridge reports
+  those that change it) rather than asking the driver each frame, since a `glGet` waits for the GPU on some drivers.
 - **Diagnostics** (`src/diag.cpp`, `src/log.cpp`): performance counters every five seconds, a dump of every guest
   thread when frames stop, and a session log in the app's report folder.
 
@@ -62,14 +68,15 @@ properties are gone after the phone restarts, saved settings are not.
 | `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
-| `hud` | `on`, `off` | `off` | Reserved: this version draws nothing and logs that the setting is ignored |
+| `hud` | `on`, `off` | `off` | Draw the performance overlay (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), lock-free exclusives and the ignored FPSCR flags |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
 
 Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
-speed-up off alone), `adpf` (`off` leaves the performance hints out) and `slowframe` (milliseconds added to every frame,
-to try the frame rate's steps down).
+speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
+to try the frame rate's steps down) and `hudcheck` (`on`, with `hud`: compare the GL state the overlay keeps with the
+driver's before and after every frame, and log the count every 600 frames).
 
 ## Reports
 
@@ -105,10 +112,12 @@ runtime/test_apps.sh            # the packed GLES test app on that device (tests
 
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
 memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run with app_process
-under a package name) with the settings file, the properties and the report folder, and the benchmark against the same
-code built natively, with each line's ratio. `test_apps.sh` packs the repository's NativeActivity test app with
-this runtime, installs it, and checks that it draws, takes a tap and a swipe, stops drawing in the background and
-draws again when it comes back.
+under a package name) with the settings file, the properties, the saved settings, the report folder and the overlay
+on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the benchmark against the same
+code built natively, with each line's ratio. `test_apps.sh` packs the repository's NativeActivity test app with this
+runtime, installs it, and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws
+again when it comes back, and draws the overlay in under 0.3 ms a frame with its copy of the GL state equal to the
+driver's (`hudcheck`).
 
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
 must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that

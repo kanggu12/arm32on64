@@ -16,6 +16,7 @@
 
 jint media_gl(JNIEnv* e, jclass c);
 jint media_audio(JNIEnv* e, jclass c, jint want);
+jint media_hud(JNIEnv* e, jclass c);
 
 static JavaVM* vm;
 static jclass test_class;
@@ -296,6 +297,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"threads", "(I)I", (void*)threads},
         {"gl", "()I", (void*)media_gl},
         {"audio", "(I)I", (void*)media_audio},
+        {"hud", "()I", (void*)media_hud},
         {"prepareSignal", "()V", (void*)prepare_signal},
         {"signalPrepared", "(I)I", (void*)signal_prepared},
         {"stackCheck", "()I", (void*)stack_check},

@@ -2,6 +2,7 @@
 // argument conversion: strings returned to the guest, mapped buffers, sync objects, arrays of
 // string pointers, debug callbacks and EGL images.
 #include "gl_bridge.h"
+#include "hud.h"
 
 #include <algorithm>
 #include <dlfcn.h>
@@ -383,6 +384,8 @@ std::uint64_t gl_special_glDeleteBuffers(Thread& t) {
         if (it != active.end()) forget(it);
     }
     if (fn) fn(n, names);
+    // The performance overlay keeps the array buffer binding, which a deleted buffer leaves (gen_gl.py, WATCHED).
+    if (fn && g_gl_watch) watch_glDeleteBuffers(n, names);
     return 0;
 }
 

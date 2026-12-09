@@ -1,7 +1,9 @@
 // Exercises the arm32 JNI bridge from ART: native methods implemented in a 32-bit library,
 // called from Java with every kind of argument, calling back into Java.
 //
-//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so>
+//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud]
+//
+// With "hud", only the performance overlay's check, for a run with the setting hud on.
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -30,6 +32,7 @@ public class Arm32JniTest {
     static native int threads(int n);
     static native int gl();
     static native int audio(int callbacks);
+    static native int hud();
     static native void prepareSignal();
     static native int signalPrepared(int tid);
     static native int stackCheck();
@@ -53,6 +56,15 @@ public class Arm32JniTest {
     public static void main(String[] args) {
         System.load(args[0] + "/libarm32.so");
         System.load(args[0] + "/libjnitest.so");
+        if (args.length > 1 && args[1].equals("hud")) {
+            int h = hud();
+            check("overlay drawn into a pbuffer frame", (h & 1) != 0);
+            check("GL state as set before the swap, the overlay drawn in between", (h & 2) != 0);
+            check("the same after other calls for that state", (h & 4) != 0);
+            check("no GL error from the overlay", (h & 8) != 0);
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
         check("int arguments", add(2, 3) == 5);
         long want = 1 + (2L << 33) + 3 + (long) 4.5 + (long) 5.25f + (-6L) + (-7) + (-8) + 'A' + 1;
         check("ten mixed arguments", mix(1, 2L << 33, 3, 4.5, 5.25f, -6L, (byte) -7, (short) -8, 'A', true) == want);

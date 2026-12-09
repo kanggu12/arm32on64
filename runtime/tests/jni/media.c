@@ -169,6 +169,119 @@ jint media_gl(JNIEnv* e, jclass c) {
     return ok;
 }
 
+// The state the performance overlay changes, as glGet reads it, against what the app set.
+struct state {
+    GLint program, array_buffer, vao, framebuffer, viewport[4], src_rgb, dst_rgb, src_alpha, dst_alpha, eq_rgb, eq_alpha;
+    GLboolean scissor, blend, depth, stencil, cull, coverage, discard, mask[4];
+};
+
+static void read_state(struct state* s) {
+    memset(s, 0, sizeof *s);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &s->program);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &s->array_buffer);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &s->vao);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &s->framebuffer);
+    glGetIntegerv(GL_VIEWPORT, s->viewport);
+    glGetIntegerv(GL_BLEND_SRC_RGB, &s->src_rgb);
+    glGetIntegerv(GL_BLEND_DST_RGB, &s->dst_rgb);
+    glGetIntegerv(GL_BLEND_SRC_ALPHA, &s->src_alpha);
+    glGetIntegerv(GL_BLEND_DST_ALPHA, &s->dst_alpha);
+    glGetIntegerv(GL_BLEND_EQUATION_RGB, &s->eq_rgb);
+    glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &s->eq_alpha);
+    s->scissor = glIsEnabled(GL_SCISSOR_TEST);
+    s->blend = glIsEnabled(GL_BLEND);
+    s->depth = glIsEnabled(GL_DEPTH_TEST);
+    s->stencil = glIsEnabled(GL_STENCIL_TEST);
+    s->cull = glIsEnabled(GL_CULL_FACE);
+    s->coverage = glIsEnabled(GL_SAMPLE_COVERAGE);
+    s->discard = glIsEnabled(GL_RASTERIZER_DISCARD);
+    glGetBooleanv(GL_COLOR_WRITEMASK, s->mask);
+}
+
+// The performance overlay (setting hud) on a pbuffer: it draws into the frame at the swap, and leaves every piece of
+// the state it changes as the app set it, through calls of every kind the runtime follows. Bit per check, 15 when all
+// pass; run with hud=on (Arm32JniTest hud).
+jint media_hud(JNIEnv* e, jclass c) {
+    (void)e, (void)c;
+    int ok = 0;
+    EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    eglInitialize(d, NULL, NULL);
+    EGLint attrs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_RED_SIZE, 8,
+                      EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 16, EGL_STENCIL_SIZE, 8, EGL_NONE};
+    EGLConfig cfg;
+    EGLint n = 0;
+    eglChooseConfig(d, attrs, &cfg, 1, &n);
+    EGLint pb[] = {EGL_WIDTH, 512, EGL_HEIGHT, 512, EGL_NONE};
+    EGLSurface s = n == 1 ? eglCreatePbufferSurface(d, cfg, pb) : EGL_NO_SURFACE;
+    EGLint ctx_attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    EGLContext ctx = n == 1 ? eglCreateContext(d, cfg, EGL_NO_CONTEXT, ctx_attrs) : EGL_NO_CONTEXT;
+    if (!s || !ctx || !eglMakeCurrent(d, s, s, ctx)) return 0;
+    // A white frame, swapped: the overlay's dark box covers part of it (1).
+    glClearColor(1, 1, 1, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    eglSwapBuffers(d, s);
+    static unsigned char px[512 * 512 * 4];
+    glReadPixels(0, 0, 512, 512, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    int dark = 0;
+    for (int i = 0; i < 512 * 512; i++) dark += px[i * 4] < 128 && px[i * 4 + 3] == 255;
+    if (dark > 1000) ok |= 1;
+    // State of every kind the overlay changes, set after it has read the context once: it knows it from these calls.
+    const char* vs[] = {"attribute vec2 p;\n", "void main() { gl_Position = vec4(p, 0.0, 1.0); }\n"};
+    const char* fs[] = {"precision mediump float;\n", "void main() { gl_FragColor = vec4(1.0); }\n"};
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, shader(GL_VERTEX_SHADER, vs, 2));
+    glAttachShader(prog, shader(GL_FRAGMENT_SHADER, fs, 2));
+    glLinkProgram(prog);
+    GLuint vbo[2], vao, fbo, rb;
+    glGenBuffers(2, vbo);
+    glGenVertexArrays(1, &vao);
+    glGenFramebuffers(1, &fbo);
+    glGenRenderbuffers(1, &rb);
+    glBindRenderbuffer(GL_RENDERBUFFER, rb);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 64, 64);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb);
+    glUseProgram(prog);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo[0]);
+    glViewport(3, 4, 50, 60);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_STENCIL_TEST);
+    glEnable(GL_CULL_FACE);
+    glEnable(GL_SAMPLE_COVERAGE);
+    glDisable(GL_BLEND);
+    glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_DST_ALPHA, GL_ONE_MINUS_SRC_COLOR);
+    glBlendEquationSeparate(GL_FUNC_SUBTRACT, GL_MAX);
+    glColorMask(GL_TRUE, GL_FALSE, GL_TRUE, GL_FALSE);
+    struct state want, got;
+    read_state(&want);
+    eglSwapBuffers(d, s);
+    read_state(&got);
+    if (!memcmp(&want, &got, sizeof want)) ok |= 2;
+    // Other calls for the same state: single blend function and equation, a deleted bound buffer and vertex array (both
+    // unbind), the default framebuffer, rasterizer discard on, blending on.
+    glBlendFunc(GL_SRC_COLOR, GL_ONE);
+    glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+    glEnable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_RASTERIZER_DISCARD);
+    glDeleteBuffers(1, &vbo[0]);
+    glDeleteVertexArrays(1, &vao);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glColorMask(GL_FALSE, GL_TRUE, GL_FALSE, GL_TRUE);
+    read_state(&want);
+    eglSwapBuffers(d, s);
+    read_state(&got);
+    if (!memcmp(&want, &got, sizeof want) && want.array_buffer == 0 && want.vao == 0) ok |= 4;
+    // And the overlay leaves the app's error flag alone: nothing set by the swaps.
+    if (glGetError() == GL_NO_ERROR) ok |= 8;
+    eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroyContext(d, ctx);
+    eglDestroySurface(d, s);
+    return ok;
+}
+
 static volatile int callbacks = 0;
 static short buffers[2][480];  // silence
 

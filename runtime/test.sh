@@ -139,7 +139,8 @@ if [ "$mode" = adb ]; then
     # Android 11 and later keep the shell user out of other apps' data folders: there the report folder can be made
     # only as root (adb root, on an emulator or a debug build), and without it the report check is skipped.
     $adb shell "rm -rf /sdcard/Android/data/$package; mkdir -p $reports" 2>/dev/null && can_report=1 || can_report=0
-    jni() { $adb shell "app_process -cp $app/test.dex /system/bin --nice-name=$package Arm32JniTest $app 2>&1" | tr -d '\r' || true; }
+    # An argument picks one part of the test (Arm32JniTest.java).
+    jni() { $adb shell "app_process -cp $app/test.dex /system/bin --nice-name=$package Arm32JniTest $app ${1:-} 2>&1" | tr -d '\r' || true; }
     text=$(jni)
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result $code jni "$text"
@@ -164,6 +165,12 @@ if [ "$mode" = adb ]; then
     else
         echo "SKIP settings-saved (the shell user may not write $saved; adb root first)"
     fi
+    # The performance overlay on a pbuffer: drawn at the swap, and the app's GL state left as the app set it.
+    $adb shell "setprop debug.arm32on64.$package.hud on"
+    text=$(jni hud)
+    $adb shell "setprop debug.arm32on64.$package.hud ''"
+    echo "$text" | grep -q "arm32: hud: drawing with" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result $code hud "$text"
     if [ "$can_report" = 1 ]; then
         # Two more sessions: four in all, of which the report folder keeps the last three, each starting with the header.
         jni >/dev/null

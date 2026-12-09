@@ -37,6 +37,22 @@ SPECIAL = {
 # the JIT has returned), so that a signal for the waiting thread, the garbage collector's
 # stop-the-world among them, is handled while it waits instead of after.
 DETACHED = {"glClientWaitSync", "glClientWaitSyncAPPLE", "glFinish"}
+# Calls that change GL state the performance overlay (src/hud.cpp) changes too: with the overlay on, each is reported to
+# it after it ran (watch_<name>), so that it knows the app's state without asking the driver every frame, which on some
+# drivers waits for the GPU. glDeleteBuffers, a special one, reports in gl_special.cpp.
+WATCHED = {
+    "glUseProgram", "glDeleteProgram", "glBindBuffer", "glBindVertexArray", "glBindVertexArrayOES",
+    "glDeleteVertexArrays", "glDeleteVertexArraysOES", "glBindFramebuffer", "glDeleteFramebuffers", "glViewport",
+    "glEnable", "glDisable", "glBlendFunc", "glBlendFuncSeparate", "glBlendEquation", "glBlendEquationSeparate",
+    "glColorMask", "glBeginTransformFeedback", "glEndTransformFeedback", "glPauseTransformFeedback",
+    "glResumeTransformFeedback", "glBindTransformFeedback",
+}
+# Calls that give each draw buffer its own blending or colour mask, which the overlay does not keep: after one, it
+# stops drawing in that context (watch_indexed_state).
+WATCHED_INDEXED = {
+    f"gl{f}{suffix}" for f in ("Enablei", "Disablei", "BlendFunci", "BlendFuncSeparatei", "BlendEquationi",
+                               "BlendEquationSeparatei", "ColorMaski") for suffix in ("", "OES", "EXT")
+}
 
 # Types passed as 64-bit values (an aligned register pair or 8 stack bytes in the guest).
 U64 = {"GLint64", "GLuint64", "GLint64EXT", "GLuint64EXT"}
@@ -137,6 +153,8 @@ def main():
         "namespace {",
     ]
     names, registrations = [], []
+    # The overlay's watch functions (hud.cpp), declared outside the file's anonymous namespace.
+    watches = ["extern bool g_gl_watch;", "void watch_indexed_state();"]
     for index, (name, ret, args) in enumerate(funcs):
         if name in DETACHED:
             base, offset = "kReentrantBase", GL_DETACHED_BASE + index
@@ -151,8 +169,15 @@ def main():
             continue
         readers = [reader(ctype) for ctype, _ in args]
         sig = ", ".join(ctype for ctype, _ in args) or ""
-        call = "fn(" + ", ".join(f"a{i}" for i in range(len(args))) + ")"
+        params = ", ".join(f"a{i}" for i in range(len(args)))
+        call = "fn(" + params + ")"
         body = result(ret, call)
+        # Reported after the call, so that the overlay's copy changes only once the host's state has.
+        if name in WATCHED and ret == "void":
+            watches.append(f"void watch_{name}({sig});")
+            body = f"    {call};\n    if (g_gl_watch) watch_{name}({params});\n    return 0;\n"
+        elif name in WATCHED_INDEXED and ret == "void":
+            body = f"    {call};\n    if (g_gl_watch) watch_indexed_state();\n    return 0;\n"
         if body is None or any(r is None for r in readers):
             # Rare extensions with types the bridge does not convert: the guest learns they are
             # missing (eglGetProcAddress returns null for them anyway).
@@ -172,6 +197,9 @@ def main():
 
     thunks.append("}  // namespace")
     thunks.append("")
+    # Before the anonymous namespace that holds the thunks.
+    at = thunks.index("namespace {")
+    thunks[at:at] = watches + [""]
     thunks.append(f"const char* const kGlNames[{len(names)}] = {{")
     thunks.extend(f'    "{n}",' for n in names)
     thunks.append("};")
