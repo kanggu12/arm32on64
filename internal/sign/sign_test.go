@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -111,7 +112,9 @@ func TestKeyFileAndExport(t *testing.T) {
 	if err != nil || made || k2.Fingerprint() != k1.Fingerprint() {
 		t.Fatalf("reload: %v made=%v", err, made)
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	// Readable by its owner only. Windows has no such bits (Go reports 0666 for any file
+	// that can be written); there the user's own profile folder keeps it private.
+	if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("key file mode %v", st.Mode().Perm())
 	}
 	exp := filepath.Join(dir, "key.export")
