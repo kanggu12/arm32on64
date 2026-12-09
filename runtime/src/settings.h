@@ -4,9 +4,12 @@
 //   1. the environment variable ARM32ON64_<KEY> (the command-line runner's way; an app has none set),
 //   2. the system property debug.arm32on64.<package>.<key> (one app on this device),
 //   3. the system property debug.arm32on64.<key> (every app on this device),
-//   4. the settings file the packer baked next to the runtime, lib/<abi>/libarm32on64-settings.so: plain key=value
-//      lines, # starting a comment (the .so name makes the package installer extract it with the libraries),
-//   5. the default.
+//   4. the app's saved settings, <app data folder>/files/arm32on64/settings, which the packed app's bootstrap writes on
+//      `arm32on64 set` and which, unlike a property, lasts across restarts of the phone,
+//   5. the settings file the packer baked next to the runtime, lib/<abi>/libarm32on64-settings.so,
+//   6. the default.
+// Both files hold plain key=value lines, # starting a comment (the baked file's .so name makes the package installer
+// extract it with the libraries).
 // The keys and their values are listed in README.md; settings_load logs the ones in effect.
 #pragma once
 
@@ -14,8 +17,8 @@
 
 namespace arm32 {
 
-// Reads the settings file from the app's native library folder (none for the command-line runner: ""), finds the
-// app's package name, sets the switches the rest of the runtime reads as globals (g_trace, g_stats) and logs every
+// Reads the baked settings file from the app's native library folder (none for the command-line runner: "") and the
+// app's saved settings, finds the app's package name, sets the switches the rest of the runtime reads as globals (g_trace, g_stats) and logs every
 // setting in effect with where it came from. Call once, before any other setting is read; the properties and the
 // environment can be read before it, the file only after.
 void settings_load(const std::string& lib_dir);

@@ -1,4 +1,5 @@
-// The runtime's settings (settings.h): the environment, the per-app and device-wide system properties, the baked file.
+// The runtime's settings (settings.h): the environment, the per-app and device-wide system properties, the app's saved
+// settings and the baked file.
 #include "settings.h"
 
 #include "runtime.h"
@@ -17,8 +18,9 @@ namespace arm32 {
 
 namespace {
 
-// The baked file's key=value pairs; written once by settings_load before any guest thread runs, read-only after.
-std::map<std::string, std::string> g_file;
+// The key=value pairs of the app's saved settings and of the baked file; written once by settings_load before any guest
+// thread runs, read-only after.
+std::map<std::string, std::string> g_saved, g_file;
 
 // Every key the runtime reads, for the log line of the settings in effect. The first seven are the settings a user sets
 // (README.md); the rest are test aids that only measurements and bug hunts turn (README.md, "Test aids").
@@ -73,7 +75,36 @@ std::string find_package() {
     return name;
 }
 
-// A setting and where it came from, for the log: "env", "app", "device", "file", or "" for none.
+// key=value lines into `out`: a comment runs from # to the line's end; a line without = is ignored, as is an empty key.
+// Keys are matched without case, as a hand-written file may spell them otherwise.
+void parse(const std::string& text, std::map<std::string, std::string>& out) {
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        start = end + 1;
+        line = trim(line.substr(0, line.find('#')));
+        const std::size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string key = trim(line.substr(0, eq));
+        for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (!key.empty()) out[key] = trim(line.substr(eq + 1));
+    }
+}
+
+// The app's saved settings file, in its private data folder: /data/user/<user>/<package>, the user being the app's uid
+// divided by 100000 as Android numbers them, or /data/data/<package>, the older name of user 0's. The app's own
+// process can read it and the device's shell user cannot, so it is written for the app (the packed app's bootstrap
+// does, on `arm32on64 set`) and kept across starts and updates, unlike a property, which a restart clears.
+std::string saved_settings_text(const std::string& package) {
+    const std::string tail = "/" + package + "/files/arm32on64/settings";
+    std::string text = read_file("/data/user/" + std::to_string(getuid() / 100000) + tail);
+    if (text.empty()) text = read_file("/data/data" + tail);
+    return text;
+}
+
+// A setting and where it came from, for the log: "env", "app", "device", "saved", "file", or "" for none.
 std::string lookup(const char* key, const char** from) {
     std::string upper = "ARM32ON64_";
     for (const char* k = key; *k; ++k) upper += static_cast<char>(std::toupper(static_cast<unsigned char>(*k)));
@@ -94,8 +125,11 @@ std::string lookup(const char* key, const char** from) {
         *from = "device";
         return v;
     }
-    auto it = g_file.find(key);
-    if (it != g_file.end() && !it->second.empty()) {
+    if (auto it = g_saved.find(key); it != g_saved.end() && !it->second.empty()) {
+        *from = "saved";
+        return it->second;
+    }
+    if (auto it = g_file.find(key); it != g_file.end() && !it->second.empty()) {
         *from = "file";
         return it->second;
     }
@@ -125,22 +159,10 @@ bool setting_on(const char* key, bool fallback) {
 }
 
 void settings_load(const std::string& lib_dir) {
+    // Both files only in an app (a library folder given): the command-line runner reads the environment alone.
     if (!lib_dir.empty()) {
-        const std::string text = read_file(lib_dir + "/libarm32on64-settings.so");
-        std::size_t start = 0;
-        while (start < text.size()) {
-            std::size_t end = text.find('\n', start);
-            if (end == std::string::npos) end = text.size();
-            std::string line = text.substr(start, end - start);
-            start = end + 1;
-            // A comment runs from # to the line's end; a line without = is ignored, as is an empty key.
-            line = trim(line.substr(0, line.find('#')));
-            const std::size_t eq = line.find('=');
-            if (eq == std::string::npos) continue;
-            std::string key = trim(line.substr(0, eq));
-            for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            if (!key.empty()) g_file[key] = trim(line.substr(eq + 1));
-        }
+        parse(read_file(lib_dir + "/libarm32on64-settings.so"), g_file);
+        if (!app_package().empty()) parse(saved_settings_text(app_package()), g_saved);
     }
     // The switches that diagnostics read as globals at every call, set from the settings now that the file is known.
     g_trace = setting_on("trace", false);

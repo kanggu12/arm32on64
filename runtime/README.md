@@ -43,12 +43,15 @@ Each setting is read, the first found winning, from:
 
 1. the system property `debug.arm32on64.<package>.<key>` (one app),
 2. the system property `debug.arm32on64.<key>` (every app on the device),
-3. the settings file the packer baked into the app, `lib/<abi>/libarm32on64-settings.so`: `key=value` lines, `#` starts
-   a comment,
-4. the default.
+3. the app's saved settings, `files/arm32on64/settings` in its private data folder (`/data/user/<user>/<package>`),
+   which the packed app's bootstrap writes on `arm32on64 set`,
+4. the settings file the packer baked into the app, `lib/<abi>/libarm32on64-settings.so`,
+5. the default.
 
-The command-line runner also reads the environment variable `ARM32ON64_<KEY>` before all of these. A property changed
-with `adb shell setprop` applies at the app's next start; `setprop <name> ''` removes it.
+Both files hold `key=value` lines; `#` starts a comment. The command-line runner also reads the environment variable
+`ARM32ON64_<KEY>` before all of these. Every source is read once, when the app starts: a property set with
+`adb shell setprop` or a saved setting applies at the app's next start; `setprop <name> ''` removes a property, and
+properties are gone after the phone restarts, saved settings are not.
 
 | Key | Values | Default | What it does |
 | --- | --- | --- | --- |

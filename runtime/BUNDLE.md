@@ -41,6 +41,10 @@ The packer also adds, from the app itself and from the user's choices:
 | each 32-bit library, unchanged | `lib/{abi}/libarm32g-{name}` |
 | the settings file (README.md, "Settings"), when any setting is not its default | `lib/{abi}/libarm32on64-settings.so` |
 
+The runtime also reads the app's saved settings, `files/arm32on64/settings` in the app's private data folder, in the
+same `key=value` format: the packed app's own code writes them there (its bootstrap, on `arm32on64 set`), and they come
+before the baked file (README.md, "Settings").
+
 Every name ends in `.so` and sits in `lib/{abi}/` so that the package installer extracts it with the libraries; the
 app must therefore extract native libraries (`android:extractNativeLibs="true"`). The runtime finds all of them next
 to itself by these names.
