@@ -48,12 +48,20 @@ func (s *testService) Devices(ctx context.Context) ([]core.Device, error) {
 	return s.Service.Devices(ctx)
 }
 
+// obbBytes is the made-up expansion file's size: the real service counts
+// that step in bytes, gigabytes for some apps, where the made-up one counts
+// ten ticks.
+const obbBytes = 2_147_483_648 + 123_456_789
+
 // hold passes progress on until the pack is to be held, and says whether
 // it was.
 func (s *testService) hold(progress func(core.Step)) (func(core.Step), func() bool) {
 	n := 0
 	return func(st core.Step) {
 			n++
+			if st.Name == "Copying expansion files" {
+				st.Done, st.Total = st.Done*obbBytes/st.Total, obbBytes
+			}
 			if s.holdAfter == 0 || n <= s.holdAfter {
 				progress(st)
 			}

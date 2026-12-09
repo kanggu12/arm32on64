@@ -64,6 +64,8 @@ var scenes = []scene{
 	{name: "wiz-settings-moved", keys: toSettings + " right down"},
 	{name: "wiz-settings-sheet", keys: toSettings + " enter"},
 	{name: "wiz-packing", keys: toPacked, setup: func(s *testService) { s.holdAfter = 25 }},
+	// An app with an expansion file, held part way through copying it.
+	{name: "wiz-copying", keys: "p down enter enter enter p", setup: func(s *testService) { s.holdAfter = 62 }},
 	{name: "wiz-stop", keys: toPacked + " esc", setup: func(s *testService) { s.holdAfter = 25 }},
 	{name: "wiz-quit", keys: toPacked + " q", setup: func(s *testService) { s.holdAfter = 25 }},
 	{name: "wiz-updated", keys: toPacked},
