@@ -143,9 +143,12 @@ func Pack(ctx context.Context, o Options) (Result, error) {
 		return Result{}, err
 	}
 	guestFiles := o.Runtime.GuestFiles(o.HostABI)
+	base := in.Base()
+	if err := checkNativeStarts(base.Manifest, in.Info().Label, p.guestLibs(), proxy, o.Runtime.Version); err != nil {
+		return Result{}, err
+	}
 
 	// The base manifest's edits, before anything is written.
-	base := in.Base()
 	minSDK, err := p.editManifest(base.Manifest, settings, o.Version)
 	if err != nil {
 		return Result{}, err
@@ -260,6 +263,15 @@ func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 		}
 	}
 	return p, nil
+}
+
+// guestLibs lists the app's 32-bit libraries by file name, in every APK of it.
+func (p *plan) guestLibs() []string {
+	var out []string
+	for _, a := range p.in.APKs {
+		out = append(out, a.Libs[p.guestABI]...)
+	}
+	return out
 }
 
 // editManifest makes the base manifest's changes and returns the minimum SDK it ends with.
