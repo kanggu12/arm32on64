@@ -45,9 +45,11 @@ type usageError struct{ error }
 
 // Execute runs the command line and returns the exit status.
 func Execute() int {
+	// ctrl+c cancels the context: adb calls and packing stop and clean up their files.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	root := newRoot(&globals{})
+	// Results on stdout, messages on stderr, so a result can be piped.
 	root.SetOut(os.Stdout)
 	root.SetErr(os.Stderr)
 	err := root.ExecuteContext(ctx)
@@ -59,13 +61,16 @@ func report(err error, ctx context.Context, w io.Writer) int {
 	if err == nil {
 		return exitOK
 	}
+	// Stopped by the person: whatever failed after that is a consequence, not news.
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		fmt.Fprintln(w, "arm32on64: stopped")
 		return exitInterrupted
 	}
+	// The tool's name first, as other command-line tools put theirs.
 	fmt.Fprintln(w, "arm32on64:", err)
 	var ue usageError
 	msg := err.Error()
+	// Ours, and cobra's own wordings for a wrong command line, which it gives no type.
 	if errors.As(err, &ue) || strings.HasPrefix(msg, "unknown command") || strings.HasPrefix(msg, "unknown flag") ||
 		strings.HasPrefix(msg, "unknown shorthand flag") || strings.Contains(msg, "arg(s)") || strings.HasPrefix(msg, "invalid argument") {
 		fmt.Fprintln(w, `Run "arm32on64 --help" for the commands.`)
@@ -87,20 +92,26 @@ app's own libraries.
 Run it without a command in a terminal to open the interface.
 
 Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
-		Version:       version.String(),
+		Version: version.String(),
+		// report prints errors once, in one form; cobra would print the usage after each.
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A script or a pipe gets an error, not an interface it cannot use.
 			if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
 				return usageError{errors.New("no command given, and no terminal for the interface")}
 			}
+			// The interface shows the same version as --version.
 			tui.Version = version.String()
 			return tui.Run(newService(g))
 		},
 	}
+	// The same line as the version command prints.
 	root.SetVersionTemplate("arm32on64 {{.Version}}\n")
+	// Global: pack, install and the interface all pack with it.
 	root.PersistentFlags().StringVar(&g.runtime, "runtime", "", "runtime bundle folder to pack with, instead of the built-in one")
+	// In the order a person uses them: find a device, look at an app, pack it, then manage it.
 	root.AddCommand(
 		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdList(g), cmdSet(g), cmdStart(g),
 		cmdReport(g), cmdSettings(g), cmdKey(g), cmdVersion(),
@@ -109,6 +120,7 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return usageError{err} })
 	// Shell completion still works; it just does not crowd the list of commands.
 	root.CompletionOptions.HiddenDefaultCmd = true
+	// Last, so it reaches every command added above.
 	fitHelp(root)
 	return root
 }
@@ -124,6 +136,7 @@ func addJSON(c *cobra.Command, g *globals) {
 // printJSON writes v as indented JSON.
 func printJSON(w io.Writer, v any) error {
 	enc := json.NewEncoder(w)
+	// Indented: read by people as often as by programs, and jq takes either.
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
 }
