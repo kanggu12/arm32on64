@@ -1,0 +1,295 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// cmdDevices lists the devices.
+func cmdDevices(g *globals) *cobra.Command {
+	c := &cobra.Command{
+		Use:   "devices",
+		Short: "List the devices adb sees and what code they run",
+		Long: `devices lists the devices adb sees, with their model, Android version and the
+native code they run. A phone without 32-bit support is what packed apps are
+for; one with it runs them natively.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			devices, err := newService(g).Devices(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if g.jsonOut {
+				if devices == nil {
+					devices = []core.Device{}
+				}
+				return printJSON(cmd.OutOrStdout(), devices)
+			}
+			if len(devices) == 0 {
+				fmt.Fprintln(cmd.OutOrStdout(), "no devices: connect one with USB debugging on, or start an emulator")
+				return nil
+			}
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintln(tw, "SERIAL\tSTATE\tMODEL\tANDROID\t32-BIT\tABIS")
+			for _, d := range devices {
+				android, bits := "-", "-"
+				if d.State == "device" {
+					android = fmt.Sprintf("%s (SDK %d)", d.Android, d.SDK)
+					bits = "no"
+					if d.Supports32 {
+						bits = "yes"
+					}
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", d.Serial, d.State, orDash(d.Model), android, bits, orDash(strings.Join(d.ABIs, ",")))
+			}
+			return tw.Flush()
+		},
+	}
+	addJSON(c, g)
+	return c
+}
+
+// addSerial adds -s to a command that works on a device.
+func addSerial(c *cobra.Command, serial *string) {
+	c.Flags().StringVarP(serial, "serial", "s", "", "the device, as devices lists it; default: $ANDROID_SERIAL, or the only device")
+}
+
+// pickDevice returns the serial to use: the one given, $ANDROID_SERIAL, or the only
+// device that is ready.
+func pickDevice(ctx context.Context, s core.Service, serial string) (string, error) {
+	if serial != "" {
+		return serial, nil
+	}
+	if env := os.Getenv("ANDROID_SERIAL"); env != "" {
+		return env, nil
+	}
+	devices, err := s.Devices(ctx)
+	if err != nil {
+		return "", err
+	}
+	var ready []string
+	for _, d := range devices {
+		if d.State == "device" {
+			ready = append(ready, d.Serial)
+		}
+	}
+	sort.Strings(ready)
+	switch len(ready) {
+	case 0:
+		return "", fmt.Errorf("no device is ready: connect one with USB debugging on (see devices)")
+	case 1:
+		return ready[0], nil
+	}
+	return "", usageError{fmt.Errorf("%d devices are connected (%s): pick one with -s", len(ready), strings.Join(ready, ", "))}
+}
+
+// cmdInstall packs and installs.
+func cmdInstall(g *globals) *cobra.Command {
+	var pf packFlags
+	var serial string
+	c := &cobra.Command{
+		Use:   "install FILE",
+		Short: "Pack an app file and install it on a device",
+		Long: `install packs an app file for the device and installs it, with its expansion
+files. An app installed before from the same key is updated and keeps its data.
+The packed file is not kept unless -o names where to keep it.`,
+		Example: `  arm32on64 install game.apk
+  arm32on64 install game.xapk -s R5CX10ABCDE --set hud=on`,
+		Args: exactArgs(1, "one app file"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts, err := pf.options(args[0])
+			if err != nil {
+				return err
+			}
+			svc := newService(g)
+			dev, err := pickDevice(cmd.Context(), svc, serial)
+			if err != nil {
+				return err
+			}
+			res, err := svc.Install(cmd.Context(), dev, opts, progress(cmd, g))
+			if err != nil {
+				return err
+			}
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), res)
+			}
+			w := cmd.OutOrStdout()
+			how := "installed"
+			if res.Updated {
+				how = "updated (its data kept)"
+			}
+			fmt.Fprintf(w, "%s %s %s on %s\n", how, res.Pack.Info.Label, orDash(res.Pack.Info.VersionName), res.Serial)
+			for _, ch := range res.Pack.Changes {
+				fmt.Fprintf(w, "  %s\n", ch)
+			}
+			for _, o := range res.OBBs {
+				fmt.Fprintf(w, "  copied %s\n", o)
+			}
+			if res.Pack.Output != "" {
+				fmt.Fprintf(w, "  kept the packed app at %s\n", res.Pack.Output)
+			}
+			return nil
+		},
+	}
+	pf.add(c, "also keep the packed file here")
+	addSerial(c, &serial)
+	addJSON(c, g)
+	return c
+}
+
+// cmdList lists the packed apps on a device.
+func cmdList(g *globals) *cobra.Command {
+	var serial string
+	c := &cobra.Command{
+		Use:   "list",
+		Short: "List the packed apps on a device and their settings",
+		Long: `list finds the apps packed by arm32on64 on a device, with the settings each runs
+with: the packed ones, and those changed on the device with set over them.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			svc := newService(g)
+			dev, err := pickDevice(cmd.Context(), svc, serial)
+			if err != nil {
+				return err
+			}
+			apps, err := svc.List(cmd.Context(), dev)
+			if err != nil {
+				return err
+			}
+			if g.jsonOut {
+				if apps == nil {
+					apps = []core.InstalledApp{}
+				}
+				return printJSON(cmd.OutOrStdout(), apps)
+			}
+			if len(apps) == 0 {
+				fmt.Fprintf(cmd.OutOrStdout(), "no packed apps on %s\n", dev)
+				return nil
+			}
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintln(tw, "PACKAGE\tNAME\tVERSION\tPACKED BY\tSETTINGS")
+			for _, a := range apps {
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Package, a.Label, orDash(a.VersionName), orDash(a.RuntimeVersion), settingsWords(a.Settings))
+			}
+			return tw.Flush()
+		},
+	}
+	addSerial(c, &serial)
+	addJSON(c, g)
+	return c
+}
+
+// settingsWords writes settings as "key=value key=value", or "defaults".
+func settingsWords(s core.Settings) string {
+	var parts []string
+	for _, k := range core.SettingKeys {
+		if v, ok := s[k]; ok && v != "" {
+			parts = append(parts, k+"="+v)
+		}
+	}
+	if len(parts) == 0 {
+		return "defaults"
+	}
+	return strings.Join(parts, " ")
+}
+
+// cmdSet changes settings on a device.
+func cmdSet(g *globals) *cobra.Command {
+	var serial string
+	c := &cobra.Command{
+		Use:   "set PACKAGE KEY=VALUE...",
+		Short: "Change a packed app's settings on a device, without a new install",
+		Long: `set changes settings of a packed app on a device; they apply from the app's next
+start. KEY= with no value goes back to the packed setting. Changes made this way
+last until the device restarts; to keep them, pack the app with --set.`,
+		Example: `  arm32on64 set org.example.game framerate=60 hud=on
+  arm32on64 set org.example.game hud=`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) < 2 {
+				return usageError{fmt.Errorf("set takes a package and at least one key=value")}
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := core.ParseSettings(args[1:])
+			if err != nil {
+				return usageError{err}
+			}
+			svc := newService(g)
+			dev, err := pickDevice(cmd.Context(), svc, serial)
+			if err != nil {
+				return err
+			}
+			if err := svc.Set(cmd.Context(), dev, args[0], s); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "set %s for %s on %s: it applies from the app's next start\n",
+				strings.Join(args[1:], " "), args[0], dev)
+			return nil
+		},
+	}
+	addSerial(c, &serial)
+	return c
+}
+
+// cmdStart starts an app.
+func cmdStart(g *globals) *cobra.Command {
+	var serial string
+	c := &cobra.Command{
+		Use:   "start PACKAGE",
+		Short: "Start an installed app on a device",
+		Args:  exactArgs(1, "one package name"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			svc := newService(g)
+			dev, err := pickDevice(cmd.Context(), svc, serial)
+			if err != nil {
+				return err
+			}
+			if err := svc.Start(cmd.Context(), dev, args[0]); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "started %s on %s\n", args[0], dev)
+			return nil
+		},
+	}
+	addSerial(c, &serial)
+	return c
+}
+
+// cmdReport collects a report.
+func cmdReport(g *globals) *cobra.Command {
+	var serial, out string
+	c := &cobra.Command{
+		Use:   "report PACKAGE",
+		Short: "Collect a packed app's logs and performance into a zip",
+		Long: `report collects what the runtime wrote for a packed app on a device (its logs,
+performance numbers and hang dumps), its log lines and a summary of the app,
+device and settings into a zip, with e-mail addresses and the device's serial
+left out. Attach it to a bug report.`,
+		Args: exactArgs(1, "one package name"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			svc := newService(g)
+			dev, err := pickDevice(cmd.Context(), svc, serial)
+			if err != nil {
+				return err
+			}
+			path, err := svc.Report(cmd.Context(), dev, args[0], out)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", path)
+			return nil
+		},
+	}
+	addSerial(c, &serial)
+	c.Flags().StringVarP(&out, "output", "o", ".", "the folder to write the zip to")
+	return c
+}
