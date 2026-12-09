@@ -1,0 +1,414 @@
+// Package apk opens an app file, a plain .apk or a bundle of split APKs (.apks, .xapk,
+// .apkm), and says what is in it: the app's identity, its native code and engine, its
+// expansion files and whether it was packed already.
+package apk
+
+import (
+	"archive/zip"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/kanggu12/arm32on64/internal/axml"
+)
+
+// MarkerKey is the <meta-data> name packing adds to the manifest, with the packing tool's
+// version as its value. Finding it means the app was packed already.
+const MarkerKey = "arm32on64.version"
+
+// TargetKey is the <meta-data> packing adds when it raised the target SDK, with the
+// target the app had. The bootstrap reads it to make up for the raise.
+const TargetKey = "arm32on64.target"
+
+// RuntimeLib is the runtime's library name, in the 64-bit library folder of a packed app.
+const RuntimeLib = "libarm32.so"
+
+// The 32-bit ARM library folders, in the order Android prefers them.
+var ARM32ABIs = []string{"armeabi-v7a", "armeabi"}
+
+// APK is one APK of an app file.
+type APK struct {
+	Name     string              // its name in the bundle, or the file name of a plain APK
+	Zip      *zip.Reader         // its entries
+	Size     int64               // its size in bytes
+	Manifest *axml.Document      // its parsed AndroidManifest.xml
+	Info     axml.Info           // what the manifest says
+	Libs     map[string][]string // library file names by ABI folder, sorted
+}
+
+// OBB is one expansion file that comes with the app.
+type OBB struct {
+	Name string                        // its file name, such as main.12.org.example.app.obb
+	Size int64                         // its size in bytes
+	Open func() (io.ReadCloser, error) // reads it
+}
+
+// Input is an opened app file.
+type Input struct {
+	Path    string // the file that was opened
+	Bundle  bool   // whether it is a bundle of split APKs
+	APKs    []*APK // every APK, the base first
+	OBBs    []OBB  // its expansion files
+	closers []io.Closer
+	tmp     string // a folder for inner APKs that had to be unpacked, removed by Close
+}
+
+// Base returns the base APK, the one without a split name.
+func (in *Input) Base() *APK { return in.APKs[0] }
+
+// Close releases the files the input holds open.
+func (in *Input) Close() error {
+	var first error
+	for i := len(in.closers) - 1; i >= 0; i-- {
+		if err := in.closers[i].Close(); err != nil && first == nil {
+			first = err
+		}
+	}
+	in.closers = nil
+	if in.tmp != "" {
+		os.RemoveAll(in.tmp)
+		in.tmp = ""
+	}
+	return first
+}
+
+// Open reads an app file: a plain APK, or a bundle of split APKs. Whether a zip is an APK
+// or a bundle goes by what is in it, not by its file name.
+func Open(file string) (*Input, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	z, err := zip.NewReader(f, st.Size())
+	if err != nil {
+		f.Close()
+		return nil, fmt.Errorf("%s is not an APK or a bundle of APKs: %w", filepath.Base(file), err)
+	}
+	in := &Input{Path: file, closers: []io.Closer{f}}
+	// A plain APK has its manifest at the top.
+	if find(z, "AndroidManifest.xml") != nil {
+		a, err := readAPK(filepath.Base(file), z, st.Size())
+		if err != nil {
+			in.Close()
+			return nil, err
+		}
+		in.APKs = []*APK{a}
+		in.OBBs = obbsBeside(file, a.Info.Package)
+		return in, nil
+	}
+	if err := in.openBundle(f, z); err != nil {
+		in.Close()
+		return nil, err
+	}
+	return in, nil
+}
+
+// find returns the entry with that exact name, or nil.
+func find(z *zip.Reader, name string) *zip.File {
+	for _, e := range z.File {
+		if e.Name == name {
+			return e
+		}
+	}
+	return nil
+}
+
+// readAPK reads one APK's manifest and native library list.
+func readAPK(name string, z *zip.Reader, size int64) (*APK, error) {
+	e := find(z, "AndroidManifest.xml")
+	if e == nil {
+		return nil, fmt.Errorf("%s has no AndroidManifest.xml", name)
+	}
+	data, err := readEntry(e, 16<<20)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	doc, err := axml.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: the manifest cannot be read: %w", name, err)
+	}
+	info, err := doc.Info()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	a := &APK{Name: name, Zip: z, Size: size, Manifest: doc, Info: info, Libs: map[string][]string{}}
+	for _, e := range z.File {
+		// lib/<abi>/<file>: only files right in an ABI folder are installed.
+		parts := strings.Split(e.Name, "/")
+		if len(parts) == 3 && parts[0] == "lib" && parts[1] != "" && parts[2] != "" {
+			a.Libs[parts[1]] = append(a.Libs[parts[1]], parts[2])
+		}
+	}
+	for _, libs := range a.Libs {
+		sort.Strings(libs)
+	}
+	return a, nil
+}
+
+// readEntry reads a whole entry, refusing one larger than limit.
+func readEntry(e *zip.File, limit int64) ([]byte, error) {
+	if e.Flags&0x1 != 0 {
+		return nil, fmt.Errorf("%s is encrypted", e.Name)
+	}
+	if int64(e.UncompressedSize64) > limit {
+		return nil, fmt.Errorf("%s is too large (%d bytes)", e.Name, e.UncompressedSize64)
+	}
+	rc, err := e.Open()
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", e.Name, err)
+	}
+	defer rc.Close()
+	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", e.Name, err)
+	}
+	return data, nil
+}
+
+// openBundle reads the split APKs and expansion files of a bundle.
+func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
+	in.Bundle = true
+	var names []*zip.File
+	hasSplits := false
+	for _, e := range z.File {
+		if strings.HasPrefix(e.Name, "splits/") && strings.HasSuffix(e.Name, ".apk") {
+			hasSplits = true
+		}
+	}
+	for _, e := range z.File {
+		lower := strings.ToLower(e.Name)
+		switch {
+		case strings.HasSuffix(lower, ".obb"):
+			e := e
+			in.OBBs = append(in.OBBs, OBB{Name: path.Base(e.Name), Size: int64(e.UncompressedSize64), Open: e.Open})
+		case strings.HasSuffix(lower, ".apk"):
+			// bundletool's .apks also carries whole APKs for old Android beside the
+			// splits: the splits are what an install takes.
+			if hasSplits && !strings.HasPrefix(e.Name, "splits/") {
+				continue
+			}
+			names = append(names, e)
+		}
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("%s has no AndroidManifest.xml and no APKs inside: it is not an app file", filepath.Base(in.Path))
+	}
+	for _, e := range names {
+		if e.Flags&0x1 != 0 {
+			return fmt.Errorf("%s inside %s is encrypted: unpack the bundle with the app that made it first",
+				e.Name, filepath.Base(in.Path))
+		}
+		r, size, err := in.innerReader(f, e)
+		if err != nil {
+			return err
+		}
+		iz, err := zip.NewReader(r, size)
+		if err != nil {
+			return fmt.Errorf("%s inside %s is not an APK: %w", e.Name, filepath.Base(in.Path), err)
+		}
+		a, err := readAPK(path.Base(e.Name), iz, size)
+		if err != nil {
+			return err
+		}
+		in.APKs = append(in.APKs, a)
+	}
+	// The base first, then the splits by name, as an install lists them.
+	sort.SliceStable(in.APKs, func(i, j int) bool {
+		bi, bj := in.APKs[i].Info.Split == "", in.APKs[j].Info.Split == ""
+		if bi != bj {
+			return bi
+		}
+		return in.APKs[i].Info.Split < in.APKs[j].Info.Split
+	})
+	if in.APKs[0].Info.Split != "" {
+		return fmt.Errorf("%s has split APKs but no base APK", filepath.Base(in.Path))
+	}
+	// Every split must belong to the base: one bundle, one app.
+	pkg := in.APKs[0].Info.Package
+	for _, a := range in.APKs[1:] {
+		if a.Info.Split == "" {
+			return fmt.Errorf("%s has two base APKs (%s and %s)", filepath.Base(in.Path), in.APKs[0].Name, a.Name)
+		}
+		if a.Info.Package != pkg {
+			return fmt.Errorf("%s holds APKs of two apps (%s and %s)", filepath.Base(in.Path), pkg, a.Info.Package)
+		}
+	}
+	return nil
+}
+
+// innerReader gives the bytes of an APK inside a bundle: straight from the bundle when
+// it is stored, else unpacked to a temporary file.
+func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error) {
+	if e.Method == zip.Store {
+		off, err := e.DataOffset()
+		if err != nil {
+			return nil, 0, err
+		}
+		return io.NewSectionReader(f, off, int64(e.UncompressedSize64)), int64(e.UncompressedSize64), nil
+	}
+	if in.tmp == "" {
+		dir, err := os.MkdirTemp("", "arm32on64-in-")
+		if err != nil {
+			return nil, 0, err
+		}
+		in.tmp = dir
+	}
+	out, err := os.CreateTemp(in.tmp, "split-*.apk")
+	if err != nil {
+		return nil, 0, err
+	}
+	in.closers = append(in.closers, out)
+	rc, err := e.Open()
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rc.Close()
+	n, err := io.Copy(out, rc)
+	if err != nil {
+		return nil, 0, fmt.Errorf("unpacking %s: %w", e.Name, err)
+	}
+	return out, n, nil
+}
+
+// obbsBeside finds expansion files next to a plain APK: main.<code>.<package>.obb and
+// patch.<code>.<package>.obb, as the store names them.
+func obbsBeside(apk, pkg string) []OBB {
+	if pkg == "" {
+		return nil
+	}
+	var out []OBB
+	for _, kind := range []string{"main", "patch"} {
+		matches, _ := filepath.Glob(filepath.Join(filepath.Dir(apk), kind+".*."+pkg+".obb"))
+		for _, m := range matches {
+			st, err := os.Stat(m)
+			if err != nil || !st.Mode().IsRegular() {
+				continue
+			}
+			m := m
+			out = append(out, OBB{Name: filepath.Base(m), Size: st.Size(), Open: func() (io.ReadCloser, error) { return os.Open(m) }})
+		}
+	}
+	return out
+}
+
+// ABIs returns every native code folder in the app, sorted.
+func (in *Input) ABIs() []string {
+	seen := map[string]bool{}
+	for _, a := range in.APKs {
+		for abi := range a.Libs {
+			seen[abi] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for abi := range seen {
+		out = append(out, abi)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// HasABI reports whether any APK has libraries for abi.
+func (in *Input) HasABI(abi string) bool {
+	for _, a := range in.APKs {
+		if len(a.Libs[abi]) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// GuestABI returns the 32-bit ARM folder Android would install from, "" for none.
+func (in *Input) GuestABI() string {
+	for _, abi := range ARM32ABIs {
+		if in.HasABI(abi) {
+			return abi
+		}
+	}
+	return ""
+}
+
+// Packed reports whether the app was packed by this tool already, and by which version
+// ("" when the marker is missing but the runtime is there).
+func (in *Input) Packed() (bool, string) {
+	if v, ok := in.Base().Info.MetaData[MarkerKey]; ok {
+		return true, v
+	}
+	for _, a := range in.APKs {
+		for _, libs := range a.Libs {
+			for _, l := range libs {
+				if l == RuntimeLib {
+					return true, ""
+				}
+			}
+		}
+	}
+	return false, ""
+}
+
+// Engine names the game engine or framework the native code comes from: "unity-il2cpp",
+// "unity-mono", "unreal", "cocos2d", "native" for other native code, "" for none.
+func (in *Input) Engine() string {
+	has := map[string]bool{}
+	native := false
+	for _, a := range in.APKs {
+		for _, libs := range a.Libs {
+			for _, l := range libs {
+				has[l] = true
+				native = true
+			}
+		}
+	}
+	switch {
+	case has["libil2cpp.so"]:
+		return "unity-il2cpp"
+	// Unity's Mono; libmonosgen alone is also Xamarin's, so it counts only beside Unity.
+	case has["libmono.so"] || has["libmonobdwgc-2.0.so"] || (has["libmonosgen-2.0.so"] && has["libunity.so"]):
+		return "unity-mono"
+	case has["libUE4.so"] || has["libUnreal.so"]:
+		return "unreal"
+	}
+	for l := range has {
+		if strings.HasPrefix(l, "libcocos2d") || l == "libcocos.so" {
+			return "cocos2d"
+		}
+	}
+	if native {
+		return "native"
+	}
+	return ""
+}
+
+// Size returns the bytes an install takes: every APK and expansion file.
+func (in *Input) Size() int64 {
+	var n int64
+	for _, a := range in.APKs {
+		n += a.Size
+	}
+	for _, o := range in.OBBs {
+		n += o.Size
+	}
+	return n
+}
+
+// ErrNotFound is returned when an entry is not in any APK.
+var ErrNotFound = errors.New("not found")
+
+// ReadFile reads an entry from the first APK that has it.
+func (in *Input) ReadFile(name string, limit int64) ([]byte, error) {
+	for _, a := range in.APKs {
+		if e := find(a.Zip, name); e != nil {
+			return readEntry(e, limit)
+		}
+	}
+	return nil, ErrNotFound
+}
