@@ -5,7 +5,7 @@ PREFIX  ?= $(HOME)/.local
 # The runtime bundle to build into the binary (runtime/build.sh makes it).
 BUNDLE  ?= build/runtime/bundle
 
-.PHONY: build install check fmt vet test runtime bootstrap test-apps clean
+.PHONY: build install check fmt vet test runtime bootstrap test-apps notices clean
 
 ## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there
 build:
@@ -41,6 +41,10 @@ bootstrap:
 ## test-apps: build the 32-bit test apps into build/test-apps (needs the NDK too)
 test-apps:
 	tests/apps/build.sh
+
+## notices: docs/THIRD_PARTY_NOTICES.md from what the command is built from; run it after a dependency changes
+notices:
+	scripts/third-party-notices.sh
 
 clean:
 	rm -rf dist
