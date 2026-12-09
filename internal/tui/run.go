@@ -1,0 +1,118 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// Run opens the interface on the terminal and returns when it is closed.
+// A pack still running then is stopped.
+func Run(s core.Service) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The background decides the colours until the terminal says it again.
+	dark := lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+	m := newModel(ctx, s, osFS{}, dark)
+	m.open = openFolder
+	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	if errors.Is(err, tea.ErrProgramKilled) {
+		return nil
+	}
+	return err
+}
+
+// openFolder shows a folder in the system's file manager, where there is a
+// desktop to show it on.
+func openFolder(dir string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.Command("explorer", dir)
+	case "darwin":
+		cmd = exec.Command("open", dir)
+	default:
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+			return errors.New("there is no desktop here to show the folder on")
+		}
+		cmd = exec.Command("xdg-open", dir)
+	}
+	return cmd.Start()
+}
+
+// snapshotNow is the moment every snapshot is drawn at.
+var snapshotNow = time.Date(2026, 12, 9, 14, 30, 0, 0, time.UTC)
+
+// snapshot is the interface after keys, at a size, with work done at once
+// and no animation: the same frame every time, for tests and pictures.
+func snapshot(svc core.Service, fs fileSystem, w, h int, dark bool, keys []string) model {
+	m := newModel(context.Background(), svc, fs, dark)
+	m.width, m.height, m.still, m.now = w, h, true, snapshotNow
+	m.open = func(string) error { return nil }
+	m = m.settle(m.Init())
+	for _, k := range keys {
+		next, cmd := m.Update(snapshotKey(k))
+		m = next.(model).settle(cmd)
+	}
+	return m
+}
+
+// settle runs what a command asks for, and what that asks for, as the
+// program would, until nothing is left to run.
+func (m model) settle(cmd tea.Cmd) model {
+	if cmd == nil {
+		return m
+	}
+	switch msg := cmd().(type) {
+	case nil, tea.QuitMsg:
+		return m
+	case tea.BatchMsg:
+		for _, c := range msg {
+			m = m.settle(c)
+		}
+		return m
+	default:
+		next, more := m.Update(msg)
+		return next.(model).settle(more)
+	}
+}
+
+// namedKeys are the keys a snapshot names in words.
+var namedKeys = map[string]tea.KeyPressMsg{
+	"enter":     {Code: tea.KeyEnter},
+	"esc":       {Code: tea.KeyEscape},
+	"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
+	"down":      {Code: tea.KeyDown},
+	"up":        {Code: tea.KeyUp},
+	"left":      {Code: tea.KeyLeft},
+	"right":     {Code: tea.KeyRight},
+	"tab":       {Code: tea.KeyTab},
+	"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
+	"backspace": {Code: tea.KeyBackspace},
+	"pgdown":    {Code: tea.KeyPgDown},
+	"pgup":      {Code: tea.KeyPgUp},
+	"space":     {Code: tea.KeySpace, Text: " "},
+}
+
+// snapshotKey is the message for a key's name: a named key, one character
+// typed, or "type:" and text pasted.
+func snapshotKey(k string) tea.Msg {
+	if msg, ok := namedKeys[k]; ok {
+		return msg
+	}
+	if text, ok := strings.CutPrefix(k, "type:"); ok {
+		return tea.PasteMsg{Content: text}
+	}
+	if r := []rune(k); len(r) == 1 {
+		return tea.KeyPressMsg{Code: r[0], Text: k}
+	}
+	return tea.KeyPressMsg{Code: tea.KeyExtended, Text: "unknown key " + k}
+}

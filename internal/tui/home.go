@@ -1,0 +1,610 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// hit is a row a click selects: where it is on the screen, and what it is.
+type hit struct {
+	y      int    // the screen row
+	x0, x1 int    // the cells it spans, x1 not in it
+	kind   string // "device", "app", "file", "pick", "tile", "action"
+	i      int    // which one
+}
+
+// deviceName is how the screen names a device: its model, or its serial
+// where adb does not know the model yet.
+func deviceName(d core.Device) string {
+	if d.Model != "" {
+		return d.Model
+	}
+	return d.Serial
+}
+
+// deviceVerdict is what a device means for 32-bit apps: its category, the
+// word in the table, and the sentence in its details.
+func deviceVerdict(d core.Device) (category, string, string) {
+	switch d.State {
+	case "device":
+		if d.Supports32 {
+			return catNative, "runs natively", "Runs 32-bit apps natively"
+		}
+		return catNeeds, "needs arm32on64", "Needs arm32on64 for 32-bit apps"
+	case "unauthorized":
+		return catWarn, "allow debugging", "Waiting for USB debugging to be allowed"
+	case "offline":
+		return catOff, "offline", "Offline"
+	}
+	return catOff, d.State, "Not ready: " + d.State
+}
+
+// ready reports whether adb can talk to a device.
+func ready(d core.Device) bool { return d.State == "device" }
+
+// brief is a setting's value in the fewest words, for a table's cell; ""
+// for a value that is the default.
+func brief(c setting, v string) string {
+	if v == c.choices[0].value {
+		return ""
+	}
+	switch c.key {
+	case core.KeyFrameRate:
+		return c.valueWords(v)
+	case core.KeyPacing:
+		return "no pacing"
+	case core.KeyUnityFPS:
+		return "Unity " + strings.TrimSuffix(c.valueWords(v), " fps")
+	case core.KeyAccuracy:
+		return v + " CPU"
+	case core.KeyHUD:
+		return "HUD"
+	case core.KeyStats:
+		return "stats"
+	case core.KeyTrace:
+		return "trace"
+	}
+	return c.name + " " + v
+}
+
+// settingsBrief says an app's settings that are not the default, in few
+// words, or "defaults".
+func settingsBrief(s core.Settings) string {
+	var out []string
+	for _, c := range catalogue {
+		if c.packOnly {
+			continue
+		}
+		if b := brief(c, valueOf(s, c)); b != "" {
+			out = append(out, b)
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return strings.Join(out, " "+sep()+" ")
+}
+
+// changedCount is how many of an app's settings are not the default.
+func changedCount(s core.Settings) int {
+	n := 0
+	for _, c := range catalogue {
+		if !c.packOnly && valueOf(s, c) != c.choices[0].value {
+			n++
+		}
+	}
+	return n
+}
+
+// homeView is the home screen: the devices and, under them, the apps
+// packed on the selected one; on a wide screen the details of the row
+// selected beside them.
+func (m model) homeView() string {
+	t := m.th
+	var right []string
+	if m.loaded && m.err == nil {
+		n := 0
+		for _, d := range m.devices {
+			if ready(d) {
+				n++
+			}
+		}
+		cat := catOff
+		if n > 0 {
+			cat = catNative
+		}
+		right = append(right, t.dot(cat)+" "+fg(t.ink).Render(plural(n, "device ready", "devices ready")))
+		total := 0
+		for _, a := range m.apps {
+			total += len(a)
+		}
+		right = append(right, fg(t.muted).Render(plural(total, "packed app", "packed apps")))
+	}
+	body, _ := m.homeBody()
+	idle := ""
+	if m.loading && m.loaded {
+		idle = "Reading devices again"
+	}
+	status := m.status(idle)
+	if m.loading && m.loaded && m.toast == nil {
+		status = " " + m.spinner() + " " + fg(t.muted).Render(idle)
+	}
+	return m.page(m.header("", right...), body, status, m.keyBar(m.homeKeys()))
+}
+
+// homeBody is the home screen's body and the rows a click selects.
+func (m model) homeBody() ([]string, []hit) {
+	t := m.th
+	h := m.bodyHeight()
+	switch {
+	case !m.loaded:
+		return m.centered(h, append(t.logoBlock(), "", m.spinner()+" "+fg(t.muted).Render("Reading devices"))...), nil
+	case m.err != nil:
+		lines := append(t.logoBlock(), "")
+		for i, l := range wrap(sentence(m.err), min(60, m.width-8)) {
+			lead := fg(t.cat[catFail]).Render("✗ ")
+			if i > 0 {
+				lead = "  "
+			}
+			lines = append(lines, lead+fg(t.cat[catFail]).Render(l))
+		}
+		lines = append(lines, "", fg(t.muted).Render("r reads the devices again"))
+		return m.centered(h, lines...), nil
+	case len(m.devices) == 0:
+		return m.centered(h, append(t.logoBlock(), "", bold(t.ink).Render("No device is connected"),
+			fg(t.muted).Render("p packs an app file without one"))...), nil
+	case m.width >= wide:
+		return m.homeWide(h)
+	}
+	return m.homeNarrow(h)
+}
+
+// listWidth is the left pane's width on a wide screen.
+func (m model) listWidth() int { return min(66, max(54, m.width/2)) }
+
+// homeWide is the two panes: the tables on the left, the selected row's
+// details on the right, a rule between.
+func (m model) homeWide(h int) ([]string, []hit) {
+	lw := m.listWidth()
+	rw := m.width - lw - 1
+	left, hits := m.homeTables(lw, h)
+	// Two cells in from the rule, and a cell short of the screen's edge.
+	right := m.details(rw-3, h)
+	out := make([]string, h)
+	for i := range out {
+		l, r := "", ""
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(right) {
+			r = "  " + right[i]
+		}
+		out[i] = fit(l, lw) + m.paneRule() + fit(r, rw)
+	}
+	return out, hits
+}
+
+// homeNarrow is one column: the tables, then as many sections of the
+// selected row's details as fit under them.
+func (m model) homeNarrow(h int) ([]string, []hit) {
+	lines, hits := m.homeTables(m.width, h)
+	room := h - len(lines) - 1
+	if room >= 3 {
+		lines = append(lines, "")
+		for _, l := range m.details(m.width-4, room) {
+			lines = append(lines, "  "+l)
+		}
+	}
+	return lines, hits
+}
+
+// homeTables are the devices table and, under it, the packed apps table,
+// in w cells, the rows a click selects with them.
+func (m model) homeTables(w, h int) ([]string, []hit) {
+	t := m.th
+	var lines []string
+	var hits []hit
+	// The devices: name, Android version, what it means for 32-bit apps.
+	const androidW, verdictW = 7, 15
+	const verW, rtW, setW = 8, 7, 14
+	// Both tables' names take the same column, as wide as the longest name
+	// and a little room, so their columns line up under each other.
+	longest := 12
+	for _, d := range m.devices {
+		longest = max(longest, lipgloss.Width(deviceName(d)))
+	}
+	for _, a := range m.appsOn() {
+		longest = max(longest, lipgloss.Width(a.Label))
+	}
+	nameW := min(longest+4, w-2-2-2-verW-2-rtW-2-setW-1)
+	head := func(cols ...string) string { return "  " + fg(t.muted).Render(strings.Join(cols, "")) }
+	lines = append(lines, head(fit("  DEVICES", nameW+2)+"  ", fit("ANDROID", androidW)+"  ", "32-BIT APPS"))
+	for i, d := range m.devices {
+		cat, word, _ := deviceVerdict(d)
+		name := fg(t.ink).Render(fit(deviceName(d), nameW))
+		android := d.Android
+		if android == "" {
+			android = "—"
+		}
+		if !ready(d) {
+			name = fg(t.muted).Render(fit(deviceName(d), nameW))
+		}
+		row := t.dot(cat) + " " + name + "  " + fg(t.muted).Render(fit(android, androidW)) + "  " + fg(t.cat[cat]).Render(word)
+		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "device", i: i})
+		lines = append(lines, m.row(row, i == m.dev, m.focus == 0, w))
+	}
+	lines = append(lines, "")
+	// The apps packed on the selected device.
+	d, _ := m.device()
+	apps := m.appsOn()
+	appW := nameW
+	lines = append(lines, head(fit("  PACKED APPS", appW+2)+"  ", fit("VERSION", verW)+"  ", fit("RUNTIME", rtW)+"  ", "SETTINGS"))
+	switch {
+	case !ready(d):
+		lines = append(lines, "    "+fg(t.faint).Render("None to read until the device is ready"))
+	case m.appsErr[d.Serial] != nil:
+		lines = append(lines, "    "+fg(t.cat[catFail]).Render(fit("✗ "+sentence(m.appsErr[d.Serial]), w-6)))
+	case len(apps) == 0:
+		lines = append(lines, "    "+fg(t.faint).Render("Nothing packed on this device yet"))
+	}
+	// As many apps as there is room for, the selected one in sight.
+	room := max(1, h-len(lines)-4)
+	from := window(len(apps), m.app, room)
+	for i := from; i < len(apps) && i < from+room; i++ {
+		a := apps[i]
+		set := settingsBrief(a.Settings)
+		setStyle := fg(t.ink)
+		if set == "" {
+			set, setStyle = "defaults", fg(t.faint)
+		}
+		row := t.dot(catNeeds) + " " + fg(t.ink).Render(fit(a.Label, appW)) + "  " + fg(t.muted).Render(fit(a.VersionName, verW)) +
+			"  " + fg(t.muted).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fit(set, setW))
+		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "app", i: i})
+		lines = append(lines, m.row(row, i == m.app && m.focus == 1, true, w))
+	}
+	return lines, hits
+}
+
+// window is the first of n rows to show in room rows so that sel is in
+// sight.
+func window(n, sel, room int) int {
+	if n <= room {
+		return 0
+	}
+	return max(0, min(sel-room/2, n-room))
+}
+
+// row lays out a table row in w cells: on the selected background when it
+// is the selected row of the table that has the keys, its name bold when
+// it is the selected row of the other table.
+func (m model) row(content string, selected, focused bool, w int) string {
+	if selected && focused {
+		return " " + m.th.selectRow(" "+content, m.th.selected, w-2)
+	}
+	if selected {
+		// Where the keys are not, a quiet bar marks the row the other table
+		// follows.
+		return " " + fg(m.th.faint).Render("▏") + content
+	}
+	return "  " + content
+}
+
+// details is the selected row's details in w cells and at most h rows: the
+// device's or, when the apps table has the keys, the app's. Whole sections
+// leave from the end when there is no room.
+func (m model) details(w, h int) []string {
+	var sections [][]string
+	if m.focus == 1 && len(m.appsOn()) > 0 {
+		sections = m.appDetails(w)
+	} else {
+		sections = m.deviceDetails(w)
+	}
+	var out []string
+	for i, s := range sections {
+		need := len(s)
+		if i > 0 {
+			need++
+		}
+		if len(out)+need > h {
+			break
+		}
+		if i > 0 {
+			out = append(out, "")
+		}
+		out = append(out, s...)
+	}
+	return out
+}
+
+// facts lays out label and value pairs, the labels in a column.
+func (m model) facts(w int, pairs ...[2]string) []string {
+	lw := 0
+	for _, p := range pairs {
+		lw = max(lw, lipgloss.Width(p[0]))
+	}
+	var out []string
+	for _, p := range pairs {
+		out = append(out, fg(m.th.muted).Render(padCells(p[0], lw+2))+fg(m.th.ink).Render(fit(p[1], w-lw-2)))
+	}
+	return out
+}
+
+// deviceDetails are the selected device's details: its verdict, the CPU
+// code it runs, and what it is.
+func (m model) deviceDetails(w int) [][]string {
+	t := m.th
+	d, _ := m.device()
+	cat, _, verdict := deviceVerdict(d)
+	title := []string{bold(t.ink).Render(fit(deviceName(d), w)), bold(t.cat[cat]).Render(fit(verdict, w))}
+	if d.State == "unauthorized" {
+		title = append(title, fg(t.muted).Render(fit("Allow it on the device's screen, then press r.", w)))
+		return [][]string{title, append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Serial", d.Serial})...)}
+	}
+	if !ready(d) {
+		return [][]string{title, append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Serial", d.Serial})...)}
+	}
+	code := []string{bold(t.ink).Render("CPU code")}
+	for _, abi := range []struct{ name, bits string }{{"arm64-v8a", "64-bit"}, {"armeabi-v7a", "32-bit"}, {"armeabi", "32-bit"}} {
+		has := false
+		for _, a := range d.ABIs {
+			has = has || a == abi.name
+		}
+		mark := fg(t.cat[catNative]).Render("✓")
+		if !has {
+			mark = fg(t.faint).Render("✗")
+		}
+		code = append(code, mark+" "+fg(t.ink).Render(padCells(abi.name, 14))+fg(t.muted).Render(abi.bits))
+	}
+	dev := append([]string{bold(t.ink).Render("Device")}, m.facts(w,
+		[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)},
+		[2]string{"Serial", d.Serial})...)
+	apps := m.appsOn()
+	packed := []string{bold(t.ink).Render("Packed apps")}
+	switch {
+	case m.appsErr[d.Serial] != nil:
+		packed = append(packed, fg(t.cat[catFail]).Render(fit("✗ "+sentence(m.appsErr[d.Serial]), w)))
+	case len(apps) == 0:
+		packed = append(packed, fg(t.muted).Render("None"))
+	default:
+		changed := 0
+		for _, a := range apps {
+			if changedCount(a.Settings) > 0 {
+				changed++
+			}
+		}
+		line := plural(len(apps), "app", "apps")
+		if changed > 0 {
+			line += fmt.Sprintf(" %s %d with settings changed", sep(), changed)
+		}
+		packed = append(packed, fg(t.ink).Render(line))
+	}
+	return [][]string{title, code, dev, packed}
+}
+
+// appDetails are the selected app's details: what packed it, what it is,
+// and its settings, those changed from the default marked.
+func (m model) appDetails(w int) [][]string {
+	t := m.th
+	apps := m.appsOn()
+	a := apps[min(m.app, len(apps)-1)]
+	d, _ := m.device()
+	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit("Packed with arm32on64 "+a.RuntimeVersion, w))}
+	app := append([]string{bold(t.ink).Render("App")}, m.facts(w,
+		[2]string{"Package", a.Package}, [2]string{"Version", a.VersionName}, [2]string{"Device", deviceName(d)})...)
+	set := []string{bold(t.ink).Render("Settings")}
+	nameW := 0
+	for _, c := range catalogue {
+		nameW = max(nameW, lipgloss.Width(c.name))
+	}
+	for _, c := range catalogue {
+		v := valueOf(a.Settings, c)
+		// The Unity setting only where it is set; the packing one never.
+		if c.packOnly || (c.unity && v == c.choices[0].value) {
+			continue
+		}
+		val := fg(t.muted).Render(c.valueWords(v))
+		if v != c.choices[0].value {
+			val = bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
+		}
+		set = append(set, fg(t.muted).Render(padCells(c.name, nameW+2))+val)
+	}
+	return [][]string{title, app, set}
+}
+
+// plural is a count with its noun.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// homeKeys are the home screen's keys, for the bar.
+func (m model) homeKeys() [][2]string {
+	if !m.loaded {
+		return [][2]string{{"q", "Quit"}}
+	}
+	keys := [][2]string{}
+	if m.focus == 1 && len(m.appsOn()) > 0 {
+		keys = append(keys, [2]string{"⏎", "Settings"})
+		if _, ok := m.svc.(Starter); ok {
+			keys = append(keys, [2]string{"s", "Start"})
+		}
+	}
+	keys = append(keys, [2]string{"p", "Pack an app"})
+	if len(m.devices) > 0 {
+		keys = append(keys, [2]string{"↑↓", "Select"})
+	}
+	if len(m.appsOn()) > 0 {
+		to := "Apps"
+		if m.focus == 1 {
+			to = "Devices"
+		}
+		keys = append(keys, [2]string{"tab", to})
+	}
+	if _, ok := m.svc.(KeyKeeper); ok {
+		keys = append(keys, [2]string{"k", "Signing key"})
+	}
+	return append(keys, [2]string{"r", "Reload"}, [2]string{"?", "Help"}, [2]string{"q", "Quit"})
+}
+
+// homeKey takes a key on the home screen.
+func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch k.String() {
+	case "q":
+		return m.quit()
+	case "?":
+		return m.help()
+	case "r":
+		return m.reload()
+	case "p":
+		return m.openWizard()
+	case "k":
+		if _, ok := m.svc.(KeyKeeper); ok {
+			return m.openKey()
+		}
+	}
+	if !m.loaded || len(m.devices) == 0 {
+		return m, nil
+	}
+	switch k.String() {
+	case "up":
+		if m.focus == 1 {
+			m.app = max(0, m.app-1)
+		} else if m.dev > 0 {
+			m.dev--
+			m.app = 0
+		}
+	case "down":
+		if m.focus == 1 {
+			m.app = min(len(m.appsOn())-1, m.app+1)
+		} else if m.dev < len(m.devices)-1 {
+			m.dev++
+			m.app = 0
+		}
+	case "tab", "shift+tab":
+		if len(m.appsOn()) > 0 {
+			m.focus = 1 - m.focus
+		}
+	case "enter", "right":
+		if m.focus == 0 && len(m.appsOn()) > 0 {
+			m.focus = 1
+			return m, nil
+		}
+		if m.focus == 1 && len(m.appsOn()) > 0 {
+			return m.openApp()
+		}
+	case "left", "esc":
+		m.focus = 0
+	case "s":
+		if m.focus == 1 && len(m.appsOn()) > 0 {
+			d, _ := m.device()
+			return m.startApp(d.Serial, m.appsOn()[m.app])
+		}
+	}
+	return m, nil
+}
+
+// startApp starts an app on a device, where the service can.
+func (m model) startApp(serial string, a core.InstalledApp) (tea.Model, tea.Cmd) {
+	st, ok := m.svc.(Starter)
+	if !ok {
+		return m, nil
+	}
+	ctx := m.ctx
+	return m, func() tea.Msg {
+		return startMsg{label: a.Label, err: st.Start(ctx, serial, a.Package)}
+	}
+}
+
+// gotStart says whether the app started.
+func (m model) gotStart(msg startMsg) model {
+	if msg.err != nil {
+		m.dlg = errorBox("Could not start "+msg.label, msg.err)
+		return m
+	}
+	m.toast = &toast{cat: catNative, text: "Started " + msg.label}
+	return m
+}
+
+// click takes a click: a row is selected, a click on the selected row
+// opens it as ⏎ would.
+func (m model) click(at tea.Mouse) (tea.Model, tea.Cmd) {
+	if at.Button != tea.MouseLeft || m.dlg != nil {
+		return m, nil
+	}
+	var hits []hit
+	switch m.screen {
+	case scrHome:
+		_, hits = m.homeBody()
+		// The body starts under the header and its rule.
+		for i := range hits {
+			hits[i].y += 2
+		}
+	case scrWizard:
+		hits = m.wizardHits()
+	case scrApp:
+		hits = m.appHits()
+	}
+	for _, h := range hits {
+		if at.Y != h.y || at.X < h.x0 || at.X >= h.x1 {
+			continue
+		}
+		return m.clicked(h)
+	}
+	return m, nil
+}
+
+// clicked acts on the row clicked.
+func (m model) clicked(h hit) (tea.Model, tea.Cmd) {
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	switch h.kind {
+	case "device":
+		if m.focus == 0 && m.dev == h.i {
+			return m.homeKey(enter)
+		}
+		if m.dev != h.i {
+			m.app = 0
+		}
+		m.dev, m.focus = h.i, 0
+	case "app":
+		if m.focus == 1 && m.app == h.i {
+			return m.openApp()
+		}
+		m.app, m.focus = h.i, 1
+	case "file":
+		if m.wiz.sel == h.i {
+			return m.wizardKey(enter)
+		}
+		m.wiz.sel = h.i
+	case "pick":
+		if m.wiz.pick == h.i {
+			return m.wizardKey(enter)
+		}
+		if m.pickable(h.i) {
+			m.wiz.pick = h.i
+		}
+	case "action":
+		if m.wiz.action == h.i {
+			return m.wizardKey(enter)
+		}
+		m.wiz.action = h.i
+	case "tile":
+		if m.screen == scrApp {
+			if m.ap.tile == h.i {
+				return m.appKey(enter)
+			}
+			m.ap.tile = h.i
+		} else {
+			if m.wiz.tile == h.i {
+				return m.wizardKey(enter)
+			}
+			m.wiz.tile = h.i
+		}
+	}
+	return m, nil
+}

@@ -1,0 +1,442 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// screen is which screen is open.
+type screen int
+
+const (
+	// scrHome is the devices and the apps packed on them.
+	scrHome screen = iota
+	// scrWizard packs an app file, step by step.
+	scrWizard
+	// scrApp is one packed app's settings and report.
+	scrApp
+	// scrKey is the signing key.
+	scrKey
+	// scrHelp lists every key.
+	scrHelp
+)
+
+// model is the whole interface's state. Every screen reads it; Update is
+// the only place it changes.
+type model struct {
+	ctx  context.Context
+	svc  core.Service
+	fs   fileSystem
+	th   theme
+	open func(path string) error // shows a folder in the system's file manager
+
+	width, height int
+	// now is the time the screen is drawn at: the clock's in the program,
+	// a fixed moment in a snapshot.
+	now time.Time
+	// still is set in a snapshot: no animation, and work runs inside its
+	// command, so every frame is the same each time.
+	still bool
+	// spin counts animation frames while something runs; ticking is set
+	// while a tick is on its way.
+	spin    int
+	ticking bool
+
+	screen   screen
+	helpFrom screen // the screen help returns to
+
+	// The devices, as last read.
+	loaded  bool
+	loading bool
+	err     error // the devices could not be read
+	devices []core.Device
+	apps    map[string][]core.InstalledApp // packed apps, by serial
+	appsErr map[string]error               // a device's apps could not be read
+	dev     int                            // the selected device
+	app     int                            // the selected app on it
+	focus   int                            // 0: the devices; 1: their apps
+
+	dlg   *dialog // a box over the screen, if one is open
+	toast *toast  // the status line's last word
+
+	wiz wizard  // the pack wizard
+	ap  appPage // the open app
+	key keyPage // the signing key
+}
+
+// toast is a short word on the status line after something is done.
+type toast struct {
+	cat  category
+	text string
+}
+
+// errStillRunning is what a snapshot's service answers to stop work part
+// way: the frame then shows it under way.
+var errStillRunning = errors.New("still running")
+
+// Messages: each piece of work's answer.
+type (
+	tickMsg    struct{}
+	devicesMsg struct {
+		devs    []core.Device
+		apps    map[string][]core.InstalledApp
+		appsErr map[string]error
+		err     error
+	}
+	folderMsg struct {
+		dir     string
+		entries []fileEntry
+		err     error
+		// sel is the name to select once read: the folder one came up from.
+		sel string
+	}
+	inspectMsg struct {
+		path string
+		info core.ApkInfo
+		err  error
+	}
+	// progressMsg is how far a pack has gone; then, when set, is its end.
+	progressMsg struct {
+		run   *runState
+		steps []core.Step
+		then  *runDoneMsg
+	}
+	runDoneMsg struct {
+		run *runState
+		res core.InstallResult
+		err error
+	}
+	setMsg struct {
+		serial, pkg string
+		s           core.Settings
+		err         error
+	}
+	reportMsg struct {
+		path string
+		err  error
+	}
+	startMsg struct {
+		label string
+		err   error
+	}
+	keyInfoMsg struct {
+		info KeyInfo
+		err  error
+	}
+	keyDoneMsg struct {
+		export bool
+		path   string
+		err    error
+	}
+	openedMsg struct {
+		path string
+		err  error
+	}
+)
+
+// newModel is the interface before anything is read: it reads the devices
+// first.
+func newModel(ctx context.Context, svc core.Service, fs fileSystem, dark bool) model {
+	return model{
+		ctx: ctx, svc: svc, fs: fs, th: newTheme(dark),
+		width: 80, height: 24, now: time.Now(),
+		loading: true,
+		apps:    map[string][]core.InstalledApp{},
+		appsErr: map[string]error{},
+	}
+}
+
+// Init reads the devices, asks the terminal for its background, and starts
+// the animation that runs while they are read.
+func (m model) Init() tea.Cmd {
+	if m.still {
+		return m.loadDevices()
+	}
+	return tea.Batch(m.loadDevices(), tea.RequestBackgroundColor, m.tickCmd())
+}
+
+// busy reports whether something runs, which the logo's tile moves for.
+func (m model) busy() bool {
+	return m.loading || m.wiz.inspecting || (m.wiz.run != nil && !m.wiz.run.ended) ||
+		m.ap.working || m.key.working || m.key.loading
+}
+
+// tickCmd is the next frame of the animation; none in a snapshot.
+func (m model) tickCmd() tea.Cmd {
+	if m.still {
+		return nil
+	}
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+// animate starts the animation if it is not running.
+func (m model) animate() (model, tea.Cmd) {
+	if m.ticking || m.still {
+		return m, nil
+	}
+	m.ticking = true
+	return m, m.tickCmd()
+}
+
+// loadDevices reads the devices and the packed apps on each that can be
+// read.
+func (m model) loadDevices() tea.Cmd {
+	ctx, svc := m.ctx, m.svc
+	return func() tea.Msg {
+		devs, err := svc.Devices(ctx)
+		if err != nil {
+			return devicesMsg{err: err}
+		}
+		msg := devicesMsg{devs: devs, apps: map[string][]core.InstalledApp{}, appsErr: map[string]error{}}
+		for _, d := range devs {
+			// Only a device adb may talk to has apps to list.
+			if d.State != "device" {
+				continue
+			}
+			list, err := svc.List(ctx, d.Serial)
+			if err != nil {
+				msg.appsErr[d.Serial] = err
+				continue
+			}
+			msg.apps[d.Serial] = list
+		}
+		return msg
+	}
+}
+
+// reload reads the devices again.
+func (m model) reload() (model, tea.Cmd) {
+	m.loading = true
+	m, tick := m.animate()
+	return m, tea.Batch(m.loadDevices(), tick)
+}
+
+// Update takes a message and returns the state after it.
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		return m, nil
+	case tea.BackgroundColorMsg:
+		// The terminal said what its background is: colours for it.
+		plain := m.th.plain
+		m.th = newTheme(msg.IsDark())
+		m.th.plain = plain
+		return m, nil
+	case tickMsg:
+		if !m.busy() {
+			m.ticking = false
+			return m, nil
+		}
+		m.spin++
+		m.now = time.Now()
+		return m, m.tickCmd()
+	case devicesMsg:
+		return m.gotDevices(msg), nil
+	case folderMsg:
+		return m.gotFolder(msg), nil
+	case inspectMsg:
+		return m.gotInspect(msg), nil
+	case progressMsg:
+		return m.gotProgress(msg)
+	case setMsg:
+		return m.gotSet(msg)
+	case reportMsg:
+		return m.gotReport(msg), nil
+	case startMsg:
+		return m.gotStart(msg), nil
+	case keyInfoMsg:
+		return m.gotKeyInfo(msg), nil
+	case keyDoneMsg:
+		return m.gotKeyDone(msg)
+	case openedMsg:
+		return m.gotOpened(msg), nil
+	case tea.PasteMsg:
+		// Pasted text goes to the field that has the cursor.
+		if m.dlg != nil && len(m.dlg.fields) > 0 {
+			m.dlg.fields[m.dlg.focus].paste(msg.Content)
+			m.dlg.err = ""
+		}
+		return m, nil
+	case tea.KeyPressMsg:
+		return m.keyPress(msg)
+	case tea.MouseClickMsg:
+		return m.click(msg.Mouse())
+	case tea.MouseWheelMsg:
+		// The wheel moves the selection, as the arrows do.
+		switch msg.Mouse().Button {
+		case tea.MouseWheelUp:
+			return m.keyPress(tea.KeyPressMsg{Code: tea.KeyUp})
+		case tea.MouseWheelDown:
+			return m.keyPress(tea.KeyPressMsg{Code: tea.KeyDown})
+		}
+	}
+	return m, nil
+}
+
+// gotDevices takes the devices read, keeping the one selected where it
+// is still there.
+func (m model) gotDevices(msg devicesMsg) model {
+	m.loading, m.loaded, m.err = false, true, msg.err
+	if msg.err != nil {
+		return m
+	}
+	was := ""
+	if d, ok := m.device(); ok {
+		was = d.Serial
+	}
+	m.devices, m.apps, m.appsErr = msg.devs, msg.apps, msg.appsErr
+	m.dev = 0
+	for i, d := range m.devices {
+		if d.Serial == was {
+			m.dev = i
+		}
+	}
+	m.app = min(m.app, max(0, len(m.appsOn())-1))
+	if len(m.appsOn()) == 0 {
+		m.focus = 0
+	}
+	return m
+}
+
+// device is the selected device.
+func (m model) device() (core.Device, bool) {
+	if m.dev < 0 || m.dev >= len(m.devices) {
+		return core.Device{}, false
+	}
+	return m.devices[m.dev], true
+}
+
+// appsOn are the packed apps on the selected device.
+func (m model) appsOn() []core.InstalledApp {
+	d, ok := m.device()
+	if !ok {
+		return nil
+	}
+	return m.apps[d.Serial]
+}
+
+// deviceBySerial finds a device by its serial.
+func (m model) deviceBySerial(serial string) (core.Device, bool) {
+	for _, d := range m.devices {
+		if d.Serial == serial {
+			return d, true
+		}
+	}
+	return core.Device{}, false
+}
+
+// keyPress takes a key: a box over the screen first, then the open
+// screen's own keys.
+func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.dlg != nil {
+		return m.dialogKey(k)
+	}
+	// A toast says what the last key did; the next key moves on from it.
+	m.toast = nil
+	if k.String() == "ctrl+c" {
+		return m.quit()
+	}
+	switch m.screen {
+	case scrHelp:
+		switch k.String() {
+		case "esc", "?", "q", "enter", "backspace":
+			m.screen = m.helpFrom
+		}
+		return m, nil
+	case scrWizard:
+		return m.wizardKey(k)
+	case scrApp:
+		return m.appKey(k)
+	case scrKey:
+		return m.keyScreenKey(k)
+	}
+	return m.homeKey(k)
+}
+
+// help opens the list of keys, to return to this screen.
+func (m model) help() (tea.Model, tea.Cmd) {
+	m.helpFrom, m.screen = m.screen, scrHelp
+	return m, nil
+}
+
+// quit ends the program, asking first when a pack would be cut short.
+func (m model) quit() (tea.Model, tea.Cmd) {
+	if r := m.wiz.run; r != nil && !r.ended {
+		m.dlg = &dialog{
+			cat: catWarn, mark: "?", title: "Stop packing and quit?",
+			text: []string{"The app is not packed yet; the files made so far are left out."},
+			yes:  "Stop and quit",
+			ok: func(m model) (model, tea.Cmd) {
+				r.cancel()
+				m.dlg = nil
+				return m, tea.Quit
+			},
+		}
+		return m, nil
+	}
+	return m, tea.Quit
+}
+
+// runState is a pack under way: how far each of its steps has gone, and
+// its end once it comes.
+type runState struct {
+	cancel  context.CancelFunc
+	started time.Time
+	serial  string // the device installed on; "" to only pack
+	device  string // its name, as the screen says it
+	steps   []core.Step
+	ended   bool
+
+	// The service reports steps from its own goroutine: the last of each
+	// is kept here, and one wake-up waits for the screen, so a service that
+	// reports often never waits for the screen to draw.
+	mu     sync.Mutex
+	latest []core.Step
+	wake   chan struct{}
+	done   chan runDoneMsg
+}
+
+// record keeps a step's progress and wakes the screen.
+func (r *runState) record(s core.Step) {
+	r.mu.Lock()
+	found := false
+	for i := range r.latest {
+		if r.latest[i].Name == s.Name {
+			r.latest[i], found = s, true
+		}
+	}
+	if !found {
+		r.latest = append(r.latest, s)
+	}
+	r.mu.Unlock()
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// snapshot is a copy of every step's progress so far.
+func (r *runState) snapshot() []core.Step {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]core.Step(nil), r.latest...)
+}
+
+// wait is the pack's next word: how far it has gone, and its end with it
+// when it has ended.
+func (r *runState) wait() tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case <-r.wake:
+			return progressMsg{run: r, steps: r.snapshot()}
+		case d := <-r.done:
+			return progressMsg{run: r, steps: r.snapshot(), then: &d}
+		}
+	}
+}

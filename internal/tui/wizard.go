@@ -1,0 +1,1065 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// wizStep is a page of the pack wizard.
+type wizStep int
+
+const (
+	wFile     wizStep = iota // choose the app file
+	wApp                     // what the app is, and whether it needs packing
+	wDevice                  // where it goes: a device, or only a file
+	wSettings                // the settings packed into it
+	wPacking                 // the work, step by step
+	wDone                    // what was done, and what to do next
+)
+
+// stepNames are the pages' names, on the rail and in the header.
+var stepNames = []string{"File", "The app", "Device", "Settings", "Packing", "Done"}
+
+// wizard is the pack wizard's state.
+type wizard struct {
+	step wizStep
+
+	// The file page: the folder, what it shows, the selected row, and how
+	// many names it leaves out.
+	dir     string
+	entries []fileEntry
+	hidden  int
+	sel     int
+
+	// The app page.
+	path       string
+	inspecting bool
+	info       core.ApkInfo
+
+	// The device page: an index into the devices, or len(devices) to only
+	// pack.
+	pick int
+
+	// The settings page.
+	settings core.Settings
+	tile     int
+	sheet    *sheet
+
+	// The packing and done pages.
+	run    *runState
+	res    core.InstallResult
+	runErr error
+	action int
+}
+
+// The wizard's layout: from this size a rail of the steps and a raised
+// panel; below it the page alone, the steps as the bar under the header.
+const (
+	wideWizard     = 98
+	wideWizardRows = 22
+)
+
+// openWizard opens the wizard on its first page, in the folder it last
+// read, the device selected on the home screen as where the app goes.
+func (m model) openWizard() (tea.Model, tea.Cmd) {
+	dir := m.wiz.dir
+	if dir == "" {
+		dir = m.fs.start()
+	}
+	m.wiz = wizard{step: wFile, dir: dir, settings: defaults(), pick: m.defaultPick()}
+	m.screen = scrWizard
+	return m, m.readFolder(dir, "")
+}
+
+// defaultPick is the device a new pack goes to: the one selected on the
+// home screen when it is ready, else the first that needs arm32on64, else
+// the first ready one, else only a file.
+func (m model) defaultPick() int {
+	if d, ok := m.device(); ok && ready(d) {
+		return m.dev
+	}
+	for _, ok := range []func(core.Device) bool{
+		func(d core.Device) bool { return ready(d) && !d.Supports32 },
+		ready,
+	} {
+		for i, d := range m.devices {
+			if ok(d) {
+				return i
+			}
+		}
+	}
+	return len(m.devices)
+}
+
+// pickable reports whether the device page's choice i can be chosen: a
+// ready device, or only packing.
+func (m model) pickable(i int) bool {
+	if i == len(m.devices) {
+		return true
+	}
+	return i >= 0 && i < len(m.devices) && ready(m.devices[i])
+}
+
+// readFolder lists a folder; sel names the row to select once read.
+func (m model) readFolder(dir, sel string) tea.Cmd {
+	fs := m.fs
+	return func() tea.Msg {
+		entries, err := fs.readDir(dir)
+		return folderMsg{dir: dir, entries: entries, err: err, sel: sel}
+	}
+}
+
+// gotFolder shows a folder read, its parent first, the first app file
+// selected or the one named.
+func (m model) gotFolder(msg folderMsg) model {
+	if msg.err != nil {
+		m.dlg = errorBox("Could not open "+tilde(msg.dir, m.fs.home()), msg.err)
+		return m
+	}
+	shown, hidden := listing(msg.entries)
+	if parent := filepath.Dir(msg.dir); parent != msg.dir {
+		shown = append([]fileEntry{{name: "..", dir: true}}, shown...)
+	}
+	m.wiz.dir, m.wiz.entries, m.wiz.hidden, m.wiz.sel = msg.dir, shown, hidden, 0
+	for i, e := range shown {
+		if msg.sel != "" && e.name == msg.sel {
+			m.wiz.sel = i
+			return m
+		}
+	}
+	if msg.sel == "" {
+		for i, e := range shown {
+			if !e.dir {
+				m.wiz.sel = i
+				break
+			}
+		}
+	}
+	return m
+}
+
+// inspect reads the chosen app file.
+func (m model) inspect(path string) (model, tea.Cmd) {
+	m.wiz.path, m.wiz.inspecting, m.wiz.step = path, true, wApp
+	ctx, svc := m.ctx, m.svc
+	m, tick := m.animate()
+	return m, tea.Batch(func() tea.Msg {
+		info, err := svc.Inspect(ctx, path)
+		return inspectMsg{path: path, info: info, err: err}
+	}, tick)
+}
+
+// gotInspect shows what the app is; a file that is not one goes back to the
+// file page, with a box that says why.
+func (m model) gotInspect(msg inspectMsg) model {
+	if msg.path != m.wiz.path {
+		return m
+	}
+	m.wiz.inspecting = false
+	if msg.err != nil {
+		m.wiz.step = wFile
+		m.dlg = errorBox("Could not read "+filepath.Base(msg.path), msg.err)
+		return m
+	}
+	m.wiz.info = msg.info
+	m.wiz.tile = 0
+	return m
+}
+
+// appVerdict is what the inspected app means: its category, the sentence,
+// and whether packing it does anything.
+func appVerdict(info core.ApkInfo) (category, string, bool) {
+	switch {
+	case info.Packed:
+		return catWarn, "Packed by arm32on64 already: choose the original file", false
+	case info.Has64:
+		return catNative, "Has 64-bit code: it runs on any phone as it is", false
+	case len(info.ABIs) == 0:
+		return catNative, "No native code: it runs on any phone as it is", false
+	}
+	return catNeeds, "32-bit only: packed, it runs on 64-bit-only phones", true
+}
+
+// startRun packs the app, and installs it on the device chosen.
+func (m model) startRun() (model, tea.Cmd) {
+	w := &m.wiz
+	ctx, cancel := context.WithCancel(m.ctx)
+	r := &runState{cancel: cancel, started: m.now, wake: make(chan struct{}, 1), done: make(chan runDoneMsg, 1)}
+	if w.pick < len(m.devices) {
+		r.serial, r.device = m.devices[w.pick].Serial, deviceName(m.devices[w.pick])
+	}
+	// Every setting the page shows, so the packed app holds what was seen.
+	set := core.Settings{}
+	for _, c := range shownSettings(true, w.info.Engine) {
+		set[c.key] = valueOf(w.settings, c)
+	}
+	opts := core.PackOptions{Input: w.path, Settings: set}
+	svc := m.svc
+	work := func() runDoneMsg {
+		if r.serial == "" {
+			res, err := svc.Pack(ctx, opts, r.record)
+			return runDoneMsg{run: r, res: core.InstallResult{Pack: res}, err: err}
+		}
+		res, err := svc.Install(ctx, r.serial, opts, r.record)
+		return runDoneMsg{run: r, res: res, err: err}
+	}
+	w.run, w.step, w.runErr, w.action = r, wPacking, nil, 0
+	if m.still {
+		// A snapshot: the work runs inside the command, and a service that
+		// stops it part way leaves the frame under way.
+		return m, func() tea.Msg {
+			d := work()
+			p := progressMsg{run: r, steps: r.snapshot()}
+			if !errors.Is(d.err, errStillRunning) {
+				p.then = &d
+			}
+			return p
+		}
+	}
+	go func() { r.done <- work() }()
+	m, tick := m.animate()
+	return m, tea.Batch(r.wait(), tick)
+}
+
+// gotProgress shows how far the pack has gone, and its end when it comes.
+func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
+	r := m.wiz.run
+	if msg.run != r || r == nil {
+		return m, nil
+	}
+	r.steps = msg.steps
+	if msg.then == nil {
+		if m.still {
+			return m, nil
+		}
+		return m, r.wait()
+	}
+	r.ended = true
+	r.cancel()
+	m.wiz.step, m.wiz.res, m.wiz.runErr, m.wiz.action = wDone, msg.then.res, msg.then.err, 0
+	if msg.then.err == nil && r.serial != "" {
+		// The device has a new app: the home screen reads it again.
+		return m.reload()
+	}
+	return m, nil
+}
+
+// doneActions are what the done page offers next.
+func (m model) doneActions() []string {
+	w := m.wiz
+	if w.runErr != nil {
+		return []string{"Try again", "Change settings", "Back to devices"}
+	}
+	var out []string
+	if _, ok := m.svc.(Starter); ok && w.run != nil && w.run.serial != "" {
+		out = append(out, "Start the app")
+	}
+	if m.open != nil {
+		out = append(out, "Show the packed file")
+	}
+	return append(out, "Pack another app", "Back to devices")
+}
+
+// wizardKey takes a key in the wizard.
+func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	w := &m.wiz
+	key := k.String()
+	if w.sheet != nil {
+		return m.sheetKey(k, w.settings, func(m *model) *sheet { return m.wiz.sheet }, func(m *model, v string) {
+			m.wiz.settings[m.wiz.sheet.set.key] = v
+			m.wiz.sheet = nil
+		}, func(m *model) { m.wiz.sheet = nil })
+	}
+	// Leaving: while a pack runs it asks first.
+	switch key {
+	case "q":
+		return m.quit()
+	case "?":
+		return m.help()
+	case "esc":
+		if r := w.run; r != nil && !r.ended {
+			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Stop packing?",
+				text: []string{"Nothing is installed; the files made so far are left out."}, yes: "Stop",
+				ok: func(m model) (model, tea.Cmd) { r.cancel(); m.dlg = nil; return m, nil }}
+			return m, nil
+		}
+		m.screen = scrHome
+		return m, nil
+	}
+	switch w.step {
+	case wFile:
+		return m.fileKey(key)
+	case wApp:
+		_, _, packable := appVerdict(w.info)
+		switch key {
+		case "enter":
+			if w.inspecting {
+				return m, nil
+			}
+			if !packable {
+				w.step = wFile
+				return m, nil
+			}
+			w.step = wDevice
+		case "backspace", "left", "shift+tab":
+			w.step = wFile
+		}
+	case wDevice:
+		n := len(m.devices) + 1
+		switch key {
+		case "up":
+			for i := w.pick - 1; i >= 0; i-- {
+				if m.pickable(i) {
+					w.pick = i
+					break
+				}
+			}
+		case "down":
+			for i := w.pick + 1; i < n; i++ {
+				if m.pickable(i) {
+					w.pick = i
+					break
+				}
+			}
+		case "enter":
+			if m.pickable(w.pick) {
+				w.step = wSettings
+			}
+		case "backspace", "left", "shift+tab":
+			w.step = wApp
+		}
+	case wSettings:
+		list := shownSettings(true, w.info.Engine)
+		tw := m.wizardPageWidth()
+		switch key {
+		case "up":
+			w.tile = tileAt(w.tile, len(list), tw, 0, -1)
+		case "down":
+			w.tile = tileAt(w.tile, len(list), tw, 0, 1)
+		case "left":
+			w.tile = tileAt(w.tile, len(list), tw, -1, 0)
+		case "right":
+			w.tile = tileAt(w.tile, len(list), tw, 1, 0)
+		case "enter", "space":
+			c := list[w.tile]
+			w.sheet = &sheet{set: c, cur: c.index(valueOf(w.settings, c))}
+		case "p":
+			return m.startRun()
+		case "backspace", "shift+tab":
+			w.step = wDevice
+		}
+	case wDone:
+		acts := m.doneActions()
+		switch key {
+		case "up":
+			w.action = max(0, w.action-1)
+		case "down":
+			w.action = min(len(acts)-1, w.action+1)
+		case "enter":
+			return m.doneAction(acts[w.action])
+		}
+	}
+	return m, nil
+}
+
+// fileKey takes a key on the file page.
+func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
+	w := &m.wiz
+	switch key {
+	case "up":
+		w.sel = max(0, w.sel-1)
+	case "down":
+		w.sel = min(len(w.entries)-1, w.sel+1)
+	case "pgup":
+		w.sel = max(0, w.sel-10)
+	case "pgdown":
+		w.sel = min(len(w.entries)-1, w.sel+10)
+	case "left", "backspace":
+		if parent := filepath.Dir(w.dir); parent != w.dir {
+			return m, m.readFolder(parent, filepath.Base(w.dir))
+		}
+	case "~":
+		if h := m.fs.home(); h != "" {
+			return m, m.readFolder(h, "")
+		}
+	case "/":
+		m.dlg = m.pathBox()
+	case "enter", "right":
+		if w.sel < 0 || w.sel >= len(w.entries) {
+			return m, nil
+		}
+		e := w.entries[w.sel]
+		switch {
+		case e.name == "..":
+			return m, m.readFolder(filepath.Dir(w.dir), filepath.Base(w.dir))
+		case e.dir:
+			return m, m.readFolder(filepath.Join(w.dir, e.name), "")
+		case key == "enter":
+			return m.inspect(filepath.Join(w.dir, e.name))
+		}
+	}
+	return m, nil
+}
+
+// pathBox asks for a path to go to: a folder opens, an app file is chosen.
+func (m model) pathBox() *dialog {
+	home := m.fs.home()
+	f := field{label: "Path", hint: "~/Downloads/app.apk", value: []rune(tilde(m.wiz.dir, home) + string(filepath.Separator))}
+	return &dialog{cat: catNeeds, mark: block, title: "Go to a folder or an app file", fields: []field{f}, yes: "Go",
+		ok: func(m model) (model, tea.Cmd) {
+			p := untilde(strings.TrimSpace(m.dlg.fields[0].text()), home)
+			if p == "" {
+				m.dlg.err = "Type a path first."
+				return m, nil
+			}
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(m.wiz.dir, p)
+			}
+			e, err := m.fs.stat(p)
+			switch {
+			case err != nil:
+				m.dlg.err = "Nothing is at " + tilde(p, home) + "."
+				return m, nil
+			case e.dir:
+				m.dlg = nil
+				return m, m.readFolder(filepath.Clean(p), "")
+			case appKind(p) == "":
+				m.dlg.err = "That is not an app file: choose an .apk, .apks, .xapk or .apkm."
+				return m, nil
+			}
+			m.dlg = nil
+			m.wiz.dir = filepath.Dir(p)
+			return m.inspect(p)
+		}}
+}
+
+// doneAction does what the done page's chosen action says.
+func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
+	w := &m.wiz
+	switch act {
+	case "Start the app":
+		info := w.res.Pack.Info
+		return m.startApp(w.run.serial, core.InstalledApp{Label: info.Label, Package: info.Package})
+	case "Show the packed file":
+		out := w.res.Pack.Output
+		open := m.open
+		return m, func() tea.Msg { return openedMsg{path: out, err: open(filepath.Dir(out))} }
+	case "Pack another app":
+		return m.openWizard()
+	case "Back to devices":
+		m.screen = scrHome
+	case "Try again":
+		return m.startRun()
+	case "Change settings":
+		w.step = wSettings
+	}
+	return m, nil
+}
+
+// gotOpened says whether the folder opened.
+func (m model) gotOpened(msg openedMsg) model {
+	if msg.err != nil {
+		m.dlg = errorBox("Could not open the folder", msg.err)
+		m.dlg.path = msg.path
+		return m
+	}
+	m.toast = &toast{cat: catNative, text: "Opened " + tilde(filepath.Dir(msg.path), m.fs.home())}
+	return m
+}
+
+// sheetKey takes a key while a sheet is open: the arrows move along its
+// choices, ⏎ sets the one they are on, esc closes it as it was.
+func (m model) sheetKey(k tea.KeyPressMsg, s core.Settings, get func(*model) *sheet, set func(*model, string), closeIt func(*model)) (tea.Model, tea.Cmd) {
+	sh := get(&m)
+	switch k.String() {
+	case "up":
+		sh.cur = max(0, sh.cur-1)
+	case "down":
+		sh.cur = min(len(sh.set.choices)-1, sh.cur+1)
+	case "enter", "space":
+		set(&m, sh.set.choices[sh.cur].value)
+	case "esc", "q", "backspace", "left":
+		closeIt(&m)
+	}
+	return m, nil
+}
+
+// wizardWide reports whether the wizard has room for its rail and panel.
+func (m model) wizardWide() bool { return m.width >= wideWizard && m.height >= wideWizardRows }
+
+// railWidth is the rail's width: the longest step's name, its mark, and a
+// cell on each side.
+func railWidth() int {
+	n := 0
+	for _, s := range stepNames {
+		n = max(n, lipgloss.Width(s))
+	}
+	return n + 6
+}
+
+// wizardPageWidth is the width the open page is laid out in.
+func (m model) wizardPageWidth() int {
+	if m.wizardWide() {
+		return m.width - 1 - railWidth() - 1 - 1 - 4
+	}
+	return m.width - 4
+}
+
+// wizardPageHeight is the rows the open page is laid out in.
+func (m model) wizardPageHeight() int {
+	if m.wizardWide() {
+		// Under the header, the bar and a blank; the panel's blank first
+		// row; above a blank and the keys.
+		return m.height - 3 - 1 - 2
+	}
+	return m.height - 3 - 2
+}
+
+// wizardOrigin is the screen cell the page's first line starts at.
+func (m model) wizardOrigin() (x, y int) {
+	if m.wizardWide() {
+		return 1 + railWidth() + 1 + 2, 4
+	}
+	return 2, 3
+}
+
+// wizardView draws the wizard: the header with the step on its right, the
+// bar of the steps in place of the rule, then the rail and the panel or
+// the page alone, and the keys.
+func (m model) wizardView() string {
+	t := m.th
+	lines := []string{m.withStep(), " " + m.segments(m.width-2), ""}
+	pw, ph := m.wizardPageWidth(), m.wizardPageHeight()
+	page, keys, _ := m.wizardPage(pw, ph, m.wizardWide())
+	if m.wizardWide() {
+		rw := railWidth()
+		panelW := m.width - 1 - rw - 1 - 1
+		rail := m.rail(rw)
+		cur := int(m.wiz.step)
+		bodyH := m.height - len(lines) - 2
+		for i := 0; i < bodyH; i++ {
+			r := ""
+			if i < len(rail) {
+				r = rail[i]
+			}
+			p := ""
+			if i >= 1 && i-1 < len(page) {
+				p = page[i-1]
+			}
+			gap := " "
+			// The open step's row reaches the panel through the cell
+			// between: it is the panel's tab.
+			if i == cur {
+				gap = highlight("", t.selected, 1)
+			}
+			lines = append(lines, " "+fit(r, rw)+gap+highlight("  "+p, t.selected, panelW))
+		}
+	} else {
+		for _, p := range page {
+			lines = append(lines, "  "+p)
+		}
+	}
+	for len(lines) < m.height-1 {
+		lines = append(lines, "")
+	}
+	if m.wiz.sheet != nil {
+		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
+	}
+	lines = append(lines[:m.height-1], m.keyBar(keys))
+	screen := m.frame(lines)
+	if sh := m.wiz.sheet; sh != nil {
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-3, valueOf(m.wiz.settings, sh.set)))
+	}
+	return screen
+}
+
+// wizardHits are the rows a click selects on the open page.
+func (m model) wizardHits() []hit {
+	if m.wiz.sheet != nil {
+		return nil
+	}
+	_, _, hits := m.wizardPage(m.wizardPageWidth(), m.wizardPageHeight(), m.wizardWide())
+	x, y := m.wizardOrigin()
+	for i := range hits {
+		hits[i].y += y
+		hits[i].x0 += x
+		hits[i].x1 += x
+	}
+	return hits
+}
+
+// withStep is the header with how far along on its right: the step's
+// number and, in bold, its name; short of room the name goes first, then
+// the number, the bar under it saying as much.
+func (m model) withStep() string {
+	t := m.th
+	head := " " + m.brand() + m.separator() + bold(t.ink).Render("Pack an app")
+	n := int(m.wiz.step) + 1
+	count := fg(t.muted).Render(fmt.Sprintf("step %d of %d", n, len(stepNames)))
+	full := count + fg(t.muted).Render(" "+sep()+" ") + bold(t.ink).Render(m.stepName(m.wiz.step))
+	for _, step := range []string{full, count} {
+		if gap := m.width - lipgloss.Width(head) - lipgloss.Width(step) - 1; gap >= headerGap {
+			return head + strings.Repeat(" ", gap) + step + " "
+		}
+	}
+	return head
+}
+
+// stepName is a step's name; the last says how the pack ended.
+func (m model) stepName(s wizStep) string {
+	if s == wDone && m.wiz.step == wDone && m.wiz.runErr != nil {
+		if errors.Is(m.wiz.runErr, context.Canceled) {
+			return "Stopped"
+		}
+		return "Failed"
+	}
+	return stepNames[s]
+}
+
+// segments is the wizard's progress in w cells: a segment a step, a cell
+// between; those done in the brand's colour, the open one in ink, those to
+// come as track.
+func (m model) segments(w int) string {
+	t := m.th
+	n := len(stepNames)
+	seg := max(1, (w-(n-1))/n)
+	// What the segments leave over goes to the first ones, a cell each, so
+	// the bar spans the rule's whole width.
+	extra := max(0, w-(n-1)-seg*n)
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		c, cell := t.track, t.trackCell()
+		switch {
+		case i < int(m.wiz.step) || (i == int(m.wiz.step) && m.wiz.step == wDone):
+			c, cell = t.brand, block
+		case i == int(m.wiz.step):
+			c, cell = t.ink, block
+			if t.plain {
+				// Without colour the open step is told by its blocks
+				// alone: those done are blocks too, those to come dots.
+				cell = "▬"
+			}
+		}
+		if i > 0 {
+			b.WriteString(" ")
+		}
+		sw := seg
+		if i < extra {
+			sw++
+		}
+		b.WriteString(fg(c).Render(strings.Repeat(cell, sw)))
+	}
+	return b.String()
+}
+
+// rail is the steps, one a row: those done checked and quiet, the open
+// one bold on the panel's colour, those to come faint.
+func (m model) rail(rw int) []string {
+	t := m.th
+	cur := int(m.wiz.step)
+	var out []string
+	for i := range stepNames {
+		name := m.stepName(wizStep(i))
+		switch {
+		case i < cur:
+			out = append(out, " "+fg(t.brand).Render("✓")+" "+fg(t.muted).Render(name))
+		case i == cur:
+			mark := fg(t.brand).Render(block)
+			if m.wiz.step == wDone {
+				mark = m.doneMark()
+			}
+			out = append(out, highlight(" "+mark+" "+bold(t.ink).Render(name), t.selected, rw))
+		default:
+			out = append(out, " "+fg(t.faint).Render(block+" "+name))
+		}
+	}
+	return out
+}
+
+// doneMark is the done step's mark: ✓ when it worked, ✗ when not.
+func (m model) doneMark() string {
+	t := m.th
+	switch {
+	case m.wiz.runErr == nil:
+		return fg(t.cat[catNative]).Render("✓")
+	case errors.Is(m.wiz.runErr, context.Canceled):
+		return fg(t.cat[catWarn]).Render("!")
+	}
+	return fg(t.cat[catFail]).Render("✗")
+}
+
+// option is one choice in a list: marked when chosen, in the brand's
+// colour with the selection bar; faint when it cannot be chosen.
+func (m model) option(chosen, can bool, label, note string, labelW int) string {
+	t := m.th
+	label = padCells(label, labelW)
+	switch {
+	case chosen:
+		return fg(t.brand).Render("▌ ● ") + bold(t.brand).Render(label) + note
+	case !can:
+		return "  " + fg(t.faint).Render("○ "+label) + note
+	}
+	return "  " + fg(t.faint).Render("○ ") + fg(t.ink).Render(label) + note
+}
+
+// wizardPage is the open page in w cells and h rows, its keys, and the
+// rows a click selects, counted from the page's first line.
+func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
+	back := [2]string{"⌫", "Back"}
+	closeKey := [2]string{"esc", "Close"}
+	switch m.wiz.step {
+	case wFile:
+		return m.filePage(w, h, panel)
+	case wApp:
+		lines := m.appPage(w, h)
+		if m.wiz.inspecting {
+			return lines, [][2]string{back, closeKey}, nil
+		}
+		if _, _, ok := appVerdict(m.wiz.info); !ok {
+			return lines, [][2]string{{"⏎", "Choose another file"}, closeKey}, nil
+		}
+		return lines, [][2]string{{"⏎", "Next"}, back, closeKey}, nil
+	case wDevice:
+		lines, hits := m.devicePage(w)
+		return lines, [][2]string{{"⏎", "Next"}, {"↑↓", "Choose"}, back, closeKey}, hits
+	case wSettings:
+		lines, hits := m.settingsPage(w, panel)
+		do := "Pack and install"
+		if m.wiz.pick >= len(m.devices) {
+			do = "Pack"
+		}
+		return lines, [][2]string{{"p", do}, {"⏎", "Change"}, {"←→↑↓", "Choose"}, back, closeKey}, hits
+	case wPacking:
+		return m.packingPage(w), [][2]string{{"esc", "Stop"}}, nil
+	}
+	lines, hits := m.donePage(w)
+	return lines, [][2]string{{"⏎", "Do it"}, {"↑↓", "Choose"}, {"esc", "Close"}}, hits
+}
+
+// filePage is the folder's folders and app files, a row selected.
+func (m model) filePage(w, h int, panel bool) ([]string, [][2]string, []hit) {
+	t := m.th
+	wz := m.wiz
+	sf := surface{t: t, on: panel}
+	lines := []string{bold(t.ink).Render("Choose an app file"), fg(t.muted).Render(middle(tilde(wz.dir, m.fs.home()), w)), ""}
+	// The columns: a mark, the name, its kind, its size, when it changed;
+	// the time goes first where there is no room.
+	const kindW, sizeW, dateW = 4, 9, 10
+	showDate := w >= 60
+	room := w - 2 - 2 - kindW - 2 - sizeW
+	if showDate {
+		room -= 2 + dateW
+	}
+	// The name column as wide as the longest name and a little room, so
+	// a file's size stays near its name.
+	longest := 20
+	for _, e := range wz.entries {
+		longest = max(longest, lipgloss.Width(e.name)+1)
+	}
+	nameW := min(room, longest+4)
+	head := "  " + fit("NAME", nameW) + "  " + fit("KIND", kindW) + "  " + fitRight("SIZE", sizeW)
+	if showDate {
+		head += "  " + fit("CHANGED", dateW)
+	}
+	lines = append(lines, fg(t.muted).Render(head))
+	var hits []hit
+	rows := max(1, h-len(lines)-2)
+	from := window(len(wz.entries), wz.sel, rows)
+	for i := from; i < len(wz.entries) && i < from+rows; i++ {
+		e := wz.entries[i]
+		var row string
+		switch {
+		case e.name == "..":
+			row = fg(t.muted).Render("↑ ") + fg(t.muted).Render(fit("..", nameW))
+		case e.dir:
+			row = fg(t.muted).Render("▸ ") + fg(t.ink).Render(fit(e.name+"/", nameW))
+		default:
+			row = fg(t.brand).Render(block+" ") + fg(t.ink).Render(fit(e.name, nameW)) + "  " +
+				fg(t.muted).Render(fit(appKind(e.name), kindW)) + "  " + fg(t.ink).Render(fitRight(humanSize(e.size), sizeW))
+			if showDate {
+				row += "  " + fg(t.muted).Render(fit(m.when(e.mod), dateW))
+			}
+		}
+		if i == wz.sel {
+			row = t.selectRow(row, sf.raised(), w)
+		}
+		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "file", i: i})
+		lines = append(lines, row)
+	}
+	if len(wz.entries) == 0 || (len(wz.entries) == 1 && wz.entries[0].name == "..") {
+		lines = append(lines, "  "+fg(t.faint).Render("No folders or app files here"))
+	}
+	// How many names were left out, at the page's foot.
+	for len(lines) < h-1 {
+		lines = append(lines, "")
+	}
+	if wz.hidden > 0 {
+		lines = append(lines, fg(t.faint).Render(plural(wz.hidden, "other file is not shown", "other files are not shown")))
+	}
+	keys := [][2]string{{"⏎", "Open"}, {"↑↓", "Select"}, {"←", "Up a folder"}, {"/", "Type a path"}, {"~", "Home"}, {"esc", "Close"}}
+	if wz.sel >= 0 && wz.sel < len(wz.entries) && !wz.entries[wz.sel].dir {
+		keys[0] = [2]string{"⏎", "Choose"}
+	}
+	return lines, keys, hits
+}
+
+// when is a file's time as the browser shows it: the day this year, the
+// month before.
+func (m model) when(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	if t.Year() == m.now.Year() {
+		return t.Format("Jan 2")
+	}
+	return t.Format("Jan 2006")
+}
+
+// humanSize is a size in bytes as people say it.
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%d KB", n>>10)
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+// engineWords names an app's engine as its makers do.
+func engineWords(e string) string {
+	return map[string]string{"unity-il2cpp": "Unity (IL2CPP)", "unity-mono": "Unity (Mono)", "unreal": "Unreal Engine",
+		"cocos2d": "Cocos2d-x", "native": "Native code"}[e]
+}
+
+// androidOf is the Android version an SDK level is.
+func androidOf(sdk int) string {
+	v := map[int]string{14: "4.0", 15: "4.0.3", 16: "4.1", 17: "4.2", 18: "4.3", 19: "4.4", 21: "5.0", 22: "5.1", 23: "6",
+		24: "7.0", 25: "7.1", 26: "8.0", 27: "8.1", 28: "9", 29: "10", 30: "11", 31: "12", 32: "12L", 33: "13",
+		34: "14", 35: "15", 36: "16", 37: "17"}[sdk]
+	if v == "" {
+		return fmt.Sprintf("SDK %d", sdk)
+	}
+	return "Android " + v
+}
+
+// appPage is what the chosen app is: its icon beside its name, version
+// and verdict, then the facts packing goes by.
+func (m model) appPage(w, h int) []string {
+	t := m.th
+	if m.wiz.inspecting {
+		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+filepath.Base(m.wiz.path)))
+	}
+	info := m.wiz.info
+	cat, verdict, _ := appVerdict(info)
+	icon := t.icon(info.IconPNG)
+	tw := w
+	if len(icon) > 0 {
+		tw = w - iconPixels - 3
+	}
+	text := []string{bold(t.ink).Render(fit(info.Label, tw)), fg(t.muted).Render(fit(info.Package, tw)),
+		fg(t.muted).Render(fit(fmt.Sprintf("Version %s (%d)", info.VersionName, info.VersionCode), tw)), ""}
+	for _, l := range wrap(verdict, tw) {
+		text = append(text, bold(t.cat[cat]).Render(l))
+	}
+	var lines []string
+	if len(icon) > 0 {
+		for i := 0; i < max(len(icon), len(text)); i++ {
+			ic, tx := strings.Repeat(" ", iconPixels), ""
+			if i < len(icon) {
+				ic = icon[i]
+			}
+			if i < len(text) {
+				tx = text[i]
+			}
+			lines = append(lines, ic+"   "+tx)
+		}
+	} else {
+		lines = text
+	}
+	code := strings.Join(info.ABIs, " "+sep()+" ")
+	if code == "" {
+		code = "none"
+	}
+	android := androidOf(info.MinSDK) + " and later " + sep() + fmt.Sprintf(" target SDK %d", info.TargetSDK)
+	if info.TargetSDK < 24 {
+		android += " → 24"
+	}
+	files := plural(max(1, len(info.Splits)), "APK", "APKs")
+	if len(info.OBBs) > 0 {
+		files += " " + sep() + " " + plural(len(info.OBBs), "expansion file", "expansion files")
+	}
+	files += " " + sep() + " " + humanSize(info.SizeBytes)
+	pairs := [][2]string{{"CPU code", code}}
+	if e := engineWords(info.Engine); e != "" {
+		pairs = append(pairs, [2]string{"Engine", e})
+	}
+	pairs = append(pairs, [2]string{"Runs on", words(android)}, [2]string{"Files", files}, [2]string{"From", middle(tilde(m.wiz.path, m.fs.home()), w-12)})
+	lines = append(lines, "")
+	return append(lines, m.facts(w, pairs...)...)
+}
+
+// devicePage is where the app goes: each device with what it means for
+// 32-bit apps, or only a file.
+func (m model) devicePage(w int) ([]string, []hit) {
+	t := m.th
+	lines := []string{bold(t.ink).Render("Install it on"), ""}
+	nameW := len("Only pack it")
+	for _, d := range m.devices {
+		nameW = max(nameW, lipgloss.Width(deviceName(d)))
+	}
+	nameW = min(nameW, w/2)
+	var hits []hit
+	for i, d := range m.devices {
+		cat, word, _ := deviceVerdict(d)
+		note := "  " + fg(t.muted).Render(fit("Android "+d.Android, 12)) + fg(t.cat[cat]).Render(word)
+		if !ready(d) {
+			note = "  " + fg(t.faint).Render(word)
+		}
+		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
+		lines = append(lines, fit(m.option(m.wiz.pick == i, ready(d), fit(deviceName(d), nameW), note, nameW), w))
+	}
+	if len(m.devices) > 0 {
+		lines = append(lines, "")
+	}
+	hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: len(m.devices)})
+	lines = append(lines, fit(m.option(m.wiz.pick == len(m.devices), true, "Only pack it", "  "+fg(t.muted).Render("a file to install later"), nameW), w))
+	return lines, hits
+}
+
+// settingsPage is the settings packed into the app, as tiles.
+func (m model) settingsPage(w int, panel bool) ([]string, []hit) {
+	t := m.th
+	list := shownSettings(true, m.wiz.info.Engine)
+	lines := []string{bold(t.ink).Render("Settings"), fg(t.muted).Render(fit("Packed into the app; each can be changed later on its device", w)), ""}
+	top := len(lines)
+	sf := surface{t: t, on: panel}
+	lines = append(lines, t.tiles(list, m.wiz.settings, nil, m.wiz.tile, w, sf)...)
+	g := gridFor(len(list), w)
+	var hits []hit
+	for i := range list {
+		y := top + (i/g.cols)*3
+		x, cw := g.col(i % g.cols)
+		hits = append(hits, hit{y: y, x0: x, x1: x + cw, kind: "tile", i: i}, hit{y: y + 1, x0: x, x1: x + cw, kind: "tile", i: i})
+	}
+	return lines, hits
+}
+
+// packingPage is the pack under way: a row for each step reported, done
+// ones checked, the one running with the spinner, each with its bar.
+func (m model) packingPage(w int) []string {
+	t := m.th
+	r := m.wiz.run
+	to := "into a file"
+	if r.serial != "" {
+		to = "for " + r.device
+	}
+	lines := []string{bold(t.ink).Render(fit("Packing "+m.wiz.info.Label, w)), fg(t.muted).Render(fit(to, w)), ""}
+	nameW := 0
+	for _, s := range r.steps {
+		nameW = max(nameW, lipgloss.Width(s.Name))
+	}
+	nameW = min(nameW, w/3)
+	barW := min(40, max(8, w-2-nameW-2-6))
+	if len(r.steps) == 0 {
+		lines = append(lines, m.spinner()+" "+fg(t.muted).Render("Starting"))
+	}
+	for i, s := range r.steps {
+		done := s.Total > 0 && s.Done >= s.Total
+		// A step after it began means this one has ended.
+		if i < len(r.steps)-1 {
+			done = true
+		}
+		mark, name := m.spinner(), bold(t.ink).Render(fit(s.Name, nameW))
+		bar := t.bar(barW, s.Done, s.Total, t.brand)
+		if s.Total <= 0 {
+			bar = t.rider(barW, m.spin, t.brand)
+		}
+		amount := fmt.Sprintf("%d%%", pct(s.Done, s.Total))
+		if done {
+			mark, name, bar = fg(t.cat[catNative]).Render("✓"), fg(t.muted).Render(fit(s.Name, nameW)), t.bar(barW, 1, 1, t.brand)
+			amount = "done"
+		}
+		lines = append(lines, mark+" "+name+"  "+bar+"  "+fg(t.muted).Render(fitRight(amount, 4)))
+	}
+	return lines
+}
+
+// pct is done of total in whole percent, 99 at most until it is done.
+func pct(done, total int64) int {
+	switch {
+	case total <= 0:
+		return 0
+	case done >= total:
+		return 100
+	}
+	return min(99, int(done*100/total))
+}
+
+// donePage is how the pack ended: what changed and where the files are,
+// or why it failed; then what to do next.
+func (m model) donePage(w int) ([]string, []hit) {
+	t := m.th
+	wz := m.wiz
+	var lines []string
+	switch {
+	case errors.Is(wz.runErr, context.Canceled):
+		lines = append(lines, bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render("Nothing was installed."))
+	case wz.runErr != nil:
+		lines = append(lines, bold(t.cat[catFail]).Render("✗ Packing failed"))
+		for _, l := range wrap(sentence(wz.runErr), w) {
+			lines = append(lines, fg(t.ink).Render(l))
+		}
+	default:
+		head := "Packed"
+		switch {
+		case wz.res.Updated:
+			head = "Updated on " + wz.run.device
+		case wz.run.serial != "":
+			head = "Installed on " + wz.run.device
+		}
+		lines = append(lines, bold(t.cat[catNative]).Render(fit("✓ "+head, w)), "", bold(t.ink).Render("What changed"))
+		for _, c := range wz.res.Pack.Changes {
+			for i, l := range wrap(capital(c), w-2) {
+				lead := fg(t.cat[catNative]).Render("✓") + " "
+				if i > 0 {
+					lead = "  "
+				}
+				lines = append(lines, lead+fg(t.ink).Render(l))
+			}
+		}
+		lines = append(lines, "", bold(t.ink).Render("Files"), fg(t.ink).Render(middle(tilde(wz.res.Pack.Output, m.fs.home()), w)))
+		if n := len(wz.res.OBBs); n > 0 {
+			lines = append(lines, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))
+		}
+	}
+	lines = append(lines, "")
+	var hits []hit
+	for i, a := range m.doneActions() {
+		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "action", i: i})
+		lines = append(lines, m.option(i == wz.action, true, a, "", 0))
+	}
+	return lines, hits
+}
+
+// capital is a phrase with its first letter capital.
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	if r[0] >= 'a' && r[0] <= 'z' {
+		r[0] -= 'a' - 'A'
+	}
+	return string(r)
+}

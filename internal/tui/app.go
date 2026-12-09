@@ -1,0 +1,313 @@
+package tui
+
+import (
+	"fmt"
+	"maps"
+	"path/filepath"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// appPage is one packed app's page: its settings as tiles, changed in a
+// sheet and applied together, and its report.
+type appPage struct {
+	serial string
+	app    core.InstalledApp
+	// settings are what the tiles show: the app's, with the changes not
+	// applied yet.
+	settings core.Settings
+	tile     int
+	sheet    *sheet
+	working  bool   // Set or Report under way
+	report   string // the last report saved, this run
+}
+
+// appSettings are the settings an app's page offers: the Unity one only
+// where it is set, since an installed app does not say its engine.
+func appSettings(s core.Settings) []setting {
+	engine := ""
+	if v, ok := s[core.KeyUnityFPS]; ok && v != "" && v != "off" {
+		engine = "unity"
+	}
+	return shownSettings(false, engine)
+}
+
+// openApp opens the selected app's page.
+func (m model) openApp() (tea.Model, tea.Cmd) {
+	d, _ := m.device()
+	a := m.appsOn()[m.app]
+	m.ap = appPage{serial: d.Serial, app: a, settings: maps.Clone(a.Settings)}
+	if m.ap.settings == nil {
+		m.ap.settings = core.Settings{}
+	}
+	m.screen = scrApp
+	return m, nil
+}
+
+// pending are the settings changed on the page and not applied yet.
+func (p appPage) pending() core.Settings {
+	out := core.Settings{}
+	for _, c := range appSettings(p.settings) {
+		if v := valueOf(p.settings, c); v != valueOf(p.app.Settings, c) {
+			// The default is set as no value, so the app follows the
+			// runtime's default from then on.
+			if v == c.choices[0].value {
+				v = ""
+			}
+			out[c.key] = v
+		}
+	}
+	return out
+}
+
+// appKey takes a key on an app's page.
+func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	p := &m.ap
+	if p.sheet != nil {
+		return m.sheetKey(k, p.settings, func(m *model) *sheet { return m.ap.sheet }, func(m *model, v string) {
+			m.ap.settings[m.ap.sheet.set.key] = v
+			m.ap.sheet = nil
+		}, func(m *model) { m.ap.sheet = nil })
+	}
+	list := appSettings(p.settings)
+	tw := m.appTilesWidth()
+	switch k.String() {
+	case "q":
+		return m.quit()
+	case "?":
+		return m.help()
+	case "esc", "backspace":
+		if len(p.pending()) > 0 {
+			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Leave without applying?",
+				text: []string{plural(len(p.pending()), "setting is", "settings are") + " changed here and not on the device."},
+				yes:  "Leave",
+				ok:   func(m model) (model, tea.Cmd) { m.dlg, m.screen = nil, scrHome; return m, nil }}
+			return m, nil
+		}
+		m.screen = scrHome
+	case "up":
+		p.tile = tileAt(p.tile, len(list), tw, 0, -1)
+	case "down":
+		p.tile = tileAt(p.tile, len(list), tw, 0, 1)
+	case "left":
+		p.tile = tileAt(p.tile, len(list), tw, -1, 0)
+	case "right":
+		p.tile = tileAt(p.tile, len(list), tw, 1, 0)
+	case "enter", "space":
+		c := list[min(p.tile, len(list)-1)]
+		p.sheet = &sheet{set: c, cur: c.index(valueOf(p.settings, c))}
+	case "u":
+		p.settings = maps.Clone(p.app.Settings)
+		if p.settings == nil {
+			p.settings = core.Settings{}
+		}
+	case "a":
+		if len(p.pending()) > 0 && !p.working {
+			return m.apply()
+		}
+	case "r":
+		if !p.working {
+			return m.report()
+		}
+	case "s":
+		return m.startApp(p.serial, p.app)
+	}
+	return m, nil
+}
+
+// apply sets the changed settings on the device.
+func (m model) apply() (tea.Model, tea.Cmd) {
+	p := &m.ap
+	p.working = true
+	ctx, svc := m.ctx, m.svc
+	serial, pkg, s := p.serial, p.app.Package, p.pending()
+	m, tick := m.animate()
+	return m, tea.Batch(func() tea.Msg { return setMsg{serial: serial, pkg: pkg, s: s, err: svc.Set(ctx, serial, pkg, s)} }, tick)
+}
+
+// gotSet says whether the settings were applied; the page then shows them
+// as the app's own.
+func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
+	m.ap.working = false
+	if msg.err != nil {
+		m.dlg = errorBox("Could not apply the settings", msg.err)
+		return m, nil
+	}
+	if msg.serial == m.ap.serial && msg.pkg == m.ap.app.Package {
+		applied := maps.Clone(m.ap.app.Settings)
+		if applied == nil {
+			applied = core.Settings{}
+		}
+		for k, v := range msg.s {
+			if v == "" {
+				delete(applied, k)
+			} else {
+				applied[k] = v
+			}
+		}
+		m.ap.app.Settings = applied
+	}
+	m.toast = &toast{cat: catNative, text: fmt.Sprintf("Applied %s to %s", plural(len(msg.s), "setting", "settings"), m.ap.app.Label)}
+	m, cmd := m.reload()
+	return m, cmd
+}
+
+// report saves the app's report in the folder the command ran in.
+func (m model) report() (tea.Model, tea.Cmd) {
+	p := &m.ap
+	p.working = true
+	ctx, svc := m.ctx, m.svc
+	serial, pkg, dir := p.serial, p.app.Package, m.fs.start()
+	m, tick := m.animate()
+	return m, tea.Batch(func() tea.Msg {
+		path, err := svc.Report(ctx, serial, pkg, dir)
+		return reportMsg{path: path, err: err}
+	}, tick)
+}
+
+// gotReport shows where the report was saved, in a box.
+func (m model) gotReport(msg reportMsg) model {
+	m.ap.working = false
+	if msg.err != nil {
+		m.dlg = errorBox("Could not save the report", msg.err)
+		return m
+	}
+	m.ap.report = msg.path
+	d := &dialog{cat: catNative, mark: "✓", title: "Report saved", path: tilde(msg.path, m.fs.home())}
+	if m.open != nil {
+		open := m.open
+		d.more = []dialogKey{{key: "o", words: "Open the folder", do: func(m model) (model, tea.Cmd) {
+			m.dlg = nil
+			return m, func() tea.Msg { return openedMsg{path: msg.path, err: open(filepath.Dir(msg.path))} }
+		}}}
+	}
+	m.dlg = d
+	return m
+}
+
+// appTilesWidth is the width the page's tiles are laid out in.
+func (m model) appTilesWidth() int {
+	if m.width >= wide {
+		return m.listWidth() - 4
+	}
+	return m.width - 4
+}
+
+// appView is an app's page: its settings as tiles on the left, what it is
+// on the right; on a narrow screen, what it is in two lines over the tiles.
+func (m model) appView() string {
+	t := m.th
+	p := m.ap
+	d, _ := m.deviceBySerial(p.serial)
+	head := m.header(p.app.Label, t.dot(catNeeds)+" "+fg(t.muted).Render(deviceName(d)))
+	body, _ := m.appBody()
+	keys := [][2]string{{"⏎", "Change"}}
+	if len(p.pending()) > 0 {
+		keys = append(keys, [2]string{"a", "Apply"}, [2]string{"u", "Undo changes"})
+	}
+	keys = append(keys, [2]string{"r", "Report"})
+	if _, ok := m.svc.(Starter); ok {
+		keys = append(keys, [2]string{"s", "Start"})
+	}
+	keys = append(keys, [2]string{"←→↑↓", "Choose"}, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
+	if p.sheet != nil {
+		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
+	}
+	status := m.status("")
+	if p.working {
+		status = " " + m.spinner() + " " + fg(t.muted).Render("Talking to "+deviceName(d))
+	}
+	screen := m.page(head, body, status, m.keyBar(keys))
+	if sh := p.sheet; sh != nil {
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, valueOf(p.settings, sh.set)))
+	}
+	return screen
+}
+
+// appBody is the page's body, and where its tiles are.
+func (m model) appBody() ([]string, []hit) {
+	t := m.th
+	p := m.ap
+	h := m.bodyHeight()
+	tw := m.appTilesWidth()
+	list := appSettings(p.settings)
+	n := len(p.pending())
+	title := bold(t.ink).Render("Settings")
+	if n > 0 {
+		title += "  " + fg(t.brand).Render(plural(n, "change", "changes")+" to apply")
+	}
+	left := []string{title, ""}
+	top := len(left)
+	left = append(left, t.tiles(list, p.settings, p.app.Settings, p.tile, tw, surface{t: t})...)
+	if c := list[min(p.tile, len(list)-1)]; true {
+		left = append(left, "")
+		for _, l := range wrap(c.about, tw) {
+			left = append(left, fg(t.muted).Render(l))
+		}
+	}
+	g := gridFor(len(list), tw)
+	var hits []hit
+	for i := range list {
+		y := 2 + top + (i/g.cols)*3
+		cx, cw := g.col(i % g.cols)
+		x := 2 + cx
+		hits = append(hits, hit{y: y, x0: x, x1: x + cw, kind: "tile", i: i}, hit{y: y + 1, x0: x, x1: x + cw, kind: "tile", i: i})
+	}
+	d, _ := m.deviceBySerial(p.serial)
+	if m.width < wide {
+		// Narrow: what the app is, in a line over the tiles.
+		about := fg(t.muted).Render(fit(fmt.Sprintf("%s %s %s %s packed with arm32on64 %s", p.app.Package, sep(), p.app.VersionName, sep(), p.app.RuntimeVersion), m.width-4))
+		out := []string{"  " + about, ""}
+		for _, l := range left {
+			out = append(out, "  "+l)
+		}
+		for i := range hits {
+			hits[i].y += 2
+		}
+		return out, hits
+	}
+	lw := m.listWidth()
+	rw := m.width - lw - 1
+	right := [][]string{
+		{bold(t.ink).Render(p.app.Label), bold(t.brand).Render("Packed with arm32on64 " + p.app.RuntimeVersion)},
+		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, [2]string{"Package", p.app.Package}, [2]string{"Version", p.app.VersionName})...),
+		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)},
+			[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}, [2]string{"Serial", d.Serial})...),
+	}
+	rep := []string{bold(t.ink).Render("Report")}
+	if p.report == "" {
+		rep = append(rep, fg(t.faint).Render("None saved yet"))
+	} else {
+		rep = append(rep, fg(t.ink).Render(middle(tilde(p.report, m.fs.home()), rw-4)))
+	}
+	right = append(right, rep)
+	var rl []string
+	for i, s := range right {
+		if i > 0 {
+			rl = append(rl, "")
+		}
+		rl = append(rl, s...)
+	}
+	out := make([]string, h)
+	for i := range out {
+		l, r := "", ""
+		if i < len(left) {
+			l = "  " + left[i]
+		}
+		if i < len(rl) {
+			r = "  " + rl[i]
+		}
+		out[i] = fit(l, lw) + m.paneRule() + fit(r, rw)
+	}
+	return out, hits
+}
+
+// appHits are the tiles a click selects.
+func (m model) appHits() []hit {
+	if m.ap.sheet != nil {
+		return nil
+	}
+	_, hits := m.appBody()
+	return hits
+}
