@@ -317,3 +317,36 @@ func TestTheTilesAreCoresSettings(t *testing.T) {
 		}
 	}
 }
+
+// TestMarksFollowTheConsole holds which marks each kind of terminal gets.
+func TestMarksFollowTheConsole(t *testing.T) {
+	env := func(kv ...string) func(string) string {
+		return func(k string) string {
+			for i := 0; i+1 < len(kv); i += 2 {
+				if kv[i] == k {
+					return kv[i+1]
+				}
+			}
+			return ""
+		}
+	}
+	for _, c := range []struct {
+		goos string
+		env  func(string) string
+		cp   uint32
+		want MarkSet
+	}{
+		{"linux", env(), 0, MarksUnicode},
+		{"darwin", env(), 0, MarksUnicode},
+		{"windows", env("WT_SESSION", "1a2b"), 949, MarksUnicode},
+		{"windows", env("TERM_PROGRAM", "vscode"), 437, MarksUnicode},
+		{"windows", env(), 437, MarksPlain},
+		{"windows", env(), 65001, MarksPlain},
+		{"windows", env(), 932, MarksASCII},
+		{"windows", env(), 949, MarksASCII},
+	} {
+		if got := MarksFor(c.goos, c.env, c.cp); got != c.want {
+			t.Errorf("%s on code page %d: marks %d, want %d", c.goos, c.cp, got, c.want)
+		}
+	}
+}

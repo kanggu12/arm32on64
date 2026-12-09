@@ -79,3 +79,28 @@ func words(s string) string {
 	}
 	return s
 }
+
+// eastAsian are the Windows code pages whose console draws a character
+// Unicode leaves ambiguous two cells wide: Japanese, Simplified Chinese,
+// Korean and Traditional Chinese.
+var eastAsian = map[uint32]bool{932: true, 936: true, 949: true, 950: true}
+
+// MarksFor is the marks to draw on a terminal: goos is the system,
+// getenv reads its environment and codePage is the Windows console's
+// output code page (0 elsewhere). Windows Terminal and the editors'
+// terminals draw every mark, a single cell wide; the Windows console
+// itself lacks some, and on an East Asian code page draws others two
+// cells wide.
+func MarksFor(goos string, getenv func(string) string, codePage uint32) MarkSet {
+	if goos != "windows" {
+		return MarksUnicode
+	}
+	// WT_SESSION is Windows Terminal's; TERM_PROGRAM an editor's terminal.
+	if getenv("WT_SESSION") != "" || getenv("TERM_PROGRAM") != "" {
+		return MarksUnicode
+	}
+	if eastAsian[codePage] {
+		return MarksASCII
+	}
+	return MarksPlain
+}
