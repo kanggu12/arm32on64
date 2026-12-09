@@ -1,0 +1,157 @@
+# Contributing to arm32on64
+
+arm32on64 changes other people's apps and runs their code, so a change comes with a test that shows packed apps still
+install and run. None of it needs a phone: the end-to-end test and the runtime's tests run on an Android emulator, and
+the runtime is built in a container.
+
+- [Ways to help](#ways-to-help)
+- [How the pieces fit](#how-the-pieces-fit)
+- [Build and try it](#build-and-try-it)
+- [Run the tests](#run-the-tests)
+- [Make a change](#make-a-change): a setting, the runtime, the bootstrap, the interface, a dependency
+- [Make a release](#make-a-release)
+- [Style](#style)
+- [Report a problem](#report-a-problem)
+
+## Ways to help
+
+- **An app that fails once packed.** It does not start, crashes, draws wrong or runs slowly: the zip from
+  `arm32on64 report` holds what the runtime saw, which is most of what it takes to find the cause.
+- **Another phone or Android version.** Say which ones run packed apps well, and which do not.
+- **The runtime.** An instruction, a system call or a library the bridges do not cover yet:
+  [runtime/README.md](../runtime/README.md) says how each part works.
+- **Docs.** If something made you stop and search, add what you were looking for.
+
+## How the pieces fit
+
+```
+ arm32on64, one Go executable                                    the packed app, on the phone
+ ───────────────────────────                                     ────────────────────────────
+ internal/cli ─┐                       ┌─► internal/pack ─────────►  lib/<abi>/libarm32.so    the runtime
+ internal/tui ─┴─► core.Service ───────┤     apk, axml, arsc,        lib/<abi>/lib<name>.so   a proxy per 32-bit library
+                   (internal/core)     │     zipx, sign              lib/armeabi-v7a/...      the app's own, kept
+                                       └─► internal/adb ──────────►  bootstrap provider       settings, reports, permissions
+ runtime/ (C++) ──► build/runtime/bundle ──► internal/runtime/embedded, built into the executable
+ bootstrap/src (Java) ──► internal/bootstrap/bootstrap.dex, built into the executable
+```
+
+- **One service, two faces.** The command line (`internal/cli`) and the terminal interface (`internal/tui`) do
+  everything through `core.Service` (`internal/core/api.go`), so every action exists in both. `internal/core/live` is
+  the real service; `internal/core/fake` stands in for it in the interface's tests.
+- **Packing** (`internal/pack`) opens an APK or a bundle of split APKs with `internal/apk`, edits the manifest with
+  `internal/axml` and reads resources with `internal/arsc`, adds the runtime and the bootstrap, writes the zip with
+  `internal/zipx` and signs it with `internal/sign` (APK signature schemes v1, v2 and v3, in Go).
+- **The runtime** (`runtime/`) runs the app's 32-bit ARM code inside its 64-bit process. `runtime/build.sh` builds it
+  with the Android NDK in a container, and `runtime/bundle.sh` collects it into `build/runtime/bundle`
+  ([runtime/BUNDLE.md](../runtime/BUNDLE.md)). `make build` copies the bundle into `internal/runtime/embedded`, so the
+  executable carries the runtime.
+- **The bootstrap** (`bootstrap/src`) is a content provider that runs first in a packed app: it makes the report folder,
+  asks once for the permissions a raised target SDK takes away, and lets adb reach the settings, the reports and the
+  expansion files. `bootstrap/build.sh` builds it into `internal/bootstrap/bootstrap.dex`, which is committed.
+- **Devices** (`internal/adb`): finding them, installing, copying expansion files, and the settings and reports the
+  bootstrap serves.
+
+## Build and try it
+
+You need Go (the version in `go.mod`; `go` fetches it if yours is older) and shellcheck. Docker builds the runtime. The
+test apps and the bootstrap need a JDK and the Android SDK with platform 34, build-tools 34 and NDK r25c
+(`sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;25.2.9519653"`); `runtime/build.sh` downloads the NDK
+itself when there is none.
+
+```sh
+git clone https://github.com/kanggu12/arm32on64 && cd arm32on64
+runtime/bundle.sh          # the runtime, for arm64-v8a and x86_64 (the first build takes a while)
+make build                 # dist/arm32on64, with that runtime built in
+tests/apps/build.sh        # the 32-bit test apps, in build/test-apps
+dist/arm32on64 inspect build/test-apps/jni-test.apk
+dist/arm32on64 pack build/test-apps/jni-test.apk -o jni-packed.apk
+```
+
+`make build` without a bundle builds an executable without a runtime: `--runtime build/runtime/bundle` gives it one.
+Packing writes a new file and leaves the input as it was. `install` changes the device: try it on an emulator.
+
+## Run the tests
+
+```sh
+make check                 # gofmt, go vet, shellcheck, go test ./...
+runtime/test.sh host       # the runtime's host unit tests
+runtime/build.sh linux && runtime/test.sh linux      # the guest test programs, on this machine in a container
+runtime/build.sh x86_64 && runtime/test.sh           # the runtime's tests on the emulator adb picks
+ANDROID_SERIAL=emulator-5554 tests/e2e.sh            # the command end to end on an emulator
+```
+
+`tests/e2e.sh` installs the test apps, runs them, sets settings, restarts the device, updates an app and writes a
+report, and checks what the apps and the runtime log. It runs only on an emulator, named in `ANDROID_SERIAL`, and
+leaves it without the test apps. CI uses an Android 11 (API 30, google_apis, x86_64) image.
+
+Code that differs by system: run `GOOS=darwin go vet ./...` and `GOOS=windows go vet ./...` before pushing it. CI
+runs the unit tests on macOS and Windows too. The interface's tests compare frames with `internal/tui/testdata`:
+`go test ./internal/tui -update` writes them anew, and the diff shows what changed on screen.
+
+`.github/workflows/ci.yml` runs all of the above on every push to `main` and every pull request, builds every file a
+release carries, runs each system's program on its own runner and the installers on macOS and Windows.
+
+## Make a change
+
+### A setting
+
+Add its key and its `SettingInfo` in `internal/core` (`api.go`, `settings.go`), with rows in `settings_test.go`. A
+setting the runtime reads also goes in `runtime/src/settings.cpp`, which says in the log where each value came from;
+`tests/e2e.sh` checks that a set value reaches the runtime. A setting only packing reads is `Packing: true`.
+
+### The runtime
+
+Start with [runtime/README.md](../runtime/README.md). A fix comes with a guest test program in `runtime/tests` or a host
+unit test in `runtime/tests/host`, and runs through `runtime/test.sh` on Linux and on the emulator. A change to what
+the bundle holds changes [runtime/BUNDLE.md](../runtime/BUNDLE.md) and the packer that reads it in the same pull
+request; a bundle the packer cannot read must stop packing with a message, never make an app that fails on the phone.
+
+### The bootstrap
+
+Edit `bootstrap/src`, run `bootstrap/build.sh` and commit the new `internal/bootstrap/bootstrap.dex` with it. It runs
+before the app's own code, so whatever goes wrong in it is logged and ignored.
+
+### The interface
+
+Every action goes through `core.Service`: add it there first, then to the command line and the interface. Run
+`go test ./internal/tui -update` and look at the frames that changed.
+
+### A dependency
+
+After adding, removing or upgrading a Go module, run `make notices`. CI fails while `docs/THIRD_PARTY_NOTICES.md` does
+not match what the executable is built from. A change to what the runtime is built from updates `runtime/NOTICES.txt`.
+
+## Make a release
+
+The version is written in one place, `const Release` in `internal/version/version.go`. A release is:
+
+1. A `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` with the notes gathered under Unreleased, opening with one
+   sentence that says what the release is, and its link at the bottom.
+2. `Release = "X.Y.Z"`, and `make check`; `scripts/release-check.sh vX.Y.Z` says whether the tag, the version and the
+   notes agree.
+3. `make dist && scripts/check-dist.sh`: the archives, installers and checksums in `dist/release`, checked as people
+   will get them.
+4. A commit, and an annotated `vX.Y.Z` tag on it once CI is green.
+
+`.github/workflows/release.yml` runs all of CI on the tag, publishes the files CI built and checked with the section
+as the notes, and then `installers.yml` downloads and runs each program and installer from the published release.
+Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor release may also change how something
+works, and its notes say what.
+
+## Style
+
+- Comment nearly every step, saying why it is there.
+- Words people see say what happened and what to do next, in plain English.
+- Tests never touch a real phone or a key of yours: they use emulators, temporary keys and fixtures made for the test.
+- Commits: a short subject in the imperative ("Keep a packed app's settings across updates"), then what was wrong,
+  what changed and how it was checked.
+
+By contributing you agree that your contribution is licensed under the [MIT License](../LICENSE), and to follow the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+## Report a problem
+
+- **An app that fails once packed**: open an issue with the zip from `arm32on64 report PACKAGE`, the phone and its
+  Android version, and the app's name and version. Do not link to or attach the app itself.
+- **A larger change** (a new command, a new setting): open an issue first, so the behavior is agreed before the code.
+- **A security problem**: see [SECURITY.md](SECURITY.md), not an issue.
