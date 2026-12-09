@@ -228,3 +228,21 @@ func TestReport(t *testing.T) {
 		}
 	}
 }
+
+// TestStart opens the launcher activity, and names the device's state before the app's.
+func TestStart(t *testing.T) {
+	f := adbtest.New(t, append(deviceRules(appSettingsOut),
+		adbtest.Rule{Match: `shell cmd package resolve-activity --brief -c android\.intent\.category\.LAUNCHER org\.example\.app$`,
+			Out: "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\norg.example.app/.MainActivity\n"},
+		adbtest.Rule{Match: `shell am start -n org\.example\.app/\.MainActivity$`, Out: "Starting: Intent { cmp=org.example.app/.MainActivity }\n"},
+	)...)
+	if err := New(Options{}).Start(context.Background(), "emulator-5554", "org.example.app"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.Called(`^-s emulator-5554 shell am start -n org\.example\.app/\.MainActivity$`) {
+		t.Fatalf("calls %q", f.Calls())
+	}
+	if err := New(Options{}).Start(context.Background(), "0123456789ABCDEF", "org.example.app"); err == nil || !strings.Contains(err.Error(), "allowed") {
+		t.Fatalf("unauthorized: %v", err)
+	}
+}

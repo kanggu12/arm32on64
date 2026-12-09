@@ -353,6 +353,10 @@ func (s *Service) Start(ctx context.Context, serial, pkg string) error {
 	if err != nil {
 		return err
 	}
+	// A device that is not ready says why, rather than calling the app not installed.
+	if _, err := s.device(ctx, c, serial); err != nil {
+		return err
+	}
 	return c.Start(ctx, serial, pkg)
 }
 
