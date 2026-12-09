@@ -228,6 +228,41 @@ func scrub(text, serial string) string {
 	return text
 }
 
+// pullReports copies the app's report folder into work and returns where it is, "" when
+// there are no reports. Android 11 and later keep the folder from the shell, so the files
+// come through the app's bootstrap provider; older Android takes a plain copy.
+func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (string, error) {
+	dir := filepath.Join(work, "arm32on64")
+	base := "content://" + pkg + bootstrap.AuthoritySuffix + "/report"
+	files, err := providerFiles(ctx, c, serial, base)
+	if err == nil && len(files) > 0 {
+		for name := range files {
+			// Names come from the device: no way out of the folder.
+			local := filepath.Join(dir, filepath.FromSlash(name))
+			if rel, err := filepath.Rel(dir, local); err != nil || strings.HasPrefix(rel, "..") {
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
+				return "", err
+			}
+			f, err := os.Create(local)
+			if err != nil {
+				return "", err
+			}
+			err = c.ExecOut(ctx, serial, "content read --uri "+base+"/"+name, f)
+			f.Close()
+			if err != nil {
+				return "", fmt.Errorf("reading the report %s: %w", name, err)
+			}
+		}
+		return dir, nil
+	}
+	if err := c.Pull(ctx, serial, reportDir(pkg), work); err == nil {
+		return dir, nil
+	}
+	return "", nil
+}
+
 // Report collects an app's report folder, its runtime log lines and a summary into a zip.
 func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (string, error) {
 	c, err := s.client()
@@ -252,9 +287,9 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	}
 	defer os.RemoveAll(work)
 	// The report folder: missing until the app has run once with the runtime.
-	pulled := filepath.Join(work, "arm32on64")
-	if err := c.Pull(ctx, serial, reportDir(pkg), work); err != nil {
-		pulled = ""
+	pulled, err := pullReports(ctx, c, serial, pkg, work)
+	if err != nil {
+		return "", err
 	}
 	st, err := readState(ctx, c, serial, pkg)
 	if err != nil {

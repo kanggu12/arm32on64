@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/apk"
+	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/pack"
 	"github.com/kanggu12/arm32on64/internal/runtime"
@@ -220,7 +223,9 @@ func step(progress func(core.Step), name string, done, total int64) {
 	}
 }
 
-// pushOBBs copies the app's expansion files to /sdcard/Android/obb/<package>/.
+// pushOBBs copies the app's expansion files to its folder, /sdcard/Android/obb/<package>/.
+// Android 11 and later keep that folder from the shell, so the file goes through the
+// app's bootstrap provider; older Android takes a plain copy.
 func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, input, work string, progress func(core.Step)) ([]string, error) {
 	in, err := apk.Open(input)
 	if err != nil {
@@ -229,10 +234,6 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 	defer in.Close()
 	if len(in.OBBs) == 0 {
 		return nil, nil
-	}
-	dir := "/sdcard/Android/obb/" + pkg
-	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {
-		return nil, fmt.Errorf("making %s on the device: %w", dir, err)
 	}
 	var done []string
 	for i, o := range in.OBBs {
@@ -245,8 +246,8 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 				return done, err
 			}
 		}
-		if err := c.Push(ctx, serial, local, dir+"/"+o.Name); err != nil {
-			return done, fmt.Errorf("copying %s: %w", o.Name, err)
+		if err := pushOBB(ctx, c, serial, pkg, local, o); err != nil {
+			return done, err
 		}
 		if local != o.Path {
 			os.Remove(local)
@@ -255,6 +256,84 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 	}
 	step(progress, "Copying expansion files", int64(len(in.OBBs)), int64(len(in.OBBs)))
 	return done, nil
+}
+
+// pushOBB copies one expansion file, through the provider or, failing that, directly,
+// and checks its size on the device when it can.
+func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o apk.OBB) error {
+	f, err := os.Open(local)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	base := "content://" + pkg + bootstrap.AuthoritySuffix
+	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, f)
+	if viaProvider == nil {
+		// exec-in reports no exit status, and may return before the device has written
+		// the last bytes: the copy counts when the app lists the file with its whole
+		// size, within a few seconds.
+		for try := 0; try < 20; try++ {
+			files, err := providerFiles(ctx, c, serial, base+"/obb")
+			if err == nil && files[o.Name] == o.Size {
+				return nil
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
+		viaProvider = fmt.Errorf("the app did not take it: %s", strings.TrimSpace(out))
+	}
+	// Android 10 and older: the shell may write the folder itself.
+	dir := "/sdcard/Android/obb/" + pkg
+	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {
+		return fmt.Errorf("copying %s: the app did not take it (%v), and the shell may not write %s", o.Name, viaProvider, dir)
+	}
+	if err := c.Push(ctx, serial, local, dir+"/"+o.Name); err != nil {
+		return fmt.Errorf("copying %s: %w", o.Name, err)
+	}
+	return nil
+}
+
+// providerFiles lists files through the bootstrap provider's query: name to size.
+func providerFiles(ctx context.Context, c *adb.Client, serial, uri string) (map[string]int64, error) {
+	out, err := c.Shell(ctx, serial, "content query --uri "+uri)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]int64{}
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		// "Row: 0 name=<name>, size=<bytes>": the size comes last, so a name with ", " in
+		// it is read whole.
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Row: ")
+		if !ok {
+			continue
+		}
+		_, rest, ok = strings.Cut(rest, " name=")
+		if !ok {
+			continue
+		}
+		i := strings.LastIndex(rest, ", size=")
+		if i < 0 {
+			continue
+		}
+		n, err := strconv.ParseInt(rest[i+len(", size="):], 10, 64)
+		if err != nil {
+			continue
+		}
+		files[rest[:i]] = n
+	}
+	if strings.Contains(out, "Exception") || strings.Contains(out, "Error while") {
+		return files, fmt.Errorf("%s", firstLine(out))
+	}
+	return files, nil
+}
+
+// firstLine is the first line of text.
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	return line
 }
 
 // unpack writes an expansion file from a bundle to a local file.

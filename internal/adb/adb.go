@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -251,6 +252,40 @@ func explainInstall(err error) error {
 		}
 	}
 	return fmt.Errorf("install failed: %s", firstLines(ae.Msg, 3))
+}
+
+// ExecIn runs a command on the device with stdin fed from r, raw: no terminal, no line
+// ends changed, so a binary file arrives as it is.
+func (c *Client) ExecIn(ctx context.Context, serial, command string, r io.Reader) (string, error) {
+	return c.runIO(ctx, serial, r, nil, "exec-in", command)
+}
+
+// ExecOut runs a command on the device and writes its raw output to w.
+func (c *Client) ExecOut(ctx context.Context, serial, command string, w io.Writer) error {
+	_, err := c.runIO(ctx, serial, nil, w, "exec-out", command)
+	return err
+}
+
+// runIO is run with stdin from r and stdout to w when they are given.
+func (c *Client) runIO(ctx context.Context, serial string, r io.Reader, w io.Writer, args ...string) (string, error) {
+	full := append([]string{"-s", serial}, args...)
+	cmd := exec.CommandContext(ctx, c.Path, full...)
+	var out, errOut bytes.Buffer
+	cmd.Stdin = r
+	cmd.Stdout = &out
+	if w != nil {
+		cmd.Stdout = w
+	}
+	cmd.Stderr = &errOut
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return out.String(), ctx.Err()
+	}
+	if err != nil {
+		msg := strings.TrimSpace(errOut.String() + " " + out.String())
+		return out.String(), &Error{Args: args, Msg: msg, Err: err}
+	}
+	return out.String(), nil
 }
 
 // Push copies a local file to the device.
