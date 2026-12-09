@@ -160,7 +160,9 @@ func hostABI(d core.Device) (string, error) {
 			return abi, nil
 		}
 	}
-	return "", fmt.Errorf("%s runs neither arm64-v8a nor x86_64 code (it runs %v)", d.Serial, d.ABIs)
+	// A 32-bit phone runs the app's own code: the app needs nothing from arm32on64 there.
+	return "", fmt.Errorf("%s is a 32-bit device (it runs %s): install the original app on it as it is",
+		d.Serial, strings.Join(d.ABIs, ", "))
 }
 
 // Install packs an app file and installs it with its expansion files.
