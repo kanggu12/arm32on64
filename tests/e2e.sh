@@ -44,6 +44,13 @@ export ANDROID_SERIAL="$serial"
 qemu=$("$adb" -s "$serial" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')
 boot_qemu=$("$adb" -s "$serial" shell getprop ro.boot.qemu 2>/dev/null | tr -d '\r')
 [ "$qemu" = 1 ] || [ "$boot_qemu" = 1 ] || { say "e2e: $serial is not an emulator: the test runs only on one"; exit 2; }
+# And the adb server sees nothing else: a server that also reaches a phone or another emulator could have the test, or a
+# slip in it, act on that one. tests/emulator.sh starts an emulator on a server of its own.
+seen=$("$adb" devices | sed -n '2,$s/[[:space:]].*//p' | grep -v '^$' | tr '\n' ' ' | sed 's/ $//')
+[ "$seen" = "$serial" ] || {
+    say "e2e: the adb server sees $seen: it must see $serial alone (tests/emulator.sh starts one that does)"
+    exit 2
+}
 [ -x "$bin" ] || { say "e2e: no command at $bin: make build (with the runtime), or set ARM32ON64"; exit 2; }
 for f in jni-test.apk armv6-test.apk split-test.xapk main.1.org.arm32on64.test.jni.obb; do
     [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }

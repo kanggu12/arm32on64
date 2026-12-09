@@ -29,7 +29,7 @@ vet:
 
 ## lint: the shell scripts of the release, the tools and the tests, with shellcheck
 lint:
-	shellcheck scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/e2e.sh
+	shellcheck scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/*.sh
 
 test:
 	go test -count=1 ./...

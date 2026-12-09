@@ -260,6 +260,8 @@ jobs:
     timeout-minutes: 90
     env:
       ANDROID_SERIAL: emulator-5554
+      # An adb server of the job's own, which tests/emulator.sh starts to see the emulator alone.
+      ANDROID_ADB_SERVER_PORT: "5137"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -286,16 +288,7 @@ jobs:
       - name: an Android 11 emulator, started
         run: |
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n e2e -k "system-images;android-30;google_apis;x86_64"
-          "$ANDROID_HOME/emulator/emulator" -avd e2e -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -accel on >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
-          for _ in $(seq 1 180); do
-            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && exit 0
-            sleep 2
-          done
-          echo "the emulator did not start"
-          tail -n 50 "$RUNNER_TEMP/emulator.log"
-          exit 1
+          tests/emulator.sh start e2e 5554
       # The command against the emulator: install, settings, restart, update, report.
       - name: end to end
         run: tests/e2e.sh

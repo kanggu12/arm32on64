@@ -78,13 +78,20 @@ Packing writes a new file and leaves the input as it was. `install` changes the 
 make check                 # gofmt, go vet, shellcheck, go test ./...
 runtime/test.sh host       # the runtime's host unit tests
 runtime/build.sh linux && runtime/test.sh linux      # the guest test programs, on this machine in a container
-runtime/build.sh x86_64 && runtime/test.sh           # the runtime's tests on the emulator adb picks
-ANDROID_SERIAL=emulator-5554 tests/e2e.sh            # the command end to end on an emulator
+export ANDROID_ADB_SERVER_PORT=5137                  # an adb server for the tests alone
+tests/emulator.sh start AVD 5554                     # an emulator that server sees, and nothing else
+export ANDROID_SERIAL=emulator-5554
+runtime/build.sh x86_64 && runtime/test.sh           # the runtime's tests on the emulator
+tests/e2e.sh                                         # the command end to end on the emulator
+tests/emulator.sh stop 5554
 ```
 
+`tests/emulator.sh` starts the emulator on an adb server of its own, which looks for no other emulators and lists no
+phone: adb's usual server on port 5037 takes up every emulator it finds on this computer, other people's tests' too.
+
 `tests/e2e.sh` installs the test apps, runs them, sets settings, restarts the device, updates an app and writes a
-report, and checks what the apps and the runtime log. It runs only on an emulator, named in `ANDROID_SERIAL`, and
-leaves it without the test apps. CI uses an Android 11 (API 30, google_apis, x86_64) image.
+report, and checks what the apps and the runtime log. It runs only on an emulator, named in `ANDROID_SERIAL`, that the
+adb server sees alone, and leaves it without the test apps. CI uses an Android 11 (API 30, google_apis, x86_64) image.
 
 Code that differs by system: run `GOOS=darwin go vet ./...` and `GOOS=windows go vet ./...` before pushing it. CI
 runs the unit tests on macOS and Windows too. The interface's tests compare frames with `internal/tui/testdata`:
