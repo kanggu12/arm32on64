@@ -2046,9 +2046,9 @@ void jni_init(JavaVM* vm) {
     register_host_fn(kVmBase + VM_INDEX(AttachCurrentThreadAsDaemon), &vm_AttachCurrentThread<true>);
 }
 
-jint jni_call_onload(gaddr fn) {
-    // The caller (the proxy's JNI_OnLoad) runs on an attached thread: its JNIEnv is
-    // the one the guest's JNI calls use.
+std::uint64_t jni_call_native(gaddr fn, std::initializer_list<std::uint32_t> args) {
+    // The caller (a proxy's JNI_OnLoad, a NativeActivity callback) runs on an attached thread: its JNIEnv is the one
+    // the guest's JNI calls use.
     JNIEnv* e = nullptr;
     g_vm->GetEnv(reinterpret_cast<void**>(&e), JNI_VERSION_1_6);
     jni_set_env(e);
@@ -2057,13 +2057,35 @@ jint jni_call_onload(gaddr fn) {
     const std::size_t frames_at_entry = t_locals.frames.size();
     push_frame();
     int depth = ++t_native_depth;
-    // JNI_OnLoad(vm, reserved): the guest's JavaVM, and null.
-    auto version = static_cast<jint>(t.call(fn, {g_guest_vm, 0}));
+    const std::uint64_t r = t.call(fn, args);
     sync_shadows(depth);
     --t_native_depth;
-    // Local frames JNI_OnLoad left open end with it, as in a native method.
+    // Local frames the call left open end with it, as in a native method.
     while (t_locals.frames.size() > frames_at_entry) pop_frame();
-    return version;
+    return r;
+}
+
+// JNI_OnLoad(vm, reserved): the guest's JavaVM, and null.
+jint jni_call_onload(gaddr fn) { return static_cast<jint>(jni_call_native(fn, {g_guest_vm, 0})); }
+
+std::uint32_t jni_new_global(jobject o) {
+    // A reference of the guest's own, so that the host's (the caller's to keep or delete) is never deleted under it.
+    return o ? global(env()->NewGlobalRef(o), false) : 0;
+}
+
+void jni_delete_global(std::uint32_t h) {
+    if ((h & kTagMask) != kGlobal) return;
+    jobject o;
+    {
+        std::lock_guard<std::mutex> g(g_refs_lock);
+        std::uint32_t i = h & ~kTagMask;
+        // A slot freed already (the guest deleted it itself) frees nothing.
+        if (i == 0 || i >= g_globals.size() || !g_globals[i]) return;
+        o = g_globals[i];
+        g_globals[i] = nullptr;
+        g_globals_free.push_back(i);
+    }
+    env()->DeleteGlobalRef(o);
 }
 
 }  // namespace arm32

@@ -27,6 +27,10 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   `/proc` and the system properties are shown as a 32-bit Android would show them.
 - **Threads.** Each Java or system thread that calls guest code becomes a guest thread the first time and stays one
   until it ends (`src/guest.cpp`).
+- **Native activities** (`src/native_activity.cpp`): an app whose activity is Android's NativeActivity has the proxy
+  opened under its library's name and its `ANativeActivity_onCreate` called. The guest gets a 32-bit
+  `ANativeActivity` of its own, and each of the host's callbacks (start, pause, window, input queue, focus, saved
+  state and the rest) calls the guest's with guest handles for the window and the input queue.
 - **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv2/3, libandroid and
   libOpenSLES are stubs that trap into the runtime, which calls the phone's own libraries with converted arguments.
   JNI goes through `src/jni_bridge.cpp` in both directions.
@@ -96,16 +100,19 @@ Each build also makes the 32-bit test programs (`build/runtime/guest`), and, wit
 runtime/test.sh host            # the host unit tests (tests/host)
 runtime/test.sh linux           # the guest tests on this machine, in the build's container
 SIGNAL_RUNS=50 runtime/test.sh  # everything on the device adb sees (an x86_64 emulator, or a phone)
+runtime/test_apps.sh            # the packed GLES test app on that device (tests/apps/build.sh first)
 ```
 
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
 memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run with app_process
 under a package name) with the settings file, the properties and the report folder, and the benchmark against the same
-code built natively, with each line's ratio.
+code built natively, with each line's ratio. `test_apps.sh` packs the repository's NativeActivity test app with
+this runtime, installs it, and checks that it draws, takes a tap and a swipe, stops drawing in the background and
+draws again when it comes back.
 
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
-must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that reason, since a
-desktop Linux often raises `pid_max` to 4194304.
+must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that
+reason, since a desktop Linux often raises `pid_max` to 4194304.
 
 ## Layout
 

@@ -8,6 +8,7 @@
 
 #include "guest.h"
 
+#include <initializer_list>
 #include <jni.h>
 
 namespace arm32 {
@@ -25,6 +26,16 @@ void jni_set_env(JNIEnv* env);
 
 // Runs guest JNI_OnLoad(vm, reserved) on the calling thread and returns its JNI version.
 jint jni_call_onload(gaddr fn);
+
+// Calls guest function fn on the calling host thread, which Java code runs (attached to the VM), as a native method
+// is called: its JNIEnv for the guest's JNI calls, a local reference frame and buffer copies of its own. Returns r0 |
+// r1 << 32.
+std::uint64_t jni_call_native(gaddr fn, std::initializer_list<std::uint32_t> args);
+
+// A guest handle for a new global reference to host object o (0 for null), and its deletion: for objects the runtime
+// hands the guest outside a JNI call, such as a NativeActivity's activity object.
+std::uint32_t jni_new_global(jobject o);
+void jni_delete_global(std::uint32_t handle);
 
 // Registers the guest library's Java_* functions (handle from Guest::dlopen, file the 32-bit
 // library on the host) as the native methods they name, which the host VM would otherwise

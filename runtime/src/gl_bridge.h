@@ -111,6 +111,7 @@ ARM32_GL_SPECIALS(ARM32_DECLARE)
 void egl_register();
 void android_register();
 void input_register();
+void native_activity_register();
 void opensl_register();
 
 }  // namespace arm32

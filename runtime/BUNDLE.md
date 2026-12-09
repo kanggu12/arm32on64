@@ -34,6 +34,10 @@ For each host ABI `{abi}` the app is packed for, and each 32-bit library `{name}
 | `arm32-agent` | `guest-agent` | `lib/{abi}/libarm32s-arm32-agent.so` |
 | `notices/{file}` | `notice` | `assets/arm32on64/{file}` |
 
+The proxy exports `JNI_OnLoad`, for libraries Java loads, and `ANativeActivity_onCreate`, for the library an
+activity of the class `android.app.NativeActivity` opens (its `android.app.lib_name` meta-data). An activity that
+names another function in `android.app.func_name` cannot start through the proxy.
+
 The packer also adds, from the app itself and from the user's choices:
 
 | What | In the APK |
