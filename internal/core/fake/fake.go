@@ -1,0 +1,314 @@
+// Package fake is a core.Service with made-up devices and apps and no adb: the
+// terminal interface's tests and demos run on it, so they look the same on every
+// machine and never touch a real device.
+package fake
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// Service is the made-up service. Its zero value is not ready: use New.
+type Service struct {
+	// StepDelay is how long each progress step takes; 0 for tests, a little for demos
+	// so that the progress can be watched.
+	StepDelay time.Duration
+	// Fail makes the named method return its error, for the interface's error states:
+	// "Devices", "Inspect", "Pack", "Install", "List", "Set" or "Report".
+	Fail map[string]string
+
+	// mu guards the apps, which Install and Set change.
+	mu sync.Mutex
+	// apps are the packed apps on each device, by serial.
+	apps map[string][]core.InstalledApp
+}
+
+// New returns a service with two devices: a phone that runs only 64-bit code, with
+// three packed apps on it, and an older phone that still runs 32-bit code, with none.
+func New() *Service {
+	return &Service{
+		Fail: map[string]string{},
+		apps: map[string][]core.InstalledApp{
+			// The phone that needs the runtime: a few apps it already has.
+			"R5CX10ABCDE": {
+				{Package: "org.example.marblerun", Label: "Marble Run", VersionName: "1.8.2", RuntimeVersion: "0.1.0",
+					Settings: core.Settings{core.KeyFrameRate: "auto", core.KeyPacing: "on"}},
+				{Package: "net.example.pixelfarm", Label: "Pixel Farm", VersionName: "3.0.1", RuntimeVersion: "0.1.0",
+					Settings: core.Settings{core.KeyFrameRate: "60", core.KeyHUD: "on"}},
+				{Package: "com.example.fieldnotes", Label: "Field Notes", VersionName: "2.4", RuntimeVersion: "0.1.0",
+					Settings: core.Settings{core.KeyAccuracy: "exact"}},
+			},
+			// The older phone runs 32-bit apps natively and has nothing packed.
+			"emulator-5554": nil,
+		},
+	}
+}
+
+// failed returns the planned error of a method, if any.
+func (s *Service) failed(method string) error {
+	// A missing map entry means no failure is planned for the method.
+	if msg, ok := s.Fail[method]; ok {
+		return fmt.Errorf("%s", msg)
+	}
+	return nil
+}
+
+// Devices returns the two made-up devices, the 64-bit-only phone first.
+func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
+	// A planned failure stands for adb missing or refusing.
+	if err := s.failed("Devices"); err != nil {
+		return nil, err
+	}
+	return []core.Device{
+		// A recent flagship: its chip has no 32-bit mode, so abilist32 is empty.
+		{Serial: "R5CX10ABCDE", State: "device", Model: "Galaxy S26 Ultra", Android: "17", SDK: 37,
+			ABIs: []string{"arm64-v8a"}, Supports32: false},
+		// An emulator of an older phone that still lists 32-bit ABIs.
+		{Serial: "emulator-5554", State: "device", Model: "sdk_gphone64_arm64", Android: "13", SDK: 33,
+			ABIs: []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true},
+	}, nil
+}
+
+// Inspect describes a made-up app named after the file, whatever the file holds: a
+// name with "64" in it stands for an app that needs no packing, ".apks" for a bundle.
+func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error) {
+	// A planned failure stands for a file that is not an app.
+	if err := s.failed("Inspect"); err != nil {
+		return core.ApkInfo{}, err
+	}
+	base := filepath.Base(path)
+	// The made-up label is the file name without its extension, words capitalised.
+	label := titleWords(strings.TrimSuffix(base, filepath.Ext(base)))
+	info := core.ApkInfo{
+		Path:        path,
+		Package:     "org.example." + strings.ToLower(strings.ReplaceAll(label, " ", "")),
+		Label:       label,
+		VersionName: "1.0.4",
+		VersionCode: 104,
+		MinSDK:      15,
+		TargetSDK:   22,
+		ABIs:        []string{"armeabi-v7a"},
+		Engine:      "unity-il2cpp",
+		Splits:      []string{base},
+		SizeBytes:   87_412_736,
+		IconPNG:     icon(label),
+	}
+	// A bundle file has splits and an expansion file.
+	if strings.HasSuffix(strings.ToLower(base), ".apks") || strings.HasSuffix(strings.ToLower(base), ".xapk") {
+		info.Splits = []string{"base.apk", "split_config.armeabi_v7a.apk", "split_config.xxhdpi.apk"}
+		info.OBBs = []string{"main.104." + info.Package + ".obb"}
+		info.SizeBytes = 412_091_392
+	}
+	// "64" in the name: an app that already has 64-bit code.
+	if strings.Contains(base, "64") {
+		info.ABIs = []string{"arm64-v8a", "armeabi-v7a"}
+		info.Has64 = true
+		info.TargetSDK = 33
+	}
+	return info, nil
+}
+
+// steps are the progress phrases of a pack, in order.
+var steps = []string{"Reading", "Adding the runtime", "Writing", "Signing"}
+
+// Pack goes through the steps of a pack without writing anything.
+func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
+	// The made-up app is the one Inspect would describe.
+	info, err := s.Inspect(ctx, opts.Input)
+	if err != nil {
+		return core.PackResult{}, err
+	}
+	// Each step reports its start and its end, with a pause for demos.
+	if err := s.walk(ctx, steps, progress); err != nil {
+		return core.PackResult{}, err
+	}
+	// A planned failure comes after the steps, as a real signing failure would.
+	if err := s.failed("Pack"); err != nil {
+		return core.PackResult{}, err
+	}
+	out := opts.Output
+	// Next to the input, as the real packer puts it by default.
+	if out == "" {
+		out = strings.TrimSuffix(opts.Input, filepath.Ext(opts.Input)) + "-arm32on64" + filepath.Ext(opts.Input)
+	}
+	info.Packed = true
+	return core.PackResult{
+		Output: out,
+		Files:  info.Splits,
+		Info:   info,
+		Changes: []string{
+			"added the runtime for arm64-v8a beside the 32-bit libraries",
+			"target SDK 22 raised to 24, the lowest Android 15 installs",
+			"signed with this computer's key",
+		},
+	}, nil
+}
+
+// Install packs, then goes through the install steps, and adds the app to the device.
+func (s *Service) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	// The pack comes first, with its own steps.
+	pack, err := s.Pack(ctx, opts, progress)
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	// The install's own steps follow the pack's.
+	if err := s.walk(ctx, []string{"Installing", "Copying expansion files"}, progress); err != nil {
+		return core.InstallResult{}, err
+	}
+	// A planned failure stands for the device refusing the install.
+	if err := s.failed("Install"); err != nil {
+		return core.InstallResult{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// An app already there is updated in place and keeps its settings.
+	updated := false
+	for i, a := range s.apps[serial] {
+		if a.Package == pack.Info.Package {
+			s.apps[serial][i].VersionName = pack.Info.VersionName
+			updated = true
+		}
+	}
+	if !updated {
+		s.apps[serial] = append(s.apps[serial], core.InstalledApp{
+			Package: pack.Info.Package, Label: pack.Info.Label, VersionName: pack.Info.VersionName,
+			RuntimeVersion: "0.1.0", Settings: core.Settings{},
+		})
+	}
+	return core.InstallResult{Pack: pack, Serial: serial, Updated: updated, OBBs: pack.Info.OBBs}, nil
+}
+
+// List returns the packed apps on a device, by label.
+func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
+	// A planned failure stands for a device that went away.
+	if err := s.failed("List"); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A copy, so the caller cannot change the made-up state behind the service's back.
+	apps := append([]core.InstalledApp(nil), s.apps[serial]...)
+	sort.Slice(apps, func(i, j int) bool { return apps[i].Label < apps[j].Label })
+	return apps, nil
+}
+
+// Set changes the settings of a packed app; an empty value goes back to the default.
+func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
+	// A planned failure stands for a refused setprop.
+	if err := s.failed("Set"); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, a := range s.apps[serial] {
+		if a.Package != pkg {
+			continue
+		}
+		// The app's map may be nil for one installed with no settings.
+		if a.Settings == nil {
+			s.apps[serial][i].Settings = core.Settings{}
+		}
+		for k, v := range settings {
+			// "" is the default again: no entry at all.
+			if v == "" {
+				delete(s.apps[serial][i].Settings, k)
+				continue
+			}
+			s.apps[serial][i].Settings[k] = v
+		}
+		return nil
+	}
+	return fmt.Errorf("%s is not a packed app on %s", pkg, serial)
+}
+
+// Report writes a small zip with a made-up log into outDir and returns its path.
+func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (string, error) {
+	// A planned failure stands for an app that never ran.
+	if err := s.failed("Report"); err != nil {
+		return "", err
+	}
+	path := filepath.Join(outDir, "arm32on64-report-"+pkg+".zip")
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	// One file is enough to stand for a report: the summary every real one has.
+	w, err := zw.Create("summary.txt")
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(w, "app %s on %s\nruntime 0.1.0\nframes 7,204, late 0\n", pkg, serial)
+	if err := zw.Close(); err != nil {
+		return "", err
+	}
+	// Readable by this user alone, as the real reports are.
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// walk reports each step done, pausing StepDelay on each; it stops when ctx ends.
+func (s *Service) walk(ctx context.Context, names []string, progress func(core.Step)) error {
+	for _, name := range names {
+		// Ten ticks a step, so that a progress bar moves.
+		for done := int64(0); done <= 10; done++ {
+			if progress != nil {
+				progress(core.Step{Name: name, Done: done, Total: 10})
+			}
+			// A cancelled context stops the work as the real service does.
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(s.StepDelay / 10):
+			}
+		}
+	}
+	return nil
+}
+
+// titleWords turns "marble-run_hd" into "Marble Run Hd".
+func titleWords(s string) string {
+	// Dashes, underscores and dots all part words in file names.
+	words := strings.FieldsFunc(s, func(r rune) bool { return r == '-' || r == '_' || r == '.' || r == ' ' })
+	for i, w := range words {
+		// The first letter capitalised; the rest as it is.
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+// icon draws a 48-pixel square in a colour taken from the label, so that each made-up
+// app has an icon of its own and the same one every run.
+func icon(label string) []byte {
+	// A small sum of the label's bytes picks the colour.
+	var sum byte
+	for i := 0; i < len(label); i++ {
+		sum += label[i] * 31
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 48, 48))
+	fill := color.RGBA{R: 60 + sum%120, G: 90 + (sum/3)%100, B: 140 + (sum/7)%100, A: 255}
+	for y := 0; y < 48; y++ {
+		for x := 0; x < 48; x++ {
+			img.Set(x, y, fill)
+		}
+	}
+	var buf bytes.Buffer
+	// Encoding an in-memory image cannot fail.
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+// The made-up service is a core.Service: the build fails if it drifts from the interface.
+var _ core.Service = (*Service)(nil)
