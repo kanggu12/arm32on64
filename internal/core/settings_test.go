@@ -7,7 +7,8 @@ import (
 
 // TestValidate accepts every documented value and refuses others.
 func TestValidate(t *testing.T) {
-	good := Settings{"FrameRate": "60", "pacing": "OFF", "unityfps": "auto", "hud": "on", "accuracy": "exact",
+	// Keys and words in lower case, a rate in its plain form.
+	good := Settings{"FrameRate": "060", "pacing": "OFF", "unityfps": "auto", "hud": "on", "accuracy": "exact",
 		"stats": "", "trace": "off", "raisetarget": "on"}
 	out, err := good.Validate()
 	if err != nil {

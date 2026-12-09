@@ -58,6 +58,10 @@ func (s Settings) Validate() (Settings, error) {
 		if value != "" && !info.allows(value) {
 			return nil, fmt.Errorf("%s cannot be %q: it takes %s", key, s[k], info.takes())
 		}
+		// A rate in its plain form: "060" is 60, as the runtime and the device read it.
+		if n, err := strconv.Atoi(value); err == nil && info.Rate {
+			value = strconv.Itoa(n)
+		}
 		out[key] = value
 	}
 	return out, nil
