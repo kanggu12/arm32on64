@@ -1,0 +1,12 @@
+# Working files that stay on this machine: plans, scratch, worktrees, downloads.
+/_work/
+
+# Build output of the runtime, the bootstrap and the command-line tool.
+/build/
+/dist/
+
+# Editor and system files.
+.DS_Store
+*.swp
+.idea/
+.vscode/
