@@ -1,0 +1,119 @@
+# arm32on64 runtime
+
+Runs the 32-bit ARM native code of an Android app inside the app's own 64-bit process, on phones that can no longer
+run 32-bit code. It is the part of arm32on64 that lives in the packed app; the packer adds it (BUNDLE.md).
+
+## How it works
+
+```
+ Java (ART, 64-bit)                         the runtime (libarm32.so, 64-bit)                  guest (32-bit ARM)
+ ─────────────────                          ─────────────────────────────────                  ──────────────────
+ System.loadLibrary("foo")  ──►  libfoo.so = the proxy  ──►  start the guest once  ──►  Android 6.0 linker + libc
+                                                             dlopen libarm32g-libfoo.so ─►  the app's own libfoo.so
+ native method call         ──►  JNI bridge: 32-bit handles, strings, arrays  ──►  guest function on this thread
+                                 Dynarmic JIT: A32/T32/NEON ─► arm64 or x86-64 code
+ guest eglSwapBuffers, GL,  ◄──  bridges: EGL, GLES 2/3, libandroid, OpenSL ES  ◄──  stub libraries in the guest
+ sensors, sound             ◄──  system calls: ARM EABI ─► host Linux, signals, futexes, threads
+```
+
+- **Guest process.** Guest memory is one 4 GB block of host address space. The guest's own dynamic linker and C
+  library (from the AOSP Android 6.0 ARM image) load the app's libraries, so they see the 32-bit Android they were
+  built for. A small guest program, the agent (`guest/agent.c`), serves the runtime's requests: load a library, look
+  up a symbol, give a host thread a guest thread.
+- **CPU.** Dynarmic translates A32, T32 and NEON code to the host's (`src/thread.cpp`), with fast memory access straight
+  to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
+- **System calls and signals** (`src/syscalls.cpp`): every ARM EABI call is converted to the host's layout and run by
+  the host kernel; the runtime delivers guest signals itself, interrupts blocked calls and restarts them as Linux does.
+  `/proc` and the system properties are shown as a 32-bit Android would show them.
+- **Threads.** Each Java or system thread that calls guest code becomes a guest thread the first time and stays one
+  until it ends (`src/guest.cpp`).
+- **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv2/3, libandroid and
+  libOpenSLES are stubs that trap into the runtime, which calls the phone's own libraries with converted arguments.
+  JNI goes through `src/jni_bridge.cpp` in both directions.
+- **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
+  for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
+  the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
+  short or the phone runs hot.
+- **Diagnostics** (`src/diag.cpp`, `src/log.cpp`): performance counters every five seconds, a dump of every guest
+  thread when frames stop, and a session log in the app's report folder.
+
+## Settings
+
+Each setting is read, the first found winning, from:
+
+1. the system property `debug.arm32on64.<package>.<key>` (one app),
+2. the system property `debug.arm32on64.<key>` (every app on the device),
+3. the settings file the packer baked into the app, `lib/<abi>/libarm32on64-settings.so`: `key=value` lines, `#` starts
+   a comment,
+4. the default.
+
+The command-line runner also reads the environment variable `ARM32ON64_<KEY>` before all of these. A property changed
+with `adb shell setprop` applies at the app's next start; `setprop <name> ''` removes it.
+
+| Key | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
+| `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
+| `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
+| `hud` | `on`, `off` | `off` | Reserved: this version draws nothing and logs that the setting is ignored |
+| `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), lock-free exclusives and the ignored FPSCR flags |
+| `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
+| `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
+
+Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
+speed-up off alone), `adpf` (`off` leaves the performance hints out) and `slowframe` (milliseconds added to every frame,
+to try the frame rate's steps down).
+
+## Reports
+
+When the folder `/sdcard/Android/data/<package>/files/arm32on64/` exists (the packed app's bootstrap makes it), each
+start writes `session-<date>-<time>-<pid>.log` there: every line the runtime logs, with the stats and hang dumps when
+they are on. A session keeps at most 4 MB (two parts of 2 MB, the older named `.log.1`); the folder keeps the last
+three sessions. Each part starts with the runtime version, the host ABI, the Android release and the phone model; the
+runtime writes nothing there that names a person or a device (no account, serial or IMEI).
+
+## Build
+
+Needs Docker; everything else is fetched into `build/cache` on first use (the Android NDK r25c unless one is under
+`~/android-sdk/ndk` or in `ANDROID_NDK`, Dynarmic, the AOSP system image).
+
+```sh
+runtime/build.sh arm64-v8a      # phones: build/runtime/arm64-v8a
+runtime/build.sh x86_64         # emulators: build/runtime/x86_64
+runtime/build.sh linux          # the runner for this machine, for the guest tests: build/runtime/linux
+runtime/bundle.sh               # both Android ABIs into build/runtime/bundle (BUNDLE.md)
+```
+
+Each build also makes the 32-bit test programs (`build/runtime/guest`), and, with an Android SDK (`ANDROID_HOME` or
+`~/android-sdk`), the JNI test's dex.
+
+## Test
+
+```sh
+runtime/test.sh host            # the host unit tests (tests/host)
+runtime/test.sh linux           # the guest tests on this machine, in the build's container
+SIGNAL_RUNS=50 runtime/test.sh  # everything on the device adb sees (an x86_64 emulator, or a phone)
+```
+
+On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
+memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run with app_process
+under a package name) with the settings file, the properties and the report folder, and the benchmark against the same
+code built natively, with each line's ratio.
+
+The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
+must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that reason, since a
+desktop Linux often raises `pid_max` to 4194304.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
+| `guest/` | the agent and the stub lists of the guest's libEGL, libandroid and libOpenSLES |
+| `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
+| `tools/` | generators of the GL bridge and the stubs, and the bundle's manifest |
+| `patches/dynarmic/` | changes to Dynarmic, each described in its README |
+
+## License
+
+MIT (`../LICENSE`). The bundle carries the licenses of everything it includes in `notices/` (NOTICES.txt).
