@@ -10,3 +10,7 @@
 *.swp
 .idea/
 .vscode/
+
+# The runtime bundle copied in for embedding (make runtime); only its README is kept.
+/internal/runtime/embedded/*
+!/internal/runtime/embedded/README.md
