@@ -106,10 +106,11 @@ type PackOptions struct {
 
 // PackResult describes the packed app.
 type PackResult struct {
-	Output  string   `json:"output"`  // the file written: an .apk, or an .apks for a bundle
-	Files   []string `json:"files"`   // every APK inside it, base first, as an install takes them
-	Info    ApkInfo  `json:"info"`    // the packed app as Inspect would read it
-	Changes []string `json:"changes"` // one plain line per change made, such as "target SDK 22 raised to 24"
+	Output  string   `json:"output"`            // the file written: an .apk, or an .apks for a bundle
+	Files   []string `json:"files"`             // every APK inside it, base first, as an install takes them
+	Info    ApkInfo  `json:"info"`              // the packed app as Inspect would read it
+	Changes []string `json:"changes"`           // one plain line per change made, such as "target SDK 22 raised to 24"
+	NewKey  string   `json:"new_key,omitempty"` // the signing key's file, when this pack made it: worth a copy (KeyInfo)
 }
 
 // PackPlan is what packing an app file would do, before anything is written.

@@ -200,6 +200,7 @@ nothing.`,
 			for _, ch := range res.Changes {
 				fmt.Fprintf(w, "  %s\n", ch)
 			}
+			newKey(cmd, res)
 			return nil
 		},
 	}
@@ -207,6 +208,16 @@ nothing.`,
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "say what packing would change, and write nothing")
 	addJSON(c, g)
 	return c
+}
+
+// newKey says, the one time packing made the signing key, where it is and why to keep a
+// copy, on stderr beside the steps: the result on stdout stays the result.
+func newKey(cmd *cobra.Command, res core.PackResult) {
+	if res.NewKey == "" {
+		return
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "arm32on64: made this computer's signing key at %s; updates of the apps it signs must be "+
+		"signed with it too, so keep a copy with `arm32on64 key export FILE`\n", res.NewKey)
 }
 
 // progress prints each new step on stderr, unless the output is JSON for a program.

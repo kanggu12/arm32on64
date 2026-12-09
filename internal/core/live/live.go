@@ -99,15 +99,19 @@ func (s *Service) keyPath() (string, error) {
 	return sign.DefaultPath()
 }
 
-// key loads the signing key, making one on first use.
-func (s *Service) key() (*sign.Key, error) {
+// key loads the signing key, making one on first use; made is its file when it was made
+// now, and "" otherwise.
+func (s *Service) key() (k *sign.Key, made string, err error) {
 	p, err := s.keyPath()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	// The same key every time: an update must be signed like the app it replaces.
-	k, _, err := sign.LoadOrCreate(p)
-	return k, err
+	k, created, err := sign.LoadOrCreate(p)
+	if created {
+		made = p
+	}
+	return k, made, err
 }
 
 // Devices lists the devices adb sees.
@@ -146,7 +150,7 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	}
 	// Loaded only when it is there: a plan changes nothing on the computer.
 	if _, err := os.Stat(p); err == nil {
-		if k, err = s.key(); err != nil {
+		if k, _, err = s.key(); err != nil {
 			return core.PackPlan{}, err
 		}
 	}
@@ -155,17 +159,24 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 
 // pack packs with the runtime and key, keeping the signed APKs in workDir when given.
 func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func(core.Step), workDir string) (pack.Result, error) {
-	// The runtime first: a broken bundle is found before a key is made.
+	// The runtime and the app file first: a broken bundle or a file that is not an app is
+	// found before a key is made, so a new key is reported with the app it signed.
 	b, err := s.bundle()
 	if err != nil {
 		return pack.Result{}, err
 	}
-	k, err := s.key()
+	if _, err := apk.Inspect(opts.Input); err != nil {
+		return pack.Result{}, err
+	}
+	k, made, err := s.key()
 	if err != nil {
 		return pack.Result{}, err
 	}
-	return pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version,
+	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version,
 		Progress: progress, WorkDir: workDir})
+	// Said once, with the first app signed: whoever loses the key cannot update the apps.
+	res.NewKey = made
+	return res, err
 }
 
 // device returns a device adb may talk to.
@@ -450,7 +461,7 @@ func (s *Service) KeyInfo(ctx context.Context) (core.KeyInfo, error) {
 // ExportKey writes the key, sealed with a password. A key is made first if there is none,
 // so that it can be kept before the first app is packed.
 func (s *Service) ExportKey(ctx context.Context, path, password string) error {
-	k, err := s.key()
+	k, _, err := s.key()
 	if err != nil {
 		return err
 	}

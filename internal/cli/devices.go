@@ -178,6 +178,7 @@ The packed file is not kept unless -o names where to keep it.`,
 			if res.Pack.Output != "" {
 				fmt.Fprintf(w, "  kept the packed app at %s\n", res.Pack.Output)
 			}
+			newKey(cmd, res.Pack)
 			return nil
 		},
 	}

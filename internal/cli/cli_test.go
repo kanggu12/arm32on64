@@ -145,3 +145,28 @@ func TestPickDevice(t *testing.T) {
 		}
 	}
 }
+
+// newKeyService is the made-up service on a computer that has no signing key yet.
+type newKeyService struct{ *fake.Service }
+
+// Pack packs, and reports the key it made.
+func (s newKeyService) Pack(ctx context.Context, o core.PackOptions, p func(core.Step)) (core.PackResult, error) {
+	res, err := s.Service.Pack(ctx, o, p)
+	res.NewKey = "/home/someone/.config/arm32on64/signing-key.pem"
+	return res, err
+}
+
+// TestNewKeyNotice says where a new key is and how to keep a copy, on stderr, so that
+// the result on stdout stays the result.
+func TestNewKeyNotice(t *testing.T) {
+	code, out, errOut := runWith(t, newKeyService{fake.New()}, "pack", "marble-run.apk")
+	if code != 0 || strings.Contains(out, "signing key") ||
+		!strings.Contains(errOut, "made this computer's signing key at /home/someone/.config/arm32on64/signing-key.pem") ||
+		!strings.Contains(errOut, "arm32on64 key export FILE") {
+		t.Errorf("%d %q %q", code, out, errOut)
+	}
+	// Without a new key, nothing about keys.
+	if _, _, errOut := run(t, "pack", "marble-run.apk"); strings.Contains(errOut, "signing key") {
+		t.Errorf("said %q", errOut)
+	}
+}
