@@ -56,7 +56,9 @@ func nativeStarts(d *axml.Document) []nativeStart {
 
 // checkNativeStarts refuses an app whose activity starts in a 32-bit library's function
 // that the runtime's proxy does not have: Android would open the proxy under that
-// library's name and find nothing to call. A proxy that is not an ELF file (a test's
+// library's name and find nothing to call. A runtime whose proxy has
+// ANativeActivity_onCreate starts NativeActivity apps; one that names a function of its own
+// in android.app.func_name stays refused. A proxy that is not an ELF file (a test's
 // placeholder) cannot be asked and passes.
 func checkNativeStarts(d *axml.Document, label string, libs []string, proxy []byte, runtimeVersion string) error {
 	f, err := elf.NewFile(bytes.NewReader(proxy))
@@ -78,10 +80,16 @@ func checkNativeStarts(d *axml.Document, label string, libs []string, proxy []by
 	}
 	for _, s := range nativeStarts(d) {
 		// Only a library the app ships as 32-bit code is opened through the proxy.
-		if slices.Contains(libs, s.Lib) && !has[s.Func] {
-			return fmt.Errorf("%s starts in native code (%s in %s, through android.app.NativeActivity), "+
-				"and the runtime %s cannot start an app that way yet", label, s.Func, s.Lib, runtimeVersion)
+		if !slices.Contains(libs, s.Lib) || has[s.Func] {
+			continue
 		}
+		// A start function of the app's own naming: the proxy cannot stand in for one.
+		if s.Func != "ANativeActivity_onCreate" {
+			return fmt.Errorf("%s starts in a native function of its own (%s in %s, named in android.app.func_name), "+
+				"and the runtime %s starts native activities only through ANativeActivity_onCreate", label, s.Func, s.Lib, runtimeVersion)
+		}
+		return fmt.Errorf("%s starts in native code (%s in %s, through android.app.NativeActivity), "+
+			"and the runtime %s cannot start an app that way: pack it with a newer runtime", label, s.Func, s.Lib, runtimeVersion)
 	}
 	return nil
 }

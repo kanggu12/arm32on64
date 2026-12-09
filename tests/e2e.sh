@@ -1,7 +1,8 @@
 #!/bin/sh
 # The command line against an Android emulator, end to end: install the test apps (tests/apps/build.sh), run them with
 # the runtime, change settings and see the runtime read them, restart the device and see them kept, update an app and
-# see its data kept, copy expansion files, and collect a report.
+# see its data kept, copy expansion files, start a NativeActivity app that draws with GLES and its overlay, and collect
+# a report.
 #
 #   ANDROID_SERIAL=emulator-5554 tests/e2e.sh
 #
@@ -52,7 +53,7 @@ seen=$("$adb" devices | sed -n '2,$s/[[:space:]].*//p' | grep -v '^$' | tr '\n' 
     exit 2
 }
 [ -x "$bin" ] || { say "e2e: no command at $bin: make build (with the runtime), or set ARM32ON64"; exit 2; }
-for f in jni-test.apk armv6-test.apk split-test.xapk main.1.org.arm32on64.test.jni.obb; do
+for f in jni-test.apk armv6-test.apk split-test.xapk gles-test.apk main.1.org.arm32on64.test.jni.obb; do
     [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }
 done
 # A key of the test's own, so the user's key is neither made nor used.
@@ -63,6 +64,24 @@ export ARM32ON64_KEY="$work/signing-key.pem"
 jni=org.arm32on64.test.jni
 v6=org.arm32on64.test.armv6
 split=org.arm32on64.test.split
+gles=org.arm32on64.test.gles
+
+# run_frames PACKAGE: starts a drawing app afresh and sets log to its lines and the runtime's once it has drawn 240
+# frames (two frame lines), or after 30 seconds.
+run_frames() {
+    "$adb" shell am force-stop "$1" >/dev/null 2>&1
+    "$adb" logcat -c
+    "$bin" start "$1" >/dev/null || return 1
+    i=0
+    while [ $i -lt 30 ]; do
+        log=$("$adb" logcat -d -s a32test:I arm32:I 2>/dev/null | tr -d '\r')
+        [ "$(printf '%s\n' "$log" | grep -c "frames [0-9]* mean")" -ge 2 ] && break
+        sleep 1
+        i=$((i + 1))
+    done
+    last=$log
+    "$adb" shell am force-stop "$1" >/dev/null 2>&1
+}
 
 # on_top: the activity in front, as the activity manager names it.
 on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*mResumedActivity: ActivityRecord{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -n 1; }
@@ -120,7 +139,7 @@ wait_boot() {
 
 say "e2e on $serial with $("$bin" --version)"
 # A clean start: no test app from an earlier run, whatever key signed it.
-for p in $jni $v6 $split; do "$adb" uninstall "$p" >/dev/null 2>&1; done
+for p in $jni $v6 $split $gles; do "$adb" uninstall "$p" >/dev/null 2>&1; done
 
 # The device is ready and runs 64-bit code.
 devices=$("$bin" devices --json)
@@ -186,6 +205,20 @@ run_app $split
 check "split-test calls its library from the split" has "$log" "add 2 + 3 = 5"
 check "split-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
 
+# A NativeActivity app, which Android starts in native code through the runtime's proxy: it starts and draws frames
+# (a line every 120), and with hud set on the device it draws the overlay after a restart.
+out=$("$bin" install "$apps/gles-test.apk" 2>&1)
+last=$out
+check "install gles-test, a NativeActivity app" has "$out" "installed GLES Test 1.0 on $serial"
+run_frames $gles
+check "gles-test starts through the proxy" has "$log" "started: "
+check "gles-test draws frames" [ "$(printf '%s\n' "$log" | grep -c "frames [0-9]* mean")" -ge 2 ]
+out=$("$bin" set $gles hud=on 2>&1)
+last=$out
+run_frames $gles
+check "the runtime reads hud from the saved settings" has "$log" "settings: hud=on (saved)"
+check "gles-test draws the overlay" has "$log" "hud: drawing with"
+
 # A report: the summary, the log, the runtime's sessions; no serial number in any of it.
 out=$("$bin" report $jni -o "$work" 2>&1)
 last=$out
@@ -202,7 +235,7 @@ if [ -f "$zip" ]; then
 fi
 
 # The emulator as it was found.
-for p in $jni $v6 $split; do "$adb" uninstall "$p" >/dev/null 2>&1; done
+for p in $jni $v6 $split $gles; do "$adb" uninstall "$p" >/dev/null 2>&1; done
 if [ $fails -gt 0 ]; then
     say "e2e: $fails of $checks checks failed"
     exit 1

@@ -301,6 +301,10 @@ jobs:
       # test in ART and the benchmark.
       - name: the runtime's tests on the emulator
         run: runtime/build.sh x86_64 && runtime/test.sh
+      # The NativeActivity test app packed with the runtime: it starts, takes touches, pauses
+      # and resumes, and draws the overlay.
+      - name: the NativeActivity test app on the emulator
+        run: runtime/test_apps.sh
       - name: the device's log, when something failed
         if: failure()
         run: adb logcat -d | tail -n 300

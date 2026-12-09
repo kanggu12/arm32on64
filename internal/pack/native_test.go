@@ -55,6 +55,11 @@ func TestNativeStarts(t *testing.T) {
 	if err := checkNativeStarts(d, "Sample", []string{"libother.so"}, lib, "1"); err != nil {
 		t.Fatal(err)
 	}
+	// A function of the app's own naming is refused as such.
+	if err := checkNativeStarts(d, "Sample", []string{"librender.so"}, lib, "1"); err == nil ||
+		!strings.Contains(err.Error(), "function of its own (Start in librender.so") {
+		t.Fatalf("own start function: %v", err)
+	}
 }
 
 // elfWithout returns an ELF file of this system that has no ANativeActivity_onCreate: the
