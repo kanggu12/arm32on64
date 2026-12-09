@@ -5,6 +5,8 @@
 #   jni-test.apk      a Java app with a JNI library bound both ways, armeabi-v7a, target SDK 22,
 #                     and main.1.org.arm32on64.test.jni.obb, an expansion file it reads
 #   armv6-test.apk    the Java app again with its library built for ARMv6, in lib/armeabi
+#   split-test.xapk   the Java app again as a bundle: a base APK, a split APK with the
+#                     library, and the expansion file
 #
 # They have only 32-bit ARM code: the inputs packing is for. Needs a JDK, the Android
 # SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or ~/android-sdk.
@@ -45,7 +47,8 @@ fi
 cc_v7="$llvm/bin/armv7a-linux-androideabi19-clang"
 
 # apk NAME MANIFEST LIBDIR [DEX] [RENAME]: links the manifest, adds the libraries under
-# lib/ and the dex, aligns and signs into $out/NAME.apk. RENAME gives another package name.
+# lib/ (when LIBDIR has any) and the dex, aligns and signs into $out/NAME.apk. RENAME gives
+# another package name.
 apk() {
     name=$1 manifest=$2 libdir=$3 dex=${4:-} rename=${5:-}
     stage=$work/$name
@@ -56,7 +59,9 @@ apk() {
         "$bt/aapt2" link -I "$jar" --manifest "$manifest" -o "$stage/linked.apk"
     fi
     # Libraries stored, as Android maps them; the dex compressed.
-    (cd "$libdir" && zip -q -0 -r "$stage/linked.apk" lib)
+    if [ -d "$libdir/lib" ]; then
+        (cd "$libdir" && zip -q -0 -r "$stage/linked.apk" lib)
+    fi
     if [ -n "$dex" ]; then
         (cd "$(dirname "$dex")" && zip -q "$stage/linked.apk" "$(basename "$dex")")
     fi
@@ -95,4 +100,38 @@ mkdir -p "$work/v6/lib/armeabi"
 "$llvm/bin/clang" --target=armv6-linux-androideabi19 --sysroot="$llvm/sysroot" -march=armv6 -marm \
     -mfloat-abi=softfp -shared -fPIC -O2 -Wall -nostartfiles "$here/jni/native/jnitest.c" -llog \
     -o "$work/v6/lib/armeabi/libjnitest.so"
-apk armv6-test "$here/jni/AndroidManifest.xml" "$work/v6" "$work/java/classes.dex" org.arm32on64.test.armv6
+sed 's/android:label="JNI Test"/android:label="ARMv6 Test"/' "$here/jni/AndroidManifest.xml" > "$work/v6.xml"
+apk armv6-test "$work/v6.xml" "$work/v6" "$work/java/classes.dex" org.arm32on64.test.armv6
+
+# The bundle: the base with the code and no library, the split with the ARMv7-A library, and
+# the expansion file, with the manifest.json that .xapk readers look for.
+split=org.arm32on64.test.split
+sed 's/android:label="JNI Test"/android:label="Split Test"/' "$here/jni/AndroidManifest.xml" > "$work/split.xml"
+apk split-base "$work/split.xml" "$work/none" "$work/java/classes.dex" $split
+apk split-lib "$here/split/AndroidManifest.xml" "$work/jni"
+mkdir -p "$work/xapk/Android/obb/$split"
+mv "$out/split-base.apk" "$work/xapk/base.apk"
+mv "$out/split-lib.apk" "$work/xapk/config.armeabi_v7a.apk"
+cp "$out/main.1.org.arm32on64.test.jni.obb" "$work/xapk/Android/obb/$split/main.1.$split.obb"
+cat > "$work/xapk/manifest.json" <<JSON
+{
+  "xapk_version": 2,
+  "package_name": "$split",
+  "name": "Split Test",
+  "version_code": "1",
+  "version_name": "1.0",
+  "min_sdk_version": "19",
+  "target_sdk_version": "22",
+  "split_apks": [
+    {"file": "base.apk", "id": "base"},
+    {"file": "config.armeabi_v7a.apk", "id": "config.armeabi_v7a"}
+  ],
+  "expansions": [
+    {"file": "Android/obb/$split/main.1.$split.obb", "install_location": "EXTERNAL_STORAGE",
+     "install_path": "Android/obb/$split/main.1.$split.obb"}
+  ]
+}
+JSON
+rm -f "$out/split-test.xapk"
+(cd "$work/xapk" && zip -q -r -D "$out/split-test.xapk" manifest.json base.apk config.armeabi_v7a.apk Android)
+echo "built build/test-apps/split-test.xapk"

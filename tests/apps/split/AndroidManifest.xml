@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The split that carries the JNI app's library, as a store hands an app out in parts:
+     the base APK has the code, this one the 32-bit library. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.arm32on64.test.split"
+    split="config.armeabi_v7a"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <application android:hasCode="false" />
+</manifest>
