@@ -78,3 +78,36 @@ func TestInspectBundle(t *testing.T) {
 		t.Fatal("a name with 64 stands for an app with 64-bit code")
 	}
 }
+
+// TestStartAndKey checks the extras: start a packed app, and export and import the key.
+func TestStartAndKey(t *testing.T) {
+	ctx := context.Background()
+	s := New()
+	if err := s.Start(ctx, "R5CX10ABCDE", "org.example.marblerun"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, "R5CX10ABCDE", "org.example.missing"); err == nil {
+		t.Fatal("started an app that is not there")
+	}
+	before, err := s.KeyInfo(ctx)
+	if err != nil || !before.Exists || len(before.Fingerprint) != 64 {
+		t.Fatalf("%v %+v", err, before)
+	}
+	path := t.TempDir() + "/key.export"
+	if err := s.ExportKey(ctx, path, "short"); err == nil {
+		t.Fatal("a short password was taken")
+	}
+	if err := s.ExportKey(ctx, path, "long enough"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ExportKey(ctx, path, "long enough"); err == nil {
+		t.Fatal("an export went over a file")
+	}
+	if err := s.ImportKey(ctx, path, "long enough"); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := s.KeyInfo(ctx)
+	if after.Fingerprint == before.Fingerprint || len(after.Fingerprint) != 64 {
+		t.Fatalf("the key did not change: %+v", after)
+	}
+}

@@ -27,13 +27,16 @@ type Service struct {
 	// so that the progress can be watched.
 	StepDelay time.Duration
 	// Fail makes the named method return its error, for the interface's error states:
-	// "Devices", "Inspect", "Pack", "Install", "List", "Set" or "Report".
+	// "Devices", "Inspect", "Pack", "Install", "List", "Set", "Report", "Start",
+	// "KeyInfo", "ExportKey" or "ImportKey".
 	Fail map[string]string
 
-	// mu guards the apps, which Install and Set change.
+	// mu guards the apps, which Install and Set change, and the key, which ImportKey changes.
 	mu sync.Mutex
 	// apps are the packed apps on each device, by serial.
 	apps map[string][]core.InstalledApp
+	// key is the made-up signing key.
+	key core.KeyInfo
 }
 
 // New returns a service with two devices: a phone that runs only 64-bit code, with
@@ -41,6 +44,14 @@ type Service struct {
 func New() *Service {
 	return &Service{
 		Fail: map[string]string{},
+		// A key made on a fixed day, so that screens show the same text every run.
+		key: core.KeyInfo{
+			Exists:      true,
+			Fingerprint: "3f9a6c0e1b7d2a5948e0c3b6f1a7d9e2c4b8a0f6e3d1c7b5a9e2f4d6c8b0a1e3",
+			Algorithm:   "RSA 3072",
+			Created:     time.Date(2026, 3, 14, 9, 30, 0, 0, time.UTC),
+			Path:        "/home/user/.config/arm32on64/signing-key.pem",
+		},
 		apps: map[string][]core.InstalledApp{
 			// The phone that needs the runtime: a few apps it already has.
 			"R5CX10ABCDE": {
@@ -257,6 +268,80 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		return "", err
 	}
 	return path, nil
+}
+
+// Start pretends to open an app: it must be a packed app on the device.
+func (s *Service) Start(ctx context.Context, serial, pkg string) error {
+	// A planned failure stands for an app without a launcher activity.
+	if err := s.failed("Start"); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range s.apps[serial] {
+		if a.Package == pkg {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is not installed on %s", pkg, serial)
+}
+
+// KeyInfo describes the made-up key.
+func (s *Service) KeyInfo(ctx context.Context) (core.KeyInfo, error) {
+	// A planned failure stands for an unreadable key file.
+	if err := s.failed("KeyInfo"); err != nil {
+		return core.KeyInfo{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.key, nil
+}
+
+// ExportKey writes a made-up export file, with the real one's rules: a password of at
+// least 8 characters, and never over an existing file.
+func (s *Service) ExportKey(ctx context.Context, path, password string) error {
+	// A planned failure stands for a folder that cannot be written.
+	if err := s.failed("ExportKey"); err != nil {
+		return err
+	}
+	if len(password) < 8 {
+		return fmt.Errorf("the password needs at least 8 characters")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("writing the export: %w", err)
+	}
+	// Not a key: only something to show that a file was written.
+	if _, err := fmt.Fprintf(f, "{\"format\": \"arm32on64-signing-key\", \"made-up\": true}\n"); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// ImportKey takes any existing file with a long enough password as a new key: the
+// fingerprint changes and the date becomes today.
+func (s *Service) ImportKey(ctx context.Context, path, password string) error {
+	// A planned failure stands for a wrong password.
+	if err := s.failed("ImportKey"); err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	if len(password) < 8 {
+		return fmt.Errorf("the password is wrong, or the file was changed")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// A fingerprint of its own, from the path, so the screen shows a change.
+	sum := 0
+	for i := 0; i < len(path); i++ {
+		sum = sum*31 + int(path[i])
+	}
+	s.key.Fingerprint = fmt.Sprintf("%016x%048x", uint64(sum), 0)
+	s.key.Created = time.Now().UTC().Truncate(time.Second)
+	return nil
 }
 
 // walk reports each step done, pausing StepDelay on each; it stops when ctx ends.

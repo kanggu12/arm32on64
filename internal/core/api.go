@@ -111,4 +111,8 @@ type Service interface {
 	// Report collects one packed app's logs, performance and hang dumps from a device into
 	// a zip in outDir, with names and account details left out, and returns its path.
 	Report(ctx context.Context, serial, pkg, outDir string) (string, error)
+	// Starter starts an installed app (extras.go).
+	Starter
+	// KeyKeeper shows, exports and imports the signing key (extras.go).
+	KeyKeeper
 }
