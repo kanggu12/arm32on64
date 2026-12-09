@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -92,22 +93,39 @@ func pickDevice(ctx context.Context, s core.Service, serial string) (string, err
 		return "", err
 	}
 	// Only a ready device can be used; one waiting for USB debugging to be allowed cannot.
-	var ready []string
+	var ready, why []string
 	for _, d := range devices {
 		if d.State == "device" {
 			ready = append(ready, d.Serial)
+		} else {
+			why = append(why, core.NotReady(d))
 		}
 	}
 	// Sorted, so the message lists them the same way every time.
 	sort.Strings(ready)
-	switch len(ready) {
-	case 0:
-		return "", fmt.Errorf("no device is ready: connect one with USB debugging on (see devices)")
-	case 1:
+	switch {
+	case len(ready) == 1:
 		return ready[0], nil
+	case len(devices) == 0:
+		return "", errors.New("no device is connected: plug in a phone with USB debugging on, or start an emulator")
+	case len(why) == 1 && len(ready) == 0:
+		// The one device there is, and what it needs.
+		return "", errors.New(why[0])
+	case len(ready) == 0:
+		return "", fmt.Errorf("none of the %d devices is ready (%s): `arm32on64 devices` shows their states", len(devices), stateList(devices))
 	}
 	// More than one: guessing could install on the wrong phone.
 	return "", usageError{fmt.Errorf("%d devices are connected (%s): pick one with -s", len(ready), strings.Join(ready, ", "))}
+}
+
+// stateList names each device with its state, sorted: "a offline, b unauthorized".
+func stateList(devices []core.Device) string {
+	var out []string
+	for _, d := range devices {
+		out = append(out, d.Serial+" "+d.State)
+	}
+	sort.Strings(out)
+	return strings.Join(out, ", ")
 }
 
 // cmdInstall packs and installs.

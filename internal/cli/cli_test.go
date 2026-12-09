@@ -110,3 +110,38 @@ func TestPackDryRun(t *testing.T) {
 		t.Errorf("an app with 64-bit code: %d %q", code, errOut)
 	}
 }
+
+// devicesOnly is the made-up service with other devices connected.
+type devicesOnly struct {
+	*fake.Service
+	devices []core.Device
+}
+
+// Devices returns the devices the test chose.
+func (s devicesOnly) Devices(ctx context.Context) ([]core.Device, error) { return s.devices, nil }
+
+// TestPickDevice takes the one ready device, and otherwise says what the devices there
+// need, with the exit status for it.
+func TestPickDevice(t *testing.T) {
+	ready := core.Device{Serial: "R5CX10ABCDE", State: "device", ABIs: []string{"arm64-v8a"}, PackABI: "arm64-v8a"}
+	for _, tc := range []struct {
+		devices []core.Device
+		code    int
+		says    string
+	}{
+		{nil, 1, "no device is connected: plug in a phone"},
+		{[]core.Device{{Serial: "0B3F2C7A19DE", State: "unauthorized"}}, 1, "0B3F2C7A19DE waits for USB debugging to be allowed"},
+		{[]core.Device{{Serial: "0B3F2C7A19DE", State: "no permissions"}}, 1, "add a udev rule"},
+		{[]core.Device{{Serial: "0B3F2C7A19DE", State: "unauthorized"}, {Serial: "192.0.2.7:5555", State: "offline"}}, 1,
+			"none of the 2 devices is ready (0B3F2C7A19DE unauthorized, 192.0.2.7:5555 offline)"},
+		// The one that is ready, whatever else is plugged in.
+		{[]core.Device{{Serial: "0B3F2C7A19DE", State: "unauthorized"}, ready}, 0, ""},
+		// Two ready ones: the command line has to say which.
+		{[]core.Device{ready, {Serial: "192.0.2.7:5555", State: "device"}}, 2, "pick one with -s"},
+	} {
+		code, _, errOut := runWith(t, devicesOnly{fake.New(), tc.devices}, "list")
+		if code != tc.code || !strings.Contains(errOut, tc.says) || strings.Count(strings.TrimSpace(errOut), "\n") > 1 {
+			t.Errorf("%v: exit %d, said %q", tc.devices, code, errOut)
+		}
+	}
+}

@@ -256,12 +256,13 @@ func (c *Client) Devices(ctx context.Context) ([]core.Device, error) {
 	var devices []core.Device
 	sc := bufio.NewScanner(strings.NewReader(out))
 	for sc.Scan() {
-		f := strings.Fields(sc.Text())
+		line := sc.Text()
+		f := strings.Fields(line)
 		// "<serial>\t<state>"; the header line and daemon messages are not devices.
 		if len(f) < 2 || f[0] == "List" || f[0] == "*" {
 			continue
 		}
-		d := core.Device{Serial: f[0], State: f[1]}
+		d := core.Device{Serial: f[0], State: deviceState(line, f)}
 		if d.State == "device" {
 			if err := c.describe(ctx, &d); err != nil {
 				// A device that stops answering is listed with what adb said of it.
@@ -271,6 +272,22 @@ func (c *Client) Devices(ctx context.Context) ([]core.Device, error) {
 		devices = append(devices, d)
 	}
 	return devices, nil
+}
+
+// deviceState is the state in a line of `adb devices`: the text after the tab, which is
+// two words for a device adb may not open ("no permissions", followed by advice in
+// brackets that NotReady gives in its own words).
+func deviceState(line string, fields []string) string {
+	_, state, ok := strings.Cut(line, "\t")
+	if !ok {
+		return fields[1]
+	}
+	state = strings.TrimSpace(state)
+	if strings.HasPrefix(state, "no permissions") {
+		return "no permissions"
+	}
+	// One word otherwise; anything after it is adb's, not the state's.
+	return strings.Fields(state)[0]
 }
 
 // props are the properties describe reads, in one shell command.

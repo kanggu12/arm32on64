@@ -180,16 +180,12 @@ func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (cor
 			continue
 		}
 		// Each state adb knows gets the step that gets it ready.
-		switch d.State {
-		case "device":
-			return d, nil
-		case "unauthorized":
-			return d, fmt.Errorf("%s waits for USB debugging to be allowed: confirm the prompt on its screen", serial)
-		default:
-			return d, fmt.Errorf("%s is %s: reconnect it", serial, d.State)
+		if why := core.NotReady(d); why != "" {
+			return d, errors.New(why)
 		}
+		return d, nil
 	}
-	return core.Device{}, fmt.Errorf("no device %s: `arm32on64 devices` lists the devices adb sees", serial)
+	return core.Device{}, fmt.Errorf("adb sees no device %s: connect it, or pick one that `arm32on64 devices` lists", serial)
 }
 
 // hostABI is the 64-bit ABI to pack for, the one Devices names (core.PackABIFor). An

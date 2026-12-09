@@ -3,12 +3,15 @@
 // thing with the same checks.
 package core
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // Device is one Android device that adb can see.
 type Device struct {
 	Serial     string   `json:"serial"`     // adb's name for the device, as `adb devices` prints it
-	State      string   `json:"state"`      // adb's state word: "device", "unauthorized", "offline"
+	State      string   `json:"state"`      // adb's state: "device", "unauthorized", "offline", "no permissions" (NotReady says why)
 	Model      string   `json:"model"`      // ro.product.model, for people to tell devices apart
 	Android    string   `json:"android"`    // ro.build.version.release, such as "17"
 	SDK        int      `json:"sdk"`        // ro.build.version.sdk, which decides what an install needs
@@ -28,6 +31,33 @@ func PackABIFor(abis []string) string {
 		}
 	}
 	return ""
+}
+
+// NotReady says why a device adb lists cannot be used yet, and what makes it ready, in
+// one sentence; "" for a ready one. Every part of arm32on64 says it in these words.
+func NotReady(d Device) string {
+	// A device on Wi-Fi (an address and port, or the name wireless debugging pairs under)
+	// is reconnected with adb connect, not with a cable.
+	wireless := strings.Contains(d.Serial, ":") || strings.Contains(d.Serial, "._adb-tls-connect.")
+	switch d.State {
+	case "device":
+		return ""
+	case "unauthorized":
+		return d.Serial + " waits for USB debugging to be allowed: unlock it and confirm the prompt on its screen"
+	case "authorizing", "connecting":
+		return d.Serial + " is still connecting: wait a moment and try again"
+	case "offline":
+		if wireless {
+			return d.Serial + " is offline: run `adb connect " + d.Serial + "` again, or pair it again in its wireless debugging settings"
+		}
+		return d.Serial + " is offline: unplug it and plug it in again"
+	case "no permissions":
+		return "this computer does not let adb use " + d.Serial + ": add a udev rule for it " +
+			"(https://developer.android.com/studio/run/device) and plug it in again"
+	case "bootloader", "recovery", "rescue", "sideload":
+		return d.Serial + " is in its " + d.State + " mode: start Android on it normally"
+	}
+	return d.Serial + " is " + d.State + ": reconnect it"
 }
 
 // ApkInfo is what Inspect reads from an app file without changing it.

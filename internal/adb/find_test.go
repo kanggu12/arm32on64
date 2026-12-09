@@ -65,3 +65,19 @@ func TestSDKDirs(t *testing.T) {
 		t.Errorf("findIn: %q", got)
 	}
 }
+
+// TestDeviceState reads the state of each line `adb devices` prints, the two-word one
+// with adb's advice after it included.
+func TestDeviceState(t *testing.T) {
+	for line, want := range map[string]string{
+		"emulator-5554\tdevice":          "device",
+		"0123456789ABCDEF\tunauthorized": "unauthorized",
+		"0123456789ABCDEF\tno permissions (missing udev rules? user is in the plugdev group); see [https://developer.android.com/studio/run/device]": "no permissions",
+		"192.0.2.7:5555\toffline":                                   "offline",
+		"adb-0123456789ABCDEF-a1B2c3._adb-tls-connect._tcp\tdevice": "device",
+	} {
+		if got := deviceState(line, strings.Fields(line)); got != want {
+			t.Errorf("%q: %q", line, got)
+		}
+	}
+}
