@@ -321,8 +321,10 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	}
 	defer f.Close()
 	zw := zip.NewWriter(f)
+	made := time.Now()
 	add := func(name, text string) error {
-		w, err := zw.Create(name)
+		// Dated, compressed entries: a zip tool shows when the report was made.
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: made})
 		if err != nil {
 			return err
 		}
