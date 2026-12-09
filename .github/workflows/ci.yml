@@ -1,0 +1,313 @@
+name: CI
+
+# Every check a change has to pass, and the release build. The release workflow runs all of
+# this first and publishes the files the build job made and checked here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs all of CI first.
+  workflow_call:
+  # By hand, from the Actions tab or `gh workflow run ci.yml`.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt, go vet, shellcheck, go test
+        run: make check
+      # The code that differs by system compiles for the other systems a release is built for.
+      - name: go vet for macOS and Windows
+        run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...
+      # The notices ship with every release: they must list what the command is built from now.
+      - name: the third-party notices are current
+        run: make notices && git diff --exit-code docs/THIRD_PARTY_NOTICES.md
+      # The code's version has its notes, or the next release's have begun.
+      - name: the release notes are there
+        run: scripts/release-check.sh
+
+  unit:
+    name: unit tests on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
+  runtime:
+    name: runtime build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Platform and build-tools for the runtime's JNI test, which the build compiles too.
+      - name: NDK r25c and the SDK parts the build uses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          # The NDK the runtime is built with, r25c: the runner's newest NDK is another one,
+          # and without this the build would download it.
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
+      # Dynarmic and the Android system image the runtime takes its 32-bit libraries from:
+      # fetched once, kept until the build script that names them changes.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/cache
+          key: runtime-cache-${{ hashFiles('runtime/build.sh') }}
+      - name: the runtime for phones and emulators, in its container
+        run: runtime/bundle.sh
+      - name: the host unit tests
+        run: runtime/test.sh host
+      - name: the guest tests on Linux, in the build's container
+        run: runtime/build.sh linux && runtime/test.sh linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-bundle
+          path: build/runtime/bundle
+          retention-days: 7
+
+  build:
+    name: release build
+    needs: [check, runtime]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          # A clean module cache: one another workflow filled does not reach what is published.
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-bundle
+          path: build/runtime/bundle
+      - name: the test apps
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          tests/apps/build.sh
+      - name: every file a release carries
+        run: make dist
+      # As a person receives them: the names, the checksums, what each archive holds, the
+      # system each executable is for, and the Linux one running, inspecting and packing.
+      - name: the files are as they should be
+        run: scripts/check-dist.sh
+      # The build's installer against the build's files, laid out as a release lays them
+      # out: the names it asks for are the names make dist gives.
+      - name: the build's installer installs the build
+        run: |
+          v=$(sed -n 's/^release="v\(.*\)"$/\1/p' dist/release/arm32on64-*-linux-installer.sh)
+          mkdir -p "$RUNNER_TEMP/mirror/v$v"
+          cp dist/release/* "$RUNNER_TEMP/mirror/v$v/"
+          ARM32ON64_BASE_URL="file://$RUNNER_TEMP/mirror" ARM32ON64_BIN_DIR="$RUNNER_TEMP/bin" \
+            sh "dist/release/arm32on64-$v-linux-installer.sh"
+          test "$("$RUNNER_TEMP/bin/arm32on64" --version)" = "arm32on64 $v"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/release
+          retention-days: 7
+      # For the programs below, which inspect and pack it on their own systems.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-app
+          path: build/test-apps/jni-test.apk
+          retention-days: 7
+
+  programs:
+    name: the ${{ matrix.target }} program
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: macos-arm64
+            runner: macos-15
+          - target: macos-x64
+            runner: macos-15-intel
+          - target: windows-x64
+            runner: windows-2025
+          - target: windows-arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: rel
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-app
+          path: app
+      # Unpacked on its own system and processor: it runs, reads a 32-bit app, and packs it
+      # with the runtime built in and a key of its own.
+      - name: unpacked, run, inspect and pack
+        shell: bash
+        env:
+          ARM32ON64_KEY: ${{ runner.temp }}/key.pem
+        run: |
+          v=$(sed -n 's/^release="v\(.*\)"$/\1/p' rel/arm32on64-*-linux-installer.sh)
+          name=arm32on64-$v-${{ matrix.target }}
+          mkdir x
+          case "${{ matrix.target }}" in
+            # PowerShell's own unzip, which every Windows runner has.
+            windows-*) pwsh -NoProfile -Command "Expand-Archive -Path 'rel/$name.zip' -DestinationPath x"; bin=x/$name/arm32on64.exe ;;
+            *) tar -xzf "rel/$name.tar.gz" -C x; bin=x/$name/arm32on64 ;;
+          esac
+          test "$("$bin" --version | tr -d '\r')" = "arm32on64 $v"
+          "$bin" inspect app/jni-test.apk | tee inspect.txt
+          grep -q 'needs packing  *yes' inspect.txt
+          "$bin" pack app/jni-test.apk -o packed.apk
+          "$bin" inspect packed.apk | tee packed.txt
+          grep -q 'needs packing  *no: packed already' packed.txt
+
+  # The build's installers on the systems they are for, with the build laid out as a
+  # release: <base>/v<version>/<files>. A step's shell cannot come from a matrix, so each
+  # Windows PowerShell has its own job.
+  installer-macos:
+    name: the build's macos-installer.sh on macOS
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: rel
+      - name: install and run
+        run: |
+          v=$(sed -n 's/^release="v\(.*\)"$/\1/p' rel/arm32on64-*-macos-installer.sh)
+          mkdir -p "mirror/v$v"
+          mv rel/* "mirror/v$v/"
+          ARM32ON64_BASE_URL="file://$PWD/mirror" sh "mirror/v$v/arm32on64-$v-macos-installer.sh"
+          test "$("$HOME/.local/bin/arm32on64" --version)" = "arm32on64 $v"
+
+  installer-windows:
+    name: the build's windows-installer.ps1 in PowerShell 7
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: rel
+      - name: install and run
+        shell: pwsh
+        run: |
+          $script = Get-ChildItem rel\arm32on64-*-windows-installer.ps1
+          $v = $script.Name -replace '^arm32on64-(.+)-windows-installer\.ps1$', '$1'
+          New-Item -ItemType Directory "mirror\v$v" | Out-Null
+          Move-Item rel\* "mirror\v$v\"
+          # The folder as a file:// address; UriKind Absolute, as a path from / is not one by itself.
+          $env:ARM32ON64_BASE_URL = [Uri]::new((Join-Path $PWD 'mirror'), [UriKind]::Absolute).AbsoluteUri
+          Get-Content -Raw "mirror\v$v\$($script.Name)" | Invoke-Expression
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\arm32on64\arm32on64.exe'
+          $version = (& $exe --version | Out-String).Trim()
+          $version
+          if ($version -ne "arm32on64 $v") { 'not the build the script came with'; exit 1 }
+          if (-not (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains (Split-Path $exe))) { 'not on PATH'; exit 1 }
+          exit 0
+
+  installer-windows-5:
+    name: the build's windows-installer.ps1 in Windows PowerShell 5.1
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: rel
+      - name: install and run
+        shell: powershell
+        run: |
+          $script = Get-ChildItem rel\arm32on64-*-windows-installer.ps1
+          $v = $script.Name -replace '^arm32on64-(.+)-windows-installer\.ps1$', '$1'
+          New-Item -ItemType Directory "mirror\v$v" | Out-Null
+          Move-Item rel\* "mirror\v$v\"
+          # The folder as a file:// address; UriKind Absolute, as a path from / is not one by itself.
+          $env:ARM32ON64_BASE_URL = [Uri]::new((Join-Path $PWD 'mirror'), [UriKind]::Absolute).AbsoluteUri
+          Get-Content -Raw "mirror\v$v\$($script.Name)" | Invoke-Expression
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\arm32on64\arm32on64.exe'
+          $version = (& $exe --version | Out-String).Trim()
+          $version
+          if ($version -ne "arm32on64 $v") { 'not the build the script came with'; exit 1 }
+          if (-not (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains (Split-Path $exe))) { 'not on PATH'; exit 1 }
+          exit 0
+
+  emulator:
+    name: end to end on an Android 11 emulator
+    needs: runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # The emulator needs KVM, which a Linux runner gives its user once a rule allows it.
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: SDK parts, the emulator and an Android 11 image
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" \
+            "build-tools;34.0.0" platform-tools emulator "system-images;android-30;google_apis;x86_64" >/dev/null
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >>"$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-bundle
+          path: build/runtime/bundle
+      - name: the command with the runtime, and the test apps
+        run: make build && tests/apps/build.sh
+      - name: an Android 11 emulator, started
+        run: |
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n e2e -k "system-images;android-30;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd e2e -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -accel on >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          for _ in $(seq 1 180); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && exit 0
+            sleep 2
+          done
+          echo "the emulator did not start"
+          tail -n 50 "$RUNNER_TEMP/emulator.log"
+          exit 1
+      # The command against the emulator: install, settings, restart, update, report.
+      - name: end to end
+        run: tests/e2e.sh
+      # The same cache the runtime job fills: the x86_64 runtime for the runtime's own tests.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/cache
+          key: runtime-cache-${{ hashFiles('runtime/build.sh') }}
+      # The runtime's own tests on the device: its guest programs, the app bridge, the JNI
+      # test in ART and the benchmark.
+      - name: the runtime's tests on the emulator
+        run: runtime/build.sh x86_64 && runtime/test.sh
+      - name: the device's log, when something failed
+        if: failure()
+        run: adb logcat -d | tail -n 300
