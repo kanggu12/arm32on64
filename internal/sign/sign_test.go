@@ -158,3 +158,68 @@ func TestWriteAttrLines(t *testing.T) {
 		t.Fatal("value broken")
 	}
 }
+
+// TestKeyMadeOnce makes the key once when several packs start at once with no key yet:
+// all of them sign with the one that got the name, and no temporary file is left.
+func TestKeyMadeOnce(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "conf", "signing-key.pem")
+	const n = 4
+	type got struct {
+		fp   string
+		made bool
+		err  error
+	}
+	results := make(chan got, n)
+	for range n {
+		go func() {
+			k, made, err := LoadOrCreate(path)
+			if err != nil {
+				results <- got{err: err}
+				return
+			}
+			results <- got{k.Fingerprint(), made, nil}
+		}()
+	}
+	var fps []string
+	made := 0
+	for range n {
+		r := <-results
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		fps = append(fps, r.fp)
+		if r.made {
+			made++
+		}
+	}
+	// One maker, one key for everyone, and the one on disk.
+	onDisk, _, err := LoadOrCreate(path)
+	if err != nil || made != 1 {
+		t.Fatalf("%d made it: %v", made, err)
+	}
+	for _, fp := range fps {
+		if fp != onDisk.Fingerprint() {
+			t.Fatalf("signed with %s, the key on disk is %s", fp, onDisk.Fingerprint())
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	if len(entries) != 1 {
+		t.Fatalf("left in the folder: %v", entries)
+	}
+}
+
+// TestKeyFolderRefused says in one sentence why no key could be made, and what to do.
+func TestKeyFolderRefused(t *testing.T) {
+	dir := t.TempDir()
+	// A file where the folder should be: refused for anyone, the administrator included.
+	blocker := filepath.Join(dir, "conf")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := LoadOrCreate(filepath.Join(blocker, "arm32on64", "signing-key.pem"))
+	if err == nil || !strings.Contains(err.Error(), "cannot be made") || !strings.Contains(err.Error(), "set "+KeyEnv) ||
+		strings.Count(err.Error(), blocker) != 1 {
+		t.Fatalf("%v", err)
+	}
+}

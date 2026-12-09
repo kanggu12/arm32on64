@@ -49,7 +49,8 @@ func DefaultPath() (string, error) {
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "", fmt.Errorf("no folder for the signing key: %w", err)
+		// No home folder to keep it in: a service account, or a stripped environment.
+		return "", fmt.Errorf("there is no folder for the signing key (%v): set HOME, or set %s to the key file to use", err, KeyEnv)
 	}
 	return filepath.Join(dir, "arm32on64", "signing-key.pem"), nil
 }
@@ -65,17 +66,38 @@ func LoadOrCreate(path string) (*Key, bool, error) {
 		}
 		return k, false, nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return nil, false, fmt.Errorf("reading the signing key: %w", err)
+	// A file that is there and cannot be read; anything else (no file, no folder, a file
+	// where the folder should be) is a key to make, and making it says what is wrong.
+	if _, serr := os.Stat(path); serr == nil {
+		return nil, false, fmt.Errorf("the signing key %s cannot be read (%v): make it readable, or set %s to another key file", path, cause(err), KeyEnv)
 	}
 	k, err := NewKey()
 	if err != nil {
 		return nil, false, err
 	}
-	if err := k.save(path); err != nil {
+	made, err := k.create(path)
+	if err != nil {
 		return nil, false, err
 	}
+	// Another arm32on64 made one first: that one is the key, for both.
+	if !made {
+		return LoadOrCreate(path)
+	}
 	return k, true, nil
+}
+
+// cause is the reason inside a file error, such as "permission denied", without the
+// path and the operation the message names in its own words.
+func cause(err error) error {
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.Err
+	}
+	return err
 }
 
 // NewKey makes a key and a certificate that names no person: only the tool.
@@ -118,6 +140,65 @@ func (k *Key) pemBytes() ([]byte, error) {
 	}
 	out := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 	return append(out, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: k.Cert.Raw})...), nil
+}
+
+// create writes the key at path unless a key is there already, and reports whether it
+// wrote it. Two arm32on64 packing at once both see no key: the file is complete before
+// it appears under its name, and only one of them can give it that name, so both go on
+// with the same key.
+func (k *Key) create(path string) (bool, error) {
+	data, err := k.pemBytes()
+	if err != nil {
+		return false, err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, fmt.Errorf("the folder for the signing key, %s, cannot be made (%v): make its parent writable, or set %s to a key file elsewhere",
+			dir, cause(err), KeyEnv)
+	}
+	// A name of this process's own beside it, so two never write the same file.
+	tmp, err := os.CreateTemp(dir, ".signing-key-*.new")
+	if err != nil {
+		return false, fmt.Errorf("the signing key cannot be written in %s (%v): make that folder writable, or set %s to a key file elsewhere",
+			dir, cause(err), KeyEnv)
+	}
+	defer os.Remove(tmp.Name())
+	// Readable by this user only: whoever has the key can sign updates of the apps.
+	if err := tmp.Chmod(0o600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		tmp.Close()
+		return false, fmt.Errorf("the signing key cannot be kept private in %s (%v)", dir, cause(err))
+	}
+	_, werr := tmp.Write(data)
+	// On disk before it has its name: a crash never leaves half a key under it.
+	serr := tmp.Sync()
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = serr
+	}
+	if werr != nil {
+		return false, fmt.Errorf("the signing key cannot be written in %s (%v): free some space there, or set %s to a key file elsewhere",
+			dir, cause(werr), KeyEnv)
+	}
+	// A hard link fails when the name is taken, where a rename would replace a key another
+	// arm32on64 has just signed with.
+	err = os.Link(tmp.Name(), path)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, os.ErrExist) {
+		return false, nil
+	}
+	// A file system without hard links: the name is checked, then taken by rename.
+	if _, serr := os.Lstat(path); serr == nil {
+		return false, nil
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return false, fmt.Errorf("the signing key cannot be saved as %s (%v): make that folder writable, or set %s to a key file elsewhere",
+			path, cause(err), KeyEnv)
+	}
+	return true, nil
 }
 
 // save writes the key readable by this user only, in a folder of this user's.
