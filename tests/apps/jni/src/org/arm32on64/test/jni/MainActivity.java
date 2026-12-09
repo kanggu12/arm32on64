@@ -5,8 +5,11 @@ import android.os.Bundle;
 import android.util.Log;
 import android.widget.TextView;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileReader;
+import java.io.FileWriter;
 import java.io.InputStream;
 
 /**
@@ -38,6 +41,7 @@ public class MainActivity extends Activity {
         line(out, "add 2 + 3 = " + add(2, 3));
         line(out, "library: " + describe());
         line(out, "obb: " + readObb());
+        line(out, "runs: " + countRun());
         TextView view = new TextView(this);
         view.setText(out);
         view.setTextSize(18);
@@ -49,6 +53,35 @@ public class MainActivity extends Activity {
     private static void line(StringBuilder out, String text) {
         Log.i(TAG, text);
         out.append(text).append('\n');
+    }
+
+    /**
+     * Counts this start in a file of the app's own: an update that keeps the app's data
+     * keeps counting.
+     */
+    private int countRun() {
+        File f = new File(getFilesDir(), "runs.txt");
+        int runs = 0;
+        try {
+            if (f.isFile()) {
+                BufferedReader in = new BufferedReader(new FileReader(f));
+                try {
+                    runs = Integer.parseInt(in.readLine().trim());
+                } finally {
+                    in.close();
+                }
+            }
+            runs++;
+            FileWriter w = new FileWriter(f);
+            try {
+                w.write(Integer.toString(runs));
+            } finally {
+                w.close();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "counting runs", e);
+        }
+        return runs;
     }
 
     /** The CRC-32 of the main expansion file's first 64 KiB, or why there is none. */
