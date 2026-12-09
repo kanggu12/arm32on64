@@ -11,16 +11,21 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PermissionInfo;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.StrictMode;
 import android.util.Log;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * Runs first in a packed app, before the app's own code: Android starts an app's content
@@ -30,6 +35,15 @@ import java.util.ArrayList;
  * app's target SDK so that Android 14 and later install it, makes up for what the raise
  * changes: file:// links to other apps work again, and the dangerous permissions the app
  * used to get at install are asked for once, on its first screen.
+ *
+ * It also lets a computer over adb (the shell user, which holds the DUMP permission the
+ * manifest asks of callers) read the report folder and write the app's expansion files,
+ * since Android 11 and later keep both from the shell:
+ *
+ *   content query --uri content://PACKAGE.arm32on64/report          lists the reports
+ *   content query --uri content://PACKAGE.arm32on64/obb             lists the expansion files
+ *   content read  --uri content://PACKAGE.arm32on64/report/NAME     reads one
+ *   content write --uri content://PACKAGE.arm32on64/obb/NAME        writes an expansion file
  *
  * Whatever goes wrong here is logged and ignored: this must never stop its app.
  *
@@ -248,12 +262,96 @@ public final class Bootstrap extends ContentProvider {
         }
     }
 
-    // A provider that holds no data: every call answers "nothing".
+    /** The report folder, or null when there is no external storage. */
+    private File reportFolder() {
+        Context context = getContext();
+        File base = context == null ? null : context.getExternalFilesDir(null);
+        return base == null ? null : new File(base, REPORT_DIR);
+    }
 
+    /**
+     * The path under a folder that a URI's segments after the first name, or null when it
+     * is empty or tries to leave the folder.
+     */
+    private static File under(File folder, List<String> segments) {
+        if (folder == null || segments.size() < 2) {
+            return null;
+        }
+        File f = folder;
+        for (String s : segments.subList(1, segments.size())) {
+            // No way out of the folder.
+            if (s.isEmpty() || s.equals(".") || s.equals("..") || s.indexOf('/') >= 0 || s.indexOf('\\') >= 0) {
+                return null;
+            }
+            f = new File(f, s);
+        }
+        return f;
+    }
+
+    /** Lists the report folder's files, or the expansion files: name (relative, with /) and size. */
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
-        return null;
+        MatrixCursor out = new MatrixCursor(new String[] {"name", "size"});
+        try {
+            List<String> seg = uri.getPathSegments();
+            if (seg.size() == 1 && "report".equals(seg.get(0))) {
+                list(reportFolder(), "", out);
+            }
+            // The expansion files, so that a copy can be checked.
+            Context context = getContext();
+            if (seg.size() == 1 && "obb".equals(seg.get(0)) && context != null) {
+                list(context.getObbDir(), "", out);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "listing reports", t);
+        }
+        return out;
     }
+
+    /** Adds the files under dir to the cursor, with names relative to the report folder. */
+    private static void list(File dir, String prefix, MatrixCursor out) {
+        File[] files = dir == null ? null : dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File f : files) {
+            if (f.isDirectory()) {
+                list(f, prefix + f.getName() + "/", out);
+            } else {
+                out.addRow(new Object[] {prefix + f.getName(), f.length()});
+            }
+        }
+    }
+
+    /** Opens a report to read, or an expansion file of this app to write. */
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        List<String> seg = uri.getPathSegments();
+        Context context = getContext();
+        if (context != null && !seg.isEmpty()) {
+            if ("report".equals(seg.get(0)) && "r".equals(mode)) {
+                File f = under(reportFolder(), seg);
+                if (f != null && f.isFile()) {
+                    return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+                }
+            }
+            // Only main.N.PACKAGE.obb and patch.N.PACKAGE.obb: the names Android gives them.
+            if ("obb".equals(seg.get(0)) && seg.size() == 2 && mode.startsWith("w")
+                    && seg.get(1).matches("(main|patch)\\.[0-9]+\\." + Pattern.quote(context.getPackageName()) + "\\.obb")) {
+                File dir = context.getObbDir();
+                if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
+                    File f = new File(dir, seg.get(1));
+                    Log.i(TAG, "writing " + f);
+                    // Always from the start: a file written again must not keep an old tail.
+                    return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_WRITE_ONLY
+                            | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
+                }
+            }
+        }
+        throw new FileNotFoundException(uri.toString());
+    }
+
+    // The rest of a provider: this one holds no rows to change.
 
     @Override
     public String getType(Uri uri) {

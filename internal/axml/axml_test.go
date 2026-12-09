@@ -89,7 +89,7 @@ func edited(t *testing.T) []byte {
 	if err := d.SetTargetSDK(24); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.AddProvider("org.example.Boot", "org.example.sample.boot", 1000000); err != nil {
+	if err := d.AddProvider("org.example.Boot", "org.example.sample.boot", "android.permission.DUMP", 1000000); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.AddMetaData("org.example.marker", "0.1.0"); err != nil {
@@ -208,6 +208,8 @@ func TestAapt2Reads(t *testing.T) {
 		"android:extractNativeLibs(0x010104ea)=true",
 		"android:targetSdkVersion(0x01010270)=24",
 		`android:authorities(0x01010018)="org.example.sample.boot"`,
+		`android:permission(0x01010006)="android.permission.DUMP"`,
+		"android:exported(0x01010010)=true",
 		`android:value(0x01010024)="0.1.1"`,
 		"E: activity",
 	} {

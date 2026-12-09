@@ -17,6 +17,11 @@ const Class = "arm32on64.Bootstrap"
 // unique on a device: <package>.arm32on64.
 const AuthoritySuffix = ".arm32on64"
 
+// Permission is what a caller of the provider must hold: the shell has it, apps cannot
+// get it. Over adb, the provider reads the app's reports and writes its expansion files,
+// which Android 11 and later keep from the shell.
+const Permission = "android.permission.DUMP"
+
 // MinSDK is the oldest Android that loads the dex: Android 5 is the first to load an
 // app's second dex file by itself.
 const MinSDK = 21

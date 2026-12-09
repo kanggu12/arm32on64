@@ -47,6 +47,7 @@ const (
 	AttrLabel             = 0x01010001
 	AttrIcon              = 0x01010002
 	AttrName              = 0x01010003
+	AttrPermission        = 0x01010006
 	AttrHasCode           = 0x0101000c
 	AttrDebuggable        = 0x0101000f
 	AttrExported          = 0x01010010
@@ -66,7 +67,7 @@ const (
 // attrNames are the names written for the attributes above when a document does not
 // have them yet. Android goes by the ID; the name is for people and tools.
 var attrNames = map[uint32]string{
-	AttrLabel: "label", AttrIcon: "icon", AttrName: "name", AttrHasCode: "hasCode",
+	AttrLabel: "label", AttrIcon: "icon", AttrName: "name", AttrPermission: "permission", AttrHasCode: "hasCode",
 	AttrDebuggable: "debuggable", AttrExported: "exported", AttrAuthorities: "authorities",
 	AttrInitOrder: "initOrder", AttrValue: "value", AttrMinSdkVersion: "minSdkVersion",
 	AttrVersionCode: "versionCode", AttrVersionName: "versionName",

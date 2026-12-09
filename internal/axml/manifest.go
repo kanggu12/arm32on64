@@ -129,10 +129,11 @@ func (d *Document) AddMetaData(name, value string) error {
 	return d.AddChild(app, md)
 }
 
-// AddProvider adds a content provider that is not exported, as the first child of
-// <application>, with an init order above everything else so it starts first. A
+// AddProvider adds a content provider as the first child of <application>, with an init
+// order above everything else so it starts first. With a permission, the provider is
+// exported to callers that hold that permission; without one, it is not exported. A
 // provider of that class already there is left as it is.
-func (d *Document) AddProvider(class, authority string, initOrder int32) error {
+func (d *Document) AddProvider(class, authority, permission string, initOrder int32) error {
 	app := d.First("application")
 	if app == nil {
 		return errors.New("the manifest has no <application> element")
@@ -144,7 +145,10 @@ func (d *Document) AddProvider(class, authority string, initOrder int32) error {
 	}
 	p := d.NewElement("provider")
 	d.SetString(p, AttrName, class)
-	d.SetBool(p, AttrExported, false)
+	if permission != "" {
+		d.SetString(p, AttrPermission, permission)
+	}
+	d.SetBool(p, AttrExported, permission != "")
 	d.SetString(p, AttrAuthorities, authority)
 	d.SetInt(p, AttrInitOrder, initOrder)
 	return d.AddChild(app, p)

@@ -318,7 +318,7 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 		}
 		p.changes = append(p.changes, fmt.Sprintf("target SDK %d raised to %d, so that new Android installs it", info.TargetSDK, MinTargetSDK))
 	}
-	if err := d.AddProvider(bootstrap.Class, info.Package+bootstrap.AuthoritySuffix, 0x7fffffff); err != nil {
+	if err := d.AddProvider(bootstrap.Class, info.Package+bootstrap.AuthoritySuffix, bootstrap.Permission, 0x7fffffff); err != nil {
 		return 0, err
 	}
 	if err := d.AddMetaData(apk.MarkerKey, version); err != nil {
