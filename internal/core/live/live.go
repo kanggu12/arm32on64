@@ -41,6 +41,7 @@ type Service struct {
 // New returns the service. Nothing is looked up until a method needs it, so a command
 // that needs no adb works without one.
 func New(o Options) *Service {
+	// A build without a version says so, rather than showing nothing.
 	if o.Version == "" {
 		o.Version = "dev"
 	}
@@ -52,6 +53,7 @@ var _ core.Service = (*Service)(nil)
 
 // client returns the adb client, finding adb on first use.
 func (s *Service) client() (*adb.Client, error) {
+	// The interface may ask from several goroutines at once: adb is looked for once.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.adb == nil {
@@ -66,6 +68,7 @@ func (s *Service) client() (*adb.Client, error) {
 
 // bundle returns the runtime bundle, loading it on first use.
 func (s *Service) bundle() (*runtime.Bundle, error) {
+	// Loaded once: the embedded bundle is large, and checking it every pack wastes time.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.runtime == nil {
@@ -80,6 +83,7 @@ func (s *Service) bundle() (*runtime.Bundle, error) {
 
 // keyPath returns where the signing key lives.
 func (s *Service) keyPath() (string, error) {
+	// Tests and $ARM32ON64_KEY name their own; otherwise the one in the user's config folder.
 	if s.opts.KeyPath != "" {
 		return s.opts.KeyPath, nil
 	}
@@ -92,6 +96,7 @@ func (s *Service) key() (*sign.Key, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The same key every time: an update must be signed like the app it replaces.
 	k, _, err := sign.LoadOrCreate(p)
 	return k, err
 }
@@ -107,17 +112,20 @@ func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
 
 // Inspect reads an app file.
 func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error) {
+	// No runtime or key needed: inspect works before either is set up.
 	return apk.Inspect(path)
 }
 
 // Pack writes a packed copy of an app file.
 func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
+	// No work folder: pack keeps only the file the person asked for.
 	res, err := s.pack(ctx, opts, progress, "")
 	return res.PackResult, err
 }
 
 // pack packs with the runtime and key, keeping the signed APKs in workDir when given.
 func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func(core.Step), workDir string) (pack.Result, error) {
+	// The runtime first: a broken bundle is found before a key is made.
 	b, err := s.bundle()
 	if err != nil {
 		return pack.Result{}, err
@@ -132,6 +140,7 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func
 
 // device returns a device adb may talk to.
 func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (core.Device, error) {
+	// Asked fresh each time: a phone can be unplugged between two commands.
 	devices, err := c.Devices(ctx)
 	if err != nil {
 		return core.Device{}, err
@@ -140,6 +149,7 @@ func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (cor
 		if d.Serial != serial {
 			continue
 		}
+		// Each state adb knows gets the step that gets it ready.
 		switch d.State {
 		case "device":
 			return d, nil
@@ -155,6 +165,7 @@ func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (cor
 // hostABI picks the 64-bit ABI to pack for: the device's first of arm64-v8a and x86_64.
 // An x86_64 emulator gets an x86_64 test build, which leaves the 32-bit folders out.
 func hostABI(d core.Device) (string, error) {
+	// The device's own order: its first ABI is the one it prefers.
 	for _, abi := range d.ABIs {
 		if abi == "arm64-v8a" || abi == "x86_64" {
 			return abi, nil
@@ -175,6 +186,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if err != nil {
 		return core.InstallResult{}, err
 	}
+	// Packed for the device at hand, unless --host-abi chose.
 	if opts.HostABI == "" {
 		if opts.HostABI, err = hostABI(d); err != nil {
 			return core.InstallResult{}, err
@@ -199,11 +211,13 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return core.InstallResult{}, err
 	}
 	pkg := res.Info.Package
+	// Asked before installing: afterwards the app is there either way.
 	updated, err := c.Installed(ctx, serial, pkg)
 	if err != nil {
 		return core.InstallResult{}, err
 	}
 	step(progress, "Installing", 0, 1)
+	// One install-multiple for a bundle: Android takes its parts together or not at all.
 	if err := c.Install(ctx, serial, res.APKs); err != nil {
 		return core.InstallResult{}, err
 	}
@@ -213,13 +227,16 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if filepath.Dir(res.Output) == work {
 		out.Pack.Output = ""
 	}
+	// After the install: the provider that takes them is part of the new app.
 	obbs, err := s.pushOBBs(ctx, c, serial, pkg, opts.Input, work, progress)
+	// The ones copied before a failure are still reported.
 	out.OBBs = obbs
 	return out, err
 }
 
 // step reports progress when someone listens.
 func step(progress func(core.Step), name string, done, total int64) {
+	// Tests and programs may pass no listener.
 	if progress != nil {
 		progress(core.Step{Name: name, Done: done, Total: total})
 	}
@@ -229,6 +246,7 @@ func step(progress func(core.Step), name string, done, total int64) {
 // Android 11 and later keep that folder from the shell, so the file goes through the
 // app's bootstrap provider; older Android takes a plain copy.
 func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, input, work string, progress func(core.Step)) ([]string, error) {
+	// The original input: expansion files are not part of the packed APKs.
 	in, err := apk.Open(input)
 	if err != nil {
 		return nil, err
@@ -251,6 +269,7 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 		if err := pushOBB(ctx, c, serial, pkg, local, o); err != nil {
 			return done, err
 		}
+		// An unpacked copy goes at once: expansion files can be gigabytes each.
 		if local != o.Path {
 			os.Remove(local)
 		}
@@ -269,6 +288,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o ap
 	}
 	defer f.Close()
 	base := "content://" + pkg + bootstrap.AuthoritySuffix
+	// The file goes in on stdin: exec-in passes the bytes as they are.
 	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, f)
 	if viaProvider == nil {
 		// exec-in reports no exit status, and may return before the device has written
@@ -292,6 +312,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o ap
 	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {
 		return fmt.Errorf("copying %s: the app did not take it (%v), and the shell may not write %s", o.Name, viaProvider, dir)
 	}
+	// adb push checks the size itself.
 	if err := c.Push(ctx, serial, local, dir+"/"+o.Name); err != nil {
 		return fmt.Errorf("copying %s: %w", o.Name, err)
 	}
@@ -300,31 +321,17 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o ap
 
 // providerFiles lists files through the bootstrap provider's query: name to size.
 func providerFiles(ctx context.Context, c *adb.Client, serial, uri string) (map[string]int64, error) {
-	out, err := c.Content(ctx, serial, "query --uri "+uri)
+	// The size is the last column, so a name with ", " in it is read whole.
+	rows, err := providerRows(ctx, c, serial, uri, "name", "size")
 	if err != nil {
 		return nil, err
 	}
 	files := map[string]int64{}
-	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
-		// "Row: 0 name=<name>, size=<bytes>": the size comes last, so a name with ", " in
-		// it is read whole.
-		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Row: ")
-		if !ok {
-			continue
+	for _, r := range rows {
+		// A size that is not a number is a row this version cannot use.
+		if n, err := strconv.ParseInt(r["size"], 10, 64); err == nil {
+			files[r["name"]] = n
 		}
-		_, rest, ok = strings.Cut(rest, " name=")
-		if !ok {
-			continue
-		}
-		i := strings.LastIndex(rest, ", size=")
-		if i < 0 {
-			continue
-		}
-		n, err := strconv.ParseInt(rest[i+len(", size="):], 10, 64)
-		if err != nil {
-			continue
-		}
-		files[rest[:i]] = n
 	}
 	return files, nil
 }
