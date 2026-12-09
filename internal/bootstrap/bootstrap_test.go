@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/sdktest"
 )
 
@@ -31,5 +35,56 @@ func TestDexdump(t *testing.T) {
 	out, err := exec.Command(dexdump, "-f", f).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "Larm32on64/Bootstrap;") {
 		t.Fatalf("dexdump: %v\n%s", err, out)
+	}
+}
+
+// javaSettings are the rows of the SETTINGS table in the provider's source: key and the
+// pattern of the values it takes.
+var javaSettings = regexp.MustCompile(`\{"([a-z]+)", "([^"]+)"\}`)
+
+// TestSettingsMatchCore checks that the provider takes the settings and values the command
+// line takes, no more and no fewer, and that the embedded dex was built from that source.
+func TestSettingsMatchCore(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "bootstrap", "src", "arm32on64", "Bootstrap.java"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the table: other string pairs in the source are column names.
+	_, table, _ := strings.Cut(string(src), "SETTINGS = {")
+	table, _, _ = strings.Cut(table, "};")
+	rows := javaSettings.FindAllStringSubmatch(table, -1)
+	var keys []string
+	for _, r := range rows {
+		keys = append(keys, r[1])
+		// The dex carries each pattern as a string: a dex built before a change misses it.
+		if !bytes.Contains(Dex, []byte(r[2])) {
+			t.Errorf("the dex has no pattern %q for %s: run bootstrap/build.sh", r[2], r[1])
+		}
+		info, ok := core.Setting(r[1])
+		if !ok || info.Packing {
+			t.Errorf("%s is not a setting a device can change", r[1])
+			continue
+		}
+		// Java's matches() takes the whole value, as an anchored Go pattern does.
+		re := regexp.MustCompile("^(?:" + r[2] + ")$")
+		for _, v := range []string{"", "on", "off", "auto", "0", "1", "60", "999", "1000", "1001", "01", "fast", "exact", "yes", "60.5", "-1"} {
+			// The command line sends a value it takes in its plain form ("01" as "1").
+			out, err := core.Settings{r[1]: v}.Validate()
+			switch {
+			case err == nil && v != "" && !re.MatchString(out[r[1]]):
+				t.Errorf("%s=%q: the command line sends %q, the provider refuses it", r[1], v, out[r[1]])
+			case (err != nil || v == "") && re.MatchString(v):
+				t.Errorf("%s=%q: the provider takes what the command line refuses", r[1], v)
+			}
+		}
+	}
+	var want []string
+	for _, k := range core.SettingKeys {
+		if info, _ := core.Setting(k); !info.Packing {
+			want = append(want, k)
+		}
+	}
+	if !slices.Equal(keys, want) {
+		t.Fatalf("provider settings %v, command line %v", keys, want)
 	}
 }

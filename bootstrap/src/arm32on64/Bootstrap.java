@@ -21,10 +21,17 @@ import android.os.ParcelFileDescriptor;
 import android.os.StrictMode;
 import android.util.Log;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -37,13 +44,17 @@ import java.util.regex.Pattern;
  * used to get at install are asked for once, on its first screen.
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
- * manifest asks of callers) read the report folder and write the app's expansion files,
- * since Android 11 and later keep both from the shell:
+ * manifest asks of callers) reach what Android keeps from the shell: the report folder and
+ * the expansion files (from Android 11 on), and the app's own data, where the settings set
+ * on the device are kept so that they last across restarts and go with the app:
  *
- *   content query --uri content://PACKAGE.arm32on64/report          lists the reports
- *   content query --uri content://PACKAGE.arm32on64/obb             lists the expansion files
- *   content read  --uri content://PACKAGE.arm32on64/report/NAME     reads one
- *   content write --uri content://PACKAGE.arm32on64/obb/NAME        writes an expansion file
+ *   content query  --uri content://PACKAGE.arm32on64/report          lists the reports
+ *   content read   --uri content://PACKAGE.arm32on64/report/NAME     reads one
+ *   content query  --uri content://PACKAGE.arm32on64/obb             lists the expansion files
+ *   content write  --uri content://PACKAGE.arm32on64/obb/NAME        writes one
+ *   content query  --uri content://PACKAGE.arm32on64/settings        lists the settings, packed and set
+ *   content insert --uri content://PACKAGE.arm32on64/settings --bind KEY:s:VALUE ...   sets some
+ *   content delete --uri content://PACKAGE.arm32on64/settings/KEY    puts one back to the packed value
  *
  * Whatever goes wrong here is logged and ignored: this must never stop its app.
  *
@@ -62,6 +73,27 @@ public final class Bootstrap extends ContentProvider {
     private static final String PREFS = "arm32on64";
     /** The request code of the permission request; the app never sees its result. */
     private static final int REQUEST = 0x3232;
+    /** The folder under the app's own files folder that holds the settings set on the device. */
+    private static final String SETTINGS_DIR = "arm32on64";
+    /** The settings file in it, which the runtime reads before the one packing baked in. */
+    private static final String SETTINGS_FILE = "settings";
+    /** The settings file packing baked into the app's library folder. */
+    private static final String PACKED_FILE = "libarm32on64-settings.so";
+
+    /**
+     * The settings a device may change, each with the values it takes as a pattern: the same
+     * keys and values as the command line's, which checks them first. A test of the command
+     * line's code reads this table and compares.
+     */
+    private static final String[][] SETTINGS = {
+        {"framerate", "auto|0|off|[1-9][0-9]{0,2}|1000"},
+        {"pacing", "on|off"},
+        {"unityfps", "off|auto|[1-9][0-9]{0,2}|1000"},
+        {"hud", "on|off"},
+        {"accuracy", "fast|exact"},
+        {"stats", "on|off"},
+        {"trace", "on|off"},
+    };
 
     @Override
     public boolean onCreate() {
@@ -288,12 +320,19 @@ public final class Bootstrap extends ContentProvider {
         return f;
     }
 
-    /** Lists the report folder's files, or the expansion files: name (relative, with /) and size. */
+    /**
+     * Lists the report folder's files or the expansion files (name, relative with /, and
+     * size), or the settings (name, value, and where it comes from).
+     */
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+        List<String> seg = uri.getPathSegments();
+        // The shell asks: a cursor with no rows tells it "nothing", an exception would not.
+        if (seg.size() == 1 && "settings".equals(seg.get(0))) {
+            return settingsRows();
+        }
         MatrixCursor out = new MatrixCursor(new String[] {"name", "size"});
         try {
-            List<String> seg = uri.getPathSegments();
             if (seg.size() == 1 && "report".equals(seg.get(0))) {
                 list(reportFolder(), "", out);
             }
@@ -351,21 +390,223 @@ public final class Bootstrap extends ContentProvider {
         throw new FileNotFoundException(uri.toString());
     }
 
-    // The rest of a provider: this one holds no rows to change.
+    /**
+     * The settings rows: the app's name and what packed it ("about"), the settings packing
+     * baked in ("packed"), and the ones set on the device ("device"), which the runtime reads
+     * first. Device properties go over both; the shell reads those itself.
+     */
+    private Cursor settingsRows() {
+        MatrixCursor out = new MatrixCursor(new String[] {"name", "value", "source"});
+        try {
+            Context context = getContext();
+            if (context == null) {
+                return out;
+            }
+            ApplicationInfo ai = context.getApplicationInfo();
+            // The name a person knows the app by, whatever ABI Android runs it with.
+            out.addRow(new Object[] {"label", String.valueOf(ai.loadLabel(context.getPackageManager())), "about"});
+            // Only in the 64-bit library folder: where Android runs the app with the runtime.
+            if (ai.nativeLibraryDir != null) {
+                addFile(new File(ai.nativeLibraryDir, PACKED_FILE), "packed", out);
+            }
+            addFile(settingsFile(context), "device", out);
+        } catch (Throwable t) {
+            Log.w(TAG, "listing settings", t);
+        }
+        return out;
+    }
+
+    /**
+     * Adds a settings file's lines to the rows: key=value as settings, and the "# name: value"
+     * comments packing writes (app, packer, runtime) as "about" rows. A missing file adds none.
+     */
+    private static void addFile(File file, String source, MatrixCursor out) throws IOException {
+        if (!file.isFile()) {
+            return;
+        }
+        BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                line = line.trim();
+                if (line.startsWith("#")) {
+                    // "# app: Name": the facts packing wrote down; other comments are words for people.
+                    int colon = line.indexOf(':');
+                    String name = colon > 0 ? line.substring(1, colon).trim() : "";
+                    if (name.equals("app") || name.equals("packer") || name.equals("runtime")) {
+                        out.addRow(new Object[] {name, line.substring(colon + 1).trim(), "about"});
+                    }
+                    continue;
+                }
+                // The runtime ignores a line without =; so do the rows.
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    out.addRow(new Object[] {line.substring(0, eq).trim(), line.substring(eq + 1).trim(), source});
+                }
+            }
+        } finally {
+            in.close();
+        }
+    }
+
+    /** The settings file set on the device, in the app's own files folder. */
+    private static File settingsFile(Context context) {
+        return new File(new File(context.getFilesDir(), SETTINGS_DIR), SETTINGS_FILE);
+    }
+
+    /** Whether a URI names the settings, and nothing under them. */
+    private static boolean isSettings(Uri uri) {
+        List<String> seg = uri.getPathSegments();
+        return seg.size() == 1 && "settings".equals(seg.get(0));
+    }
+
+    /** The pattern of the values a setting takes, or null when a device may not set it. */
+    private static String pattern(String key) {
+        for (String[] s : SETTINGS) {
+            if (s[0].equals(key)) {
+                return s[1];
+            }
+        }
+        return null;
+    }
+
+    /** Reads the settings set on the device, in the order of SETTINGS; unknown keys are dropped. */
+    private static Map<String, String> readSettings(File file) throws IOException {
+        Map<String, String> found = new LinkedHashMap<String, String>();
+        if (file.isFile()) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+            try {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    int eq = line.indexOf('=');
+                    // Comments and lines without = are not settings.
+                    if (!line.trim().startsWith("#") && eq > 0) {
+                        found.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+                    }
+                }
+            } finally {
+                in.close();
+            }
+        }
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (String[] s : SETTINGS) {
+            String value = found.get(s[0]);
+            // A line someone changed by hand to a value the runtime would not take goes.
+            if (value != null && value.matches(s[1])) {
+                out.put(s[0], value);
+            }
+        }
+        return out;
+    }
+
+    /** Writes the settings file whole, through a new file renamed over it: never half written. */
+    private static void writeSettings(Context context, Map<String, String> settings) throws IOException {
+        File file = settingsFile(context);
+        File dir = file.getParentFile();
+        if (settings.isEmpty()) {
+            // Nothing set on the device: no file, and the packed settings apply.
+            if (file.exists() && !file.delete()) {
+                throw new IOException("cannot remove " + file);
+            }
+            return;
+        }
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("cannot make " + dir);
+        }
+        StringBuilder text = new StringBuilder();
+        text.append("# Settings set on this device with arm32on64 set; the runtime reads them before the packed ones.\n");
+        for (Map.Entry<String, String> e : settings.entrySet()) {
+            text.append(e.getKey()).append('=').append(e.getValue()).append('\n');
+        }
+        File tmp = new File(dir, SETTINGS_FILE + ".new");
+        FileOutputStream out = new FileOutputStream(tmp);
+        try {
+            out.write(text.toString().getBytes("UTF-8"));
+            // On the disk before the rename, so that a power cut leaves the old file or the new.
+            out.getFD().sync();
+        } finally {
+            out.close();
+        }
+        if (!tmp.renameTo(file)) {
+            throw new IOException("cannot replace " + file);
+        }
+    }
+
+    /**
+     * Sets settings on the device: every key and value is checked before anything is
+     * written, so a wrong one changes nothing. The caller hears what was wrong.
+     */
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        Context context = getContext();
+        if (context == null || !isSettings(uri)) {
+            return null;
+        }
+        try {
+            Map<String, String> settings = readSettings(settingsFile(context));
+            for (String key : values.keySet()) {
+                String allowed = pattern(key);
+                String value = values.getAsString(key);
+                if (allowed == null) {
+                    throw new IllegalArgumentException(key + " is not a setting a device can change");
+                }
+                if (value == null || !value.matches(allowed)) {
+                    throw new IllegalArgumentException(key + " cannot be " + value);
+                }
+                settings.put(key, value);
+            }
+            writeSettings(context, ordered(settings));
+            Log.i(TAG, "settings set over adb: " + settings);
+            return uri;
+        } catch (IOException e) {
+            // The caller is told; the app goes on.
+            throw new IllegalStateException("cannot write the settings: " + e.getMessage());
+        }
+    }
+
+    /** The settings in the order of SETTINGS, so the file reads the same way every time. */
+    private static Map<String, String> ordered(Map<String, String> settings) {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        for (String[] s : SETTINGS) {
+            if (settings.containsKey(s[0])) {
+                out.put(s[0], settings.get(s[0]));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Puts one setting (settings/KEY) or all (settings) back to the packed value; returns how
+     * many were set.
+     */
+    @Override
+    public int delete(Uri uri, String selection, String[] args) {
+        Context context = getContext();
+        List<String> seg = uri.getPathSegments();
+        if (context == null || seg.isEmpty() || !"settings".equals(seg.get(0)) || seg.size() > 2) {
+            return 0;
+        }
+        try {
+            Map<String, String> settings = readSettings(settingsFile(context));
+            int before = settings.size();
+            if (seg.size() == 1) {
+                settings.clear();
+            } else {
+                settings.remove(seg.get(1));
+            }
+            writeSettings(context, settings);
+            Log.i(TAG, "settings set over adb: " + settings);
+            return before - settings.size();
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot write the settings: " + e.getMessage());
+        }
+    }
+
+    // The rest of a provider: no types, no rows to update in place.
 
     @Override
     public String getType(Uri uri) {
         return null;
-    }
-
-    @Override
-    public Uri insert(Uri uri, ContentValues values) {
-        return null;
-    }
-
-    @Override
-    public int delete(Uri uri, String selection, String[] args) {
-        return 0;
     }
 
     @Override
