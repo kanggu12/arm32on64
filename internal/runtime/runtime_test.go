@@ -4,12 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
 )
 
-// TestLoadFolder reads a bundle folder.
+// TestLoadFolder reads a bundle folder and places its files as bundle.json says.
 func TestLoadFolder(t *testing.T) {
 	dir := t.TempDir()
 	runtimetest.Write(t, dir)
@@ -17,46 +18,66 @@ func TestLoadFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Version != "1.2.3-test" || !reflect.DeepEqual(b.ABIs, []string{"arm64-v8a", "x86_64"}) {
+	if b.Version != "1.2.3-test" || b.GuestABI != "armeabi-v7a" || !reflect.DeepEqual(b.ABIs, []string{"arm64-v8a", "x86_64"}) {
 		t.Fatalf("%+v", b)
 	}
 	rt, proxy, err := b.HostFiles("x86_64")
 	if err != nil || string(rt) != "runtime-x64" || string(proxy) != "proxy-x64" {
-		t.Fatalf("host files: %v", err)
+		t.Fatalf("host files: %q %q %v", rt, proxy, err)
 	}
 	if _, _, err := b.HostFiles("riscv64"); err == nil {
 		t.Fatal("a missing ABI was found")
 	}
-	guest, err := b.GuestFiles()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// bundle.json's order, which is by path in the bundle.
 	want := []GuestFile{
-		{"libarm32s-linker.so", "sysroot/bin/linker"},
-		{"libarm32s-libc.so", "sysroot/lib/libc.so"},
-		{"libarm32s-libm.so", "sysroot/lib/libm.so"},
 		{"libarm32s-arm32-agent.so", "arm32-agent"},
+		{"libarm32s-linker.so", "sysroot/bin/linker"},
+		{"libarm32s-libEGL.so", "sysroot/lib/libEGL.so"},
+		{"libarm32s-libc.so", "sysroot/lib/libc.so"},
 	}
-	if !reflect.DeepEqual(guest, want) {
-		t.Fatalf("guest files %v", guest)
+	if got := b.GuestFiles("arm64-v8a"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("guest files %v", got)
 	}
-	if !reflect.DeepEqual(b.Notices(), []string{"NOTICES.txt"}) {
-		t.Fatalf("notices %v", b.Notices())
+	if got := b.Notices(); !reflect.DeepEqual(got, []GuestFile{{"arm32on64/NOTICES.txt", "notices/NOTICES.txt"}}) {
+		t.Fatalf("notices %v", got)
 	}
 }
 
-// TestLoadBroken refuses folders that are not bundles.
+// TestLoadBroken refuses folders that are not whole bundles of the known format.
 func TestLoadBroken(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := Load(dir); err == nil {
-		t.Fatal("an empty folder loaded")
+	cases := map[string]func(dir string){
+		"an empty folder": func(dir string) { os.Remove(filepath.Join(dir, "bundle.json")) },
+		"a file left out": func(dir string) { os.Remove(filepath.Join(dir, "arm32-agent")) },
+		"a file changed": func(dir string) {
+			os.WriteFile(filepath.Join(dir, "sysroot/lib/libc.so"), []byte("libC"), 0o644)
+		},
+		"a newer format":      func(dir string) { edit(dir, `"format": 1`, `"format": 2`) },
+		"an unknown role":     func(dir string) { edit(dir, `"guest-stub"`, `"guest-new"`) },
+		"other app files":     func(dir string) { edit(dir, `libarm32g-{name}`, `libguest-{name}`) },
+		"a path out of it":    func(dir string) { edit(dir, `"path": "arm32-agent"`, `"path": "../arm32-agent"`) },
+		"a runtime left out":  func(dir string) { edit(dir, `"x86_64"`+"\n  ]", `"x86_64",`+"\n    \"riscv64\"\n  ]") },
+		"no json":             func(dir string) { os.WriteFile(filepath.Join(dir, "bundle.json"), []byte("{"), 0o644) },
+		"a library elsewhere": func(dir string) { edit(dir, `"lib/{abi}/libarm32s-libc.so"`, `"bin/libc.so"`) },
 	}
-	runtimetest.Write(t, dir)
-	os.Remove(filepath.Join(dir, "arm32-agent"))
-	if _, err := Load(dir); err == nil {
-		t.Fatal("a bundle without its agent loaded")
+	for name, breakIt := range cases {
+		dir := t.TempDir()
+		runtimetest.Write(t, dir)
+		breakIt(dir)
+		if _, err := Load(dir); err == nil {
+			t.Errorf("%s: loaded", name)
+		}
 	}
-	if _, err := Load(filepath.Join(dir, "missing")); err == nil {
+	if _, err := Load(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("a missing folder loaded")
 	}
+}
+
+// edit replaces text in a bundle's bundle.json, which must contain it.
+func edit(dir, old, new string) {
+	p := filepath.Join(dir, "bundle.json")
+	data, _ := os.ReadFile(p)
+	if !strings.Contains(string(data), old) {
+		panic("bundle.json has no " + old)
+	}
+	os.WriteFile(p, []byte(strings.Replace(string(data), old, new, 1)), 0o644)
 }

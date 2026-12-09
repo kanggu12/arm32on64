@@ -25,7 +25,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -143,10 +142,7 @@ func Pack(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	guestFiles, err := o.Runtime.GuestFiles()
-	if err != nil {
-		return Result{}, err
-	}
+	guestFiles := o.Runtime.GuestFiles(o.HostABI)
 
 	// The base manifest's edits, before anything is written.
 	base := in.Base()
@@ -419,15 +415,15 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 	}
 	if add.notices {
 		for _, n := range files.bundle.Notices() {
-			data, err := fs.ReadFile(files.bundle.FS, path.Join("notices", n))
+			data, err := fs.ReadFile(files.bundle.FS, n.Path)
 			if err != nil {
 				return 0, err
 			}
 			// An app that carries a file of that name already keeps its own.
-			if w.Has(NoticesDir + n) {
+			if w.Has("assets/" + n.Name) {
 				continue
 			}
-			if err := w.Add(NoticesDir+n, data, zipx.Deflate); err != nil {
+			if err := w.Add("assets/"+n.Name, data, zipx.Deflate); err != nil {
 				return 0, err
 			}
 		}

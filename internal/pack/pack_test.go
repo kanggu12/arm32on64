@@ -184,7 +184,7 @@ func TestPackPlain(t *testing.T) {
 	if es["lib/arm64-v8a/gdbserver"] != nil || es["lib/arm64-v8a/libarm32g-gdbserver"] != nil {
 		t.Fatal("a file that is not a library was taken for one")
 	}
-	for _, name := range []string{"libarm32s-linker.so", "libarm32s-libc.so", "libarm32s-libm.so", "libarm32s-arm32-agent.so"} {
+	for _, name := range []string{"libarm32s-linker.so", "libarm32s-libc.so", "libarm32s-libEGL.so", "libarm32s-arm32-agent.so"} {
 		if es["lib/arm64-v8a/"+name] == nil {
 			t.Fatalf("guest system file %s missing", name)
 		}
