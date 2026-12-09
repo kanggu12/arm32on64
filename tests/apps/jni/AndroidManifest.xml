@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Java app that calls its 32-bit JNI library both ways a library can be bound, and
+     reads its expansion file when one is there. It asks for a dangerous permission at
+     install time only (target SDK 22), which the packed app asks for on its first screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.arm32on64.test.jni"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="22" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <application android:label="JNI Test">
+        <activity android:name="org.arm32on64.test.jni.MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

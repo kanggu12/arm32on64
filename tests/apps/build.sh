@@ -1,0 +1,98 @@
+#!/bin/sh
+# Builds the test apps from source into build/test-apps/:
+#
+#   gles-test.apk     a NativeActivity app drawing with GLES2, armeabi-v7a, target SDK 22
+#   jni-test.apk      a Java app with a JNI library bound both ways, armeabi-v7a, target SDK 22,
+#                     and main.1.org.arm32on64.test.jni.obb, an expansion file it reads
+#   armv6-test.apk    the Java app again with its library built for ARMv6, in lib/armeabi
+#
+# They have only 32-bit ARM code: the inputs packing is for. Needs a JDK, the Android
+# SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or ~/android-sdk.
+set -eu
+
+# This script's folder, the repository's, and the output folder.
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+out=$root/build/test-apps
+mkdir -p "$out"
+
+# The SDK and its parts.
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}
+jar=$sdk/platforms/android-34/android.jar
+bt=$sdk/build-tools/34.0.0
+ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/25.* 2>/dev/null | tail -n 1)}
+llvm=$ndk/toolchains/llvm/prebuilt/linux-x86_64
+for f in "$jar" "$bt/aapt2" "$bt/d8" "$bt/apksigner" "$bt/zipalign" "$llvm/bin/clang"; do
+    if [ ! -e "$f" ]; then
+        echo "build.sh: $f is missing: install platforms;android-34, build-tools;34.0.0 and ndk;25.2.9519653" >&2
+        exit 1
+    fi
+done
+
+# A folder of its own for the intermediate files, removed at the end.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# A key of the test apps' own, made once; the apps are signed so that they also install as
+# they are, on phones that run 32-bit code.
+keystore=$out/test-apps.keystore
+if [ ! -f "$keystore" ]; then
+    keytool -genkeypair -keystore "$keystore" -storepass test-apps -keypass test-apps -alias test \
+        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Test apps" >/dev/null 2>&1
+fi
+
+# The C compiler for 32-bit ARM at API 19, the oldest the NDK builds for.
+cc_v7="$llvm/bin/armv7a-linux-androideabi19-clang"
+
+# apk NAME MANIFEST LIBDIR [DEX] [RENAME]: links the manifest, adds the libraries under
+# lib/ and the dex, aligns and signs into $out/NAME.apk. RENAME gives another package name.
+apk() {
+    name=$1 manifest=$2 libdir=$3 dex=${4:-} rename=${5:-}
+    stage=$work/$name
+    mkdir -p "$stage"
+    if [ -n "$rename" ]; then
+        "$bt/aapt2" link -I "$jar" --manifest "$manifest" --rename-manifest-package "$rename" -o "$stage/linked.apk"
+    else
+        "$bt/aapt2" link -I "$jar" --manifest "$manifest" -o "$stage/linked.apk"
+    fi
+    # Libraries stored, as Android maps them; the dex compressed.
+    (cd "$libdir" && zip -q -0 -r "$stage/linked.apk" lib)
+    if [ -n "$dex" ]; then
+        (cd "$(dirname "$dex")" && zip -q "$stage/linked.apk" "$(basename "$dex")")
+    fi
+    "$bt/zipalign" -f -p 4 "$stage/linked.apk" "$stage/aligned.apk"
+    "$bt/apksigner" sign --ks "$keystore" --ks-pass pass:test-apps --ks-key-alias test \
+        --out "$out/$name.apk" "$stage/aligned.apk"
+    rm -f "$out/$name.apk.idsig"
+    echo "built build/test-apps/$name.apk"
+}
+
+# The GLES app: the NDK's native app glue and the scene, one library.
+glue=$ndk/sources/android/native_app_glue
+mkdir -p "$work/gles/lib/armeabi-v7a"
+"$cc_v7" -shared -fPIC -O2 -Wall -I"$glue" "$here/gles/main.c" "$glue/android_native_app_glue.c" \
+    -u ANativeActivity_onCreate -landroid -lEGL -lGLESv2 -llog -lm \
+    -o "$work/gles/lib/armeabi-v7a/libglestest.so"
+apk gles-test "$here/gles/AndroidManifest.xml" "$work/gles"
+
+# The Java app's code: Java 8 bytecode, then a dex for Android 5 and later.
+mkdir -p "$work/java/classes"
+javac --release 8 -nowarn -Xlint:-options -cp "$jar" -d "$work/java/classes" \
+    "$here"/jni/src/org/arm32on64/test/jni/*.java
+"$bt/d8" --release --min-api 19 --lib "$jar" --output "$work/java" "$work"/java/classes/org/arm32on64/test/jni/*.class
+
+# Its library for ARMv7-A.
+mkdir -p "$work/jni/lib/armeabi-v7a"
+"$cc_v7" -shared -fPIC -O2 -Wall "$here/jni/native/jnitest.c" -llog -o "$work/jni/lib/armeabi-v7a/libjnitest.so"
+apk jni-test "$here/jni/AndroidManifest.xml" "$work/jni" "$work/java/classes.dex"
+
+# The expansion file it reads: a fixed pattern, so its CRC-32 is known.
+python3 -c "import sys; sys.stdout.buffer.write(bytes(range(256)) * 512)" > "$out/main.1.org.arm32on64.test.jni.obb"
+
+# The same library for ARMv6 in lib/armeabi: the NDK no longer builds armeabi, so clang is
+# asked for ARMv6 directly, in ARM mode, without the NDK's start files (built for ARMv7).
+mkdir -p "$work/v6/lib/armeabi"
+"$llvm/bin/clang" --target=armv6-linux-androideabi19 --sysroot="$llvm/sysroot" -march=armv6 -marm \
+    -mfloat-abi=softfp -shared -fPIC -O2 -Wall -nostartfiles "$here/jni/native/jnitest.c" -llog \
+    -o "$work/v6/lib/armeabi/libjnitest.so"
+apk armv6-test "$here/jni/AndroidManifest.xml" "$work/v6" "$work/java/classes.dex" org.arm32on64.test.armv6
