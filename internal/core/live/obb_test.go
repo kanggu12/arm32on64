@@ -1,0 +1,68 @@
+package live
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// TestOBBProgressInBytes reports an expansion file's copy by the bytes gone, about every
+// MiB, from 0 to the whole size, and feeds the app the file as it is.
+func TestOBBProgressInBytes(t *testing.T) {
+	dir := t.TempDir()
+	// A plain APK with the sample manifest (org.example.sample, version code 7)...
+	manifest, err := os.ReadFile(filepath.Join("..", "..", "axml", "testdata", "sample-manifest.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var apkData bytes.Buffer
+	zw := zip.NewWriter(&apkData)
+	w, _ := zw.Create("AndroidManifest.xml")
+	w.Write(manifest)
+	zw.Close()
+	input := filepath.Join(dir, "sample.apk")
+	if err := os.WriteFile(input, apkData.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// ...and an expansion file of a little over 3 MiB beside it, as the store names it.
+	obb := bytes.Repeat([]byte("0123456789abcdef"), 3<<16)
+	obb = append(obb, "tail"...)
+	if err := os.WriteFile(filepath.Join(dir, "main.7.org.example.sample.obb"), obb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fake := adbtest.New(t,
+		adbtest.Rule{Match: `exec-in content write --uri content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb$`},
+		// The app lists the file with its whole size: the copy counts.
+		adbtest.Rule{Match: `shell content query --uri content://org\.example\.sample\.arm32on64/obb$`,
+			Out: "Row: 0 name=main.7.org.example.sample.obb, size=3145732\n"},
+	)
+	s := New(Options{})
+	c, err := s.client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var steps []core.Step
+	done, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", input, dir, func(st core.Step) { steps = append(steps, st) })
+	if err != nil || len(done) != 1 {
+		t.Fatalf("copied %v: %v", done, err)
+	}
+	if !bytes.Equal(fake.Stdin(), obb) {
+		t.Fatalf("the app was fed %d bytes, not the file's %d", len(fake.Stdin()), len(obb))
+	}
+	// From nothing to the whole size, never back, with a report at least every MiB.
+	size := int64(len(obb))
+	if len(steps) < 5 || steps[0].Done != 0 || steps[len(steps)-1].Done != size {
+		t.Fatalf("steps %v", steps)
+	}
+	for i, st := range steps {
+		if st.Name != "Copying expansion files" || st.Total != size || (i > 0 && st.Done < steps[i-1].Done) {
+			t.Fatalf("step %d of %v", i, steps)
+		}
+	}
+}

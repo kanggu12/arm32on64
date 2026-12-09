@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -273,9 +274,16 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 	if len(in.OBBs) == 0 {
 		return nil, nil
 	}
+	// Progress in bytes, not files: expansion files can be gigabytes each, and one of them
+	// is often most of the wait.
+	const name = "Copying expansion files"
+	var total, sent int64
+	for _, o := range in.OBBs {
+		total += o.Size
+	}
+	step(progress, name, 0, total)
 	var done []string
-	for i, o := range in.OBBs {
-		step(progress, "Copying expansion files", int64(i), int64(len(in.OBBs)))
+	for _, o := range in.OBBs {
 		local := o.Path
 		// One inside a bundle is unpacked first: adb copies files.
 		if local == "" {
@@ -284,30 +292,54 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 				return done, err
 			}
 		}
-		if err := pushOBB(ctx, c, serial, pkg, local, o); err != nil {
+		// Each file's bytes as they go, on top of the files before it.
+		before := sent
+		if err := pushOBB(ctx, c, serial, pkg, local, o, func(n int64) { step(progress, name, before+n, total) }); err != nil {
 			return done, err
 		}
+		sent += o.Size
+		step(progress, name, sent, total)
 		// An unpacked copy goes at once: expansion files can be gigabytes each.
 		if local != o.Path {
 			os.Remove(local)
 		}
 		done = append(done, o.Name)
 	}
-	step(progress, "Copying expansion files", int64(len(in.OBBs)), int64(len(in.OBBs)))
 	return done, nil
+}
+
+// counter passes reads through and reports how many bytes have gone, about every MiB:
+// often enough for a progress bar, rarely enough not to flood whoever listens.
+type counter struct {
+	r      io.Reader
+	n      int64       // the bytes read so far
+	told   int64       // n when it was last reported
+	report func(int64) // called with n
+}
+
+// Read reads from the file and reports the count once it has grown by a MiB, or at the end.
+func (c *counter) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	if c.n-c.told >= 1<<20 || (err == io.EOF && c.n != c.told) {
+		c.told = c.n
+		c.report(c.n)
+	}
+	return n, err
 }
 
 // pushOBB copies one expansion file, through the provider or, failing that, directly,
 // and checks its size on the device when it can.
-func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o apk.OBB) error {
+// sent is told how many of the file's bytes have gone, as they go.
+func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o apk.OBB, sent func(int64)) error {
 	f, err := os.Open(local)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 	base := "content://" + pkg + bootstrap.AuthoritySuffix
-	// The file goes in on stdin: exec-in passes the bytes as they are.
-	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, f)
+	// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
+	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, &counter{r: f, report: sent})
 	if viaProvider == nil {
 		// exec-in reports no exit status, and may return before the device has written
 		// the last bytes: the copy counts when the app lists the file with its whole
