@@ -445,6 +445,10 @@ func errorBox(title string, err error) *dialog {
 	return &dialog{cat: catFail, mark: "✗", title: title, text: []string{sentence(err)}}
 }
 
+// lowercaseNames are the words an error may start with that are written
+// in small letters at the start of a sentence too: commands' names.
+var lowercaseNames = map[string]bool{"adb": true, "aapt": true, "aapt2": true, "apksigner": true, "zipalign": true}
+
 // sentence is an error as one sentence: its first letter capital, a full
 // stop at its end.
 func sentence(err error) string {
@@ -452,11 +456,11 @@ func sentence(err error) string {
 	if s == "" {
 		return s
 	}
-	r := []rune(s)
-	if r[0] >= 'a' && r[0] <= 'z' {
-		r[0] -= 'a' - 'A'
+	// A command's name keeps its case: "adb was not found".
+	first, _, _ := strings.Cut(s, " ")
+	if !lowercaseNames[first] {
+		s = capital(s)
 	}
-	s = string(r)
 	if !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "?") && !strings.HasSuffix(s, "!") {
 		s += "."
 	}

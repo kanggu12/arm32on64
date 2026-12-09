@@ -7,34 +7,36 @@ import (
 )
 
 // logoPixels is the mark: a 32-bit register riding on a 64-bit one. The
-// tile "t" is the low half of the slab "s" under it, drawn on the right as
-// register diagrams draw bit 0, in the brand's colour; the slab is in ink;
-// a row of nothing keeps the two layers apart. Two square pixels stack in a
-// terminal cell, which is about twice as tall as it is wide, so 12×8 pixels
-// draw as 12 cells by 4 rows.
+// tile "t" is half as wide as the slab "s" under it and sits over its low
+// half, drawn on the right as register diagrams draw bit 0, in the brand's
+// colour; the slab is in ink; two rows of nothing keep the layers apart.
+// Two square pixels stack in a terminal cell, which is about twice as tall
+// as it is wide, so 8×8 pixels draw as 8 cells by 4 rows, the size of the
+// family's marks; each layer is a lower half block over an upper one, never
+// a full block, so the layers stay light.
 var logoPixels = []string{
-	"............",
-	"......tttttt",
-	"......tttttt",
-	"......tttttt",
-	"............",
-	"ssssssssssss",
-	"ssssssssssss",
-	"ssssssssssss",
+	"........",
+	"....tttt",
+	"....tttt",
+	"........",
+	"........",
+	"ssssssss",
+	"ssssssss",
+	"........",
 }
 
 // logoASCII is the mark for a console that draws blocks two cells wide:
 // one character a cell, the same size.
 var logoASCII = []string{
-	"      ######",
-	"      ######",
-	"            ",
-	"############",
+	"    ####",
+	"        ",
+	"########",
+	"        ",
 }
 
 // logoWidth and logoHeight are the mark's size in cells.
 const (
-	logoWidth  = 12
+	logoWidth  = 8
 	logoHeight = 4
 )
 
@@ -54,9 +56,9 @@ func (t theme) logo() []string {
 	if markSet == MarksASCII {
 		out := make([]string, len(logoASCII))
 		for i, l := range logoASCII {
-			// The tile's two rows in the brand, the slab's in ink.
+			// The tile's row in the brand, the slab's in ink.
 			p := byte('t')
-			if i == len(logoASCII)-1 {
+			if i > 0 {
 				p = 's'
 			}
 			out[i] = strings.ReplaceAll(l, "#", paint(p).Render("#"))

@@ -106,23 +106,28 @@ func changedCount(s core.Settings) int {
 func (m model) homeView() string {
 	t := m.th
 	var right []string
-	if m.loaded && m.err == nil {
+	// The state on the right: how many devices are ready and how many apps
+	// are packed on them; none when there is no device, which the screen
+	// says itself.
+	if m.loaded && m.err == nil && len(m.devices) > 0 {
 		n := 0
 		for _, d := range m.devices {
 			if ready(d) {
 				n++
 			}
 		}
-		cat := catOff
-		if n > 0 {
-			cat = catNative
+		cat, word := catNative, plural(n, "device ready", "devices ready")
+		if n == 0 {
+			cat, word = catWarn, "no device ready"
 		}
-		right = append(right, t.dot(cat)+" "+fg(t.ink).Render(plural(n, "device ready", "devices ready")))
+		right = append(right, t.dot(cat)+" "+fg(t.ink).Render(word))
 		total := 0
 		for _, a := range m.apps {
 			total += len(a)
 		}
-		right = append(right, fg(t.muted).Render(plural(total, "packed app", "packed apps")))
+		if total > 0 {
+			right = append(right, fg(t.muted).Render(plural(total, "packed app", "packed apps")))
+		}
 	}
 	body, _ := m.homeBody()
 	idle := ""

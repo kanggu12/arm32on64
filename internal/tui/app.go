@@ -262,6 +262,15 @@ func (m model) appBody() ([]string, []hit) {
 		for _, l := range left {
 			out = append(out, "  "+l)
 		}
+		// Where it is and its report, where there is room under the tiles.
+		facts := m.facts(m.width-4, [2]string{"Device", fmt.Sprintf("%s %s Android %s %s %s", deviceName(d), sep(), d.Android, sep(), d.Serial)},
+			[2]string{"Report", m.reportWords()})
+		if len(out)+1+len(facts) <= h {
+			out = append(out, "")
+			for _, l := range facts {
+				out = append(out, "  "+l)
+			}
+		}
 		for i := range hits {
 			hits[i].y += 2
 		}
@@ -275,11 +284,9 @@ func (m model) appBody() ([]string, []hit) {
 		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)},
 			[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}, [2]string{"Serial", d.Serial})...),
 	}
-	rep := []string{bold(t.ink).Render("Report")}
+	rep := []string{bold(t.ink).Render("Report"), fg(t.ink).Render(middle(m.reportWords(), rw-4))}
 	if p.report == "" {
-		rep = append(rep, fg(t.faint).Render("None saved yet"))
-	} else {
-		rep = append(rep, fg(t.ink).Render(middle(tilde(p.report, m.fs.home()), rw-4)))
+		rep[1] = fg(t.faint).Render(m.reportWords())
 	}
 	right = append(right, rep)
 	var rl []string
@@ -301,6 +308,14 @@ func (m model) appBody() ([]string, []hit) {
 		out[i] = fit(l, lw) + m.paneRule() + fit(r, rw)
 	}
 	return out, hits
+}
+
+// reportWords is the last report saved this run, or that there is none.
+func (m model) reportWords() string {
+	if m.ap.report == "" {
+		return "None saved yet"
+	}
+	return tilde(m.ap.report, m.fs.home())
 }
 
 // appHits are the tiles a click selects.
