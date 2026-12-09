@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+versions follow [semantic versioning](https://semver.org/): a release that adds something raises the minor number, one
+that only fixes raises the patch number, and before 1.0 a minor release may also change how something works, which its
+notes then say. Each release's section here is its release notes.
+
+## [Unreleased]
+
+The first release: arm32on64 packs an Android app that only has 32-bit ARM code with a runtime that runs that code on
+64-bit-only phones, signs it and installs it, and the packed app stays one app for every phone.
+
+### Added
+
+- `pack` writes a packed copy of an `.apk`, or of a bundle of split APKs (`.apks`, `.xapk`, `.apkm`) as an `.apks`; the
+  runtime goes beside the app's own 32-bit libraries, so a phone that runs 32-bit code keeps running those.
+- `install` packs for the device at hand and installs, with the app's expansion files; an update keeps the app's data.
+- `inspect` says what an app file is and whether it needs packing, without changing it.
+- `devices`, `list`, `start` and `report`: the devices adb sees, the packed apps on one with the settings each runs with,
+  an app started as from its icon, and a zip of an app's logs and performance numbers for a bug report.
+- Settings for the runtime (frame rate, pacing, accuracy, an on-screen display, statistics and tracing): written into
+  the app with `--set` when packing, or changed on a device with `set`, which keeps them in the app's own data until it
+  is uninstalled.
+- One signing key per computer, made on first use; `key export` and `key import` move it, so that updates from another
+  computer install over the app.
+- Run without a command in a terminal, `arm32on64` opens an interface for the same tasks.
+- Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
+  installer script for each system.
+
+[Unreleased]: https://github.com/kanggu12/arm32on64/commits/main
