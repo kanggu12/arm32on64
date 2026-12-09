@@ -107,6 +107,8 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	)
 	// Wrong arguments are a usage error, whatever cobra calls them.
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return usageError{err} })
+	// Shell completion still works; it just does not crowd the list of commands.
+	root.CompletionOptions.HiddenDefaultCmd = true
 	fitHelp(root)
 	return root
 }

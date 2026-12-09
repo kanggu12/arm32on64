@@ -247,7 +247,10 @@ func cmdStart(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "start PACKAGE",
 		Short: "Start an installed app on a device",
-		Args:  exactArgs(1, "one package name"),
+		Long: `start opens an app's launcher screen on a device, as tapping its icon does:
+a quick way to see a packed app run after install or set.`,
+		Example: `  arm32on64 start org.example.game`,
+		Args:    exactArgs(1, "one package name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := newService(g)
 			dev, err := pickDevice(cmd.Context(), svc, serial)
