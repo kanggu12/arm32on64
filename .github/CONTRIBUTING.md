@@ -68,6 +68,8 @@ dist/arm32on64 pack build/test-apps/jni-test.apk -o jni-packed.apk
 ```
 
 `make build` without a bundle builds an executable without a runtime: `--runtime build/runtime/bundle` gives it one.
+Its version is the next release's with the commit, `0.1.0-dev+5ae44d5` (`.dirty` with changes not committed), and the
+release itself only on a clean checkout of its tag.
 Packing writes a new file and leaves the input as it was. `install` changes the device: try it on an emulator.
 
 ## Run the tests

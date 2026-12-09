@@ -179,3 +179,75 @@ func TestReleaseCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildVersion names a make build: the release on a clean checkout of its tag, and
+// the release-dev with the commit anywhere else. It runs a copy of the script in a git
+// repository of its own, with a version.go of its own.
+func TestBuildVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("make runs on Linux and macOS")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	body, err := os.ReadFile(filepath.Join("..", "..", "scripts", "build-version.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"scripts/build-version.sh":    string(body),
+		"internal/version/version.go": "package version\n\nconst Release = \"1.2.0\"\n",
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// run runs a command in the repository; git gets a name to commit under, and nothing
+	// from the user's own configuration.
+	run := func(name string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.org", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.org")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	version := func() string { return run("sh", "scripts/build-version.sh") }
+
+	// Not a git checkout yet: no commit to name.
+	if got := version(); got != "1.2.0-dev" {
+		t.Errorf("outside git: %q", got)
+	}
+	run("git", "init", "-q")
+	run("git", "add", ".")
+	run("git", "commit", "-q", "-m", "one")
+	commit := run("git", "rev-parse", "--short=7", "HEAD")
+	if got := version(); got != "1.2.0-dev+"+commit {
+		t.Errorf("a commit before the tag: %q", got)
+	}
+	// Another tag than the release's does not make it the release.
+	run("git", "tag", "v1.1.0")
+	if got := version(); got != "1.2.0-dev+"+commit {
+		t.Errorf("another tag: %q", got)
+	}
+	run("git", "tag", "-a", "v1.2.0", "-m", "1.2.0")
+	if got := version(); got != "1.2.0" {
+		t.Errorf("the release's tag: %q", got)
+	}
+	// A change on the tag is no longer the release.
+	if err := os.WriteFile(filepath.Join(dir, "new.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := version(); got != "1.2.0-dev+"+commit+".dirty" {
+		t.Errorf("a change on the tag: %q", got)
+	}
+}

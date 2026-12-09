@@ -7,10 +7,12 @@ BUNDLE  ?= build/runtime/bundle
 
 .PHONY: build install check fmt vet test lint runtime bootstrap test-apps notices dist clean
 
-## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there
+## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there, and the version
+## scripts/build-version.sh gives: X.Y.Z on a clean checkout of tag vX.Y.Z, X.Y.Z-dev+<commit> anywhere else
 build:
 	@if [ -f "$(BUNDLE)/bundle.json" ]; then $(MAKE) --no-print-directory runtime; fi
-	CGO_ENABLED=0 go build -trimpath -o dist/$(BIN) ./cmd/arm32on64
+	CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/kanggu12/arm32on64/internal/version.Version=$$(scripts/build-version.sh)" \
+		-o dist/$(BIN) ./cmd/arm32on64
 
 ## install: copy the binary to $(PREFIX)/bin
 install: build
