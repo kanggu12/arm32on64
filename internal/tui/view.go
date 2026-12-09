@@ -256,28 +256,35 @@ func (m model) overlay(screen, box string) string {
 			if i == 1 && top == 2 {
 				plain = strings.ReplaceAll(plain, "┬", "─")
 			}
-			rows[i] = fg(m.th.rule).Render(plain)
+			rows[i] = m.th.dim().Render(plain)
 		}
 	}
 	out := lipgloss.NewCompositor(lipgloss.NewLayer(strings.Join(rows, "\n")), lipgloss.NewLayer(box).X(x).Y(y).Z(1)).Render()
 	return m.frame(strings.Split(out, "\n"))
 }
 
-// docked lays a sheet against the screen's right edge over the body rows,
-// from the row under the header's rule to the status line; the screen
-// beside it is dimmed, so the sheet is what the keys work on.
+// docked lays a sheet against the screen's right edge, flush with it, over
+// the rows from top down; the screen beside it is dimmed and cut a cell
+// short of it, so a cell of plain background parts the two and the
+// sheet's own edge is the only one there.
 func (m model) docked(screen string, top int, sheet []string) string {
 	rows := strings.Split(screen, "\n")
 	sw := lipgloss.Width(sheet[0])
 	left := m.width - sw
 	for i := range rows {
-		if i < top || i >= top+len(sheet) || i >= len(rows)-1 {
+		// The row above the sheet is cut short too, the header's rule with
+		// it, so no line runs along the sheet's top half a row away.
+		if i < top-1 || i >= top+len(sheet) || i >= len(rows)-1 {
 			continue
 		}
 		// What stands beside the sheet, dimmed and cut a cell short of it,
 		// where it is cut and with no mark of the cut.
 		plain := padCells(ansi.Truncate(ansi.Strip(rows[i]), left-1, ""), left-1)
-		rows[i] = fg(m.th.rule).Render(plain) + " " + sheet[i-top]
+		if i == top-1 {
+			rows[i] = m.th.dim().Render(plain) + strings.Repeat(" ", sw+1)
+			continue
+		}
+		rows[i] = m.th.dim().Render(plain) + " " + sheet[i-top]
 	}
 	return strings.Join(rows, "\n")
 }

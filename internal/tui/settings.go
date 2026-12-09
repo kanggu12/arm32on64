@@ -169,10 +169,14 @@ func (t theme) tileView(c setting, value string, w int, st tileState, bg color.C
 		// No colour to tell a waiting value by: a word does.
 		tail = "*"
 	}
-	// One cell of padding after the bar; the tail against the right edge.
+	// One cell of padding after the bar and before the tile's right edge;
+	// the dot one space after the value, in every tile alike.
 	inner := w - 3
+	if tail != "" {
+		val = trunc(val, inner-2) + " " + tail
+	}
 	row1 := bar + " " + fit(name, inner) + " "
-	row2 := bar + " " + fit(val, inner-lipgloss.Width(tail)) + tail + " "
+	row2 := bar + " " + fit(val, inner) + " "
 	return []string{highlight(row1, bg, w), highlight(row2, bg, w)}
 }
 
@@ -286,13 +290,16 @@ type sheet struct {
 // sheetWidth is the sheet's width on a screen w cells wide.
 func sheetWidth(w int) int { return min(42, max(30, w*2/5)) }
 
-// view draws the sheet h rows high: a rule on its left, then on the raised
-// surface the setting's name, what it does, and its choices, the one
-// chosen with the brand's bar.
+// view draws the sheet h rows high, all of it on the raised surface, whose
+// edge is the sheet's only edge: the setting's name, what it does, and its
+// choices, the one chosen with the brand's bar. Without colour there is no
+// surface, and a rule down its left side is that edge instead.
 func (sh sheet) view(t theme, w, h int, chosen string) []string {
-	inner := w - 1
-	rule := fg(t.rule).Render("│")
-	row := func(s string) string { return rule + highlight("  "+s, t.tile, inner) }
+	inner, edge := w, ""
+	if t.plain {
+		inner, edge = w-1, "│"
+	}
+	row := func(s string) string { return edge + highlight("  "+s, t.sheet, inner) }
 	lines := []string{row(""), row(bold(t.ink).Render(sh.set.name))}
 	for _, l := range wrap(sh.set.about, inner-4) {
 		lines = append(lines, row(fg(t.muted).Render(l)))

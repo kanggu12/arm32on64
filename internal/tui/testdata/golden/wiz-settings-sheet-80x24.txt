@@ -1,24 +1,24 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                    step 4 of 6 · Settings 
- ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
-                                                │                               
-  Settings                                      │  Frame rate                   
-  Packed into the app; each can be changed late │  How often the app may draw   
-                                                │  a frame.                     
-  ▌ Frame rate                Frame pacing      │                               
-  ▌ Match the display         On                │  ▌ ● Match the display        
-                                                │    ○ 30 fps                   
-    CPU accuracy              Performance HUD   │    ○ 60 fps                   
-    Fast                      Off               │    ○ 90 fps                   
-                                                │    ○ 120 fps                  
-    Trace log                 Target SDK        │    ○ No limit                 
-    Off                       Raise to 24       │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪                                 
+                                                                                
+  Settings                                        Frame rate                    
+  Packed into the app; each can be changed late   How often the app may draw a  
+                                                  frame.                        
+  ▌ Frame rate                Frame pacing                                      
+  ▌ Match the display         On                  ▌ ● Match the display         
+                                                    ○ 30 fps                    
+    CPU accuracy              Performance HUD       ○ 60 fps                    
+    Fast                      Off                   ○ 90 fps                    
+                                                    ○ 120 fps                   
+    Trace log                 Target SDK            ○ No limit                  
+    Off                       Raise to 24                                       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
   ↑↓  Choose   ⏎  Set   esc  Close                                              

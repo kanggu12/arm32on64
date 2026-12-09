@@ -3,10 +3,10 @@
   Settings  2 changes to apply                              │  Field Notes                                              
                                                             │  Packed with arm32on64 0.1.0                              
     Frame rate                   Frame pacing               │                                                           
-    60 fps                 •     On                         │  App                                                      
+    60 fps •                     On                         │  App                                                      
                                                             │  Package  com.example.fieldnotes                          
     CPU accuracy               ▌ Performance HUD            │  Version  2.4                                             
-    Exact                  •   ▌ On                     •   │                                                           
+    Exact •                    ▌ On •                       │                                                           
                                                             │  Device                                                   
     Statistics                   Trace log                  │  Model    Galaxy S26 Ultra                                
     Off                          Off                        │  Android  17 · SDK 37                                     

@@ -5,7 +5,7 @@
   Settings                                                                      
                                                                                 
   ▌ Frame rate                Frame pacing              CPU accuracy            
-  ▌ 60 fps              •     On                        Exact               •   
+  ▌ 60 fps •                  On                        Exact •                 
                                                                                 
     Performance HUD           Statistics                Trace log               
     Off                       Off                       Off                     

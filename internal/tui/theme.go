@@ -48,10 +48,11 @@ type theme struct {
 	// cat holds the colour of each category.
 	cat map[category]color.Color
 	// selected is the background of the selected row and of the wizard's
-	// panel; tile is one level above it, for settings tiles and sheets;
-	// key is the keycaps' and the sunken text fields'; track the empty
-	// part of a bar.
-	selected, tile, key, track color.Color
+	// panel; tile is one level above it, for settings tiles; sheet is a
+	// docked sheet's, which stands on the terminal's own background; key is
+	// the keycaps' and the sunken text fields'; track the empty part of a
+	// bar.
+	selected, tile, sheet, key, track color.Color
 }
 
 // newTheme returns the theme for a dark or a light background. Every colour
@@ -84,15 +85,27 @@ func newTheme(dark bool) theme {
 		// surface nearer the light.
 		selected: ld(lipgloss.Color("#EEF1F5"), lipgloss.Color("#1F2329")),
 		tile:     ld(lipgloss.Color("#FFFFFF"), lipgloss.Color("#2A2F36")),
-		key:      ld(lipgloss.Color("#E3E7EC"), lipgloss.Color("#2C3138")),
-		track:    ld(lipgloss.Color("#DFE3E8"), lipgloss.Color("#2E333A")),
+		// A sheet's surface is its only edge, so it must differ from the
+		// terminal's background: white would vanish on a light one.
+		sheet: ld(lipgloss.Color("#EEF1F5"), lipgloss.Color("#2A2F36")),
+		key:   ld(lipgloss.Color("#E3E7EC"), lipgloss.Color("#2C3138")),
+		track: ld(lipgloss.Color("#DFE3E8"), lipgloss.Color("#2E333A")),
 	}
 	if t.plain {
 		// No colour: no surfaces either. A selected row is drawn in reverse
 		// video instead (selectRow), the empty part of a bar in dots.
-		t.selected, t.tile, t.key, t.track = nil, nil, nil, nil
+		t.selected, t.tile, t.sheet, t.key, t.track = nil, nil, nil, nil, nil
 	}
 	return t
+}
+
+// dim is how what stands behind a box or beside a sheet is drawn: in the
+// rules' colour, or faint where there is no colour.
+func (t theme) dim() lipgloss.Style {
+	if t.plain {
+		return lipgloss.NewStyle().Faint(true)
+	}
+	return fg(t.rule)
 }
 
 // selectRow draws a selected row in w cells on bg, or in reverse video
@@ -184,6 +197,15 @@ func fit(s string, w int) string {
 		s = cut + "…"
 	}
 	return s + strings.Repeat(" ", max(0, w-lipgloss.Width(s)))
+}
+
+// trunc cuts s to at most w cells, with "…" where it was cut; it never
+// pads.
+func trunc(s string, w int) string {
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	return fit(s, w)
 }
 
 // fitRight is fit with the text against the right edge.

@@ -302,7 +302,7 @@ func TestColoursReadOnEverySurface(t *testing.T) {
 	backgrounds := map[bool]string{true: "#161719", false: "#FFFFFF"}
 	for _, dark := range []bool{true, false} {
 		th := newTheme(dark)
-		surfaces := map[string]string{"background": backgrounds[dark], "selected": pad(hex(th.selected)), "tile": pad(hex(th.tile))}
+		surfaces := map[string]string{"background": backgrounds[dark], "selected": pad(hex(th.selected)), "tile": pad(hex(th.tile)), "sheet": pad(hex(th.sheet))}
 		texts := map[string]string{"ink": pad(hex(th.ink)), "muted": pad(hex(th.muted)), "brand": pad(hex(th.brand))}
 		for c, col := range th.cat {
 			texts["category "+itoa(int(c))] = pad(hex(col))
@@ -316,6 +316,11 @@ func TestColoursReadOnEverySurface(t *testing.T) {
 			if r := contrast(s, pad(hex(th.faint))); r < 3 && sn == "background" {
 				t.Errorf("dark=%v: faint on %s at %.2f:1, want 3", dark, sn, r)
 			}
+		}
+		// A sheet's surface is its only edge: it must not be the
+		// background's own colour.
+		if strings.EqualFold(pad(hex(th.sheet)), backgrounds[dark]) {
+			t.Errorf("dark=%v: a sheet is the background's colour and has no edge", dark)
 		}
 		// Keycaps: the key's ink on its cap.
 		if r := contrast(pad(hex(th.key)), pad(hex(th.ink))); r < 4.5 {

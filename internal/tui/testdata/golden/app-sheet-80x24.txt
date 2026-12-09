@@ -1,24 +1,24 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Galaxy S26 Ultra 
- ────────────────────────────────────────────────────────────────────────────── 
-  com.example.fieldnotes · 2.4 · packed with ar │                               
-                                                │  Frame rate                   
-  Settings                                      │  How often the app may draw   
-                                                │  a frame.                     
-  ▌ Frame rate                Frame pacing      │                               
-  ▌ Match the display         On                │  ▌ ● Match the display        
-                                                │    ○ 30 fps                   
-    Performance HUD           Statistics        │    ○ 60 fps                   
-    Off                       Off               │    ○ 90 fps                   
-                                                │    ○ 120 fps                  
-  How often the app may draw a frame.           │    ○ No limit                 
-                                                │                               
-  Device  Galaxy S26 Ultra · Android 17 · R5CX1 │                               
-  Report  None saved yet                        │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
-                                                │                               
+ ──────────────────────────────────────────────                                 
+  com.example.fieldnotes · 2.4 · packed with ar                                 
+                                                  Frame rate                    
+  Settings                                        How often the app may draw a  
+                                                  frame.                        
+  ▌ Frame rate                Frame pacing                                      
+  ▌ Match the display         On                  ▌ ● Match the display         
+                                                    ○ 30 fps                    
+    Performance HUD           Statistics            ○ 60 fps                    
+    Off                       Off                   ○ 90 fps                    
+                                                    ○ 120 fps                   
+  How often the app may draw a frame.               ○ No limit                  
+                                                                                
+  Device  Galaxy S26 Ultra · Android 17 · R5CX1                                 
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
                                                                                 
   ↑↓  Choose   ⏎  Set   esc  Close                                              

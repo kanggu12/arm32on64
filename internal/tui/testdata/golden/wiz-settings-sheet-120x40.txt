@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                            step 4 of 6 · Settings 
- ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
-                                                                              │                                         
-  ✓ File                                                                      │  Frame rate                             
-  ✓ The app       Settings                                                    │  How often the app may draw a frame.    
-  ✓ Device        Packed into the app; each can be changed later on its devic │                                         
-  ▪ Settings                                                                  │  ▌ ● Match the display                  
-  ▪ Packing       ▌ Frame rate                        Frame pacing            │    ○ 30 fps                             
-  ▪ Done          ▌ Match the display                 On                      │    ○ 60 fps                             
-                                                                              │    ○ 90 fps                             
-                    CPU accuracy                      Performance HUD         │    ○ 120 fps                            
-                    Fast                              Off                     │    ○ No limit                           
-                                                                              │                                         
-                    Trace log                         Target SDK              │                                         
-                    Off                               Raise to 24             │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
-                                                                              │                                         
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                                           
+                                                                                                                        
+  ✓ File                                                                        Frame rate                              
+  ✓ The app       Settings                                                      How often the app may draw a frame.     
+  ✓ Device        Packed into the app; each can be changed later on its devic                                           
+  ▪ Settings                                                                    ▌ ● Match the display                   
+  ▪ Packing       ▌ Frame rate                        Frame pacing                ○ 30 fps                              
+  ▪ Done          ▌ Match the display                 On                          ○ 60 fps                              
+                                                                                  ○ 90 fps                              
+                    CPU accuracy                      Performance HUD             ○ 120 fps                             
+                    Fast                              Off                         ○ No limit                            
+                                                                                                                        
+                    Trace log                         Target SDK                                                        
+                    Off                               Raise to 24                                                       
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
   ↑↓  Choose   ⏎  Set   esc  Close                                                                                      

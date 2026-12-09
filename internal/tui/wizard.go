@@ -576,6 +576,8 @@ func (m model) wizardView() string {
 	lines = append(lines[:m.height-1], m.keyBar(keys))
 	screen := m.frame(lines)
 	if sh := m.wiz.sheet; sh != nil {
+		// From under the segments, which stand in the header's rule, down
+		// to the row above the keys.
 		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-3, valueOf(m.wiz.settings, sh.set)))
 	}
 	return screen

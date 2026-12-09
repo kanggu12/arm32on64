@@ -5,7 +5,7 @@
   Settings                                                                      
                                                                                 
   ▌ Frame rate                Frame pacing              CPU accuracy            
-  ▌ Match the display         On                        Exact               •   
+  ▌ Match the display         On                        Exact •                 
                                                                                 
     Performance HUD           Statistics                Trace log               
     Off                       Off                       Off                     

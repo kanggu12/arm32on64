@@ -220,7 +220,9 @@ func (m model) appView() string {
 	}
 	screen := m.page(head, body, status, m.keyBar(keys))
 	if sh := p.sheet; sh != nil {
-		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, valueOf(p.settings, sh.set)))
+		// From under the header's rule to above the keys, the status line
+		// under it too: the sheet is what the keys work on.
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-3, valueOf(p.settings, sh.set)))
 	}
 	return screen
 }

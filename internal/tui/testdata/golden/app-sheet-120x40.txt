@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Galaxy S26 Ultra 
- ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
-  Settings                                                  │  Field Notes    │                                         
-                                                            │  Packed with ar │  Frame rate                             
-  ▌ Frame rate                   Frame pacing               │                 │  How often the app may draw a frame.    
-  ▌ Match the display            On                         │  App            │                                         
-                                                            │  Package  com.e │  ▌ ● Match the display                  
-    CPU accuracy                 Performance HUD            │  Version  2.4   │    ○ 30 fps                             
-    Exact                  •     Off                        │                 │    ○ 60 fps                             
-                                                            │  Device         │    ○ 90 fps                             
-    Statistics                   Trace log                  │  Model    Galax │    ○ 120 fps                            
-    Off                          Off                        │  Android  17 ·  │    ○ No limit                           
-                                                            │  Serial   R5CX1 │                                         
-  How often the app may draw a frame.                       │                 │                                         
-                                                            │  Report         │                                         
-                                                            │  None saved yet │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
-                                                            │                 │                                         
+ ───────────────────────────────────────────────────────────┬────────────────                                           
+  Settings                                                  │  Field Notes                                              
+                                                            │  Packed with ar   Frame rate                              
+  ▌ Frame rate                   Frame pacing               │                   How often the app may draw a frame.     
+  ▌ Match the display            On                         │  App                                                      
+                                                            │  Package  com.e   ▌ ● Match the display                   
+    CPU accuracy                 Performance HUD            │  Version  2.4       ○ 30 fps                              
+    Exact •                      Off                        │                     ○ 60 fps                              
+                                                            │  Device             ○ 90 fps                              
+    Statistics                   Trace log                  │  Model    Galax     ○ 120 fps                             
+    Off                          Off                        │  Android  17 ·      ○ No limit                            
+                                                            │  Serial   R5CX1                                           
+  How often the app may draw a frame.                       │                                                           
+                                                            │  Report                                                   
+                                                            │  None saved yet                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
                                                                                                                         
   ↑↓  Choose   ⏎  Set   esc  Close                                                                                      
