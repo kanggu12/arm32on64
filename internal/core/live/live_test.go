@@ -5,9 +5,11 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -200,9 +202,16 @@ func TestReport(t *testing.T) {
 		adbtest.Rule{Match: `shell logcat`, Out: "12-09 21:37:44.842  6998  6998 I arm32   : arm32: settings: all defaults\n"},
 	)...)
 	dir := t.TempDir()
+	// A clock nine hours ahead of UTC: 22:03 there is 13:03 UTC, and the report goes by 22:03.
+	old := now
+	now = func() time.Time { return time.Date(2026, 12, 9, 22, 3, 51, 0, time.FixedZone("", 9*3600)) }
+	defer func() { now = old }()
 	out, err := New(Options{Version: "0.1.0"}).Report(context.Background(), "emulator-5554", "org.example.app", dir)
 	if err != nil {
 		t.Fatalf("%v\n%q", err, f.Calls())
+	}
+	if filepath.Base(out) != "arm32on64-report-org.example.app-20261209-220351.zip" {
+		t.Errorf("the report is named %s, not by the local time", filepath.Base(out))
 	}
 	z, err := zip.OpenReader(out)
 	if err != nil {
@@ -222,7 +231,9 @@ func TestReport(t *testing.T) {
 	if got := files["logs/session-1.log"]; got != "signed in as <e-mail> on <device>\n" {
 		t.Fatalf("report log %q", got)
 	}
-	if !strings.Contains(files["summary.txt"], "app: org.example.app 2.1, packed by 0.1.0, runtime 0.1.0") ||
+	if !strings.Contains(files["summary.txt"], "made: 2026-12-09T22:03:51+09:00 by arm32on64 0.1.0") ||
+		!strings.Contains(files["summary.txt"], "engine: unity-il2cpp") ||
+		!strings.Contains(files["summary.txt"], "app: org.example.app 2.1, packed by 0.1.0, runtime 0.1.0") ||
 		!strings.Contains(files["summary.txt"], "settings set on the device: stats=on") ||
 		!strings.Contains(files["summary.txt"], "settings it runs with: accuracy=exact, framerate=30, hud=on, stats=on") ||
 		!strings.Contains(files["logcat.txt"], "all defaults") {

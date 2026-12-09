@@ -23,6 +23,9 @@ import (
 	"github.com/kanggu12/arm32on64/internal/sign"
 )
 
+// now is the clock, a variable so that tests can set it.
+var now = time.Now
+
 // Options sets up the service.
 type Options struct {
 	Version    string // this tool's version, written into packed apps

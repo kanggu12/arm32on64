@@ -188,11 +188,14 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	// A failed read leaves the file empty; the rest of the report still helps.
 	logcat, _ := c.Shell(ctx, serial, "logcat -d -v threadtime -s arm32:V arm32on64:V")
 	facts := st.facts
+	// The time in this computer's zone, as the person making the report reads their
+	// clock: the file name and the summary agree with it, and the summary adds the offset.
+	made := now()
 
 	// The summary: what someone reading a bug report asks first.
 	var sum strings.Builder
 	fmt.Fprintf(&sum, "arm32on64 report\n")
-	fmt.Fprintf(&sum, "made: %s by arm32on64 %s\n", time.Now().UTC().Format(time.RFC3339), s.opts.Version)
+	fmt.Fprintf(&sum, "made: %s by arm32on64 %s\n", made.Format(time.RFC3339), s.opts.Version)
 	fmt.Fprintf(&sum, "app: %s %s, packed by %s, runtime %s\n", pkg, st.versionName, orNone(facts.Packer), orNone(facts.Runtime))
 	fmt.Fprintf(&sum, "engine: %s\n", orNone(facts.Engine))
 	fmt.Fprintf(&sum, "runs as: %s\n", orNone(st.abi))
@@ -208,8 +211,8 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", err
 	}
-	// The package and the time in the name: several reports sit side by side and sort.
-	name := fmt.Sprintf("arm32on64-report-%s-%s.zip", pkg, time.Now().UTC().Format("20060102-150405"))
+	// The package and the local time in the name: several reports sit side by side and sort.
+	name := fmt.Sprintf("arm32on64-report-%s-%s.zip", pkg, made.Format("20060102-150405"))
 	out := filepath.Join(outDir, name)
 	// A new file only, readable by this user: a report is shared on purpose, not by default.
 	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -218,7 +221,6 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	}
 	defer f.Close()
 	zw := zip.NewWriter(f)
-	made := time.Now()
 	add := func(name, text string) error {
 		// Dated, compressed entries: a zip tool shows when the report was made.
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: made})
