@@ -28,18 +28,22 @@ for; one with it runs them natively.`,
 				return err
 			}
 			if g.jsonOut {
+				// [] rather than null: a program can loop over it either way.
 				if devices == nil {
 					devices = []core.Device{}
 				}
 				return printJSON(cmd.OutOrStdout(), devices)
 			}
+			// No devices is an answer, not a failure: say how to get one.
 			if len(devices) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "no devices: connect one with USB debugging on, or start an emulator")
 				return nil
 			}
+			// Columns, as adb devices and the other list commands print.
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "SERIAL\tSTATE\tMODEL\tANDROID\t32-BIT\tABIS")
 			for _, d := range devices {
+				// A device that is not ready told adb nothing about itself: dashes, not guesses.
 				android, bits := "-", "-"
 				if d.State == "device" {
 					android = fmt.Sprintf("%s (SDK %d)", d.Android, d.SDK)
@@ -65,9 +69,11 @@ func addSerial(c *cobra.Command, serial *string) {
 // pickDevice returns the serial to use: the one given, $ANDROID_SERIAL, or the only
 // device that is ready.
 func pickDevice(ctx context.Context, s core.Service, serial string) (string, error) {
+	// -s, as adb takes it.
 	if serial != "" {
 		return serial, nil
 	}
+	// The variable adb itself reads, so one setting serves both.
 	if env := os.Getenv("ANDROID_SERIAL"); env != "" {
 		return env, nil
 	}
@@ -75,12 +81,14 @@ func pickDevice(ctx context.Context, s core.Service, serial string) (string, err
 	if err != nil {
 		return "", err
 	}
+	// Only a ready device can be used; one waiting for USB debugging to be allowed cannot.
 	var ready []string
 	for _, d := range devices {
 		if d.State == "device" {
 			ready = append(ready, d.Serial)
 		}
 	}
+	// Sorted, so the message lists them the same way every time.
 	sort.Strings(ready)
 	switch len(ready) {
 	case 0:
@@ -88,6 +96,7 @@ func pickDevice(ctx context.Context, s core.Service, serial string) (string, err
 	case 1:
 		return ready[0], nil
 	}
+	// More than one: guessing could install on the wrong phone.
 	return "", usageError{fmt.Errorf("%d devices are connected (%s): pick one with -s", len(ready), strings.Join(ready, ", "))}
 }
 
@@ -105,6 +114,7 @@ The packed file is not kept unless -o names where to keep it.`,
   arm32on64 install game.xapk -s R5CX10ABCDE --set hud=on`,
 		Args: exactArgs(1, "one app file"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// The flags first: a wrong one fails before any device is asked.
 			opts, err := pf.options(args[0])
 			if err != nil {
 				return err
@@ -114,6 +124,7 @@ The packed file is not kept unless -o names where to keep it.`,
 			if err != nil {
 				return err
 			}
+			// Steps on stderr as they happen: packing a large app takes a while.
 			res, err := svc.Install(cmd.Context(), dev, opts, progress(cmd, g))
 			if err != nil {
 				return err
@@ -122,17 +133,20 @@ The packed file is not kept unless -o names where to keep it.`,
 				return printJSON(cmd.OutOrStdout(), res)
 			}
 			w := cmd.OutOrStdout()
+			// An update keeps the app's data: worth saying, since a new install would not.
 			how := "installed"
 			if res.Updated {
 				how = "updated (its data kept)"
 			}
 			fmt.Fprintf(w, "%s %s %s on %s\n", how, res.Pack.Info.Label, orDash(res.Pack.Info.VersionName), res.Serial)
+			// Every change packing made to the app, so nothing about it is a surprise later.
 			for _, ch := range res.Pack.Changes {
 				fmt.Fprintf(w, "  %s\n", ch)
 			}
 			for _, o := range res.OBBs {
 				fmt.Fprintf(w, "  copied %s\n", o)
 			}
+			// Only when -o asked for it; otherwise the packed file went with the work folder.
 			if res.Pack.Output != "" {
 				fmt.Fprintf(w, "  kept the packed app at %s\n", res.Pack.Output)
 			}
@@ -166,15 +180,18 @@ both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 				return err
 			}
 			if g.jsonOut {
+				// [] rather than null, as devices prints.
 				if apps == nil {
 					apps = []core.InstalledApp{}
 				}
 				return printJSON(cmd.OutOrStdout(), apps)
 			}
+			// Naming the device: with several, the person sees which one was asked.
 			if len(apps) == 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "no packed apps on %s\n", dev)
 				return nil
 			}
+			// One line per app; the settings last, as they are the widest column.
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PACKAGE\tNAME\tVERSION\tPACKED BY\tSETTINGS")
 			for _, a := range apps {
@@ -191,6 +208,7 @@ both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 // settingsWords writes settings as "key=value key=value", or "defaults".
 func settingsWords(s core.Settings) string {
 	var parts []string
+	// In the order settings lists them, not the map's random order.
 	for _, k := range core.SettingKeys {
 		if v, ok := s[k]; ok && v != "" {
 			parts = append(parts, k+"="+v)
@@ -213,6 +231,7 @@ start and are kept in the app's own data, so they last across restarts and updat
 until the app is uninstalled. KEY= with no value goes back to the packed setting.`,
 		Example: `  arm32on64 set org.example.game framerate=60 hud=on
   arm32on64 set org.example.game hud=`,
+		// A package alone would change nothing: say what is missing.
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) < 2 {
 				return usageError{fmt.Errorf("set takes a package and at least one key=value")}
@@ -220,6 +239,7 @@ until the app is uninstalled. KEY= with no value goes back to the packed setting
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A wrong key or value is a wrong command line, found before any device is asked.
 			s, err := core.ParseSettings(args[1:])
 			if err != nil {
 				return usageError{err}
@@ -232,6 +252,7 @@ until the app is uninstalled. KEY= with no value goes back to the packed setting
 			if err := svc.Set(cmd.Context(), dev, args[0], s); err != nil {
 				return err
 			}
+			// The runtime reads settings when the app starts: a running app keeps its old ones.
 			fmt.Fprintf(cmd.OutOrStdout(), "set %s for %s on %s: it applies from the app's next start\n",
 				strings.Join(args[1:], " "), args[0], dev)
 			return nil
@@ -260,6 +281,7 @@ a quick way to see a packed app run after install or set.`,
 			if err := svc.Start(cmd.Context(), dev, args[0]); err != nil {
 				return err
 			}
+			// Said, since the app opens on the device and not here.
 			fmt.Fprintf(cmd.OutOrStdout(), "started %s on %s\n", args[0], dev)
 			return nil
 		},
@@ -289,11 +311,13 @@ left out. Attach it to a bug report.`,
 			if err != nil {
 				return err
 			}
+			// The path, for the person to attach the file.
 			fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", path)
 			return nil
 		},
 	}
 	addSerial(c, &serial)
+	// The current folder by default: where a person running the command looks first.
 	c.Flags().StringVarP(&out, "output", "o", ".", "the folder to write the zip to")
 	return c
 }

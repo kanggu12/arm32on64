@@ -25,14 +25,17 @@ for, its native code and the engine it was made with, and whether it was packed
 already.`,
 		Args: exactArgs(1, "one app file"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Reading only: inspect never changes the file it is given.
 			info, err := newService(g).Inspect(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
 			if icon != "" {
+				// An app with only a vector icon has no picture to write.
 				if len(info.IconPNG) == 0 {
 					return fmt.Errorf("%s has no bitmap icon to write", args[0])
 				}
+				// Readable by all, as any picture a person saves.
 				if err := os.WriteFile(icon, info.IconPNG, 0o644); err != nil {
 					return err
 				}
@@ -51,13 +54,16 @@ already.`,
 
 // printInfo writes what Inspect read, one fact a line.
 func printInfo(w io.Writer, info core.ApkInfo) {
+	// The app as a person names it first, then what Android knows it by.
 	fmt.Fprintf(w, "%s  %s  %s (%d)\n", info.Label, info.Package, orDash(info.VersionName), info.VersionCode)
+	// Labels in one column, values in the next.
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "  file\t%s (%s)\n", info.Path, size(info.SizeBytes))
 	fmt.Fprintf(tw, "  android\tminimum SDK %d, target SDK %d\n", info.MinSDK, info.TargetSDK)
 	fmt.Fprintf(tw, "  native code\t%s\n", orDash(strings.Join(info.ABIs, ", ")))
 	fmt.Fprintf(tw, "  engine\t%s\n", orDash(info.Engine))
 	fmt.Fprintf(tw, "  needs packing\t%s\n", verdict(info))
+	// Splits and expansion files only when there are any: most apps have neither.
 	if len(info.Splits) > 0 {
 		fmt.Fprintf(tw, "  splits\t%s\n", strings.Join(info.Splits, ", "))
 	}
@@ -69,12 +75,14 @@ func printInfo(w io.Writer, info core.ApkInfo) {
 
 // verdict says in words whether an app needs packing.
 func verdict(info core.ApkInfo) string {
+	// 32-bit ARM code, of either age: what the runtime runs.
 	has32 := false
 	for _, abi := range info.ABIs {
 		if abi == "armeabi-v7a" || abi == "armeabi" {
 			has32 = true
 		}
 	}
+	// In this order: a packed app has 64-bit code too, and that is not why it needs nothing.
 	switch {
 	case info.Packed:
 		return "no: packed already"
@@ -98,6 +106,7 @@ func orDash(s string) string {
 
 // size writes a byte count for people.
 func size(n int64) string {
+	// Binary units, as file managers count; one decimal where it tells something.
 	switch {
 	case n >= 1<<30:
 		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
@@ -118,17 +127,21 @@ type packFlags struct {
 
 // add puts the flags on a command.
 func (p *packFlags) add(c *cobra.Command, outputHelp string) {
+	// -o means a different thing for pack (the file) and install (a copy to keep).
 	c.Flags().StringVarP(&p.output, "output", "o", "", outputHelp)
 	c.Flags().StringVar(&p.hostABI, "host-abi", "", "arm64-v8a for phones; x86_64 makes a test build for an x86_64 emulator")
+	// StringArray, not StringSlice: a value with a comma stays one value.
 	c.Flags().StringArrayVar(&p.set, "set", nil, "a setting as key=value, written into the app (repeatable; see settings)")
 }
 
 // options turns the flags into pack options.
 func (p *packFlags) options(input string) (core.PackOptions, error) {
+	// Wrong settings are a wrong command line: found before any work starts.
 	s, err := core.ParseSettings(p.set)
 	if err != nil {
 		return core.PackOptions{}, usageError{err}
 	}
+	// "" lets the service choose: arm64-v8a for pack, the device's own for install.
 	if p.hostABI != "" && p.hostABI != "arm64-v8a" && p.hostABI != "x86_64" {
 		return core.PackOptions{}, usageError{fmt.Errorf("--host-abi takes arm64-v8a or x86_64, not %q", p.hostABI)}
 	}
@@ -154,6 +167,7 @@ gives an .apks file.`,
 			if err != nil {
 				return err
 			}
+			// Steps on stderr as they happen, the result on stdout at the end.
 			res, err := newService(g).Pack(cmd.Context(), opts, progress(cmd, g))
 			if err != nil {
 				return err
@@ -162,6 +176,7 @@ gives an .apks file.`,
 				return printJSON(cmd.OutOrStdout(), res)
 			}
 			w := cmd.OutOrStdout()
+			// Where the file went, then every change made to the app.
 			fmt.Fprintf(w, "packed %s: %s\n", res.Info.Label, res.Output)
 			for _, ch := range res.Changes {
 				fmt.Fprintf(w, "  %s\n", ch)
@@ -176,9 +191,11 @@ gives an .apks file.`,
 
 // progress prints each new step on stderr, unless the output is JSON for a program.
 func progress(cmd *cobra.Command, g *globals) func(core.Step) {
+	// The step printed last: a step reports progress many times, a line is printed once.
 	last := ""
 	w := cmd.ErrOrStderr()
 	return func(s core.Step) {
+		// A program reading JSON wants stdout and stderr quiet but for the result.
 		if g.jsonOut || s.Name == last {
 			return
 		}
@@ -196,6 +213,7 @@ func cmdSettings(g *globals) *cobra.Command {
 --set key=value, and set changes them on a device without a new install.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// In the order people read them, which a map would not keep.
 			var all []core.SettingInfo
 			for _, k := range core.SettingKeys {
 				info, _ := core.Setting(k)
@@ -207,11 +225,13 @@ func cmdSettings(g *globals) *cobra.Command {
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "KEY\tDEFAULT\tVALUES\tWHAT IT DOES")
 			for _, s := range all {
+				// The words a setting takes, and <rate> where a number of frames is allowed too.
 				values := strings.Join(s.Values, "|")
 				if s.Rate {
 					values += "|<rate>"
 				}
 				what := s.Help
+				// set refuses these: say so before someone tries.
 				if s.Packing {
 					what += " (packing only)"
 				}
@@ -226,6 +246,7 @@ func cmdSettings(g *globals) *cobra.Command {
 
 // absPath is a path made absolute for messages, or as it was.
 func absPath(p string) string {
+	// Abs fails only without a working folder; the path as given still says something.
 	if a, err := filepath.Abs(p); err == nil {
 		return a
 	}
