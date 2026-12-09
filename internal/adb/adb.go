@@ -233,6 +233,9 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_UPDATE_INCOMPATIBLE", "the app is installed already, signed with another key: uninstall it first " +
 		"(its data goes with it), or import the key it was packed with (arm32on64 key import)"},
 	{"INSTALL_FAILED_VERSION_DOWNGRADE", "a newer version of the app is installed: uninstall it first"},
+	// Android says this one by number: -26 is INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE.
+	{"doesn't support runtime permissions", "the installed app targets a newer Android than this one " +
+		"(packing raised its target SDK): uninstall it first, or install the packed app instead"},
 	{"INSTALL_FAILED_NO_MATCHING_ABIS", "the device runs none of the app's native code"},
 	{"INSTALL_FAILED_DEPRECATED_SDK_VERSION", "the app's target SDK is too low for this Android: pack it with raisetarget=on"},
 	{"INSTALL_FAILED_INSUFFICIENT_STORAGE", "the device is out of storage"},

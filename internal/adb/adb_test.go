@@ -1,0 +1,119 @@
+package adb_test
+
+import (
+	"context"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/adb"
+	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// TestMain lets this test binary play adb for the tests.
+func TestMain(m *testing.M) {
+	adbtest.Main()
+	os.Exit(m.Run())
+}
+
+// client returns a client of the fake adb.
+func client(t *testing.T, rules ...adbtest.Rule) (*adb.Client, *adbtest.Fake) {
+	t.Helper()
+	f := adbtest.New(t, rules...)
+	c, err := adb.Find()
+	if err != nil || c.Path != f.Path {
+		t.Fatalf("Find did not take %s: %v", adb.ADBEnv, err)
+	}
+	return c, f
+}
+
+// TestDevices reads devices with their details, and leaves those adb may not talk to as
+// adb lists them.
+func TestDevices(t *testing.T) {
+	c, _ := client(t, adbtest.DeviceRules()...)
+	got, err := c.Devices(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []core.Device{
+		{Serial: "emulator-5554", State: "device", Model: "Example Phone", Android: "11", SDK: 30,
+			ABIs: []string{"x86_64", "x86", "arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true},
+		{Serial: "0123456789ABCDEF", State: "unauthorized"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("devices\n got %+v\nwant %+v", got, want)
+	}
+}
+
+// TestInstall uses install for one APK and install-multiple for a bundle's splits.
+func TestInstall(t *testing.T) {
+	c, f := client(t, adbtest.Rule{Match: `install`, Out: "Performing Streamed Install\nSuccess\n"})
+	ctx := context.Background()
+	if err := c.Install(ctx, "emulator-5554", []string{"app.apk"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Install(ctx, "emulator-5554", []string{"base.apk", "config.arm64_v8a.apk"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"-s emulator-5554 install -r app.apk", "-s emulator-5554 install-multiple -r base.apk config.arm64_v8a.apk"}
+	if !reflect.DeepEqual(f.Calls(), want) {
+		t.Fatalf("calls %q", f.Calls())
+	}
+}
+
+// TestInstallFailures says what to do about the failures a person can act on.
+func TestInstallFailures(t *testing.T) {
+	for out, want := range map[string]string{
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.example.app " +
+			"signatures do not match previously installed version; ignoring!]": "arm32on64 key import",
+		"adb: failed to install app.apk: Failure [-26: Package org.example.app new target SDK 22 doesn't support " +
+			"runtime permissions but the old target SDK 24 does.]": "uninstall it first",
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "INSTALL_FAILED_SOMETHING_NEW: what it was",
+	} {
+		c, _ := client(t, adbtest.Rule{Match: `install`, Out: "Performing Streamed Install\n", Err: out, Code: 1})
+		err := c.Install(context.Background(), "emulator-5554", []string{"app.apk"})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
+
+// TestStart opens the launcher activity the package manager names, and tells a missing
+// app from one without a launcher.
+func TestStart(t *testing.T) {
+	c, f := client(t,
+		adbtest.Rule{Match: `resolve-activity .* org\.example\.app$`,
+			Out: "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\norg.example.app/.MainActivity\n"},
+		adbtest.Rule{Match: `resolve-activity`, Out: "No activity found\n"},
+		adbtest.Rule{Match: `am start -n org\.example\.app/\.MainActivity$`, Out: "Starting: Intent { cmp=org.example.app/.MainActivity }\n"},
+		adbtest.Rule{Match: `pm path org\.example\.service$`, Out: "package:/data/app/org.example.service-1/base.apk\n"},
+		adbtest.Rule{Match: `pm path`, Code: 1},
+	)
+	ctx := context.Background()
+	if err := c.Start(ctx, "emulator-5554", "org.example.app"); err != nil || !f.Called(`am start -n org\.example\.app/\.MainActivity`) {
+		t.Fatalf("start: %v %q", err, f.Calls())
+	}
+	if err := c.Start(ctx, "emulator-5554", "org.example.none"); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("missing app: %v", err)
+	}
+	if err := c.Start(ctx, "emulator-5554", "org.example.service"); err == nil || !strings.Contains(err.Error(), "no launcher") {
+		t.Fatalf("no launcher: %v", err)
+	}
+	if err := c.Start(ctx, "emulator-5554", "org.example.app; reboot"); err == nil {
+		t.Fatal("a shell command passed as a package name")
+	}
+}
+
+// TestExecIn feeds a file to a device command byte for byte.
+func TestExecIn(t *testing.T) {
+	c, f := client(t, adbtest.Rule{Match: `exec-in content write`})
+	data := "\x00\x01\r\n\xff binary"
+	if _, err := c.ExecIn(context.Background(), "emulator-5554", "content write --uri content://x/obb/a.obb", strings.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if string(f.Stdin()) != data {
+		t.Fatalf("stdin %q", f.Stdin())
+	}
+}

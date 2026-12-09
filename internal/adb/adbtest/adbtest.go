@@ -1,0 +1,141 @@
+// Package adbtest stands in for adb in tests. The test binary itself plays adb: a test
+// points ARM32ON64_ADB at it and gives the answers, and the binary, started again as
+// adb, answers with them. It runs wherever the tests run, with no shell.
+package adbtest
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// dirEnv tells a started test binary to play adb, with the answers in that folder.
+const dirEnv = "ARM32ON64_FAKE_ADB_DIR"
+
+// Rule is one answer: the first rule whose pattern matches the arguments is used.
+type Rule struct {
+	Match string // a regular expression for the arguments, joined by spaces
+	Out   string // what adb prints on stdout
+	Err   string // what it prints on stderr
+	Code  int    // its exit status
+}
+
+// Main plays adb when a test started this binary for that, and returns otherwise. A
+// package's TestMain calls it first.
+func Main() {
+	dir := os.Getenv(dirEnv)
+	if dir == "" {
+		return
+	}
+	os.Exit(serve(dir, os.Args[1:]))
+}
+
+// serve answers one adb command by the rules in dir, and records it.
+func serve(dir string, args []string) int {
+	joined := strings.Join(args, " ")
+	// Every call, one per line, for the test to check.
+	if f, err := os.OpenFile(filepath.Join(dir, "calls"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		fmt.Fprintln(f, joined)
+		f.Close()
+	}
+	// What exec-in was fed, for the test to check.
+	if len(args) >= 3 && args[2] == "exec-in" {
+		data, _ := io.ReadAll(os.Stdin)
+		os.WriteFile(filepath.Join(dir, "stdin"), data, 0o600)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "rules.json"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake adb:", err)
+		return 1
+	}
+	var rules []Rule
+	if err := json.Unmarshal(data, &rules); err != nil {
+		fmt.Fprintln(os.Stderr, "fake adb:", err)
+		return 1
+	}
+	for _, r := range rules {
+		if regexp.MustCompile(r.Match).MatchString(joined) {
+			os.Stdout.WriteString(r.Out)
+			os.Stderr.WriteString(r.Err)
+			return r.Code
+		}
+	}
+	fmt.Fprintf(os.Stderr, "fake adb: no answer for %q\n", joined)
+	return 1
+}
+
+// Fake is the adb a test set up.
+type Fake struct {
+	dir  string // the rules, the calls and the last stdin
+	Path string // the binary to run as adb
+}
+
+// New makes this test binary the adb that adb.Find returns, for the rest of the test,
+// answering by the rules.
+func New(t *testing.T, rules ...Rule) *Fake {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &Fake{dir: t.TempDir(), Path: exe}
+	data, err := json.Marshal(rules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.dir, "rules.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(dirEnv, f.dir)
+	t.Setenv("ARM32ON64_ADB", exe)
+	return f
+}
+
+// Calls lists the commands adb was given, in order, each as its arguments joined by spaces.
+func (f *Fake) Calls() []string {
+	data, _ := os.ReadFile(filepath.Join(f.dir, "calls"))
+	text := strings.TrimRight(string(data), "\n")
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
+}
+
+// Stdin is what the last exec-in command was fed.
+func (f *Fake) Stdin() []byte {
+	data, _ := os.ReadFile(filepath.Join(f.dir, "stdin"))
+	return data
+}
+
+// Called reports whether some call matches a regular expression.
+func (f *Fake) Called(pattern string) bool {
+	re := regexp.MustCompile(pattern)
+	for _, c := range f.Calls() {
+		if re.MatchString(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// The answers of a device for the commands every action starts with, in the formats
+// Android 11 prints: adb devices, and the properties that describe a device.
+var (
+	// DevicesOut lists one ready device and one waiting for USB debugging to be allowed.
+	DevicesOut = "List of devices attached\nemulator-5554\tdevice\n0123456789ABCDEF\tunauthorized\n\n"
+	// DescribeOut is the model, Android, SDK, ABIs and 32-bit ABIs of emulator-5554.
+	DescribeOut = "Example Phone\n11\n30\nx86_64,x86,arm64-v8a,armeabi-v7a,armeabi\nx86,armeabi-v7a,armeabi\n"
+)
+
+// DeviceRules answer adb devices and the description of emulator-5554.
+func DeviceRules() []Rule {
+	return []Rule{
+		{Match: `^devices$`, Out: DevicesOut},
+		{Match: `^-s emulator-5554 shell echo "\$\(getprop ro\.product\.model\)"`, Out: DescribeOut},
+	}
+}
