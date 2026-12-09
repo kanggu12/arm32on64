@@ -84,14 +84,20 @@ run_app() {
     esac
 }
 
-# settings_of PACKAGE: the settings list --json gives for the app, as k=v words in key order.
+# settings_of PACKAGE [FIELD]: what list --json gives for the app, as k=v words in key order: its settings, or
+# where each comes from (sources); with FIELD engine, its engine.
 settings_of() {
     "$bin" list --json | python3 -c '
 import json, sys
 for app in json.load(sys.stdin):
     if app["package"] == sys.argv[1]:
-        print(" ".join(k + "=" + v for k, v in sorted((app.get("settings") or {}).items())))
-' "$1"
+        field = sys.argv[2]
+        value = app.get(field)
+        if isinstance(value, dict) or value is None:
+            print(" ".join(k + "=" + v for k, v in sorted((value or {}).items())))
+        else:
+            print(value)
+' "$1" "${2:-settings}"
 }
 
 # wait_boot: until the device says it has started, or three minutes.
@@ -133,6 +139,8 @@ out=$("$bin" set $jni framerate=30 stats=on 2>&1)
 last=$out
 check "set takes framerate and stats" has "$out" "set framerate=30 stats=on for $jni"
 check "list shows the packed and the set settings" [ "$(settings_of $jni)" = "framerate=30 hud=on stats=on" ]
+check "list says where each comes from" [ "$(settings_of $jni sources)" = "framerate=device hud=packed stats=device" ]
+check "list names the app's engine" [ "$(settings_of $jni engine)" = "native" ]
 run_app $jni
 check "the runtime reads the set settings" has "$log" "framerate=30 (saved)"
 refuses_packing_only() { ! "$bin" set $jni raisetarget=off >/dev/null 2>&1; }

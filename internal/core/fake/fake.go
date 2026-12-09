@@ -58,12 +58,16 @@ func New() *Service {
 		apps: map[string][]core.InstalledApp{
 			// The phone that needs the runtime: a few apps it already has.
 			"R5CX10ABCDE": {
-				{Package: "org.example.marblerun", Label: "Marble Run", VersionName: "1.8.2", RuntimeVersion: "0.1.0",
-					Settings: core.Settings{core.KeyFrameRate: "auto", core.KeyPacing: "on"}},
-				{Package: "net.example.pixelfarm", Label: "Pixel Farm", VersionName: "3.0.1", RuntimeVersion: "0.1.0",
-					Settings: core.Settings{core.KeyFrameRate: "60", core.KeyHUD: "on"}},
-				{Package: "com.example.fieldnotes", Label: "Field Notes", VersionName: "2.4", RuntimeVersion: "0.1.0",
-					Settings: core.Settings{core.KeyAccuracy: "exact"}},
+				// Each source once: packed, set on the device, and a property.
+				{Package: "org.example.marblerun", Label: "Marble Run", VersionName: "1.8.2", RuntimeVersion: "0.1.0", Engine: "unity-il2cpp",
+					Settings: core.Settings{core.KeyFrameRate: "auto", core.KeyPacing: "on"},
+					Sources:  map[string]string{core.KeyFrameRate: core.SourcePacked, core.KeyPacing: core.SourcePacked}},
+				{Package: "net.example.pixelfarm", Label: "Pixel Farm", VersionName: "3.0.1", RuntimeVersion: "0.1.0", Engine: "cocos2d",
+					Settings: core.Settings{core.KeyFrameRate: "60", core.KeyHUD: "on"},
+					Sources:  map[string]string{core.KeyFrameRate: core.SourceDevice, core.KeyHUD: core.SourceProperty}},
+				{Package: "com.example.fieldnotes", Label: "Field Notes", VersionName: "2.4", RuntimeVersion: "0.1.0", Engine: "native",
+					Settings: core.Settings{core.KeyAccuracy: "exact"},
+					Sources:  map[string]string{core.KeyAccuracy: core.SourcePacked}},
 			},
 			// The older phone runs 32-bit apps natively and has nothing packed.
 			"emulator-5554": nil,
@@ -237,7 +241,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if !updated {
 		s.apps[serial] = append(s.apps[serial], core.InstalledApp{
 			Package: pack.Info.Package, Label: pack.Info.Label, VersionName: pack.Info.VersionName,
-			RuntimeVersion: "0.1.0", Settings: core.Settings{},
+			RuntimeVersion: "0.1.0", Engine: pack.Info.Engine, Settings: core.Settings{}, Sources: map[string]string{},
 		})
 	}
 	return core.InstallResult{Pack: pack, Serial: serial, Updated: updated, OBBs: pack.Info.OBBs}, nil
@@ -269,17 +273,23 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 		if a.Package != pkg {
 			continue
 		}
-		// The app's map may be nil for one installed with no settings.
+		// The app's maps may be nil for one installed with no settings.
 		if a.Settings == nil {
 			s.apps[serial][i].Settings = core.Settings{}
+		}
+		if a.Sources == nil {
+			s.apps[serial][i].Sources = map[string]string{}
 		}
 		for k, v := range settings {
 			// "" is the default again: no entry at all.
 			if v == "" {
 				delete(s.apps[serial][i].Settings, k)
+				delete(s.apps[serial][i].Sources, k)
 				continue
 			}
+			// Set keeps a value in the app's data on the device.
 			s.apps[serial][i].Settings[k] = v
+			s.apps[serial][i].Sources[k] = core.SourceDevice
 		}
 		return nil
 	}

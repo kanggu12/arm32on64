@@ -418,7 +418,7 @@ public final class Bootstrap extends ContentProvider {
 
     /**
      * Adds a settings file's lines to the rows: key=value as settings, and the "# name: value"
-     * comments packing writes (app, packer, runtime) as "about" rows. A missing file adds none.
+     * comments packing writes (app, packer, runtime, engine) as "about" rows. A missing file adds none.
      */
     private static void addFile(File file, String source, MatrixCursor out) throws IOException {
         if (!file.isFile()) {
@@ -433,7 +433,7 @@ public final class Bootstrap extends ContentProvider {
                     // "# app: Name": the facts packing wrote down; other comments are words for people.
                     int colon = line.indexOf(':');
                     String name = colon > 0 ? line.substring(1, colon).trim() : "";
-                    if (name.equals("app") || name.equals("packer") || name.equals("runtime")) {
+                    if (name.equals("app") || name.equals("packer") || name.equals("runtime") || name.equals("engine")) {
                         out.addRow(new Object[] {name, line.substring(colon + 1).trim(), "about"});
                     }
                     continue;

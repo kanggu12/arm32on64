@@ -154,7 +154,7 @@ func Pack(ctx context.Context, o Options) (Result, error) {
 		return Result{}, err
 	}
 	label := in.Info().Label
-	settingsFile := SettingsFile(Facts{App: label, Packer: o.Version, Runtime: o.Runtime.Version}, settings)
+	settingsFile := SettingsFile(Facts{App: label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}, settings)
 
 	var signed []string
 	libCount := 0

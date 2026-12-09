@@ -104,8 +104,19 @@ type InstalledApp struct {
 	Label          string   `json:"label"`          // the app's name
 	VersionName    string   `json:"version_name"`   // the app's own version
 	RuntimeVersion string   `json:"packer_version"` // the version of this tool that packed it
+	Engine         string   `json:"engine"`         // as ApkInfo.Engine, found when it was packed; "" when packed before it was kept
 	Settings       Settings `json:"settings"`       // the settings in effect: packed ones, with the device's changes over them
+	// Sources says, for each key of Settings, where its value comes from: SourcePacked,
+	// SourceDevice or SourceProperty. A key with no entry runs with its default.
+	Sources map[string]string `json:"sources"`
 }
+
+// Where a packed app's setting comes from, lowest first: a later source wins.
+const (
+	SourcePacked   = "packed"   // written into the app when it was packed
+	SourceDevice   = "device"   // saved on the device by Set, in the app's own data; lasts until it is uninstalled
+	SourceProperty = "property" // a debug.arm32on64 system property, set over adb; lasts until the device restarts
+)
 
 // Step reports progress: Name is a short phrase such as "Signing", and Done of Total says
 // how far it is (Total is 0 when the step cannot tell).

@@ -60,8 +60,9 @@ ContentProvider Authorities:
 		"Row: 1 name=app, value=Example App, source=about\n" +
 		"Row: 2 name=packer, value=0.1.0, source=about\n" +
 		"Row: 3 name=runtime, value=0.1.0, source=about\n" +
-		"Row: 4 name=hud, value=on, source=packed\n" +
-		"Row: 5 name=stats, value=on, source=device\n"
+		"Row: 4 name=engine, value=unity-il2cpp, source=about\n" +
+		"Row: 5 name=hud, value=on, source=packed\n" +
+		"Row: 6 name=stats, value=on, source=device\n"
 	// An app Android runs as 32-bit code: no packed file in its library folder.
 	nativeSettingsOut = "Row: 0 name=label, value=Native Example, source=about\n"
 	// What the content tool prints on stderr when the provider refuses, with status 0.
@@ -96,10 +97,15 @@ func TestList(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []core.InstalledApp{
-		{Package: "org.example.app", Label: "Example App", VersionName: "2.1", RuntimeVersion: "0.1.0",
-			Settings: core.Settings{core.KeyHUD: "on", core.KeyStats: "on", core.KeyAccuracy: "exact", core.KeyFrameRate: "30"}},
+		// Each value with where it comes from: packed, set on the device, or a property.
+		{Package: "org.example.app", Label: "Example App", VersionName: "2.1", RuntimeVersion: "0.1.0", Engine: "unity-il2cpp",
+			Settings: core.Settings{core.KeyHUD: "on", core.KeyStats: "on", core.KeyAccuracy: "exact", core.KeyFrameRate: "30"},
+			Sources: map[string]string{core.KeyHUD: core.SourcePacked, core.KeyStats: core.SourceDevice,
+				core.KeyAccuracy: core.SourceProperty, core.KeyFrameRate: core.SourceProperty}},
+		// Packed before the engine was kept: none to say.
 		{Package: "org.example.native", Label: "Native Example", VersionName: "1.0",
-			Settings: core.Settings{core.KeyAccuracy: "exact"}},
+			Settings: core.Settings{core.KeyAccuracy: "exact"},
+			Sources:  map[string]string{core.KeyAccuracy: core.SourceProperty}},
 	}
 	if !reflect.DeepEqual(apps, want) {
 		t.Fatalf("list\n got %+v\nwant %+v", apps, want)

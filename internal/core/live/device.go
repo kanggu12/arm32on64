@@ -66,8 +66,9 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 		if err != nil {
 			return nil, err
 		}
+		settings, sources := st.withSources()
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
-			RuntimeVersion: st.facts.Packer, Settings: st.effective()}
+			RuntimeVersion: st.facts.Packer, Engine: st.facts.Engine, Settings: settings, Sources: sources}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
 			app.Label = st.facts.App
@@ -193,6 +194,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	fmt.Fprintf(&sum, "arm32on64 report\n")
 	fmt.Fprintf(&sum, "made: %s by arm32on64 %s\n", time.Now().UTC().Format(time.RFC3339), s.opts.Version)
 	fmt.Fprintf(&sum, "app: %s %s, packed by %s, runtime %s\n", pkg, st.versionName, orNone(facts.Packer), orNone(facts.Runtime))
+	fmt.Fprintf(&sum, "engine: %s\n", orNone(facts.Engine))
 	fmt.Fprintf(&sum, "runs as: %s\n", orNone(st.abi))
 	fmt.Fprintf(&sum, "device: %s, Android %s (SDK %d), ABIs %s\n", d.Model, d.Android, d.SDK, strings.Join(d.ABIs, ","))
 	fmt.Fprintf(&sum, "settings packed: %s\n", settingsLine(st.packed))

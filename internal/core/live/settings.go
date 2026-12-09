@@ -39,17 +39,26 @@ type appState struct {
 // effective is what the runtime runs the app with, the last source winning: the packed
 // settings, the ones set on the device, then the properties for every app and for this one.
 func (st appState) effective() core.Settings {
-	out := core.Settings{}
+	s, _ := st.withSources()
+	return s
+}
+
+// withSources is effective with where each value comes from (core.SourcePacked, ...).
+func (st appState) withSources() (core.Settings, map[string]string) {
+	out, from := core.Settings{}, map[string]string{}
 	// The runtime's own read order, lowest first, so a later layer overwrites an earlier one.
-	for _, layer := range []map[string]string{st.packed, st.device, st.global, st.props} {
-		for k, v := range layer {
+	for _, layer := range []struct {
+		values map[string]string
+		source string
+	}{{st.packed, core.SourcePacked}, {st.device, core.SourceDevice}, {st.global, core.SourceProperty}, {st.props, core.SourceProperty}} {
+		for k, v := range layer.values {
 			// Only the runtime's settings: a packing-only key in the packed file changes nothing.
 			if info, ok := core.Setting(k); ok && !info.Packing && v != "" {
-				out[k] = v
+				out[k], from[k] = v, layer.source
 			}
 		}
 	}
-	return out
+	return out, from
 }
 
 // readState reads one packed app's version, its settings from every source, and its name.
@@ -97,6 +106,8 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 				st.facts.Packer = r["value"]
 			case "runtime":
 				st.facts.Runtime = r["value"]
+			case "engine":
+				st.facts.Engine = r["value"]
 			}
 		case "packed":
 			st.packed[r["name"]] = r["value"]

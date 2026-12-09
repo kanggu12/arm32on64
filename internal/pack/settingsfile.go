@@ -18,6 +18,7 @@ type Facts struct {
 	App     string // the app's name
 	Packer  string // the version of the tool that packed it
 	Runtime string // the runtime's version
+	Engine  string // the engine the app was made with, as apk.Input.Engine names it
 }
 
 // SettingsFile writes the settings file: comment lines with the facts, then one
@@ -32,6 +33,7 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 	fmt.Fprintf(&b, "# app: %s\n", oneLine(f.App))
 	fmt.Fprintf(&b, "# packer: %s\n", oneLine(f.Packer))
 	fmt.Fprintf(&b, "# runtime: %s\n", oneLine(f.Runtime))
+	fmt.Fprintf(&b, "# engine: %s\n", oneLine(f.Engine))
 	// In the order settings lists them: two packs of one app give the same bytes.
 	for _, k := range core.SettingKeys {
 		info, _ := core.Setting(k)
@@ -76,6 +78,8 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 				f.Packer = v
 			case "runtime":
 				f.Runtime = v
+			case "engine":
+				f.Engine = v
 			}
 			continue
 		}
