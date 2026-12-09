@@ -131,9 +131,14 @@ func (m model) turn() int {
 }
 
 // brand is the header's left side: the chip, the name and this build's
-// version.
+// version, what a build between releases adds to it quieter: in
+// 0.1.0-dev+5ae44d5, the release it leads to stands out.
 func (m model) brand() string {
-	return m.th.chip(m.turn()) + " " + m.th.wordmark() + " " + fg(m.th.ink).Render(Version)
+	release, build := Version, ""
+	if i := strings.IndexAny(Version, "-+"); i > 0 {
+		release, build = Version[:i], Version[i:]
+	}
+	return m.th.chip(m.turn()) + " " + m.th.wordmark() + " " + fg(m.th.ink).Render(release) + fg(m.th.muted).Render(build)
 }
 
 // separator is the dot between the header's pieces, quieter than they are.

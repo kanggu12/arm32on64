@@ -333,3 +333,25 @@ func TestColoursReadOnEverySurface(t *testing.T) {
 func pad(h string) string {
 	return "#" + strings.Repeat("0", 7-len(h)) + strings.TrimPrefix(h, "#")
 }
+
+// TestADevBuildsVersionFits holds the header with the version make stamps
+// between releases, the longest it gets: shown whole, the frame still
+// exactly the screen and the header's sides apart.
+func TestADevBuildsVersionFits(t *testing.T) {
+	Version = "0.1.0-dev+bbe500f.dirty"
+	defer func() { Version = "0.1.0" }()
+	for _, sc := range scenes {
+		for _, sz := range sizes {
+			frame := ansi.Strip(sc.draw(sz[0], sz[1], true))
+			lines := strings.Split(frame, "\n")
+			if !strings.Contains(lines[0], " "+Version+" ") {
+				t.Errorf("%s %dx%d: the header does not show %s: %q", sc.name, sz[0], sz[1], Version, lines[0])
+			}
+			for i, l := range lines {
+				if n := utf8.RuneCountInString(l); n != sz[0] {
+					t.Errorf("%s %dx%d: line %d is %d cells", sc.name, sz[0], sz[1], i, n)
+				}
+			}
+		}
+	}
+}
