@@ -1,0 +1,195 @@
+#!/bin/sh
+# The command line against an Android emulator, end to end: install the test apps (tests/apps/build.sh), run them with
+# the runtime, change settings and see the runtime read them, restart the device and see them kept, update an app and
+# see its data kept, copy expansion files, and collect a report.
+#
+#   ANDROID_SERIAL=emulator-5554 tests/e2e.sh
+#
+# ARM32ON64 is the command (default dist/arm32on64, make build with the runtime built in); ADB is adb (default adb, on
+# the PATH); E2E_REBOOT=0 leaves out the restart of the device. It runs only on an emulator: it uninstalls the test apps
+# and restarts the device. Prints a PASS or FAIL line per check; exits 1 when one failed.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+apps=$repo/build/test-apps
+bin=${ARM32ON64:-$repo/dist/arm32on64}
+adb=${ADB:-adb}
+serial=${ANDROID_SERIAL:-}
+fails=0
+checks=0
+# What the last step printed: a failing check shows it, so the run says why.
+last=""
+
+say() { printf '%s\n' "$*"; }
+# check NAME COMMAND...: runs the command, and counts a PASS or a FAIL under the name.
+check() {
+    name=$1
+    shift
+    checks=$((checks + 1))
+    if "$@"; then
+        say "PASS $name"
+    else
+        say "FAIL $name"
+        [ -n "$last" ] && printf '%s\n' "$last" | sed 's/^/    /'
+        fails=$((fails + 1))
+    fi
+}
+# has TEXT WORDS: whether TEXT holds WORDS, for check.
+has() { printf '%s' "$1" | grep -qF -- "$2"; }
+
+# One device, named, and an emulator: the script uninstalls apps and restarts the device, which it must never do to a
+# phone. adb's own variable picks the device for every adb and arm32on64 call below.
+[ -n "$serial" ] || { say "e2e: set ANDROID_SERIAL to the emulator to test on (adb devices lists it)"; exit 2; }
+export ANDROID_SERIAL="$serial"
+qemu=$("$adb" -s "$serial" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r')
+boot_qemu=$("$adb" -s "$serial" shell getprop ro.boot.qemu 2>/dev/null | tr -d '\r')
+[ "$qemu" = 1 ] || [ "$boot_qemu" = 1 ] || { say "e2e: $serial is not an emulator: the test runs only on one"; exit 2; }
+[ -x "$bin" ] || { say "e2e: no command at $bin: make build (with the runtime), or set ARM32ON64"; exit 2; }
+for f in jni-test.apk armv6-test.apk split-test.xapk main.1.org.arm32on64.test.jni.obb; do
+    [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }
+done
+# A key of the test's own, so the user's key is neither made nor used.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT INT TERM
+export ARM32ON64_KEY="$work/signing-key.pem"
+
+jni=org.arm32on64.test.jni
+v6=org.arm32on64.test.armv6
+split=org.arm32on64.test.split
+
+# on_top: the activity in front, as the activity manager names it.
+on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*mResumedActivity: ActivityRecord{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -n 1; }
+
+# run_app PACKAGE: starts the app afresh, waits for its last line ("runs: N") for up to 60 seconds, and sets log to its
+# lines and the runtime's. The packed app asks once, on its first screen, for the permissions it was given at install
+# before: asked is the activity that asked, and the question is answered no, so that it does not stand in front of the
+# app at its next start.
+run_app() {
+    "$adb" shell am force-stop "$1" >/dev/null 2>&1
+    "$adb" logcat -c
+    "$bin" start "$1" >/dev/null || return 1
+    i=0
+    while [ $i -lt 60 ]; do
+        log=$("$adb" logcat -d -s a32test:I arm32:I 2>/dev/null | tr -d '\r')
+        has "$log" "runs: " && break
+        sleep 1
+        i=$((i + 1))
+    done
+    last=$log
+    # The question comes up just after the app's screen.
+    sleep 2
+    asked=$(on_top)
+    case "$asked" in
+        *permissioncontroller*) "$adb" shell input keyevent KEYCODE_BACK ;;
+    esac
+}
+
+# settings_of PACKAGE: the settings list --json gives for the app, as k=v words in key order.
+settings_of() {
+    "$bin" list --json | python3 -c '
+import json, sys
+for app in json.load(sys.stdin):
+    if app["package"] == sys.argv[1]:
+        print(" ".join(k + "=" + v for k, v in sorted((app.get("settings") or {}).items())))
+' "$1"
+}
+
+# wait_boot: until the device says it has started, or three minutes.
+wait_boot() {
+    i=0
+    while [ $i -lt 180 ]; do
+        [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return 0
+        sleep 1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+say "e2e on $serial with $("$bin" --version)"
+# A clean start: no test app from an earlier run, whatever key signed it.
+for p in $jni $v6 $split; do "$adb" uninstall "$p" >/dev/null 2>&1; done
+
+# The device is ready and runs 64-bit code.
+devices=$("$bin" devices --json)
+last=$devices
+check "devices lists $serial, ready" has "$devices" "\"serial\": \"$serial\""
+
+# Install: packed for the device's ABI, the expansion file copied, a setting written into the app.
+out=$("$bin" install "$apps/jni-test.apk" --set hud=on 2>&1)
+last=$out
+check "install jni-test" has "$out" "installed JNI Test 1.0 on $serial"
+check "install copies the expansion file" has "$out" "copied main.1.$jni.obb"
+
+# The app runs its 32-bit library through the runtime, and reads the expansion file.
+run_app $jni
+check "jni-test calls its library" has "$log" "add 2 + 3 = 5"
+check "jni-test's library is ARMv7" has "$log" "library: armv7-a"
+check "jni-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
+check "the runtime reads the packed setting" has "$log" "hud=on (file)"
+check "the packed app asks for the permission it had at install" has "$asked" "permissioncontroller"
+
+# set: kept in the app's data, read by the runtime at the next start, shown by list.
+out=$("$bin" set $jni framerate=30 stats=on 2>&1)
+last=$out
+check "set takes framerate and stats" has "$out" "set framerate=30 stats=on for $jni"
+check "list shows the packed and the set settings" [ "$(settings_of $jni)" = "framerate=30 hud=on stats=on" ]
+run_app $jni
+check "the runtime reads the set settings" has "$log" "framerate=30 (saved)"
+refuses_packing_only() { ! "$bin" set $jni raisetarget=off >/dev/null 2>&1; }
+check "set refuses a packing-only setting" refuses_packing_only
+
+# A restart of the device keeps what set changed: it is in the app's data, not in a property.
+if [ "${E2E_REBOOT:-1}" = 1 ]; then
+    "$adb" reboot
+    "$adb" wait-for-device
+    check "the device starts again" wait_boot
+    check "set survives a restart" [ "$(settings_of $jni)" = "framerate=30 hud=on stats=on" ]
+fi
+
+# An update from the same key keeps the app's data: its run count and the set settings.
+out=$("$bin" install "$apps/jni-test.apk" --set hud=on 2>&1)
+last=$out
+check "install again updates" has "$out" "updated (its data kept) JNI Test 1.0 on $serial"
+run_app $jni
+runs=$(printf '%s\n' "$log" | sed -n 's/.*runs: \([0-9]*\).*/\1/p' | tail -n 1)
+check "the update keeps the app's data (runs: ${runs:-none})" [ "${runs:-0}" -ge 3 ]
+check "the update keeps the set settings" [ "$(settings_of $jni)" = "framerate=30 hud=on stats=on" ]
+"$bin" set $jni stats= >/dev/null
+check "KEY= goes back to the packed value" [ "$(settings_of $jni)" = "framerate=30 hud=on" ]
+
+# ARMv6 code, and a bundle of split APKs with its expansion file inside.
+out=$("$bin" install "$apps/armv6-test.apk" 2>&1)
+last=$out
+check "install armv6-test" has "$out" "installed ARMv6 Test 1.0 on $serial"
+run_app $v6
+check "armv6-test's library is ARMv6" has "$log" "library: armv6"
+out=$("$bin" install "$apps/split-test.xapk" 2>&1)
+last=$out
+check "install split-test.xapk" has "$out" "installed Split Test 1.0 on $serial"
+check "the bundle's expansion file is copied" has "$out" "copied main.1.$split.obb"
+run_app $split
+check "split-test calls its library from the split" has "$log" "add 2 + 3 = 5"
+check "split-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
+
+# A report: the summary, the log, the runtime's sessions; no serial number in any of it.
+out=$("$bin" report $jni -o "$work" 2>&1)
+last=$out
+zip=$(printf '%s\n' "$out" | sed -n 's/^wrote //p')
+check "report writes a zip" [ -f "$zip" ]
+if [ -f "$zip" ]; then
+    mkdir -p "$work/report"
+    (cd "$work/report" && unzip -q "$zip")
+    check "the report's summary names what it runs with" grep -q "^settings it runs with: framerate=30, hud=on" "$work/report/summary.txt"
+    has_sessions() { ls "$work"/report/logs/session-*.log >/dev/null 2>&1; }
+    check "the report holds the runtime's session logs" has_sessions
+    no_serial() { ! grep -rqF "$serial" "$work/report"; }
+    check "the report leaves the serial out" no_serial
+fi
+
+# The emulator as it was found.
+for p in $jni $v6 $split; do "$adb" uninstall "$p" >/dev/null 2>&1; done
+if [ $fails -gt 0 ]; then
+    say "e2e: $fails of $checks checks failed"
+    exit 1
+fi
+say "e2e: all $checks checks passed"
