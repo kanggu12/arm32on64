@@ -1,0 +1,145 @@
+package axml
+
+import "errors"
+
+// Info is what a manifest says about its app.
+type Info struct {
+	Package     string            // the package name (plain attribute "package")
+	Split       string            // the split's name for a split APK, "" for a base APK
+	VersionCode int64             // android:versionCode, 0 when missing
+	VersionName string            // android:versionName when it is text
+	MinSDK      int               // android:minSdkVersion, 1 when missing (Android's default)
+	TargetSDK   int               // android:targetSdkVersion, MinSDK when missing (Android's default)
+	TargetSet   bool              // whether the manifest says targetSdkVersion itself
+	Label       string            // the application label when it is text
+	LabelRef    uint32            // the application label's resource ID when it is a reference
+	IconRef     uint32            // the application icon's resource ID, 0 for none
+	RoundIcon   uint32            // the round icon's resource ID, 0 for none
+	HasCode     bool              // android:hasCode, true unless the manifest says false
+	Extract     *bool             // android:extractNativeLibs when the manifest says it
+	Permissions []string          // the names of <uses-permission> elements
+	MetaData    map[string]string // <meta-data> under <application> with text values
+}
+
+// ReadInfo reads what pack and inspect need from a binary manifest.
+func ReadInfo(data []byte) (Info, error) {
+	d, err := Parse(data)
+	if err != nil {
+		return Info{}, err
+	}
+	return d.Info()
+}
+
+// Info reads what pack and inspect need from a parsed manifest.
+func (d *Document) Info() (Info, error) {
+	m := d.First("manifest")
+	if m == nil {
+		return Info{}, errors.New("the manifest has no <manifest> element")
+	}
+	info := Info{MinSDK: 1, HasCode: true, MetaData: map[string]string{}}
+	info.Package, _ = d.Plain(m, "package")
+	info.Split, _ = d.Plain(m, "split")
+	if v, ok := d.Int(m, AttrVersionCode); ok {
+		// The code is unsigned in Android's eyes: a negative int32 is a large code.
+		info.VersionCode = int64(uint32(v))
+	}
+	info.VersionName, _ = d.String(m, AttrVersionName)
+	if sdk := d.First("uses-sdk"); sdk != nil {
+		if v, ok := d.Int(sdk, AttrMinSdkVersion); ok {
+			info.MinSDK = int(v)
+		}
+		if v, ok := d.Int(sdk, AttrTargetSdkVersion); ok {
+			info.TargetSDK = int(v)
+			info.TargetSet = true
+		}
+	}
+	// Without its own target, an app targets its minimum, as Android reads it.
+	if !info.TargetSet {
+		info.TargetSDK = info.MinSDK
+	}
+	if app := d.First("application"); app != nil {
+		info.Label, _ = d.String(app, AttrLabel)
+		info.LabelRef, _ = d.Ref(app, AttrLabel)
+		info.IconRef, _ = d.Ref(app, AttrIcon)
+		info.RoundIcon, _ = d.Ref(app, AttrRoundIcon)
+		if v, ok := d.Int(app, AttrHasCode); ok {
+			info.HasCode = v != 0
+		}
+		if v, ok := d.Int(app, AttrExtractNativeLibs); ok {
+			b := v != 0
+			info.Extract = &b
+		}
+		for _, md := range d.Children(app, "meta-data") {
+			name, _ := d.String(md, AttrName)
+			value, ok := d.String(md, AttrValue)
+			// Only text values: numbers and references are not markers.
+			if name != "" && ok {
+				info.MetaData[name] = value
+			}
+		}
+	}
+	for _, p := range d.Elements("uses-permission") {
+		if name, ok := d.String(p, AttrName); ok {
+			info.Permissions = append(info.Permissions, name)
+		}
+	}
+	return info, nil
+}
+
+// SetTargetSDK sets android:targetSdkVersion, adding <uses-sdk> when the manifest has
+// none.
+func (d *Document) SetTargetSDK(v int) error {
+	sdk := d.First("uses-sdk")
+	if sdk == nil {
+		m := d.First("manifest")
+		if m == nil {
+			return errors.New("the manifest has no <manifest> element")
+		}
+		sdk = d.NewElement("uses-sdk")
+		if err := d.AddChild(m, sdk); err != nil {
+			return err
+		}
+	}
+	d.SetInt(sdk, AttrTargetSdkVersion, int32(v))
+	return nil
+}
+
+// AddMetaData adds <meta-data android:name android:value> as the first child of
+// <application>, or changes the value of one that has that name.
+func (d *Document) AddMetaData(name, value string) error {
+	app := d.First("application")
+	if app == nil {
+		return errors.New("the manifest has no <application> element")
+	}
+	for _, md := range d.Children(app, "meta-data") {
+		if n, _ := d.String(md, AttrName); n == name {
+			d.SetString(md, AttrValue, value)
+			return nil
+		}
+	}
+	md := d.NewElement("meta-data")
+	d.SetString(md, AttrName, name)
+	d.SetString(md, AttrValue, value)
+	return d.AddChild(app, md)
+}
+
+// AddProvider adds a content provider that is not exported, as the first child of
+// <application>, with an init order above everything else so it starts first. A
+// provider of that class already there is left as it is.
+func (d *Document) AddProvider(class, authority string, initOrder int32) error {
+	app := d.First("application")
+	if app == nil {
+		return errors.New("the manifest has no <application> element")
+	}
+	for _, p := range d.Children(app, "provider") {
+		if n, _ := d.String(p, AttrName); n == class {
+			return nil
+		}
+	}
+	p := d.NewElement("provider")
+	d.SetString(p, AttrName, class)
+	d.SetBool(p, AttrExported, false)
+	d.SetString(p, AttrAuthorities, authority)
+	d.SetInt(p, AttrInitOrder, initOrder)
+	return d.AddChild(app, p)
+}
