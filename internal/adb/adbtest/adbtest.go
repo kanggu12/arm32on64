@@ -84,6 +84,9 @@ func New(t *testing.T, rules ...Rule) *Fake {
 		t.Fatal(err)
 	}
 	f := &Fake{dir: t.TempDir(), Path: exe}
+	// The version arm32on64 checks first, after the test's own rules so that a test can
+	// give another.
+	rules = append(rules, Rule{Match: `^version$`, Out: "Android Debug Bridge version 1.0.41\nVersion 35.0.2-12147458\n"})
 	data, err := json.Marshal(rules)
 	if err != nil {
 		t.Fatal(err)

@@ -145,3 +145,29 @@ func TestContent(t *testing.T) {
 		t.Fatalf("query: %q %v", out, err)
 	}
 }
+
+// TestCheck takes a current adb, refuses an old one before its server is started, and lets
+// one that words its version differently through.
+func TestCheck(t *testing.T) {
+	for _, tc := range []struct {
+		out  string // what `adb version` prints
+		code int    // and its exit status
+		want string // in the error, "" for none
+	}{
+		{"Android Debug Bridge version 1.0.41\nVersion 35.0.2-12147458\n", 0, ""},
+		{"Android Debug Bridge version 1.0.39\nRevision debian\n", 0, ""},
+		{"Android Debug Bridge version 1.0.36\nRevision 1.0.36\n", 0, "adb 1.0.36 at "},
+		{"some other adb 2.0\n", 0, ""},
+		{"", 1, "does not run as adb"},
+	} {
+		c, f := client(t, adbtest.Rule{Match: `^version$`, Out: tc.out, Code: tc.code})
+		err := c.Check(context.Background())
+		if (tc.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: %v", tc.out, err)
+		}
+		// Only the version: nothing that would start a server.
+		if calls := f.Calls(); !reflect.DeepEqual(calls, []string{"version"}) {
+			t.Errorf("calls %q", calls)
+		}
+	}
+}

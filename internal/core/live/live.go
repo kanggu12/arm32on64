@@ -55,14 +55,19 @@ func New(o Options) *Service {
 // The service does everything core.Service asks.
 var _ core.Service = (*Service)(nil)
 
-// client returns the adb client, finding adb on first use.
-func (s *Service) client() (*adb.Client, error) {
+// client returns the adb client, finding adb and checking its version on first use.
+func (s *Service) client(ctx context.Context) (*adb.Client, error) {
 	// The interface may ask from several goroutines at once: adb is looked for once.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.adb == nil {
 		c, err := adb.Find()
 		if err != nil {
+			return nil, err
+		}
+		// Before any command that would start adb's server: an old adb would replace a
+		// newer server another program started.
+		if err := c.Check(ctx); err != nil {
 			return nil, err
 		}
 		s.adb = c
@@ -107,7 +112,7 @@ func (s *Service) key() (*sign.Key, error) {
 
 // Devices lists the devices adb sees.
 func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
-	c, err := s.client()
+	c, err := s.client(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +205,7 @@ func hostABI(d core.Device) (string, error) {
 
 // Install packs an app file and installs it with its expansion files.
 func (s *Service) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
-	c, err := s.client()
+	c, err := s.client(ctx)
 	if err != nil {
 		return core.InstallResult{}, err
 	}
@@ -409,7 +414,7 @@ func unpack(o apk.OBB, path string) error {
 
 // Start opens an app's launcher activity.
 func (s *Service) Start(ctx context.Context, serial, pkg string) error {
-	c, err := s.client()
+	c, err := s.client(ctx)
 	if err != nil {
 		return err
 	}

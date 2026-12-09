@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -28,10 +29,29 @@ type Client struct {
 	Path string // the adb binary
 }
 
-// ErrNoADB says adb was not found.
-var ErrNoADB = errors.New("adb was not found: install Android platform-tools and put adb on PATH, or set " + ADBEnv)
+// ErrNoADB says adb was not found; the error Find returns says how to install it here.
+var ErrNoADB = errors.New("adb was not found")
 
-// Find returns a client for $ARM32ON64_ADB, adb on PATH, or the SDK's adb.
+// PlatformToolsPage is where Google publishes adb for every system.
+const PlatformToolsPage = "https://developer.android.com/tools/releases/platform-tools"
+
+// noADB is ErrNoADB with the one command that installs adb on the system goos, and the
+// page for every other way.
+func noADB(goos string) error {
+	// Each system's own package manager, as its people install things.
+	install := map[string]string{
+		"linux":   "`sudo apt install adb` (Fedora: `sudo dnf install android-tools`)",
+		"darwin":  "`brew install --cask android-platform-tools`",
+		"windows": "`winget install Google.PlatformTools`",
+	}[goos]
+	if install == "" {
+		return fmt.Errorf("%w: get platform-tools from %s and put adb on PATH, or set %s to it", ErrNoADB, PlatformToolsPage, ADBEnv)
+	}
+	return fmt.Errorf("%w: install it with %s, or get platform-tools from %s and put adb on PATH", ErrNoADB, install, PlatformToolsPage)
+}
+
+// Find returns a client for $ARM32ON64_ADB, adb on PATH, or the adb of an SDK in one of
+// the places Android Studio and the package managers put it.
 func Find() (*Client, error) {
 	if p := os.Getenv(ADBEnv); p != "" {
 		return &Client{Path: p}, nil
@@ -39,20 +59,79 @@ func Find() (*Client, error) {
 	if p, err := exec.LookPath("adb"); err == nil {
 		return &Client{Path: p}, nil
 	}
-	home, _ := os.UserHomeDir()
-	for _, dir := range []string{os.Getenv("ANDROID_HOME"), os.Getenv("ANDROID_SDK_ROOT"),
-		filepath.Join(home, "Android", "Sdk"), filepath.Join(home, "android-sdk"), filepath.Join(home, "Library", "Android", "sdk")} {
-		if dir == "" {
-			continue
+	if p := findIn(sdkDirs(os.Getenv, runtime.GOOS)); p != "" {
+		return &Client{Path: p}, nil
+	}
+	return nil, noADB(runtime.GOOS)
+}
+
+// sdkDirs lists the folders adb may be in, when it is not on PATH: the SDK the variables
+// name, Android Studio's SDK on each system, and winget's folder of commands, which a
+// shell opened before the install does not have on its PATH yet.
+func sdkDirs(getenv func(string) string, goos string) []string {
+	home := getenv("HOME")
+	if goos == "windows" {
+		home = getenv("USERPROFILE")
+	}
+	var dirs []string
+	// The SDK the person named.
+	for _, v := range []string{"ANDROID_HOME", "ANDROID_SDK_ROOT"} {
+		if d := getenv(v); d != "" {
+			dirs = append(dirs, filepath.Join(d, "platform-tools"))
 		}
+	}
+	// Android Studio's SDK, where it puts it on Windows, and winget's links.
+	if local := getenv("LOCALAPPDATA"); local != "" {
+		dirs = append(dirs, filepath.Join(local, "Android", "Sdk", "platform-tools"),
+			filepath.Join(local, "Microsoft", "WinGet", "Links"))
+	}
+	// Android Studio's SDK on Linux and macOS, and a hand-made one.
+	if home != "" {
+		dirs = append(dirs, filepath.Join(home, "Android", "Sdk", "platform-tools"),
+			filepath.Join(home, "Library", "Android", "sdk", "platform-tools"),
+			filepath.Join(home, "android-sdk", "platform-tools"))
+	}
+	return dirs
+}
+
+// findIn returns the first adb in dirs, or "".
+func findIn(dirs []string) string {
+	for _, dir := range dirs {
 		for _, name := range []string{"adb", "adb.exe"} {
-			p := filepath.Join(dir, "platform-tools", name)
+			p := filepath.Join(dir, name)
 			if st, err := os.Stat(p); err == nil && !st.IsDir() {
-				return &Client{Path: p}, nil
+				return p
 			}
 		}
 	}
-	return nil, ErrNoADB
+	return ""
+}
+
+// MinVersion is the oldest adb arm32on64 works with: adb's own version, the last number
+// of "Android Debug Bridge version 1.0.N".
+const MinVersion = 39
+
+// versionLine finds adb's version in what `adb version` prints.
+var versionLine = regexp.MustCompile(`Android Debug Bridge version 1\.0\.(\d+)`)
+
+// Check runs `adb version` and refuses an adb too old for what arm32on64 asks of it. It
+// does not start adb's server: an adb that is too old would replace a newer one.
+func (c *Client) Check(ctx context.Context) error {
+	out, err := c.run(ctx, "", "version")
+	if err != nil {
+		// Not adb, or not one that runs here.
+		return fmt.Errorf("%s does not run as adb (%v): install adb again, or point %s at a working one", c.Path, err, ADBEnv)
+	}
+	m := versionLine.FindStringSubmatch(out)
+	// A build that words it differently is let through: the commands themselves will say.
+	if m == nil {
+		return nil
+	}
+	if n, _ := strconv.Atoi(m[1]); n < MinVersion {
+		return fmt.Errorf("adb 1.0.%d at %s is too old (arm32on64 needs 1.0.%d or newer): install a newer one from %s, or set %s to it",
+			n, c.Path, MinVersion, PlatformToolsPage, ADBEnv)
+	}
+	return nil
 }
 
 // run runs adb with args (after -s serial when serial is set) and returns its output.

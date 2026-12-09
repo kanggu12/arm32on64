@@ -43,7 +43,7 @@ func TestOBBProgressInBytes(t *testing.T) {
 			Out: "Row: 0 name=main.7.org.example.sample.obb, size=3145732\n"},
 	)
 	s := New(Options{})
-	c, err := s.client()
+	c, err := s.client(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

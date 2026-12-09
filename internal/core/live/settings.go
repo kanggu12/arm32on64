@@ -211,7 +211,7 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	}
 	// One order, so the commands are the same every time.
 	sort.Strings(keys)
-	c, err := s.client()
+	c, err := s.client(ctx)
 	if err != nil {
 		return err
 	}

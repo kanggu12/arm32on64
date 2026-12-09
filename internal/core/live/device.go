@@ -47,7 +47,7 @@ func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string
 
 // List finds the packed apps on a device and the settings each runs with.
 func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
-	c, err := s.client()
+	c, err := s.client(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +151,7 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 
 // Report collects an app's report folder, its runtime log lines and a summary into a zip.
 func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (string, error) {
-	c, err := s.client()
+	c, err := s.client(ctx)
 	if err != nil {
 		return "", err
 	}
