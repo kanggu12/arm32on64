@@ -93,3 +93,51 @@ func TestReleaseNotes(t *testing.T) {
 		}
 	}
 }
+
+// TestInstallers writes the installers for a release: each installs that release and shows
+// the commands that fetch it, and a version that could break out of the scripts' quotes is
+// refused.
+func TestInstallers(t *testing.T) {
+	dir := t.TempDir()
+	if out, code := script(t, nil, "installers.sh", "v1.2.3", dir); code != 0 {
+		t.Fatalf("installers.sh: %d %s", code, out)
+	}
+	for name, want := range map[string][]string{
+		"linux-installer.sh": {"\nrelease=\"v1.2.3\"\n",
+			"releases/download/v1.2.3/arm32on64-1.2.3-linux-installer.sh | sh"},
+		// The same script: it installs for the system it runs on.
+		"macos-installer.sh": {"\nrelease=\"v1.2.3\"\n",
+			"releases/download/v1.2.3/arm32on64-1.2.3-macos-installer.sh | sh"},
+		"windows-installer.ps1": {"\n  $release = 'v1.2.3'\n",
+			"releases/download/v1.2.3/arm32on64-1.2.3-windows-installer.ps1 | iex"},
+	} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range want {
+			if !strings.Contains(string(b), w) {
+				t.Errorf("%s has no %q", name, w)
+			}
+		}
+		// No placeholder left: a usage line with X.Y.Z fetches nothing.
+		if strings.Contains(string(b), "X.Y.Z") {
+			t.Errorf("%s still says X.Y.Z", name)
+		}
+	}
+	// The repository's own copies install the latest: their release lines are empty.
+	for name, line := range map[string]string{"install.sh": "\nrelease=\"\"\n", "install.ps1": "\n  $release = ''\n"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "scripts", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.ReplaceAll(string(b), "\r\n", "\n"), line) {
+			t.Errorf("scripts/%s has no empty release line %q", name, line)
+		}
+	}
+	for _, bad := range []string{"1.2.3", "v1.2.3'; rm -rf /", "v1.2.3\"", "vX"} {
+		if out, code := script(t, nil, "installers.sh", bad, t.TempDir()); code == 0 {
+			t.Errorf("installers.sh took %q: %s", bad, out)
+		}
+	}
+}
