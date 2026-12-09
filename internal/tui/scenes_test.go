@@ -91,7 +91,7 @@ var scenes = []scene{
 // translation lists its code: packing for it makes a test build.
 func withEmulator(s *testService) {
 	s.devices = []core.Device{{Serial: "emulator-5590", State: "device", Model: "sdk_gphone_x86_64", Android: "11", SDK: 30,
-		ABIs: []string{"x86_64", "x86", "arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true}}
+		ABIs: []string{"x86_64", "x86", "arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true, PackABI: "x86_64"}}
 }
 
 // sizes are the two sizes every scene is drawn at: the least terminal

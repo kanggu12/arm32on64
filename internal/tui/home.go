@@ -43,20 +43,9 @@ func deviceVerdict(d core.Device) (category, string, string) {
 	return catOff, d.State, "Not ready: " + d.State
 }
 
-// testBuild reports whether packing for the device makes an x86_64 test
-// build, as the service does for an emulator that lists x86_64 before
-// arm64-v8a.
-func testBuild(d core.Device) bool {
-	for _, abi := range d.ABIs {
-		switch abi {
-		case "arm64-v8a":
-			return false
-		case "x86_64":
-			return true
-		}
-	}
-	return false
-}
+// testBuild reports whether install packs a test build for the device, as
+// the service says: one for an emulator's x86_64, not a phone's arm64-v8a.
+func testBuild(d core.Device) bool { return d.PackABI != "" && d.PackABI != "arm64-v8a" }
 
 // abiBits is how wide an ABI's code is.
 func abiBits(abi string) string {
@@ -376,7 +365,7 @@ func (m model) deviceDetails(w int) [][]string {
 		return [][]string{title, append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Serial", d.Serial})...)}
 	}
 	if testBuild(d) {
-		title = append(title, fg(t.muted).Render(fit("An x86_64 emulator: packing makes a test build for it", w)))
+		title = append(title, fg(t.muted).Render(fit("An "+d.PackABI+" emulator: packing makes a test build for it", w)))
 	}
 	// The code the device runs, in its order, then the ARM code it does
 	// not: what a 64-bit-only phone lacks is what arm32on64 is for.

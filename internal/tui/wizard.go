@@ -942,7 +942,7 @@ func (m model) devicePage(w int) ([]string, []hit) {
 		cat, word, _ := deviceVerdict(d)
 		// An x86_64 emulator gets a test build: say so where it is chosen.
 		if testBuild(d) {
-			cat, word = catNeeds, "x86_64 test build"
+			cat, word = catNeeds, d.PackABI+" test build"
 		}
 		note := "  " + fg(t.muted).Render(fit("Android "+d.Android, 12)) + fg(t.cat[cat]).Render(word)
 		if !ready(d) {
