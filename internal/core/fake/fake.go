@@ -87,10 +87,10 @@ func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
 	return []core.Device{
 		// A recent phone, under a made-up name: its chip has no 32-bit mode, so abilist32 is empty.
 		{Serial: "R5CX10ABCDE", State: "device", Model: "Example Phone X9", Android: "17", SDK: 37,
-			ABIs: []string{"arm64-v8a"}, Supports32: false},
+			ABIs: []string{"arm64-v8a"}, Supports32: false, PackABI: "arm64-v8a"},
 		// An emulator of an older phone that still lists 32-bit ABIs.
 		{Serial: "emulator-5554", State: "device", Model: "sdk_gphone64_arm64", Android: "13", SDK: 33,
-			ABIs: []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true},
+			ABIs: []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true, PackABI: "arm64-v8a"},
 		// A phone on which USB debugging has not been allowed yet: adb knows nothing more of it.
 		{Serial: "0B3F2C7A19DE", State: "unauthorized"},
 	}, nil

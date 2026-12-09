@@ -40,7 +40,8 @@ func TestDevices(t *testing.T) {
 	}
 	want := []core.Device{
 		{Serial: "emulator-5554", State: "device", Model: "Example Phone", Android: "11", SDK: 30,
-			ABIs: []string{"x86_64", "x86", "arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true},
+			// An x86_64 emulator lists x86_64 first: install makes a test build for it.
+			ABIs: []string{"x86_64", "x86", "arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true, PackABI: "x86_64"},
 		{Serial: "0123456789ABCDEF", State: "unauthorized"},
 	}
 	if !reflect.DeepEqual(got, want) {

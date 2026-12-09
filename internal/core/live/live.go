@@ -162,14 +162,11 @@ func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (cor
 	return core.Device{}, fmt.Errorf("no device %s: `arm32on64 devices` lists the devices adb sees", serial)
 }
 
-// hostABI picks the 64-bit ABI to pack for: the device's first of arm64-v8a and x86_64.
-// An x86_64 emulator gets an x86_64 test build, which leaves the 32-bit folders out.
+// hostABI is the 64-bit ABI to pack for, the one Devices names (core.PackABIFor). An
+// x86_64 emulator gets an x86_64 test build, which leaves the 32-bit folders out.
 func hostABI(d core.Device) (string, error) {
-	// The device's own order: its first ABI is the one it prefers.
-	for _, abi := range d.ABIs {
-		if abi == "arm64-v8a" || abi == "x86_64" {
-			return abi, nil
-		}
+	if d.PackABI != "" {
+		return d.PackABI, nil
 	}
 	// A 32-bit phone runs the app's own code: the app needs nothing from arm32on64 there.
 	return "", fmt.Errorf("%s is a 32-bit device (it runs %s): install the original app on it as it is",

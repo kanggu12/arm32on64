@@ -18,9 +18,10 @@ func cmdDevices(g *globals) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "devices",
 		Short: "List the devices adb sees and what code they run",
-		Long: `devices lists the devices adb sees, with their model, Android version and the
-native code they run. A phone without 32-bit support is what packed apps are
-for; one with it runs them natively.`,
+		Long: `devices lists the devices adb sees, with their model, Android version, the
+native code they run and what install packs apps for there: arm64-v8a for a
+phone, x86_64 for an x86_64 emulator (a test build). A phone without 32-bit
+support is what packed apps are for; one with it runs them natively.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			devices, err := newService(g).Devices(cmd.Context())
@@ -41,18 +42,27 @@ for; one with it runs them natively.`,
 			}
 			// Columns, as adb devices and the other list commands print.
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "SERIAL\tSTATE\tMODEL\tANDROID\t32-BIT\tABIS")
+			fmt.Fprintln(tw, "SERIAL\tSTATE\tMODEL\tANDROID\t32-BIT\tPACKS FOR\tABIS")
 			for _, d := range devices {
 				// A device that is not ready told adb nothing about itself: dashes, not guesses.
-				android, bits := "-", "-"
+				android, bits, packs := "-", "-", "-"
 				if d.State == "device" {
+					// The service's own answer, so the table and the interface say the same.
+					switch d.PackABI {
+					case "x86_64":
+						packs = "x86_64 (test build)"
+					case "":
+						packs = "nothing (32-bit)"
+					default:
+						packs = d.PackABI
+					}
 					android = fmt.Sprintf("%s (SDK %d)", d.Android, d.SDK)
 					bits = "no"
 					if d.Supports32 {
 						bits = "yes"
 					}
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", d.Serial, d.State, orDash(d.Model), android, bits, orDash(strings.Join(d.ABIs, ",")))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.Serial, d.State, orDash(d.Model), android, bits, packs, orDash(strings.Join(d.ABIs, ",")))
 			}
 			return tw.Flush()
 		},

@@ -14,6 +14,20 @@ type Device struct {
 	SDK        int      `json:"sdk"`        // ro.build.version.sdk, which decides what an install needs
 	ABIs       []string `json:"abis"`       // ro.product.cpu.abilist, in the device's order of preference
 	Supports32 bool     `json:"supports32"` // true when ro.product.cpu.abilist32 is not empty: 32-bit code runs natively
+	PackABI    string   `json:"pack_abi"`   // what install packs for here: arm64-v8a, x86_64 (an emulator's test build), or "" (32-bit)
+}
+
+// PackABIFor is the 64-bit ABI install packs an app for on a device with these ABIs, in
+// the device's order of preference: the first of arm64-v8a and x86_64. An x86_64 emulator
+// lists x86_64 first and gets an x86_64 test build. "" is a device without either: a
+// 32-bit one, which runs the app's own code and needs nothing from arm32on64.
+func PackABIFor(abis []string) string {
+	for _, abi := range abis {
+		if abi == "arm64-v8a" || abi == "x86_64" {
+			return abi
+		}
+	}
+	return ""
 }
 
 // ApkInfo is what Inspect reads from an app file without changing it.

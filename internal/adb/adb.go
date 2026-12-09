@@ -221,6 +221,8 @@ func (c *Client) describe(ctx context.Context, d *core.Device) error {
 	d.SDK, _ = strconv.Atoi(strings.TrimSpace(lines[2]))
 	d.ABIs = splitList(lines[3])
 	d.Supports32 = len(splitList(lines[4])) > 0
+	// What install packs for here, by the one rule every part of arm32on64 uses.
+	d.PackABI = core.PackABIFor(d.ABIs)
 	return nil
 }
 
