@@ -26,10 +26,12 @@ var providerPattern = regexp.MustCompile(`([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_
 
 // packedPackages returns the packages on the device that have the bootstrap provider.
 func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string, error) {
+	// One call for the whole device, whatever the number of apps on it.
 	out, err := c.Shell(ctx, serial, "dumpsys package providers")
 	if err != nil {
 		return nil, err
 	}
+	// Each provider shows up twice (by class and by authority): each package once.
 	seen := map[string]bool{}
 	var pkgs []string
 	for _, m := range providerPattern.FindAllStringSubmatch(out, -1) {
@@ -38,6 +40,7 @@ func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string
 			pkgs = append(pkgs, m[1])
 		}
 	}
+	// Sorted, so that two lists of one device compare.
 	sort.Strings(pkgs)
 	return pkgs, nil
 }
@@ -48,6 +51,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 	if err != nil {
 		return nil, err
 	}
+	// A device that is not ready says why, before anything is asked of it.
 	if _, err := s.device(ctx, c, serial); err != nil {
 		return nil, err
 	}
@@ -55,6 +59,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 	if err != nil {
 		return nil, err
 	}
+	// Each app's own state: its version, its name, and its settings from every source.
 	var apps []core.InstalledApp
 	for _, pkg := range pkgs {
 		st, err := readState(ctx, c, serial, pkg)
@@ -72,6 +77,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 		}
 		apps = append(apps, app)
 	}
+	// By name, as a person looks for an app, without upper case first.
 	sort.Slice(apps, func(i, j int) bool { return strings.ToLower(apps[i].Label) < strings.ToLower(apps[j].Label) })
 	return apps, nil
 }
@@ -92,7 +98,9 @@ var emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z
 // scrub takes personal details out of report text: e-mail addresses and the device's
 // serial number.
 func scrub(text, serial string) string {
+	// Marked, not deleted: the reader still sees that something stood there.
 	text = emailPattern.ReplaceAllString(text, "<e-mail>")
+	// The serial is the device's own number, which can be traced to a person.
 	if serial != "" {
 		text = strings.ReplaceAll(text, serial, "<device>")
 	}
@@ -103,8 +111,10 @@ func scrub(text, serial string) string {
 // there are no reports. Android 11 and later keep the folder from the shell, so the files
 // come through the app's bootstrap provider; older Android takes a plain copy.
 func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (string, error) {
+	// The folder the files land in, named as on the device.
 	dir := filepath.Join(work, "arm32on64")
 	base := "content://" + pkg + bootstrap.AuthoritySuffix + "/report"
+	// The provider first: it works on every Android the app runs on.
 	files, err := providerFiles(ctx, c, serial, base)
 	if err == nil && len(files) > 0 {
 		for name := range files {
@@ -113,6 +123,7 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 			if rel, err := filepath.Rel(dir, local); err != nil || strings.HasPrefix(rel, "..") {
 				continue
 			}
+			// Private to this user until they choose to share the zip.
 			if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
 				return "", err
 			}
@@ -120,6 +131,7 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 			if err != nil {
 				return "", err
 			}
+			// exec-out: the bytes as they are, with no terminal to change line ends.
 			err = c.ExecOut(ctx, serial, "content read --uri "+base+"/"+name, f)
 			f.Close()
 			if err != nil {
@@ -128,9 +140,11 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 		}
 		return dir, nil
 	}
+	// Android 10 and older let the shell copy the folder itself.
 	if err := c.Pull(ctx, serial, reportDir(pkg), work); err == nil {
 		return dir, nil
 	}
+	// No reports yet is not a failure: the summary says so.
 	return "", nil
 }
 
@@ -144,14 +158,17 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	if err != nil {
 		return "", err
 	}
+	// The name goes into shell commands: only a package name is let through.
 	if err := adb.CheckPackage(pkg); err != nil {
 		return "", err
 	}
+	// A typo in the name says so, rather than giving an empty report.
 	if ok, err := c.Installed(ctx, serial, pkg); err != nil {
 		return "", err
 	} else if !ok {
 		return "", fmt.Errorf("%s is not installed on %s", pkg, serial)
 	}
+	// The pulled files only live until they are in the zip.
 	work, err := os.MkdirTemp("", "arm32on64-report-")
 	if err != nil {
 		return "", err
@@ -166,9 +183,12 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	if err != nil {
 		return "", err
 	}
+	// Only the runtime's and the bootstrap's own tags: other apps' lines are not ours to send.
+	// A failed read leaves the file empty; the rest of the report still helps.
 	logcat, _ := c.Shell(ctx, serial, "logcat -d -v threadtime -s arm32:V arm32on64:V")
 	facts := st.facts
 
+	// The summary: what someone reading a bug report asks first.
 	var sum strings.Builder
 	fmt.Fprintf(&sum, "arm32on64 report\n")
 	fmt.Fprintf(&sum, "made: %s by arm32on64 %s\n", time.Now().UTC().Format(time.RFC3339), s.opts.Version)
@@ -186,8 +206,10 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", err
 	}
+	// The package and the time in the name: several reports sit side by side and sort.
 	name := fmt.Sprintf("arm32on64-report-%s-%s.zip", pkg, time.Now().UTC().Format("20060102-150405"))
 	out := filepath.Join(outDir, name)
+	// A new file only, readable by this user: a report is shared on purpose, not by default.
 	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return "", err
@@ -201,6 +223,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		if err != nil {
 			return err
 		}
+		// Every file goes through scrub, the runtime's logs included.
 		_, err = w.Write([]byte(scrub(text, serial)))
 		return err
 	}
@@ -210,6 +233,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	if err := add("logcat.txt", logcat); err != nil {
 		return "", err
 	}
+	// The runtime's own files under logs/, with the folders they were in.
 	if pulled != "" {
 		err := filepath.WalkDir(pulled, func(p string, e fs.DirEntry, err error) error {
 			if err != nil || e.IsDir() {
@@ -226,6 +250,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 			return "", err
 		}
 	}
+	// Closing writes the zip's directory: without it the file cannot be opened.
 	if err := zw.Close(); err != nil {
 		return "", err
 	}
@@ -234,6 +259,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 
 // props lists the device properties that touch an app, by their names.
 func props(pkg string, st appState) map[string]string {
+	// Full names, as a developer typed them in setprop.
 	out := map[string]string{}
 	for k, v := range st.global {
 		out[propPrefix+k] = v
@@ -254,6 +280,7 @@ func orNone(s string) string {
 
 // settingsLine writes settings as "k=v, k=v", or "none".
 func settingsLine(s map[string]string) string {
+	// Sorted keys: two reports compare line by line.
 	keys := make([]string, 0, len(s))
 	for k := range s {
 		keys = append(keys, k)
