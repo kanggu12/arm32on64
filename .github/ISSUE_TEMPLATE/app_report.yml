@@ -1,0 +1,53 @@
+name: An app does not work once packed
+description: A packed app does not start, crashes, draws wrong, makes no sound or runs slowly.
+labels: [app]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Please do not link to the app or attach it, and leave out anything that says where to download it.
+        Its name and version are enough: the report says what the runtime saw.
+  - type: textarea
+    id: report
+    attributes:
+      label: The report
+      description: >-
+        Run `arm32on64 report PACKAGE` right after the problem, with the phone connected, and drop the zip it
+        writes here. It holds the runtime's logs and the app's log lines, with e-mail addresses and the
+        device's serial left out.
+      placeholder: Drop arm32on64-report-….zip here.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, and what happened instead. How far the app gets, and whether it happens every time.
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: The app and its version
+      placeholder: Example Game 2.3.1 (com.example.game)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: The phone and its Android version
+      placeholder: Pixel 9, Android 16
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "`arm32on64 --version`"
+      placeholder: arm32on64 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings tried
+      description: Settings you packed or set and what changed with them, for example `accuracy=exact`. `arm32on64 list` shows them.

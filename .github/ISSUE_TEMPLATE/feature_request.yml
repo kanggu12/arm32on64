@@ -1,0 +1,16 @@
+name: Feature request
+description: Something arm32on64 could do, or do differently.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and where arm32on64 gets in the way or falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How it could work. If it changes what packing does to an app, say how apps packed before keep working and updating.

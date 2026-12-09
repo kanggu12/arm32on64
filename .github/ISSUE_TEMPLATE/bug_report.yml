@@ -1,0 +1,33 @@
+name: Bug report
+description: arm32on64 itself fails or does not do what the docs say, on your computer or when it installs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For an app that installs but then does not work, use "An app does not work once packed" instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The command and its output
+      description: The command as you typed it and everything it printed. For the interface, the screen and the keys pressed.
+      render: text
+  - type: textarea
+    id: inspect
+    attributes:
+      label: "`arm32on64 inspect APP`"
+      description: For a problem with packing or installing an app, what inspect says about the app file. Do not link to or attach the app.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: arm32on64 0.1.0, Windows 11 (or macOS 15, Ubuntu 24.04), the phone and its Android version if one was connected
+    validations:
+      required: true
