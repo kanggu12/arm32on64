@@ -693,3 +693,13 @@ func (d *Document) Children(parent *Node, name string) []*Node {
 	}
 	return out
 }
+
+// ParseStringPool reads a string pool chunk on its own, as a resource table has one:
+// the strings, in order.
+func ParseStringPool(chunk []byte) ([]string, error) {
+	d := &Document{}
+	if err := d.parsePool(chunk); err != nil {
+		return nil, err
+	}
+	return d.Strings, nil
+}
