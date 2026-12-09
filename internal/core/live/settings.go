@@ -1,0 +1,254 @@
+package live
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/kanggu12/arm32on64/internal/adb"
+	"github.com/kanggu12/arm32on64/internal/bootstrap"
+	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
+)
+
+// propPrefix starts the system properties a developer may set to override a packed app's
+// settings: debug.arm32on64.<package>.<key> for one app, debug.arm32on64.<key> for every
+// app. The shell may set debug.* properties; they last until the device restarts. set
+// does not write them: it keeps settings in the app's own data, which lasts.
+const propPrefix = "debug.arm32on64."
+
+// settingsURI is where an app's bootstrap provider answers for its settings.
+func settingsURI(pkg string) string {
+	return "content://" + pkg + bootstrap.AuthoritySuffix + "/settings"
+}
+
+// appState is what is read of one packed app on a device.
+type appState struct {
+	versionName string            // the app's version, from the package manager
+	abi         string            // the ABI Android runs it with
+	label       string            // its name, from the provider
+	facts       pack.Facts        // what packed it, from the packed settings file's comments
+	packed      core.Settings     // the settings packing baked in
+	device      core.Settings     // the settings set on the device, kept in the app's data
+	global      map[string]string // debug.arm32on64.<key> properties, for every app
+	props       map[string]string // debug.arm32on64.<package>.<key> properties, for this app
+}
+
+// effective is what the runtime runs the app with, the last source winning: the packed
+// settings, the ones set on the device, then the properties for every app and for this one.
+func (st appState) effective() core.Settings {
+	out := core.Settings{}
+	for _, layer := range []map[string]string{st.packed, st.device, st.global, st.props} {
+		for k, v := range layer {
+			// Only the runtime's settings: a packing-only key in the packed file changes nothing.
+			if info, ok := core.Setting(k); ok && !info.Packing && v != "" {
+				out[k] = v
+			}
+		}
+	}
+	return out
+}
+
+// readState reads one packed app's version, its settings from every source, and its name.
+func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState, error) {
+	st := appState{packed: core.Settings{}, device: core.Settings{}, global: map[string]string{}, props: map[string]string{}}
+	if err := adb.CheckPackage(pkg); err != nil {
+		return st, err
+	}
+	out, err := c.Shell(ctx, serial, "dumpsys package "+pkg)
+	if err != nil {
+		return st, err
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		// The first of each: a package can list an older, hidden version after.
+		if v, ok := strings.CutPrefix(line, "versionName="); ok && st.versionName == "" {
+			st.versionName = v
+		}
+		if v, ok := strings.CutPrefix(line, "primaryCpuAbi="); ok && st.abi == "" {
+			st.abi = v
+		}
+	}
+	// The provider reads both settings files, which the shell may not read itself.
+	rows, err := providerRows(ctx, c, serial, settingsURI(pkg), "name", "value", "source")
+	if errors.Is(err, adb.ErrNoProvider) {
+		return st, providerFailed(pkg, err)
+	} else if err != nil {
+		return st, fmt.Errorf("reading the settings of %s: %w", pkg, err)
+	}
+	for _, r := range rows {
+		switch r["source"] {
+		case "about":
+			switch r["name"] {
+			case "label":
+				st.label = r["value"]
+			case "app":
+				st.facts.App = r["value"]
+			case "packer":
+				st.facts.Packer = r["value"]
+			case "runtime":
+				st.facts.Runtime = r["value"]
+			}
+		case "packed":
+			st.packed[r["name"]] = r["value"]
+		case "device":
+			st.device[r["name"]] = r["value"]
+		}
+	}
+	props, err := c.Shell(ctx, serial, "getprop")
+	if err != nil {
+		return st, err
+	}
+	// Lines of "[name]: [value]"; a property set to '' is no property.
+	for _, line := range strings.Split(strings.ReplaceAll(props, "\r", ""), "\n") {
+		name, value, ok := strings.Cut(strings.TrimSpace(line), "]: [")
+		name, isOurs := strings.CutPrefix(name, "["+propPrefix)
+		value = strings.TrimSuffix(value, "]")
+		if !ok || !isOurs || value == "" {
+			continue
+		}
+		if key, ok := strings.CutPrefix(name, pkg+"."); ok {
+			st.props[key] = value
+		} else if _, known := core.Setting(name); known {
+			// debug.arm32on64.<key>, not another app's debug.arm32on64.<package>.<key>.
+			st.global[name] = value
+		}
+	}
+	return st, nil
+}
+
+// providerRows runs a content query and returns its rows by column. Rows print as
+// "Row: 0 a=x, b=y, c=z": every column but the first is found from the end, so the first
+// column's value may hold ", " and so may the others but the last.
+func providerRows(ctx context.Context, c *adb.Client, serial, uri string, columns ...string) ([]map[string]string, error) {
+	out, err := c.Content(ctx, serial, "query --uri "+uri)
+	if err != nil {
+		return nil, err
+	}
+	var rows []map[string]string
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Row: ")
+		if !ok {
+			continue
+		}
+		// After the row number.
+		_, rest, _ = strings.Cut(rest, " ")
+		row := map[string]string{}
+		for i := len(columns) - 1; i >= 1; i-- {
+			j := strings.LastIndex(rest, ", "+columns[i]+"=")
+			if j < 0 {
+				break
+			}
+			row[columns[i]] = rest[j+len(columns[i])+3:]
+			rest = rest[:j]
+		}
+		v, ok := strings.CutPrefix(rest, columns[0]+"=")
+		if !ok || len(row) != len(columns)-1 {
+			continue
+		}
+		row[columns[0]] = v
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+// providerFailed puts a provider's failure in words a person can act on.
+func providerFailed(pkg string, err error) error {
+	if errors.Is(err, adb.ErrNoProvider) {
+		return fmt.Errorf("%s has no arm32on64 provider to keep settings: pack it and install it again", pkg)
+	}
+	return fmt.Errorf("%s did not take the settings: %w", pkg, err)
+}
+
+// Set changes a packed app's settings on a device. They are kept in the app's own data,
+// through its provider, so they last across restarts and go when the app is uninstalled;
+// the runtime reads them at the app's next start. "" puts a setting back to the packed value.
+func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
+	settings, err := settings.Validate()
+	if err != nil {
+		return err
+	}
+	if len(settings) == 0 {
+		return errors.New("no settings given: give key=value, such as framerate=60")
+	}
+	keys := make([]string, 0, len(settings))
+	for k := range settings {
+		if info, _ := core.Setting(k); info.Packing {
+			return fmt.Errorf("%s only applies when packing: pack and install the app again to change it", k)
+		}
+		keys = append(keys, k)
+	}
+	// One order, so the commands are the same every time.
+	sort.Strings(keys)
+	c, err := s.client()
+	if err != nil {
+		return err
+	}
+	if _, err := s.device(ctx, c, serial); err != nil {
+		return err
+	}
+	if err := adb.CheckPackage(pkg); err != nil {
+		return err
+	}
+	pkgs, err := packedPackages(ctx, c, serial)
+	if err != nil {
+		return err
+	}
+	if !contains(pkgs, pkg) {
+		if ok, _ := c.Installed(ctx, serial, pkg); ok {
+			return fmt.Errorf("%s on %s was not packed by arm32on64: pack it and install it again", pkg, serial)
+		}
+		return fmt.Errorf("%s is not installed on %s", pkg, serial)
+	}
+	uri := settingsURI(pkg)
+	var binds []string
+	for _, k := range keys {
+		if v := settings[k]; v != "" {
+			// Keys and values are checked words and numbers: nothing for the shell to read into.
+			binds = append(binds, "--bind "+k+":s:"+v)
+			continue
+		}
+		// Back to the packed value: the line goes from the app's file.
+		if _, err := c.Content(ctx, serial, "delete --uri "+uri+"/"+k); err != nil {
+			return providerFailed(pkg, err)
+		}
+	}
+	if len(binds) > 0 {
+		// All in one insert: the provider checks them all before it writes any.
+		if _, err := c.Content(ctx, serial, "insert --uri "+uri+" "+strings.Join(binds, " ")); err != nil {
+			return providerFailed(pkg, err)
+		}
+	}
+	// Read back: the app's own word on what it keeps.
+	st, err := readState(ctx, c, serial, pkg)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if st.device[k] != settings[k] {
+			return fmt.Errorf("%s did not keep %s: pack and install it again with this arm32on64", pkg, k)
+		}
+	}
+	// A property for this app and a key just set would hide it; set is the newer choice.
+	var unset []string
+	for _, k := range keys {
+		if _, ok := st.props[k]; ok {
+			unset = append(unset, fmt.Sprintf("setprop %s%s.%s ''", propPrefix, pkg, k))
+		}
+	}
+	if len(unset) > 0 {
+		if _, err := c.Shell(ctx, serial, strings.Join(unset, " && ")); err != nil {
+			return fmt.Errorf("removing the properties that hid the settings: %w", err)
+		}
+	}
+	// A property for every app is someone's choice for the whole device: it stays, and is named.
+	for _, k := range keys {
+		if v, ok := st.global[k]; ok {
+			return fmt.Errorf("%s is set, but the device property %s%s=%s goes over it for every app: "+
+				"remove it with adb shell setprop %s%s ''", k, propPrefix, k, v, propPrefix, k)
+		}
+	}
+	return nil
+}

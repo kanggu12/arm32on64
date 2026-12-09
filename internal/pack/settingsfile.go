@@ -26,7 +26,7 @@ type Facts struct {
 func SettingsFile(f Facts, s core.Settings) []byte {
 	var b bytes.Buffer
 	b.WriteString("# Settings of the arm32on64 runtime for this app, read when it starts.\n")
-	b.WriteString("# The system property debug.arm32on64.<package>.<key> overrides a line here.\n")
+	b.WriteString("# arm32on64 set changes them on a device without a new install.\n")
 	fmt.Fprintf(&b, "# app: %s\n", oneLine(f.App))
 	fmt.Fprintf(&b, "# packer: %s\n", oneLine(f.Packer))
 	fmt.Fprintf(&b, "# runtime: %s\n", oneLine(f.Runtime))

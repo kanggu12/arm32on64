@@ -11,7 +11,6 @@ import (
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/core"
-	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // TestMain lets this test binary play adb for the tests.
@@ -53,19 +52,34 @@ ContentProvider Authorities:
     primaryCpuAbi=armeabi-v7a
     versionName=1.0
 `
+	// A property for this app, another app's, and one for every app.
 	getpropOut = "[debug.arm32on64.org.example.app.framerate]: [30]\n[debug.arm32on64.org.example.other.hud]: [on]\n" +
-		"[ro.product.model]: [Example Phone]\n"
+		"[debug.arm32on64.accuracy]: [exact]\n[debug.arm32on64.org.example.app.pacing]: []\n[ro.product.model]: [Example Phone]\n"
+	// The provider's settings rows: what packed the app, its packed settings, and the ones set on the device.
+	appSettingsOut = "Row: 0 name=label, value=Example App, source=about\n" +
+		"Row: 1 name=app, value=Example App, source=about\n" +
+		"Row: 2 name=packer, value=0.1.0, source=about\n" +
+		"Row: 3 name=runtime, value=0.1.0, source=about\n" +
+		"Row: 4 name=hud, value=on, source=packed\n" +
+		"Row: 5 name=stats, value=on, source=device\n"
+	// An app Android runs as 32-bit code: no packed file in its library folder.
+	nativeSettingsOut = "Row: 0 name=label, value=Native Example, source=about\n"
+	// What the content tool prints on stderr when the provider refuses, with status 0.
+	refusedOut = "Error while accessing provider:org.example.app.arm32on64\n" +
+		"java.lang.IllegalArgumentException: framerate cannot be fast\n" +
+		"\tat android.os.Parcel.createExceptionOrNull(Parcel.java:2373)\n"
 )
 
-// deviceRules answer what List, Set and Report ask of the device.
-func deviceRules() []adbtest.Rule {
-	settings := string(pack.SettingsFile(pack.Facts{App: "Example App", Packer: "0.1.0", Runtime: "0.1.0"},
-		core.Settings{core.KeyHUD: "on"}))
+// deviceRules answer what List, Set and Report ask of the device, with the app's device
+// settings as given.
+func deviceRules(device string) []adbtest.Rule {
 	return append(adbtest.DeviceRules(),
 		adbtest.Rule{Match: `shell dumpsys package providers$`, Out: providersOut},
 		adbtest.Rule{Match: `shell dumpsys package org\.example\.app$`, Out: appOut},
 		adbtest.Rule{Match: `shell dumpsys package org\.example\.native$`, Out: nativeOut},
-		adbtest.Rule{Match: `shell cat '/data/app/~~AbCdEf==/org\.example\.app-GhIjKl==/lib/x86_64/libarm32on64-settings\.so'`, Out: settings},
+		adbtest.Rule{Match: `shell content query --uri content://org\.example\.app\.arm32on64/settings$`, Out: device},
+		adbtest.Rule{Match: `shell content query --uri content://org\.example\.native\.arm32on64/settings$`, Out: nativeSettingsOut},
+		adbtest.Rule{Match: `shell content (insert|delete) --uri content://org\.example\.app\.arm32on64/settings`},
 		adbtest.Rule{Match: `shell getprop$`, Out: getpropOut},
 		adbtest.Rule{Match: `shell pm path org\.example\.(app|native|plain)$`, Out: "package:/data/app/base.apk\n"},
 		adbtest.Rule{Match: `shell pm path`, Code: 1},
@@ -73,18 +87,19 @@ func deviceRules() []adbtest.Rule {
 	)
 }
 
-// TestList finds the packed apps by their provider and reads each one's settings: the
-// packed file with the device's properties over it.
+// TestList finds the packed apps by their provider and reads what each runs with: the
+// packed settings, the ones set on the device, then the properties for every app and for it.
 func TestList(t *testing.T) {
-	adbtest.New(t, deviceRules()...)
+	adbtest.New(t, deviceRules(appSettingsOut)...)
 	apps, err := New(Options{}).List(context.Background(), "emulator-5554")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []core.InstalledApp{
 		{Package: "org.example.app", Label: "Example App", VersionName: "2.1", RuntimeVersion: "0.1.0",
-			Settings: core.Settings{core.KeyHUD: "on", core.KeyFrameRate: "30"}},
-		{Package: "org.example.native", Label: "org.example.native", VersionName: "1.0", Settings: core.Settings{}},
+			Settings: core.Settings{core.KeyHUD: "on", core.KeyStats: "on", core.KeyAccuracy: "exact", core.KeyFrameRate: "30"}},
+		{Package: "org.example.native", Label: "Native Example", VersionName: "1.0",
+			Settings: core.Settings{core.KeyAccuracy: "exact"}},
 	}
 	if !reflect.DeepEqual(apps, want) {
 		t.Fatalf("list\n got %+v\nwant %+v", apps, want)
@@ -95,38 +110,83 @@ func TestList(t *testing.T) {
 	}
 }
 
-// TestSet writes the settings as properties of the app, and refuses what it cannot set.
+// TestSet keeps the settings in the app's data through its provider, in one insert, and
+// takes away this app's property that would hide one.
 func TestSet(t *testing.T) {
-	f := adbtest.New(t, deviceRules()...)
+	// What the provider lists after the insert.
+	after := appSettingsOut + "Row: 6 name=framerate, value=60, source=device\n"
+	f := adbtest.New(t, deviceRules(after)...)
 	s := New(Options{})
 	ctx := context.Background()
 	if err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60", core.KeyStats: "on"}); err != nil {
 		t.Fatal(err)
 	}
-	if !f.Called(`^-s emulator-5554 shell setprop debug\.arm32on64\.org\.example\.app\.framerate '60' && ` +
-		`setprop debug\.arm32on64\.org\.example\.app\.stats 'on'$`) {
+	for _, call := range []string{
+		`^-s emulator-5554 shell content insert --uri content://org\.example\.app\.arm32on64/settings --bind framerate:s:60 --bind stats:s:on$`,
+		// The property for this app went: set is the newer choice.
+		`^-s emulator-5554 shell setprop debug\.arm32on64\.org\.example\.app\.framerate ''$`,
+	} {
+		if !f.Called(call) {
+			t.Fatalf("no %s in %q", call, f.Calls())
+		}
+	}
+	if f.Called(`setprop debug\.arm32on64\.org\.example\.app\.(stats|pacing)`) {
+		t.Fatalf("a property that was not there was removed: %q", f.Calls())
+	}
+	// Back to the packed value: one delete.
+	f = adbtest.New(t, deviceRules(appSettingsOut)...)
+	if err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyHUD: ""}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.Called(`^-s emulator-5554 shell content delete --uri content://org\.example\.app\.arm32on64/settings/hud$`) {
 		t.Fatalf("calls %q", f.Calls())
 	}
+}
+
+// TestSetRefused names what set cannot do, in a sentence that says what to do instead.
+func TestSetRefused(t *testing.T) {
+	ctx := context.Background()
 	for _, c := range []struct {
 		pkg      string
 		settings core.Settings
+		device   string
 		want     string
 	}{
-		{"org.example.app", core.Settings{core.KeyRaiseTarget: "off"}, "only applies when packing"},
-		{"org.example.app", core.Settings{core.KeyFrameRate: "fast"}, "framerate"},
-		{"org.example.plain", core.Settings{core.KeyHUD: "on"}, "not packed"},
-		{"org.example.none", core.Settings{core.KeyHUD: "on"}, "not installed"},
+		{"org.example.app", core.Settings{core.KeyRaiseTarget: "off"}, appSettingsOut, "only applies when packing"},
+		{"org.example.app", core.Settings{core.KeyFrameRate: "fast"}, appSettingsOut, "framerate"},
+		{"org.example.plain", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "not packed"},
+		{"org.example.none", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "not installed"},
+		// An app packed before set kept settings in its data takes the insert and keeps nothing.
+		{"org.example.app", core.Settings{core.KeyHUD: "off"}, appSettingsOut, "pack and install it again"},
+		// A property for every app goes over what was set.
+		{"org.example.app", core.Settings{core.KeyAccuracy: "fast"},
+			appSettingsOut + "Row: 6 name=accuracy, value=fast, source=device\n", "debug.arm32on64.accuracy ''"},
 	} {
-		if err := s.Set(ctx, "emulator-5554", c.pkg, c.settings); err == nil || !strings.Contains(err.Error(), c.want) {
+		adbtest.New(t, deviceRules(c.device)...)
+		if err := New(Options{}).Set(ctx, "emulator-5554", c.pkg, c.settings); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s %v: %v", c.pkg, c.settings, err)
 		}
+	}
+	// The provider's own words when it refuses.
+	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`, Err: refusedOut}}, deviceRules(appSettingsOut)...)...)
+	err := New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
+	if err == nil || err.Error() != "org.example.app did not take the settings: framerate cannot be fast" {
+		t.Fatalf("refused: %v", err)
+	}
+	// An app whose provider is not there.
+	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`,
+		Err: "Error while accessing provider:org.example.app.arm32on64\njava.lang.IllegalStateException: Could not find provider: org.example.app.arm32on64\n"}},
+		deviceRules(appSettingsOut)...)...)
+	err = New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
+	if err == nil || !strings.Contains(err.Error(), "pack it and install it again") {
+		t.Fatalf("no provider: %v", err)
 	}
 }
 
 // TestReport reads the reports through the app's provider and leaves out e-mail
 // addresses and the device's serial.
 func TestReport(t *testing.T) {
-	f := adbtest.New(t, append(deviceRules(),
+	f := adbtest.New(t, append(deviceRules(appSettingsOut),
 		adbtest.Rule{Match: `shell content query --uri content://org\.example\.app\.arm32on64/report$`,
 			Out: "Row: 0 name=session-1.log, size=48\n"},
 		adbtest.Rule{Match: `exec-out content read --uri content://org\.example\.app\.arm32on64/report/session-1\.log$`,
@@ -157,7 +217,8 @@ func TestReport(t *testing.T) {
 		t.Fatalf("report log %q", got)
 	}
 	if !strings.Contains(files["summary.txt"], "app: org.example.app 2.1, packed by 0.1.0, runtime 0.1.0") ||
-		!strings.Contains(files["summary.txt"], "settings on the device: framerate=30") ||
+		!strings.Contains(files["summary.txt"], "settings set on the device: stats=on") ||
+		!strings.Contains(files["summary.txt"], "settings it runs with: accuracy=exact, framerate=30, hud=on, stats=on") ||
 		!strings.Contains(files["logcat.txt"], "all defaults") {
 		t.Fatalf("summary %q, logcat %q", files["summary.txt"], files["logcat.txt"])
 	}

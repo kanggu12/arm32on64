@@ -106,7 +106,8 @@ type Service interface {
 	Install(ctx context.Context, serial string, opts PackOptions, progress func(Step)) (InstallResult, error)
 	// List finds the packed apps installed on a device.
 	List(ctx context.Context, serial string) ([]InstalledApp, error)
-	// Set changes one packed app's settings on a device; they apply from its next start.
+	// Set changes one packed app's settings on a device; they apply from its next start and
+	// last until it is uninstalled.
 	Set(ctx context.Context, serial, pkg string, s Settings) error
 	// Report collects one packed app's logs, performance and hang dumps from a device into
 	// a zip in outDir, with names and account details left out, and returns its path.

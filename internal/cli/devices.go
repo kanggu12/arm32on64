@@ -152,7 +152,8 @@ func cmdList(g *globals) *cobra.Command {
 		Use:   "list",
 		Short: "List the packed apps on a device and their settings",
 		Long: `list finds the apps packed by arm32on64 on a device, with the settings each runs
-with: the packed ones, and those changed on the device with set over them.`,
+with: the packed ones, those changed on the device with set over them, and over
+both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := newService(g)
@@ -208,8 +209,8 @@ func cmdSet(g *globals) *cobra.Command {
 		Use:   "set PACKAGE KEY=VALUE...",
 		Short: "Change a packed app's settings on a device, without a new install",
 		Long: `set changes settings of a packed app on a device; they apply from the app's next
-start. KEY= with no value goes back to the packed setting. Changes made this way
-last until the device restarts; to keep them, pack the app with --set.`,
+start and are kept in the app's own data, so they last across restarts and updates
+until the app is uninstalled. KEY= with no value goes back to the packed setting.`,
 		Example: `  arm32on64 set org.example.game framerate=60 hud=on
   arm32on64 set org.example.game hud=`,
 		Args: func(cmd *cobra.Command, args []string) error {

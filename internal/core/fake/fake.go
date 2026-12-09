@@ -221,7 +221,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 
 // Set changes the settings of a packed app; an empty value goes back to the default.
 func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
-	// A planned failure stands for a refused setprop.
+	// A planned failure stands for an app that refused the settings.
 	if err := s.failed("Set"); err != nil {
 		return err
 	}

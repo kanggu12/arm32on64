@@ -2,7 +2,6 @@ package live
 
 import (
 	"archive/zip"
-	"bufio"
 	"context"
 	"fmt"
 	"io/fs"
@@ -16,13 +15,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
-	"github.com/kanggu12/arm32on64/internal/pack"
 )
-
-// propPrefix starts the system properties that override a packed app's settings:
-// debug.arm32on64.<package>.<key>. The shell may set debug.* properties; they last until
-// the device restarts.
-const propPrefix = "debug.arm32on64."
 
 // reportDir is the folder on the device the runtime writes an app's reports to.
 func reportDir(pkg string) string { return "/sdcard/Android/data/" + pkg + "/files/arm32on64" }
@@ -49,71 +42,6 @@ func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string
 	return pkgs, nil
 }
 
-// appState is what List reads of one packed app on a device.
-type appState struct {
-	versionName string            // the app's version
-	codePath    string            // the folder its APKs are in
-	abi         string            // the ABI Android runs it with
-	file        []byte            // its settings file, nil when the runtime does not run it
-	props       map[string]string // the device's settings for it, by key
-}
-
-// libFolder is the library folder name Android uses for an ABI under the code path.
-var libFolder = map[string]string{"arm64-v8a": "arm64", "x86_64": "x86_64", "armeabi-v7a": "arm", "armeabi": "arm", "x86": "x86"}
-
-// readState reads one packed app's version, settings file and device settings.
-func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState, error) {
-	st := appState{props: map[string]string{}}
-	if err := adb.CheckPackage(pkg); err != nil {
-		return st, err
-	}
-	out, err := c.Shell(ctx, serial, "dumpsys package "+pkg)
-	if err != nil {
-		return st, err
-	}
-	sc := bufio.NewScanner(strings.NewReader(out))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		// The first of each: a package can list an older, hidden version after.
-		if v, ok := strings.CutPrefix(line, "versionName="); ok && st.versionName == "" {
-			st.versionName = v
-		}
-		if v, ok := strings.CutPrefix(line, "codePath="); ok && st.codePath == "" {
-			st.codePath = v
-		}
-		if v, ok := strings.CutPrefix(line, "primaryCpuAbi="); ok && st.abi == "" {
-			st.abi = v
-		}
-	}
-	// The settings file is only where the runtime runs: in a 64-bit library folder.
-	if dir, ok := libFolder[st.abi]; ok && (st.abi == "arm64-v8a" || st.abi == "x86_64") && st.codePath != "" {
-		data, err := c.Shell(ctx, serial, "cat '"+st.codePath+"/lib/"+dir+"/"+pack.SettingsLib+"' 2>/dev/null")
-		if err == nil {
-			st.file = []byte(data)
-		}
-	}
-	props, err := c.Shell(ctx, serial, "getprop")
-	if err != nil {
-		return st, err
-	}
-	// Lines of "[name]: [value]".
-	prefix := "[" + propPrefix + pkg + "."
-	for _, line := range strings.Split(props, "\n") {
-		rest, ok := strings.CutPrefix(strings.TrimSpace(line), prefix)
-		if !ok {
-			continue
-		}
-		key, value, ok := strings.Cut(rest, "]: [")
-		if !ok {
-			continue
-		}
-		if v := strings.TrimSuffix(strings.TrimSpace(value), "]"); v != "" {
-			st.props[key] = v
-		}
-	}
-	return st, nil
-}
-
 // List finds the packed apps on a device and the settings each runs with.
 func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
 	c, err := s.client()
@@ -133,15 +61,12 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 		if err != nil {
 			return nil, err
 		}
-		facts, settings := pack.ParseSettingsFile(st.file)
-		// The device's settings over the packed ones.
-		for k, v := range st.props {
-			settings[k] = v
+		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
+			RuntimeVersion: st.facts.Packer, Settings: st.effective()}
+		// The name the packed file keeps, or the package, when the app had no name to give.
+		if app.Label == "" {
+			app.Label = st.facts.App
 		}
-		app := core.InstalledApp{Package: pkg, Label: facts.App, VersionName: st.versionName,
-			RuntimeVersion: facts.Packer, Settings: settings}
-		// Without the settings file the app runs its own 32-bit code natively: no label is
-		// known, and no runtime runs.
 		if app.Label == "" {
 			app.Label = pkg
 		}
@@ -149,60 +74,6 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 	}
 	sort.Slice(apps, func(i, j int) bool { return strings.ToLower(apps[i].Label) < strings.ToLower(apps[j].Label) })
 	return apps, nil
-}
-
-// Set changes a packed app's settings on a device through system properties. "" puts a
-// setting back to the packed value.
-func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
-	settings, err := settings.Validate()
-	if err != nil {
-		return err
-	}
-	for k := range settings {
-		if info, _ := core.Setting(k); info.Packing {
-			return fmt.Errorf("%s only applies when packing: pack and install the app again to change it", k)
-		}
-	}
-	if len(settings) == 0 {
-		return fmt.Errorf("no settings given: give key=value, such as framerate=60")
-	}
-	c, err := s.client()
-	if err != nil {
-		return err
-	}
-	if _, err := s.device(ctx, c, serial); err != nil {
-		return err
-	}
-	if err := adb.CheckPackage(pkg); err != nil {
-		return err
-	}
-	pkgs, err := packedPackages(ctx, c, serial)
-	if err != nil {
-		return err
-	}
-	if !contains(pkgs, pkg) {
-		if ok, _ := c.Installed(ctx, serial, pkg); ok {
-			return fmt.Errorf("%s on %s was not packed by arm32on64", pkg, serial)
-		}
-		return fmt.Errorf("%s is not installed on %s", pkg, serial)
-	}
-	keys := make([]string, 0, len(settings))
-	for k := range settings {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var cmd strings.Builder
-	for i, k := range keys {
-		if i > 0 {
-			cmd.WriteString(" && ")
-		}
-		// Keys and values were checked to be plain words and numbers; quoted all the same.
-		fmt.Fprintf(&cmd, "setprop %s%s.%s '%s'", propPrefix, pkg, k, settings[k])
-	}
-	if _, err := c.Shell(ctx, serial, cmd.String()); err != nil {
-		return fmt.Errorf("setting the properties: %w", err)
-	}
-	return nil
 }
 
 // contains reports whether list has s.
@@ -296,7 +167,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		return "", err
 	}
 	logcat, _ := c.Shell(ctx, serial, "logcat -d -v threadtime -s arm32:V arm32on64:V")
-	facts, settings := pack.ParseSettingsFile(st.file)
+	facts := st.facts
 
 	var sum strings.Builder
 	fmt.Fprintf(&sum, "arm32on64 report\n")
@@ -304,8 +175,10 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	fmt.Fprintf(&sum, "app: %s %s, packed by %s, runtime %s\n", pkg, st.versionName, orNone(facts.Packer), orNone(facts.Runtime))
 	fmt.Fprintf(&sum, "runs as: %s\n", orNone(st.abi))
 	fmt.Fprintf(&sum, "device: %s, Android %s (SDK %d), ABIs %s\n", d.Model, d.Android, d.SDK, strings.Join(d.ABIs, ","))
-	fmt.Fprintf(&sum, "settings packed: %s\n", settingsLine(settings))
-	fmt.Fprintf(&sum, "settings on the device: %s\n", settingsLine(st.props))
+	fmt.Fprintf(&sum, "settings packed: %s\n", settingsLine(st.packed))
+	fmt.Fprintf(&sum, "settings set on the device: %s\n", settingsLine(st.device))
+	fmt.Fprintf(&sum, "device properties: %s\n", settingsLine(props(pkg, st)))
+	fmt.Fprintf(&sum, "settings it runs with: %s\n", settingsLine(st.effective()))
 	if pulled == "" {
 		fmt.Fprintf(&sum, "report folder: none on the device (the app has not run with the runtime yet)\n")
 	}
@@ -357,6 +230,18 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		return "", err
 	}
 	return out, f.Close()
+}
+
+// props lists the device properties that touch an app, by their names.
+func props(pkg string, st appState) map[string]string {
+	out := map[string]string{}
+	for k, v := range st.global {
+		out[propPrefix+k] = v
+	}
+	for k, v := range st.props {
+		out[propPrefix+pkg+"."+k] = v
+	}
+	return out
 }
 
 // orNone says "none" for an empty string.
