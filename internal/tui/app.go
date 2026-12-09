@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"maps"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -22,11 +23,12 @@ type appPage struct {
 	report   string // the last report saved, this run
 }
 
-// appSettings are the settings an app's page offers: the Unity one only
-// where it is set, since an installed app does not say its engine.
-func appSettings(s core.Settings) []setting {
-	engine := ""
-	if v, ok := s[core.KeyUnityFPS]; ok && v != "" && v != "off" {
+// appSettings are the settings an app's page offers: the Unity one for a
+// Unity app, or, for one packed before its engine was kept, where it is
+// set.
+func appSettings(a core.InstalledApp) []setting {
+	engine := a.Engine
+	if v := a.Settings[core.KeyUnityFPS]; engine == "" && v != "" && v != "off" {
 		engine = "unity"
 	}
 	return shownSettings(false, engine)
@@ -47,7 +49,7 @@ func (m model) openApp() (tea.Model, tea.Cmd) {
 // pending are the settings changed on the page and not applied yet.
 func (p appPage) pending() core.Settings {
 	out := core.Settings{}
-	for _, c := range appSettings(p.settings) {
+	for _, c := range appSettings(p.app) {
 		if v := valueOf(p.settings, c); v != valueOf(p.app.Settings, c) {
 			// The default is set as no value, so the app follows the
 			// runtime's default from then on.
@@ -69,7 +71,7 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.ap.sheet = nil
 		}, func(m *model) { m.ap.sheet = nil })
 	}
-	list := appSettings(p.settings)
+	list := appSettings(p.app)
 	tw := m.appTilesWidth()
 	switch k.String() {
 	case "q":
@@ -229,7 +231,7 @@ func (m model) appBody() ([]string, []hit) {
 	p := m.ap
 	h := m.bodyHeight()
 	tw := m.appTilesWidth()
-	list := appSettings(p.settings)
+	list := appSettings(p.app)
 	n := len(p.pending())
 	title := bold(t.ink).Render("Settings")
 	if n > 0 {
@@ -237,10 +239,15 @@ func (m model) appBody() ([]string, []hit) {
 	}
 	left := []string{title, ""}
 	top := len(left)
-	left = append(left, t.tiles(list, p.settings, p.app.Settings, p.tile, tw, surface{t: t})...)
+	left = append(left, t.tiles(list, p.settings, p.app.Settings, p.app.Sources, p.tile, tw, surface{t: t})...)
 	if c := list[min(p.tile, len(list)-1)]; true {
 		left = append(left, "")
-		for _, l := range wrap(c.about, tw) {
+		about := c.about
+		// A property wins over what Apply saves: say so where it matters.
+		if p.app.Sources[c.key] == core.SourceProperty {
+			about += " " + propertyWords
+		}
+		for _, l := range wrap(about, tw) {
 			left = append(left, fg(t.muted).Render(l))
 		}
 	}
@@ -255,7 +262,12 @@ func (m model) appBody() ([]string, []hit) {
 	d, _ := m.deviceBySerial(p.serial)
 	if m.width < wide {
 		// Narrow: what the app is, in a line over the tiles.
-		about := fg(t.muted).Render(fit(fmt.Sprintf("%s %s %s %s packed with arm32on64 %s", p.app.Package, sep(), p.app.VersionName, sep(), p.app.RuntimeVersion), m.width-4))
+		parts := []string{p.app.Package, p.app.VersionName}
+		if e := engineWords(p.app.Engine); e != "" {
+			parts = append(parts, e)
+		}
+		parts = append(parts, "packed with arm32on64 "+p.app.RuntimeVersion)
+		about := fg(t.muted).Render(fit(strings.Join(parts, " "+sep()+" "), m.width-4))
 		out := []string{"  " + about, ""}
 		for _, l := range left {
 			out = append(out, "  "+l)
@@ -278,7 +290,7 @@ func (m model) appBody() ([]string, []hit) {
 	rw := m.width - lw - 1
 	right := [][]string{
 		{bold(t.ink).Render(p.app.Label), bold(t.brand).Render("Packed with arm32on64 " + p.app.RuntimeVersion)},
-		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, [2]string{"Package", p.app.Package}, [2]string{"Version", p.app.VersionName})...),
+		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, appFacts(p.app)...)...),
 		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)},
 			[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}, [2]string{"Serial", d.Serial})...),
 	}
@@ -323,4 +335,14 @@ func (m model) appHits() []hit {
 	}
 	_, hits := m.appBody()
 	return hits
+}
+
+// appFacts are what an installed app is: its package, its version and,
+// where it was kept when it was packed, its engine.
+func appFacts(a core.InstalledApp) [][2]string {
+	facts := [][2]string{{"Package", a.Package}, {"Version", a.VersionName}}
+	if e := engineWords(a.Engine); e != "" {
+		facts = append(facts, [2]string{"Engine", e})
+	}
+	return facts
 }

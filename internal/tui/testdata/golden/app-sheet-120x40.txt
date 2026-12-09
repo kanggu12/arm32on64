@@ -6,15 +6,15 @@
   ▌ Match the display            On                         │  App                                                      
                                                             │  Package  com.e   ▌ ● Match the display                   
     CPU accuracy                 Performance HUD            │  Version  2.4       ○ 30 fps                              
-    Exact •                      Off                        │                     ○ 60 fps                              
-                                                            │  Device             ○ 90 fps                              
-    Statistics                   Trace log                  │  Model    Examp     ○ 120 fps                             
-    Off                          Off                        │  Android  17 ·      ○ As the app sets                     
-                                                            │  Serial   R5CX1                                           
-  How often the app may draw a frame.                       │                                                           
+    Exact • packed               Off                        │  Engine   Nativ     ○ 60 fps                              
+                                                            │                     ○ 90 fps                              
+    Statistics                   Trace log                  │  Device             ○ 120 fps                             
+    Off                          Off                        │  Model    Examp     ○ As the app sets                     
+                                                            │  Android  17 ·                                            
+  How often the app may draw a frame.                       │  Serial   R5CX1                                           
+                                                            │                                                           
                                                             │  Report                                                   
                                                             │  None saved yet                                           
-                                                            │                                                           
                                                             │                                                           
                                                             │                                                           
                                                             │                                                           

@@ -3,18 +3,18 @@
   Settings                                                  │  Field Notes                                              
                                                             │  Packed with arm32on64 0.1.0                              
   ▌ Frame rate                   Frame pacing               │                                                           
-  ▌ 60 fps •                     On                         │  App                                                      
+  ▌ 60 fps • applied             On                         │  App                                                      
                                                             │  Package  com.example.fieldnotes                          
     CPU accuracy                 Performance HUD            │  Version  2.4                                             
-    Exact •                      Off                        │                                                           
-                                                            │  Device                                                   
-    Statistics                   Trace log                  │  Model    Example Phone X9                                
-    Off                          Off                        │  Android  17 · SDK 37                                     
-                                                            │  Serial   R5CX10ABCDE                                     
-  How often the app may draw a frame.                       │                                                           
+    Exact • packed               Off                        │  Engine   Native code                                     
+                                                            │                                                           
+    Statistics                   Trace log                  │  Device                                                   
+    Off                          Off                        │  Model    Example Phone X9                                
+                                                            │  Android  17 · SDK 37                                     
+  How often the app may draw a frame.                       │  Serial   R5CX10ABCDE                                     
+                                                            │                                                           
                                                             │  Report                                                   
                                                             │  None saved yet                                           
-                                                            │                                                           
                                                             │                                                           
                                                             │                                                           
                                                             │                                                           

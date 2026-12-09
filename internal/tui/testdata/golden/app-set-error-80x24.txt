@@ -1,6 +1,6 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
  ────────────────────────────────────────────────────────────────────────────── 
-  com.example.fieldnotes · 2.4 · packed with arm32on64 0.1.0                    
+  com.example.fieldnotes · 2.4 · Native code · packed with arm32on64 0.1.0      
                                                                                 
   Settings  1 change to apply                                                   
                                                                                 

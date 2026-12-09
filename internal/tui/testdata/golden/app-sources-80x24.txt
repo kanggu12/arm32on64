@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pixel Farm                         ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  net.example.pixelfarm · 3.0.1 · Cocos2d-x · packed with arm32on64 0.1.0       
+                                                                                
+  Settings                                                                      
+                                                                                
+    Frame rate                Frame pacing              CPU accuracy            
+    60 fps • applied          On                        Fast                    
+                                                                                
+  ▌ Performance HUD           Statistics                Trace log               
+  ▌ On • property             Off                       Off                     
+                                                                                
+  Frame rate and frame times drawn over the app. A system property sets it      
+  now, over what is applied here, until the device restarts.                    
+                                                                                
+  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help         

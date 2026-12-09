@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"time"
 
@@ -308,6 +309,19 @@ func (m model) gotDevices(msg devicesMsg) model {
 	m.app = min(m.app, max(0, len(m.appsOn())-1))
 	if len(m.appsOn()) == 0 {
 		m.focus = 0
+	}
+	// An open app's page with nothing waiting to be applied shows the
+	// device's own values again, and where each comes from: after Apply,
+	// a value a property still overrides shows as the property's.
+	if m.screen == scrApp && len(m.ap.pending()) == 0 {
+		for _, a := range m.apps[m.ap.serial] {
+			if a.Package == m.ap.app.Package {
+				m.ap.app, m.ap.settings = a, maps.Clone(a.Settings)
+				if m.ap.settings == nil {
+					m.ap.settings = core.Settings{}
+				}
+			}
+		}
 	}
 	return m
 }

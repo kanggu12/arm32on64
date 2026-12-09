@@ -174,15 +174,25 @@ func (g tileGrid) col(c int) (x, w int) {
 
 // tileState is how one tile stands.
 type tileState struct {
-	cursor  bool // the one the arrows are on
-	changed bool // differs from what is applied: waits for Apply
-	custom  bool // differs from the default
+	cursor  bool   // the one the arrows are on
+	changed bool   // differs from what is applied: waits for Apply
+	custom  bool   // differs from the default
+	from    string // where the device's value comes from: a core.Source, or "" for the default
 }
+
+// sourceWords are the quiet words beside a value that say where it comes
+// from: packed into the app, applied on the device since, or a system
+// property over both.
+var sourceWords = map[string]string{core.SourcePacked: "packed", core.SourceDevice: "applied", core.SourceProperty: "property"}
+
+// propertyWords say what a property means for a setting's tile.
+const propertyWords = "A system property sets it now, over what is applied here, until the device restarts."
 
 // tile draws one setting's tile in w cells, two rows on the raised
 // surface: its name, then its value. The tile under the cursor has the
 // brand's bar on its left; a value waiting to be applied is in the brand's
-// colour, with a dot.
+// colour, with a dot. Where the value comes from follows it, quieter,
+// when the tile has room.
 func (t theme) tileView(c setting, value string, w int, st tileState, bg color.Color) []string {
 	bar := " "
 	if st.cursor {
@@ -211,6 +221,10 @@ func (t theme) tileView(c setting, value string, w int, st tileState, bg color.C
 	if tail != "" {
 		val = trunc(val, inner-2) + " " + tail
 	}
+	// A value waiting to be applied comes from nowhere yet.
+	if word := sourceWords[st.from]; word != "" && !st.changed && lipgloss.Width(val)+1+len(word) <= inner {
+		val += " " + t.dim().Render(word)
+	}
 	row1 := bar + " " + fit(name, inner) + " "
 	row2 := bar + " " + fit(val, inner) + " "
 	return []string{highlight(row1, bg, w), highlight(row2, bg, w)}
@@ -218,9 +232,9 @@ func (t theme) tileView(c setting, value string, w int, st tileState, bg color.C
 
 // tiles draws the settings as a grid in w cells, cur the tile under the
 // cursor (-1 for none), with a blank row between two rows of tiles; each
-// line is exactly w cells. applied is what the app has now; s what is
-// shown.
-func (t theme) tiles(list []setting, s, applied core.Settings, cur, w int, bg surface) []string {
+// line is exactly w cells. applied is what the app has now, from where
+// each of its values comes from; s what is shown.
+func (t theme) tiles(list []setting, s, applied core.Settings, from map[string]string, cur, w int, bg surface) []string {
 	g := gridFor(len(list), w)
 	var out []string
 	for r := 0; r*g.cols < len(list); r++ {
@@ -244,7 +258,7 @@ func (t theme) tiles(list []setting, s, applied core.Settings, cur, w int, bg su
 				continue
 			}
 			v := valueOf(s, list[i])
-			st := tileState{cursor: i == cur, custom: v != list[i].def()}
+			st := tileState{cursor: i == cur, custom: v != list[i].def(), from: from[list[i].key]}
 			if applied != nil {
 				st.changed = v != valueOf(applied, list[i])
 			}

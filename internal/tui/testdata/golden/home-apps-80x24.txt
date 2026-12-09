@@ -16,8 +16,8 @@
   App                                                                           
   Package  com.example.fieldnotes                                               
   Version  2.4                                                                  
+  Engine   Native code                                                          
   Device   Example Phone X9                                                     
-                                                                                
                                                                                 
                                                                                 
                                                                                 

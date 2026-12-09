@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pixel Farm                                                                 ▪ Example Phone X9 
+ ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
+  Settings                                                  │  Pixel Farm                                               
+                                                            │  Packed with arm32on64 0.1.0                              
+    Frame rate                   Frame pacing               │                                                           
+    60 fps • applied             On                         │  App                                                      
+                                                            │  Package  net.example.pixelfarm                           
+    CPU accuracy               ▌ Performance HUD            │  Version  3.0.1                                           
+    Fast                       ▌ On • property              │  Engine   Cocos2d-x                                       
+                                                            │                                                           
+    Statistics                   Trace log                  │  Device                                                   
+    Off                          Off                        │  Model    Example Phone X9                                
+                                                            │  Android  17 · SDK 37                                     
+  Frame rate and frame times drawn over the app. A system   │  Serial   R5CX10ABCDE                                     
+  property sets it now, over what is applied here, until    │                                                           
+  the device restarts.                                      │  Report                                                   
+                                                            │  None saved yet                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                                                                                        
+  ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help                                                 

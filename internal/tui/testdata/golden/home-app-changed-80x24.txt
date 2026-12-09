@@ -16,8 +16,8 @@
   App                                                                           
   Package  net.example.pixelfarm                                                
   Version  3.0.1                                                                
+  Engine   Cocos2d-x                                                            
   Device   Example Phone X9                                                     
-                                                                                
                                                                                 
                                                                                 
                                                                                 

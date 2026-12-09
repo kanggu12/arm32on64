@@ -6,16 +6,16 @@
   ▪ 0B3F2C7A19DE          —        allow debugging          │  App                                                      
                                                             │  Package  net.example.pixelfarm                           
     PACKED APPS           VERSION   RUNTIME  SETTINGS       │  Version  3.0.1                                           
-  ▪ Field Notes           2.4       0.1.0    exact CPU      │  Device   Example Phone X9                                
-  ▪ Marble Run            1.8.2     0.1.0    defaults       │                                                           
-  ▪ Pixel Farm            3.0.1     0.1.0    60 fps · HUD   │  Settings                                                 
-                                                            │  Frame rate        60 fps •                               
+  ▪ Field Notes           2.4       0.1.0    exact CPU      │  Engine   Cocos2d-x                                       
+  ▪ Marble Run            1.8.2     0.1.0    defaults       │  Device   Example Phone X9                                
+  ▪ Pixel Farm            3.0.1     0.1.0    60 fps · HUD   │                                                           
+                                                            │  Settings                                                 
+                                                            │  Frame rate        60 fps • applied                       
                                                             │  Frame pacing      On                                     
                                                             │  CPU accuracy      Fast                                   
-                                                            │  Performance HUD   On •                                   
+                                                            │  Performance HUD   On • property                          
                                                             │  Statistics        Off                                    
                                                             │  Trace log         Off                                    
-                                                            │                                                           
                                                             │                                                           
                                                             │                                                           
                                                             │                                                           

@@ -1,6 +1,6 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
  ──────────────────────────────────────────────                                 
-  com.example.fieldnotes · 2.4 · packed with ar                                 
+  com.example.fieldnotes · 2.4 · Native code ·                                  
                                                   Frame rate                    
   Settings                                        How often the app may draw a  
                                                   frame.                        

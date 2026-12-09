@@ -74,6 +74,7 @@ var scenes = []scene{
 	}},
 	{name: "app", keys: "tab enter"},
 	{name: "app-sheet", keys: "tab enter enter"},
+	{name: "app-sources", keys: "tab down down enter right right right"},
 	{name: "app-pending", keys: "tab enter enter down down enter right down enter up enter"},
 	{name: "app-applied", keys: "tab enter enter down down enter a"},
 	{name: "app-leave", keys: "tab enter enter down down enter esc"},

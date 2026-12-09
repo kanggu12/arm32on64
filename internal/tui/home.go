@@ -414,22 +414,21 @@ func (m model) appDetails(w int) [][]string {
 	a := apps[min(m.app, len(apps)-1)]
 	d, _ := m.device()
 	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit("Packed with arm32on64 "+a.RuntimeVersion, w))}
-	app := append([]string{bold(t.ink).Render("App")}, m.facts(w,
-		[2]string{"Package", a.Package}, [2]string{"Version", a.VersionName}, [2]string{"Device", deviceName(d)})...)
+	app := append([]string{bold(t.ink).Render("App")}, m.facts(w, append(appFacts(a), [2]string{"Device", deviceName(d)})...)...)
 	set := []string{bold(t.ink).Render("Settings")}
 	nameW := 0
 	for _, c := range catalogue {
 		nameW = max(nameW, lipgloss.Width(c.name))
 	}
-	for _, c := range catalogue {
+	for _, c := range appSettings(a) {
 		v := valueOf(a.Settings, c)
-		// The Unity setting only where it is set; the packing one never.
-		if c.packOnly() || (c.unity && v == c.def()) {
-			continue
-		}
 		val := fg(t.muted).Render(c.valueWords(v))
 		if v != c.def() {
 			val = bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
+		}
+		// Where it comes from, quieter, when the column has room.
+		if word := sourceWords[a.Sources[c.key]]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
+			val += " " + t.dim().Render(word)
 		}
 		set = append(set, fg(t.muted).Render(padCells(c.name, nameW+2))+val)
 	}
