@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"compress/flate"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -122,5 +124,31 @@ func TestReadAllLimit(t *testing.T) {
 	r, _ := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	if _, err := ReadAll(r.File[0], 100); err == nil {
 		t.Fatal("want an error over the limit")
+	}
+}
+
+// TestAddFile streams a file in as a stored entry.
+func TestAddFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "big.bin")
+	data := bytes.Repeat([]byte("0123456789"), 100000)
+	if err := os.WriteFile(src, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w := NewWriter(&out, flate.DefaultCompression)
+	if err := w.AddFile("inner/big.bin", src); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadAll(r.File[0], 1<<30)
+	if err != nil || !bytes.Equal(got, data) || r.File[0].Method != Store {
+		t.Fatalf("read back: %v", err)
 	}
 }

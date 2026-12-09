@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"os"
 	"strings"
 	"unicode/utf8"
 )
@@ -172,6 +173,27 @@ func (w *Writer) Add(name string, data []byte, method uint16) error {
 	}
 	e.compressed = uint64(len(c))
 	return w.write(e, bytes.NewReader(c))
+}
+
+// AddFile writes a file as a stored entry, streaming it: the file is read once for its
+// CRC and once to copy it, so a file of any size never sits in memory.
+func (w *Writer) AddFile(name, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := crc32.New(w.crcTab)
+	size, err := io.Copy(h, f)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", path, err)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	e := entry{name: name, method: Store, modDate: dosEpoch, crc: h.Sum32(),
+		compressed: uint64(size), uncompressed: uint64(size)}
+	return w.write(e, f)
 }
 
 // write writes one entry's local header and data, aligned as Align says.
