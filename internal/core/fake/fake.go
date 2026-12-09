@@ -18,7 +18,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // Service is the made-up service. Its zero value is not ready: use New.
@@ -169,6 +171,42 @@ func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func
 			"signed with this computer's key",
 		},
 	}, nil
+}
+
+// Plan says what packing the made-up app would do, in the real packer's words and with its
+// limits: an app with 64-bit code is refused, the minimum SDK goes up to the bootstrap's,
+// and a target below the lowest every Android installs is raised unless raisetarget=off.
+func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPlan, error) {
+	info, err := s.Inspect(ctx, opts.Input)
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	if err := s.failed("Plan"); err != nil {
+		return core.PackPlan{}, err
+	}
+	abi := opts.HostABI
+	if abi == "" {
+		abi = "arm64-v8a"
+	}
+	if info.Has64 {
+		return core.PackPlan{}, fmt.Errorf("%s already has %s code: install it as it is", filepath.Base(opts.Input), abi)
+	}
+	plan := core.PackPlan{HostABI: abi, MinSDK: info.MinSDK, TargetSDK: info.TargetSDK,
+		Changes: []string{"added the runtime 0.1.0 for " + abi + ", carrying 2 32-bit libraries"}}
+	if plan.MinSDK < bootstrap.MinSDK {
+		plan.Changes = append(plan.Changes, fmt.Sprintf("minimum SDK %d raised to %d (the bootstrap needs Android 5)", plan.MinSDK, bootstrap.MinSDK))
+		plan.MinSDK = bootstrap.MinSDK
+		plan.TargetSDK = max(plan.TargetSDK, plan.MinSDK)
+	}
+	if info.TargetSDK < pack.MinTargetSDK && opts.Settings[core.KeyRaiseTarget] != "off" {
+		plan.Changes = append(plan.Changes, fmt.Sprintf("target SDK %d raised to %d, so that new Android installs it", info.TargetSDK, pack.MinTargetSDK))
+		plan.TargetSDK = pack.MinTargetSDK
+	}
+	if abi != "arm64-v8a" {
+		plan.Changes = append(plan.Changes, "left the 32-bit library folders out (a test build for "+abi+")")
+	}
+	plan.Changes = append(plan.Changes, "signed with the key 1f3a5c7e9b2d4f60")
+	return plan, nil
 }
 
 // Install packs, then goes through the install steps, and adds the app to the device.

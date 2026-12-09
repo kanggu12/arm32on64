@@ -14,6 +14,7 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 
 - `pack` writes a packed copy of an `.apk`, or of a bundle of split APKs (`.apks`, `.xapk`, `.apkm`) as an `.apks`; the
   runtime goes beside the app's own 32-bit libraries, so a phone that runs 32-bit code keeps running those.
+  `pack --dry-run` says what packing would change and writes nothing.
 - `install` packs for the device at hand and installs, with the app's expansion files; an update keeps the app's data.
 - `inspect` says what an app file is and whether it needs packing, without changing it.
 - `devices`, `list`, `start` and `report`: the devices adb sees, the packed apps on one with the settings each runs with,

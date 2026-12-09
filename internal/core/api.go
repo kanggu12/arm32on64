@@ -82,6 +82,14 @@ type PackResult struct {
 	Changes []string `json:"changes"` // one plain line per change made, such as "target SDK 22 raised to 24"
 }
 
+// PackPlan is what packing an app file would do, before anything is written.
+type PackPlan struct {
+	HostABI   string   `json:"host_abi"`   // what it is packed for: arm64-v8a, or x86_64 for an emulator's test build
+	MinSDK    int      `json:"min_sdk"`    // the packed app's minimum SDK
+	TargetSDK int      `json:"target_sdk"` // the packed app's target SDK
+	Changes   []string `json:"changes"`    // the lines Pack prints once it has packed, in the same words
+}
+
 // InstallResult describes an install on a device.
 type InstallResult struct {
 	Pack    PackResult `json:"pack"`           // what was packed and installed
@@ -116,6 +124,9 @@ type Service interface {
 	Inspect(ctx context.Context, path string) (ApkInfo, error)
 	// Pack writes a packed copy of an app file.
 	Pack(ctx context.Context, opts PackOptions, progress func(Step)) (PackResult, error)
+	// Plan says what Pack would do with the same options, and writes nothing. It refuses
+	// what Pack refuses; it makes no signing key.
+	Plan(ctx context.Context, opts PackOptions) (PackPlan, error)
 	// Install packs an app file and installs it on a device, expansion files included.
 	Install(ctx context.Context, serial string, opts PackOptions, progress func(Step)) (InstallResult, error)
 	// List finds the packed apps installed on a device.

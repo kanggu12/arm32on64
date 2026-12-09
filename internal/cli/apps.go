@@ -151,6 +151,7 @@ func (p *packFlags) options(input string) (core.PackOptions, error) {
 // cmdPack packs an app file.
 func cmdPack(g *globals) *cobra.Command {
 	var pf packFlags
+	var dryRun bool
 	c := &cobra.Command{
 		Use:   "pack FILE",
 		Short: "Write a packed copy of an app file",
@@ -158,14 +159,32 @@ func cmdPack(g *globals) *cobra.Command {
 run: the runtime goes into its 64-bit library folder beside the app's own 32-bit
 libraries, a target SDK too low for new Android is raised, and the app is signed
 with this computer's key (made on first use; see key). A bundle of split APKs
-gives an .apks file.`,
+gives an .apks file. --dry-run says what packing would change, and writes
+nothing.`,
 		Example: `  arm32on64 pack game.apk
-  arm32on64 pack game.xapk -o game-packed.apks --set framerate=60`,
+  arm32on64 pack game.xapk -o game-packed.apks --set framerate=60
+  arm32on64 pack game.apk --dry-run --host-abi x86_64`,
 		Args: exactArgs(1, "one app file"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts, err := pf.options(args[0])
 			if err != nil {
 				return err
+			}
+			// The plan, in the words pack prints once it has packed: what the interface shows.
+			if dryRun {
+				plan, err := newService(g).Plan(cmd.Context(), opts)
+				if err != nil {
+					return err
+				}
+				if g.jsonOut {
+					return printJSON(cmd.OutOrStdout(), plan)
+				}
+				w := cmd.OutOrStdout()
+				fmt.Fprintf(w, "packing %s for %s would make these changes (nothing was written):\n", args[0], plan.HostABI)
+				for _, ch := range plan.Changes {
+					fmt.Fprintf(w, "  %s\n", ch)
+				}
+				return nil
 			}
 			// Steps on stderr as they happen, the result on stdout at the end.
 			res, err := newService(g).Pack(cmd.Context(), opts, progress(cmd, g))
@@ -185,6 +204,7 @@ gives an .apks file.`,
 		},
 	}
 	pf.add(c, "the packed file; default: next to FILE, with -arm32on64 in its name")
+	c.Flags().BoolVar(&dryRun, "dry-run", false, "say what packing would change, and write nothing")
 	addJSON(c, g)
 	return c
 }

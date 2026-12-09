@@ -123,6 +123,27 @@ func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func
 	return res.PackResult, err
 }
 
+// Plan says what Pack would do, with the runtime and the key Pack would use; without a
+// key yet, it says one is made on the first pack rather than making it.
+func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPlan, error) {
+	b, err := s.bundle()
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	var k *sign.Key
+	p, err := s.keyPath()
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	// Loaded only when it is there: a plan changes nothing on the computer.
+	if _, err := os.Stat(p); err == nil {
+		if k, err = s.key(); err != nil {
+			return core.PackPlan{}, err
+		}
+	}
+	return pack.Preview(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version})
+}
+
 // pack packs with the runtime and key, keeping the signed APKs in workDir when given.
 func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func(core.Step), workDir string) (pack.Result, error) {
 	// The runtime first: a broken bundle is found before a key is made.

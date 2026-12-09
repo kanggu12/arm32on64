@@ -200,12 +200,7 @@ func Pack(ctx context.Context, o Options) (Result, error) {
 	}
 	o.step("Signing", int64(len(in.APKs)), int64(len(in.APKs)))
 
-	p.changes = append([]string{fmt.Sprintf("added the runtime %s for %s, carrying %d 32-bit %s",
-		o.Runtime.Version, o.HostABI, libCount, plural(libCount, "library", "libraries"))}, p.changes...)
-	if p.onlyHost {
-		p.changes = append(p.changes, "left the 32-bit library folders out (a test build for "+o.HostABI+")")
-	}
-	p.changes = append(p.changes, "signed with the key "+shortFingerprint(o.Key))
+	p.changes = p.summary(o, libCount)
 
 	o.step("Writing", 0, 0)
 	if err := writeOutput(in, signed, o.Output); err != nil {
@@ -234,6 +229,86 @@ func Pack(ctx context.Context, o Options) (Result, error) {
 		return Result{}, fmt.Errorf("the packed app cannot be read back: %w", err)
 	}
 	return res, nil
+}
+
+// summary is every change in words, in the order people read them: the runtime, the
+// manifest's changes, a test build's missing folders, and the key. Pack prints it after
+// packing and Preview before, in the same words.
+func (p *plan) summary(o Options, libCount int) []string {
+	out := []string{fmt.Sprintf("added the runtime %s for %s, carrying %d 32-bit %s",
+		o.Runtime.Version, o.HostABI, libCount, plural(libCount, "library", "libraries"))}
+	out = append(out, p.changes...)
+	if p.onlyHost {
+		out = append(out, "left the 32-bit library folders out (a test build for "+o.HostABI+")")
+	}
+	// No key yet: the first pack makes it, and Preview says so instead of making one.
+	if o.Key == nil {
+		return append(out, "signed with this computer's key, made on the first pack")
+	}
+	return append(out, "signed with the key "+shortFingerprint(o.Key))
+}
+
+// Preview says what Pack would do with the same options, and writes nothing: what the app
+// is packed for, its minimum and target SDK once packed, and the lines Pack would print.
+// It refuses what Pack refuses, with the same words. o.Key may be nil when there is no
+// key yet; o.Output is not used.
+func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
+	if o.HostABI == "" {
+		o.HostABI = "arm64-v8a"
+	}
+	settings, err := o.Settings.Validate()
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	if o.Runtime == nil {
+		return core.PackPlan{}, errors.New("packing needs a runtime")
+	}
+	in, err := apk.Open(o.Input)
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	defer in.Close()
+	p, err := newPlan(in, o.HostABI)
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	_, proxy, err := o.Runtime.HostFiles(o.HostABI)
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	base := in.Base()
+	if err := checkNativeStarts(base.Manifest, in.Info().Label, p.guestLibs(), proxy, o.Runtime.Version); err != nil {
+		return core.PackPlan{}, err
+	}
+	// The manifest's edits, made on the copy read into memory: the file stays as it is.
+	minSDK, err := p.editManifest(base.Manifest, settings, o.Version)
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	edited, err := base.Manifest.Info()
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return core.PackPlan{}, err
+	}
+	return core.PackPlan{HostABI: o.HostABI, MinSDK: minSDK, TargetSDK: edited.TargetSDK,
+		Changes: p.summary(o, p.guestCount())}, nil
+}
+
+// guestCount is how many 32-bit libraries packing carries: each lib*.so right in the
+// 32-bit folder of each APK, as writeAPK finds them.
+func (p *plan) guestCount() int {
+	dir := "lib/" + p.guestABI + "/"
+	n := 0
+	for _, a := range p.in.APKs {
+		for _, e := range a.Zip.File {
+			if strings.HasPrefix(e.Name, dir) && isLib(e.Name, dir) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // newPlan checks the app can be packed and decides where things go.
