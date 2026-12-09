@@ -58,6 +58,13 @@ func Find() (*Client, error) {
 // run runs adb with args (after -s serial when serial is set) and returns its output.
 // A failure's error carries what adb said.
 func (c *Client) run(ctx context.Context, serial string, args ...string) (string, error) {
+	out, _, err := c.runSplit(ctx, serial, args...)
+	return out, err
+}
+
+// runSplit is run, with what adb printed on stderr kept apart: some device tools report
+// failures there and still end with status 0.
+func (c *Client) runSplit(ctx context.Context, serial string, args ...string) (string, string, error) {
 	full := args
 	if serial != "" {
 		full = append([]string{"-s", serial}, args...)
@@ -66,17 +73,63 @@ func (c *Client) run(ctx context.Context, serial string, args ...string) (string
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
+	// Stopped by the person: say that, not what the killed adb printed.
 	if ctx.Err() != nil {
-		return out.String(), ctx.Err()
+		return out.String(), errOut.String(), ctx.Err()
 	}
 	if err != nil {
+		// adb's own words, from wherever it put them.
 		msg := strings.TrimSpace(errOut.String())
 		if msg == "" {
 			msg = strings.TrimSpace(out.String())
 		}
-		return out.String(), &Error{Args: args, Msg: msg, Err: err}
+		return out.String(), errOut.String(), &Error{Args: args, Msg: msg, Err: err}
 	}
-	return out.String(), nil
+	return out.String(), errOut.String(), nil
+}
+
+// ErrNoProvider says an app has no provider at the address asked: it was not packed by
+// arm32on64, or by one before the provider answered that question.
+var ErrNoProvider = errors.New("the app's arm32on64 provider is not there")
+
+// Content runs Android's content tool on the device (content query, insert, delete, ...)
+// and returns what it printed. The tool reports a provider's failure on stderr and ends
+// with status 0 all the same, so the failure is read from its words.
+func (c *Client) Content(ctx context.Context, serial, args string) (string, error) {
+	out, errOut, err := c.runSplit(ctx, serial, "shell", "content "+args)
+	if e := contentError(errOut + "\n" + out); e != nil {
+		return out, e
+	}
+	return out, err
+}
+
+// contentError finds the failure in what the content tool printed, or nil.
+func contentError(text string) error {
+	if strings.Contains(text, "Could not find provider") || strings.Contains(text, "Unknown authority") {
+		return ErrNoProvider
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		// "java.lang.IllegalArgumentException: framerate cannot be fast": the provider's own
+		// sentence; the stack lines after it start with "at ".
+		if _, msg, ok := strings.Cut(line, "Exception: "); ok && !strings.HasPrefix(line, "at ") {
+			return errors.New(strings.TrimSpace(msg))
+		}
+	}
+	if line, ok := firstWith(text, "Error while accessing provider"); ok {
+		return errors.New(line)
+	}
+	return nil
+}
+
+// firstWith returns the first line of text that holds a phrase.
+func firstWith(text, phrase string) (string, bool) {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, phrase) {
+			return strings.TrimSpace(line), true
+		}
+	}
+	return "", false
 }
 
 // Error is a failed adb command.

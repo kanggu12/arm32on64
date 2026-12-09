@@ -2,6 +2,7 @@ package adb_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"reflect"
 	"strings"
@@ -115,5 +116,31 @@ func TestExecIn(t *testing.T) {
 	}
 	if string(f.Stdin()) != data {
 		t.Fatalf("stdin %q", f.Stdin())
+	}
+}
+
+// TestContent reads a provider's failure from what the content tool printed on stderr,
+// since the tool ends with status 0 all the same.
+func TestContent(t *testing.T) {
+	c, _ := client(t,
+		adbtest.Rule{Match: `content insert --uri content://org\.example\.app\.arm32on64/settings`,
+			Err: "Error while accessing provider:org.example.app.arm32on64\n" +
+				"java.lang.IllegalArgumentException: framerate cannot be fast\n" +
+				"\tat android.database.DatabaseUtils.readExceptionFromParcel(DatabaseUtils.java:172)\n"},
+		adbtest.Rule{Match: `content query --uri content://org\.example\.none\.`,
+			Err: "Error while accessing provider:org.example.none.arm32on64\n" +
+				"java.lang.IllegalStateException: Could not find provider: org.example.none.arm32on64\n"},
+		adbtest.Rule{Match: `content query`, Out: "Row: 0 name=label, value=Example, source=about\n"},
+	)
+	ctx := context.Background()
+	if _, err := c.Content(ctx, "emulator-5554", "insert --uri content://org.example.app.arm32on64/settings --bind framerate:s:fast"); err == nil ||
+		err.Error() != "framerate cannot be fast" {
+		t.Fatalf("refused: %v", err)
+	}
+	if _, err := c.Content(ctx, "emulator-5554", "query --uri content://org.example.none.arm32on64/settings"); !errors.Is(err, adb.ErrNoProvider) {
+		t.Fatalf("no provider: %v", err)
+	}
+	if out, err := c.Content(ctx, "emulator-5554", "query --uri content://org.example.app.arm32on64/settings"); err != nil || !strings.HasPrefix(out, "Row: 0") {
+		t.Fatalf("query: %q %v", out, err)
 	}
 }

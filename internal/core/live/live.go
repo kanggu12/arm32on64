@@ -298,7 +298,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o ap
 
 // providerFiles lists files through the bootstrap provider's query: name to size.
 func providerFiles(ctx context.Context, c *adb.Client, serial, uri string) (map[string]int64, error) {
-	out, err := c.Shell(ctx, serial, "content query --uri "+uri)
+	out, err := c.Content(ctx, serial, "query --uri "+uri)
 	if err != nil {
 		return nil, err
 	}
@@ -324,16 +324,7 @@ func providerFiles(ctx context.Context, c *adb.Client, serial, uri string) (map[
 		}
 		files[rest[:i]] = n
 	}
-	if strings.Contains(out, "Exception") || strings.Contains(out, "Error while") {
-		return files, fmt.Errorf("%s", firstLine(out))
-	}
 	return files, nil
-}
-
-// firstLine is the first line of text.
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
-	return line
 }
 
 // unpack writes an expansion file from a bundle to a local file.
