@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,11 @@ import (
 // sh (Windows without Git's tools) skips.
 func script(t *testing.T, env []string, name string, args ...string) (string, int) {
 	t.Helper()
+	// The release scripts run on the Linux release runner and on the computers of people
+	// who install with them, never on Windows, which has its own installer.
+	if runtime.GOOS == "windows" {
+		t.Skip("the release scripts run on Linux and macOS")
+	}
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh to run the scripts with")
@@ -138,6 +144,38 @@ func TestInstallers(t *testing.T) {
 	for _, bad := range []string{"1.2.3", "v1.2.3'; rm -rf /", "v1.2.3\"", "vX"} {
 		if out, code := script(t, nil, "installers.sh", bad, t.TempDir()); code == 0 {
 			t.Errorf("installers.sh took %q: %s", bad, out)
+		}
+	}
+}
+
+// TestReleaseCheck lets a tag through only when it, the code's version and a dated section
+// of the changelog agree.
+func TestReleaseCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "CHANGELOG.md")
+	if err := os.WriteFile(path, []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		release, tag string
+		code         int
+		says         string
+	}{
+		{"1.10.0", "v1.10.0", 0, "agree"},
+		{"1.10.0", "v1.10.1", 1, "differ"},                // the tag is not the code's version
+		{"1.10.1", "v1.10.1", 1, "no dated section"},      // no notes for it yet
+		{"1.10.0", "1.10.0", 1, "not a release tag"},      // no v
+		{"1.10.0", "v1.10", 1, "not a release tag"},       // not X.Y.Z
+		{"1.2.0", "v1.2.0", 1, "saying what the release"}, // notes that open with a group
+		{"1.10.0", "", 0, "has its notes"},                // CI, released
+		{"1.11.0", "", 1, "neither"},                      // CI, next release with no notes anywhere
+	} {
+		args := []string{}
+		if c.tag != "" {
+			args = append(args, c.tag)
+		}
+		out, code := script(t, []string{"CHANGELOG=" + path, "RELEASE=" + c.release}, "release-check.sh", args...)
+		if code != c.code || !strings.Contains(out, c.says) {
+			t.Errorf("Release %s, tag %q: %d %q, want %d and %q", c.release, c.tag, code, out, c.code, c.says)
 		}
 	}
 }

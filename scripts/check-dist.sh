@@ -1,0 +1,116 @@
+#!/bin/sh
+# Check the files make dist wrote, as a person will receive them: the names, the checksums,
+# what each archive holds and with which modes, that each executable is built for the
+# system and processor its name says, and that the one for this machine runs: its
+# version, and with the test apps built (tests/apps/build.sh), inspect and pack.
+#
+#   scripts/check-dist.sh [X.Y.Z]   (default: version.Release)
+set -eu
+
+# Run from anywhere: the repository is the one this script is in.
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+version=${1:-$(sed -n 's/^const Release = "\([^"]*\)".*/\1/p' internal/version/version.go)}
+version=${version#v}
+dist=dist/release
+fails=0
+ok() { echo "ok   $*"; }
+bad() {
+  echo "FAIL $*"
+  fails=$((fails + 1))
+}
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+# Every name a release carries, all lowercase, the version without its v; nothing else.
+p=arm32on64-$version
+expected="$p-checksums.txt $p-linux-arm64.tar.gz $p-linux-installer.sh $p-linux-x64.tar.gz $p-macos-arm64.tar.gz
+$p-macos-installer.sh $p-macos-x64.tar.gz $p-windows-arm64.zip $p-windows-installer.ps1 $p-windows-x64.zip"
+have=$(cd "$dist" && for f in *; do printf '%s ' "$f"; done | sed 's/ $//')
+want=$(echo "$expected" | tr '\n' ' ' | tr -s ' ' | sed 's/ $//')
+if [ "$have" = "$want" ]; then ok "the release's ten files, named as installers and docs name them"; else bad "files: $have"; fi
+
+# The checksums cover every other file and match them.
+listed=$(awk '{ print $2 }' "$dist/$p-checksums.txt" | tr '\n' ' ' | sed 's/ $//')
+others=$(echo "$want" | tr ' ' '\n' | grep -v -- '-checksums\.txt$' | tr '\n' ' ' | sed 's/ $//')
+if [ "$listed" = "$others" ]; then ok "the checksums list every other file"; else bad "the checksums list: $listed"; fi
+if (cd "$dist" && sha256sum -c --quiet "$p-checksums.txt"); then ok "every file matches its checksum"; else bad "a checksum does not match"; fi
+
+# What each archive holds: one folder of its own name with the executable and the papers.
+papers="CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md runtime-notices/NOTICES.txt runtime-notices/android-NOTICE.html.gz"
+[ -f README.md ] && papers="$papers README.md"
+for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-arm64; do
+  name=$p-$target
+  exe=arm32on64
+  case "$target" in windows-*) exe=arm32on64.exe ;; esac
+  mkdir -p "$tmp/$target"
+  case "$target" in
+    windows-*)
+      unzip -q "$dist/$name.zip" -d "$tmp/$target"
+      listing=$(unzip -Z1 "$dist/$name.zip" | grep -v '/$' | LC_ALL=C sort)
+      ;;
+    *)
+      tar -xzf "$dist/$name.tar.gz" -C "$tmp/$target"
+      listing=$(tar -tzf "$dist/$name.tar.gz" | grep -v '/$' | LC_ALL=C sort)
+      # The executable stays executable however it was downloaded, and the files belong to no one in particular.
+      line=$(tar -tvzf "$dist/$name.tar.gz" "$name/$exe")
+      case "$line" in
+        "-rwxr-xr-x 0/0 "*) ok "$name: the executable is 755, owner 0/0" ;;
+        *) bad "$name: $line" ;;
+      esac
+      ;;
+  esac
+  wanted=$(for f in $exe $papers; do echo "$name/$f"; done | LC_ALL=C sort)
+  if [ "$listing" = "$wanted" ]; then ok "$name holds $name/ with the executable and the papers"; else bad "$name holds: $(echo "$listing" | tr '\n' ' ')"; fi
+  # Built for the system and processor the name says.
+  case "$target" in
+    linux-x64) pattern='ELF 64-bit LSB executable, x86-64, .*statically linked' ;;
+    linux-arm64) pattern='ELF 64-bit LSB executable, ARM aarch64, .*statically linked' ;;
+    macos-x64) pattern='Mach-O 64-bit x86_64 executable' ;;
+    macos-arm64) pattern='Mach-O 64-bit arm64 executable' ;;
+    windows-x64) pattern='PE32\+ executable \(console\) x86-64' ;;
+    windows-arm64) pattern='PE32\+ executable \(console\) Aarch64' ;;
+  esac
+  kind=$(file -b "$tmp/$target/$name/$exe")
+  if echo "$kind" | grep -Eq "$pattern"; then ok "$name: $kind"; else bad "$name: $kind"; fi
+done
+
+# The installers install this release.
+if grep -qx "release=\"v$version\"" "$dist/$p-linux-installer.sh" && cmp -s "$dist/$p-linux-installer.sh" "$dist/$p-macos-installer.sh"; then
+  ok "the Linux and macOS installers are one script, for v$version"
+else
+  bad "the Linux and macOS installers"
+fi
+if grep -qx "  \$release = 'v$version'" "$dist/$p-windows-installer.ps1"; then ok "the Windows installer is for v$version"; else bad "the Windows installer"; fi
+
+# The executable for this machine runs, and packs with the runtime built in.
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) here=linux-x64 ;;
+  Linux-aarch64) here=linux-arm64 ;;
+  Darwin-x86_64) here=macos-x64 ;;
+  Darwin-arm64) here=macos-arm64 ;;
+  *) here="" ;;
+esac
+if [ -n "$here" ]; then
+  bin=$tmp/$here/$p-$here/arm32on64
+  out=$("$bin" --version)
+  if [ "$out" = "arm32on64 $version" ]; then ok "$here runs: $out"; else bad "$here --version: $out"; fi
+  apk=build/test-apps/jni-test.apk
+  if [ -f "$apk" ]; then
+    if "$bin" inspect "$apk" | grep -q 'needs packing  *yes'; then ok "$here inspects a 32-bit app: it needs packing"; else bad "$here inspect"; fi
+    if ARM32ON64_KEY=$tmp/key.pem "$bin" pack "$apk" -o "$tmp/packed.apk" >/dev/null 2>&1 &&
+      "$bin" inspect "$tmp/packed.apk" | grep -q 'needs packing  *no: packed already'; then
+      ok "$here packs it with the runtime built in"
+    else
+      bad "$here pack"
+    fi
+  else
+    echo "skip inspect and pack: no $apk (tests/apps/build.sh)"
+  fi
+fi
+
+if [ "$fails" -gt 0 ]; then
+  echo "check-dist: $fails checks failed"
+  exit 1
+fi
+echo "check-dist: the files of $version are as they should be"
