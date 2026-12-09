@@ -289,3 +289,12 @@ func TestStoppingAPackCancelsIt(t *testing.T) {
 		t.Errorf("the page does not say it stopped:\n%s", ansi.Strip(m.render()))
 	}
 }
+
+// TestBackgroundGuess holds what COLORFGBG says of the background.
+func TestBackgroundGuess(t *testing.T) {
+	for v, dark := range map[string]bool{"": true, "15;0": true, "0;15": false, "0;7": false, "15;default;0": true, "junk": true} {
+		if got := guessDark(v); got != dark {
+			t.Errorf("COLORFGBG=%q: dark %v, want %v", v, got, dark)
+		}
+	}
+}

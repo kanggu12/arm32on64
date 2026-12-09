@@ -6,11 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
@@ -19,15 +19,29 @@ import (
 func Run(s core.Service) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// The background decides the colours until the terminal says it again.
-	dark := lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
-	m := newModel(ctx, s, osFS{}, dark)
+	// The colours start from what the environment says of the background;
+	// the terminal's own answer, asked for in Init, then decides. Asking
+	// here instead would read the keyboard for up to four seconds on a
+	// terminal that does not answer, and lose what is typed meanwhile.
+	m := newModel(ctx, s, osFS{}, guessDark(os.Getenv("COLORFGBG")))
 	m.open = openFolder
 	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	if errors.Is(err, tea.ErrProgramKilled) {
 		return nil
 	}
 	return err
+}
+
+// guessDark reads COLORFGBG, which some terminals set to their foreground
+// and background colours' numbers ("15;0"): a background of 7 or 9 to 15
+// is light. Without it the background is taken to be dark, as most are.
+func guessDark(colorfgbg string) bool {
+	parts := strings.Split(colorfgbg, ";")
+	bg, err := strconv.Atoi(parts[len(parts)-1])
+	if colorfgbg == "" || err != nil {
+		return true
+	}
+	return !(bg == 7 || (bg >= 9 && bg <= 15))
 }
 
 // openFolder shows a folder in the system's file manager, where there is a
