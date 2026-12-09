@@ -51,6 +51,10 @@ var scenes = []scene{
 	{name: "wiz-app", keys: "p enter"},
 	{name: "wiz-app-bundle", keys: "p down enter"},
 	{name: "wiz-app-has64", keys: "p down down enter"},
+	{name: "wiz-app-emulator", keys: "p enter", setup: withEmulator},
+	{name: "wiz-app-plan-error", keys: "p enter", setup: func(s *testService) {
+		s.Fail["Plan"] = "the runtime bundle has no runtime for arm64-v8a (it has x86_64)"
+	}},
 	{name: "wiz-inspect-error", keys: "p enter", setup: func(s *testService) {
 		s.Fail["Inspect"] = "the file is not an app: it has no AndroidManifest.xml"
 	}},

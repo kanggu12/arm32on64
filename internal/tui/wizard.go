@@ -9,9 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
-	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // wizStep is a page of the pack wizard.
@@ -40,10 +38,15 @@ type wizard struct {
 	hidden  int
 	sel     int
 
-	// The app page.
+	// The app page: the app, and what packing it would do with the device
+	// and the settings chosen, which planFor names.
 	path       string
 	inspecting bool
 	info       core.ApkInfo
+	planning   bool
+	planFor    string
+	plan       core.PackPlan
+	planErr    error
 
 	// The device page: an index into the devices, or len(devices) to only
 	// pack.
@@ -160,18 +163,63 @@ func (m model) inspect(path string) (model, tea.Cmd) {
 
 // gotInspect shows what the app is; a file that is not one goes back to the
 // file page, with a box that says why.
-func (m model) gotInspect(msg inspectMsg) model {
+func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
 	if msg.path != m.wiz.path {
-		return m
+		return m, nil
 	}
 	m.wiz.inspecting = false
 	if msg.err != nil {
 		m.wiz.step = wFile
 		m.dlg = errorBox("Could not read "+m.fs.paths().base(msg.path), msg.err)
-		return m
+		return m, nil
 	}
 	m.wiz.info = msg.info
-	m.wiz.tile = 0
+	m.wiz.tile, m.wiz.planFor = 0, ""
+	return m.replan()
+}
+
+// packOptions are the pack's options as the wizard stands: the app file,
+// every setting the settings page shows, and the device's build.
+func (m model) packOptions() core.PackOptions {
+	w := m.wiz
+	set := core.Settings{}
+	for _, c := range shownSettings(true, w.info.Engine) {
+		set[c.key] = valueOf(w.settings, c)
+	}
+	opts := core.PackOptions{Input: w.path, Settings: set}
+	// Only packing makes the phones' build, the service's own choice.
+	if w.pick < len(m.devices) {
+		opts.HostABI = m.devices[w.pick].PackABI
+	}
+	return opts
+}
+
+// replan asks the service what packing would do, when the app needs packing
+// and the choices it depends on changed since it last asked.
+func (m model) replan() (model, tea.Cmd) {
+	if _, _, packable := appVerdict(m.wiz.info); !packable {
+		return m, nil
+	}
+	opts := m.packOptions()
+	key := opts.Input + "|" + opts.HostABI + "|" + opts.Settings[core.KeyRaiseTarget]
+	if key == m.wiz.planFor {
+		return m, nil
+	}
+	m.wiz.planFor, m.wiz.planning = key, true
+	ctx, svc := m.ctx, m.svc
+	m, tick := m.animate()
+	return m, tea.Batch(func() tea.Msg {
+		plan, err := svc.Plan(ctx, opts)
+		return planMsg{key: key, plan: plan, err: err}
+	}, tick)
+}
+
+// gotPlan keeps what packing would do, if it answers the latest question.
+func (m model) gotPlan(msg planMsg) model {
+	if msg.key != m.wiz.planFor {
+		return m
+	}
+	m.wiz.planning, m.wiz.plan, m.wiz.planErr = false, msg.plan, msg.err
 	return m
 }
 
@@ -198,11 +246,7 @@ func (m model) startRun() (model, tea.Cmd) {
 		r.serial, r.device = m.devices[w.pick].Serial, deviceName(m.devices[w.pick])
 	}
 	// Every setting the page shows, so the packed app holds what was seen.
-	set := core.Settings{}
-	for _, c := range shownSettings(true, w.info.Engine) {
-		set[c.key] = valueOf(w.settings, c)
-	}
-	opts := core.PackOptions{Input: w.path, Settings: set}
+	opts := m.packOptions()
 	svc := m.svc
 	work := func() runDoneMsg {
 		if r.serial == "" {
@@ -336,7 +380,9 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				w.step = wSettings
 			}
 		case "backspace", "left", "shift+tab":
+			// The device chosen may change what packing does: ask again.
 			w.step = wApp
+			return m.replan()
 		}
 	case wSettings:
 		list := shownSettings(true, w.info.Engine)
@@ -858,15 +904,31 @@ func androidOf(sdk int) string {
 }
 
 // appPage is what the chosen app is: its icon beside its name, version
-// and verdict, then the facts packing goes by.
+// and verdict, the facts packing goes by, and what packing it would change,
+// in the packer's own words. On a short screen the icon gives way first.
 func (m model) appPage(w, h int) []string {
 	t := m.th
 	if m.wiz.inspecting {
 		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+m.fs.paths().base(m.wiz.path)))
 	}
 	info := m.wiz.info
-	cat, verdict, _ := appVerdict(info)
+	cat, verdict, packable := appVerdict(info)
+	rest := append([]string{""}, m.appFacts(w)...)
+	if packable {
+		rest = append(append(rest, ""), m.planLines(w)...)
+	}
 	icon := t.icon(info.IconPNG)
+	page := append(m.appTitle(w, icon, cat, verdict), rest...)
+	if len(page) > h && len(icon) > 0 {
+		page = append(m.appTitle(w, nil, cat, verdict), rest...)
+	}
+	return page
+}
+
+// appTitle is the app's name, package, version and verdict, beside its icon
+// when it has one.
+func (m model) appTitle(w int, icon []string, cat category, verdict string) []string {
+	t, info := m.th, m.wiz.info
 	tw := w
 	if len(icon) > 0 {
 		tw = w - iconPixels - 3
@@ -876,43 +938,36 @@ func (m model) appPage(w, h int) []string {
 	for _, l := range wrap(verdict, tw) {
 		text = append(text, bold(t.cat[cat]).Render(l))
 	}
-	var lines []string
-	if len(icon) > 0 {
-		for i := 0; i < max(len(icon), len(text)); i++ {
-			ic, tx := strings.Repeat(" ", iconPixels), ""
-			if i < len(icon) {
-				ic = icon[i]
-			}
-			if i < len(text) {
-				tx = text[i]
-			}
-			lines = append(lines, ic+"   "+tx)
-		}
-	} else {
-		lines = text
+	if len(icon) == 0 {
+		return text
 	}
+	var lines []string
+	for i := 0; i < max(len(icon), len(text)); i++ {
+		ic, tx := strings.Repeat(" ", iconPixels), ""
+		if i < len(icon) {
+			ic = icon[i]
+		}
+		if i < len(text) {
+			tx = text[i]
+		}
+		lines = append(lines, ic+"   "+tx)
+	}
+	return lines
+}
+
+// appFacts are the facts packing goes by: the app's code and engine, the
+// Android it runs on, packed once the plan says so, and its files.
+func (m model) appFacts(w int) []string {
+	info := m.wiz.info
 	code := strings.Join(info.ABIs, " "+sep()+" ")
 	if code == "" {
 		code = "none"
 	}
-	// What Android the packed app runs on, as packing will change it:
-	// the bootstrap's minimum, and a target new Android installs.
-	// An app with 64-bit code is not packed, and stays as it is.
 	minSDK, target := info.MinSDK, info.TargetSDK
-	if !info.Has64 {
-		minSDK, target = max(minSDK, bootstrap.MinSDK), max(target, bootstrap.MinSDK)
-		if info.TargetSDK < pack.MinTargetSDK && valueOf(m.wiz.settings, settingFor(core.KeyRaiseTarget)) != "off" {
-			target = pack.MinTargetSDK
-		}
+	if m.planReady() {
+		minSDK, target = m.wiz.plan.MinSDK, m.wiz.plan.TargetSDK
 	}
-	android := androidOf(minSDK) + " and later"
-	if minSDK != info.MinSDK {
-		android += " (was " + strings.TrimPrefix(androidOf(info.MinSDK), "Android ") + ")"
-	}
-	android += " " + sep() + fmt.Sprintf(" target SDK %d", info.TargetSDK)
-	if target != info.TargetSDK {
-		android += fmt.Sprintf(" → %d", target)
-	}
+	android := androidOf(minSDK) + " and later " + sep() + fmt.Sprintf(" target SDK %d", target)
 	files := plural(max(1, len(info.Splits)), "APK", "APKs")
 	if len(info.OBBs) > 0 {
 		files += " " + sep() + " " + plural(len(info.OBBs), "expansion file", "expansion files")
@@ -923,8 +978,43 @@ func (m model) appPage(w, h int) []string {
 		pairs = append(pairs, [2]string{"Engine", e})
 	}
 	pairs = append(pairs, [2]string{"Runs on", words(android)}, [2]string{"Files", files}, [2]string{"From", middle(m.tilde(m.wiz.path), w-12)})
-	lines = append(lines, "")
-	return append(lines, m.facts(w, pairs...)...)
+	return m.facts(w, pairs...)
+}
+
+// planReady reports whether the plan shown is for the choices made.
+func (m model) planReady() bool {
+	return !m.wiz.planning && m.wiz.planFor != "" && m.wiz.planErr == nil
+}
+
+// planLines are what packing would change, as the service says it will
+// once it has packed, or why it would not pack.
+func (m model) planLines(w int) []string {
+	t, wz := m.th, m.wiz
+	lines := []string{bold(t.ink).Render("What packing changes")}
+	switch {
+	case wz.planning:
+		return append(lines, m.spinner()+" "+fg(t.muted).Render("Working it out"))
+	case wz.planErr != nil:
+		for i, l := range wrap(sentence(wz.planErr), w-2) {
+			lead := fg(t.cat[catFail]).Render("✗") + " "
+			if i > 0 {
+				lead = "  "
+			}
+			lines = append(lines, lead+fg(t.ink).Render(l))
+		}
+		return lines
+	}
+	// The done page checks the same lines off once they are done.
+	for _, c := range wz.plan.Changes {
+		for i, l := range wrap(capital(c), w-2) {
+			lead := fg(t.faint).Render(block) + " "
+			if i > 0 {
+				lead = "  "
+			}
+			lines = append(lines, lead+fg(t.ink).Render(l))
+		}
+	}
+	return lines
 }
 
 // devicePage is where the app goes: each device with what it means for

@@ -100,6 +100,12 @@ type (
 		info core.ApkInfo
 		err  error
 	}
+	// planMsg is what packing would do, for the choices key names.
+	planMsg struct {
+		key  string
+		plan core.PackPlan
+		err  error
+	}
 	// progressMsg is how far a pack has gone; then, when set, is its end.
 	progressMsg struct {
 		run   *runState
@@ -162,7 +168,7 @@ func (m model) Init() tea.Cmd {
 
 // busy reports whether something runs, which the logo's tile moves for.
 func (m model) busy() bool {
-	return m.loading || m.wiz.inspecting || (m.wiz.run != nil && !m.wiz.run.ended) ||
+	return m.loading || m.wiz.inspecting || m.wiz.planning || (m.wiz.run != nil && !m.wiz.run.ended) ||
 		m.ap.working || m.key.working || m.key.loading
 }
 
@@ -241,7 +247,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case folderMsg:
 		return m.gotFolder(msg), nil
 	case inspectMsg:
-		return m.gotInspect(msg), nil
+		return m.gotInspect(msg)
+	case planMsg:
+		return m.gotPlan(msg), nil
 	case progressMsg:
 		return m.gotProgress(msg)
 	case setMsg:

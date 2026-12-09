@@ -397,3 +397,25 @@ func TestHomeIsATildeOnThisComputer(t *testing.T) {
 		t.Errorf("a neighbour of the home folder: %q", got)
 	}
 }
+
+// TestThePlanFollowsTheDevice holds the app page's plan: it is the
+// service's, for the device chosen, and asked again when the device changes.
+func TestThePlanFollowsTheDevice(t *testing.T) {
+	s := newTestService()
+	withEmulator(s)
+	m := press(start(s, 120, 40), "p", "enter")
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Left the 32-bit library folders out (a test build for x86_64)") {
+		t.Fatalf("the emulator's plan is not shown:\n%s", page)
+	}
+	// Only packing makes the phones' build: back on the app page, the plan says so.
+	m = press(m, "enter", "down", "backspace")
+	page := ansi.Strip(m.render())
+	if m.wiz.step != wApp || strings.Contains(page, "test build") || !strings.Contains(page, "runtime 0.1.0 for arm64-v8a") {
+		t.Errorf("after choosing only to pack, step %d:\n%s", m.wiz.step, page)
+	}
+	// The emulator again, packed for it.
+	press(m, "enter", "up", "enter", "p")
+	if s.packed.HostABI != "x86_64" || s.installedOn != "emulator-5590" {
+		t.Errorf("packed for %q on %q", s.packed.HostABI, s.installedOn)
+	}
+}
