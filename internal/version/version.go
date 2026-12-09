@@ -2,7 +2,14 @@
 // build from source reads the module's own build information.
 package version
 
-import "runtime/debug"
+import (
+	"regexp"
+	"runtime/debug"
+)
+
+// pseudo matches a Go pseudo-version, which go build stamps on a commit that is not a
+// release: v0.0.0-20261209115501-cbe9b0bbef22. It names no release.
+var pseudo = regexp.MustCompile(`[-.](0\.)?\d{14}-[0-9a-f]{12}(\+dirty)?$`)
 
 // Version is set at release build time:
 // -X github.com/kanggu12/arm32on64/internal/version.Version=0.1.0
@@ -14,7 +21,8 @@ func String() string {
 	if Version != "" {
 		return Version
 	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" &&
+		!pseudo.MatchString(info.Main.Version) {
 		return info.Main.Version
 	}
 	return "dev"
