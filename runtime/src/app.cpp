@@ -102,6 +102,7 @@ extern "C" __attribute__((visibility("default"))) jint arm32_proxy_onload(JavaVM
         gl_register();
         egl_register();
         android_register();
+        input_register();
         opensl_register();
         // Hang dumps with tracing, performance counters with stats.
         start_diagnostics(g.proc);

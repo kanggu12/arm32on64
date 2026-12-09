@@ -1,9 +1,9 @@
-// libandroid for the guest: assets, native windows, sensors, loopers, input events and the
-// configuration. Host objects are handles; buffers and strings the host returns are copied
-// into guest memory.
-// Every function here has a simple stub number (guest/libandroid.list marks none reentrant): it
-// runs inside the JIT callback and must not call guest code, so guest memory comes from fresh pages
-// or the bridges' arena, never from the guest's malloc.
+// libandroid for the guest: assets, native windows, sensors and the configuration (loopers and input
+// in input_bridge.cpp, the NativeActivity functions in native_activity.cpp). Host objects are
+// handles; buffers and strings the host returns are copied into guest memory.
+// Every function here has a simple stub number (guest/libandroid.list marks none of them
+// reentrant): it runs inside the JIT callback and must not call guest code, so guest memory comes
+// from fresh pages or the bridges' arena, never from the guest's malloc.
 #include "android_numbers.h"
 #include "gl_bridge.h"
 #include "jni_bridge.h"
@@ -12,8 +12,6 @@
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 #include <android/configuration.h>
-#include <android/input.h>
-#include <android/looper.h>
 #include <android/native_window_jni.h>
 #include <android/sensor.h>
 #include <climits>
@@ -225,6 +223,57 @@ std::uint64_t a_AConfiguration_getOrientation(Thread& t) {
     Words w{t};
     return static_cast<std::uint32_t>(AConfiguration_getOrientation(static_cast<AConfiguration*>(H(kConfiguration, w.u32()))));
 }
+// Every getter that answers with a number: (configuration) -> int32_t.
+#define CONFIG_I32(name)                                                                  \
+    std::uint64_t a_AConfiguration_##name(Thread& t) {                                   \
+        Words w{t};                                                                       \
+        return static_cast<std::uint32_t>(                                                \
+            AConfiguration_##name(static_cast<AConfiguration*>(H(kConfiguration, w.u32())))); \
+    }
+CONFIG_I32(getMcc)
+CONFIG_I32(getMnc)
+CONFIG_I32(getTouchscreen)
+CONFIG_I32(getKeyboard)
+CONFIG_I32(getNavigation)
+CONFIG_I32(getKeysHidden)
+CONFIG_I32(getNavHidden)
+CONFIG_I32(getSdkVersion)
+CONFIG_I32(getScreenSize)
+CONFIG_I32(getScreenLong)
+CONFIG_I32(getUiModeType)
+CONFIG_I32(getUiModeNight)
+CONFIG_I32(getScreenWidthDp)
+CONFIG_I32(getScreenHeightDp)
+CONFIG_I32(getSmallestScreenWidthDp)
+CONFIG_I32(getLayoutDirection)
+#undef CONFIG_I32
+// Comparisons of two or three configurations, read in order into locals.
+std::uint64_t a_AConfiguration_copy(Thread& t) {
+    Words w{t};
+    auto* out = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    auto* in = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    AConfiguration_copy(out, in);
+    return 0;
+}
+std::uint64_t a_AConfiguration_diff(Thread& t) {
+    Words w{t};
+    auto* a = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    auto* b = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    return static_cast<std::uint32_t>(AConfiguration_diff(a, b));
+}
+std::uint64_t a_AConfiguration_match(Thread& t) {
+    Words w{t};
+    auto* base = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    auto* requested = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    return static_cast<std::uint32_t>(AConfiguration_match(base, requested));
+}
+std::uint64_t a_AConfiguration_isBetterThan(Thread& t) {
+    Words w{t};
+    auto* base = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    auto* test = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    auto* requested = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    return static_cast<std::uint32_t>(AConfiguration_isBetterThan(base, test, requested));
+}
 // The host writes its two letters straight into the guest's buffer.
 std::uint64_t a_AConfiguration_getLanguage(Thread& t) {
     Words w{t};
@@ -237,39 +286,6 @@ std::uint64_t a_AConfiguration_getCountry(Thread& t) {
     auto* c = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
     AConfiguration_getCountry(c, ptr<char>(w.u32()));
     return 0;
-}
-
-// ---- input events (pointers the host handed out before)
-
-std::uint64_t a_AInputEvent_getType(Thread& t) {
-    Words w{t};
-    return static_cast<std::uint32_t>(AInputEvent_getType(static_cast<AInputEvent*>(H(kInputEvent, w.u32()))));
-}
-std::uint64_t a_AInputEvent_getDeviceId(Thread& t) {
-    Words w{t};
-    return static_cast<std::uint32_t>(AInputEvent_getDeviceId(static_cast<AInputEvent*>(H(kInputEvent, w.u32()))));
-}
-std::uint64_t a_AKeyEvent_getAction(Thread& t) {
-    Words w{t};
-    return static_cast<std::uint32_t>(AKeyEvent_getAction(static_cast<AInputEvent*>(H(kInputEvent, w.u32()))));
-}
-std::uint64_t a_AKeyEvent_getKeyCode(Thread& t) {
-    Words w{t};
-    return static_cast<std::uint32_t>(AKeyEvent_getKeyCode(static_cast<AInputEvent*>(H(kInputEvent, w.u32()))));
-}
-std::uint64_t a_AKeyEvent_getMetaState(Thread& t) {
-    Words w{t};
-    return static_cast<std::uint32_t>(AKeyEvent_getMetaState(static_cast<AInputEvent*>(H(kInputEvent, w.u32()))));
-}
-
-// ---- loopers
-
-// The table gives the same pointer the same handle: a thread that asks again gets the handle it got
-// before.
-std::uint64_t a_ALooper_forThread(Thread&) { return PUT(kLooper, ALooper_forThread()); }
-std::uint64_t a_ALooper_prepare(Thread& t) {
-    Words w{t};
-    return PUT(kLooper, ALooper_prepare(static_cast<int>(w.u32())));
 }
 
 // ---- native windows
@@ -301,6 +317,10 @@ std::uint64_t a_ANativeWindow_getWidth(Thread& t) {
 std::uint64_t a_ANativeWindow_getHeight(Thread& t) {
     Words w{t};
     return static_cast<std::uint32_t>(ANativeWindow_getHeight(static_cast<ANativeWindow*>(H(kWindow, w.u32()))));
+}
+std::uint64_t a_ANativeWindow_getFormat(Thread& t) {
+    Words w{t};
+    return static_cast<std::uint32_t>(ANativeWindow_getFormat(static_cast<ANativeWindow*>(H(kWindow, w.u32()))));
 }
 std::uint64_t a_ANativeWindow_setBuffersGeometry(Thread& t) {
     Words w{t};
@@ -442,18 +462,32 @@ void android_register() {
     R(AConfiguration_getOrientation);
     R(AConfiguration_getLanguage);
     R(AConfiguration_getCountry);
-    R(AInputEvent_getType);
-    R(AInputEvent_getDeviceId);
-    R(AKeyEvent_getAction);
-    R(AKeyEvent_getKeyCode);
-    R(AKeyEvent_getMetaState);
-    R(ALooper_forThread);
-    R(ALooper_prepare);
+    R(AConfiguration_getMcc);
+    R(AConfiguration_getMnc);
+    R(AConfiguration_getTouchscreen);
+    R(AConfiguration_getKeyboard);
+    R(AConfiguration_getNavigation);
+    R(AConfiguration_getKeysHidden);
+    R(AConfiguration_getNavHidden);
+    R(AConfiguration_getSdkVersion);
+    R(AConfiguration_getScreenSize);
+    R(AConfiguration_getScreenLong);
+    R(AConfiguration_getUiModeType);
+    R(AConfiguration_getUiModeNight);
+    R(AConfiguration_getScreenWidthDp);
+    R(AConfiguration_getScreenHeightDp);
+    R(AConfiguration_getSmallestScreenWidthDp);
+    R(AConfiguration_getLayoutDirection);
+    R(AConfiguration_copy);
+    R(AConfiguration_diff);
+    R(AConfiguration_match);
+    R(AConfiguration_isBetterThan);
     R(ANativeWindow_fromSurface);
     R(ANativeWindow_acquire);
     R(ANativeWindow_release);
     R(ANativeWindow_getWidth);
     R(ANativeWindow_getHeight);
+    R(ANativeWindow_getFormat);
     R(ANativeWindow_setBuffersGeometry);
     R(ASensorManager_getInstance);
     R(ASensorManager_getSensorList);

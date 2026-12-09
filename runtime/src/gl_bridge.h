@@ -56,7 +56,7 @@ gaddr arena_strdup(const char* s);
 enum class HandleKind : std::uint8_t {
     kAny,  // get() only: whatever the handle stands for
     kEglDisplay, kEglConfig, kEglContext, kEglSurface, kEglImage, kEglSync, kGlSync,
-    kWindow, kAssetManager, kAsset, kAssetDir, kConfiguration, kInputEvent, kLooper,
+    kWindow, kAssetManager, kAsset, kAssetDir, kConfiguration, kInputEvent, kInputQueue, kLooper,
     kSensorManager, kSensor, kSensorQueue,
     kCount
 };
@@ -110,6 +110,7 @@ ARM32_GL_SPECIALS(ARM32_DECLARE)
 // Registration of the hand-written bridges.
 void egl_register();
 void android_register();
+void input_register();
 void opensl_register();
 
 }  // namespace arm32
