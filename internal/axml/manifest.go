@@ -88,7 +88,13 @@ func (d *Document) Info() (Info, error) {
 
 // SetTargetSDK sets android:targetSdkVersion, adding <uses-sdk> when the manifest has
 // none.
-func (d *Document) SetTargetSDK(v int) error {
+func (d *Document) SetTargetSDK(v int) error { return d.setUsesSDK(AttrTargetSdkVersion, v) }
+
+// SetMinSDK sets android:minSdkVersion, adding <uses-sdk> when the manifest has none.
+func (d *Document) SetMinSDK(v int) error { return d.setUsesSDK(AttrMinSdkVersion, v) }
+
+// setUsesSDK sets one attribute of <uses-sdk>, adding the element when it is missing.
+func (d *Document) setUsesSDK(id uint32, v int) error {
 	sdk := d.First("uses-sdk")
 	if sdk == nil {
 		m := d.First("manifest")
@@ -100,7 +106,7 @@ func (d *Document) SetTargetSDK(v int) error {
 			return err
 		}
 	}
-	d.SetInt(sdk, AttrTargetSdkVersion, int32(v))
+	d.SetInt(sdk, id, int32(v))
 	return nil
 }
 

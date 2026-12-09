@@ -43,9 +43,11 @@ type APK struct {
 
 // OBB is one expansion file that comes with the app.
 type OBB struct {
-	Name string                        // its file name, such as main.12.org.example.app.obb
-	Size int64                         // its size in bytes
-	Open func() (io.ReadCloser, error) // reads it
+	Name  string                        // its file name, such as main.12.org.example.app.obb
+	Size  int64                         // its size in bytes
+	Open  func() (io.ReadCloser, error) // reads it
+	Entry *zip.File                     // its entry, when it is inside a bundle
+	Path  string                        // its file, when it lies next to a plain APK
 }
 
 // Input is an opened app file.
@@ -190,7 +192,7 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		switch {
 		case strings.HasSuffix(lower, ".obb"):
 			e := e
-			in.OBBs = append(in.OBBs, OBB{Name: path.Base(e.Name), Size: int64(e.UncompressedSize64), Open: e.Open})
+			in.OBBs = append(in.OBBs, OBB{Name: path.Base(e.Name), Size: int64(e.UncompressedSize64), Open: e.Open, Entry: e})
 		case strings.HasSuffix(lower, ".apk"):
 			// bundletool's .apks also carries whole APKs for old Android beside the
 			// splits: the splits are what an install takes.
@@ -295,7 +297,8 @@ func obbsBeside(apk, pkg string) []OBB {
 				continue
 			}
 			m := m
-			out = append(out, OBB{Name: filepath.Base(m), Size: st.Size(), Open: func() (io.ReadCloser, error) { return os.Open(m) }})
+			out = append(out, OBB{Name: filepath.Base(m), Size: st.Size(), Path: m,
+				Open: func() (io.ReadCloser, error) { return os.Open(m) }})
 		}
 	}
 	return out
