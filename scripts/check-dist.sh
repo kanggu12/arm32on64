@@ -98,11 +98,13 @@ if [ -n "$here" ]; then
   apk=build/test-apps/jni-test.apk
   if [ -f "$apk" ]; then
     if "$bin" inspect "$apk" | grep -q 'needs packing  *yes'; then ok "$here inspects a 32-bit app: it needs packing"; else bad "$here inspect"; fi
-    if ARM32ON64_KEY=$tmp/key.pem "$bin" pack "$apk" -o "$tmp/packed.apk" >/dev/null 2>&1 &&
+    # What pack said goes into the failure, so the log says why: a bundle without a
+    # runtime for each ABI, or of another format, is caught here.
+    if said=$(ARM32ON64_KEY=$tmp/key.pem "$bin" pack "$apk" -o "$tmp/packed.apk" 2>&1) &&
       "$bin" inspect "$tmp/packed.apk" | grep -q 'needs packing  *no: packed already'; then
       ok "$here packs it with the runtime built in"
     else
-      bad "$here pack"
+      bad "$here pack: $(printf '%s' "$said" | tail -n 1)"
     fi
   else
     echo "skip inspect and pack: no $apk (tests/apps/build.sh)"
