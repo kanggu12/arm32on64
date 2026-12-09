@@ -1,0 +1,99 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/core/fake"
+)
+
+// run runs the command line against the made-up service and returns its exit status,
+// stdout and stderr.
+func run(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	return runWith(t, fake.New(), args...)
+}
+
+// runWith runs the command line against a given service.
+func runWith(t *testing.T, s core.Service, args ...string) (int, string, string) {
+	t.Helper()
+	t.Setenv("ANDROID_SERIAL", "")
+	old := newService
+	newService = func(*globals) core.Service { return s }
+	defer func() { newService = old }()
+	root := newRoot(&globals{})
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs(args)
+	ctx := context.Background()
+	code := report(root.ExecuteContext(ctx), ctx, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+// TestExitStatus gives 0 for done and 2 for a wrong command line.
+func TestExitStatus(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		code int
+		says string
+	}{
+		{[]string{"devices"}, 0, ""},
+		{[]string{"settings"}, 0, ""},
+		{[]string{"no-such-command"}, 2, "unknown command"},
+		{[]string{"list"}, 2, "pick one with -s"},
+		{[]string{"set", "-s", "R5CX10ABCDE"}, 2, "key=value"},
+		{[]string{"set", "-s", "R5CX10ABCDE", "org.example.marblerun", "framerate"}, 2, "key=value"},
+		// A value the setting does not take is a wrong command line too.
+		{[]string{"set", "-s", "R5CX10ABCDE", "org.example.marblerun", "framerate=fast"}, 2, "auto, 0, off"},
+		{[]string{"key", "export"}, 2, ""},
+	} {
+		code, _, errOut := run(t, c.args...)
+		if code != c.code || !strings.Contains(errOut, c.says) {
+			t.Errorf("%v: exit %d, said %q", c.args, code, errOut)
+		}
+	}
+}
+
+// TestJSON prints what read commands find as JSON with lower-case names.
+func TestJSON(t *testing.T) {
+	code, out, _ := run(t, "devices", "--json")
+	var devices []map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &devices) != nil || len(devices) != 3 {
+		t.Fatalf("devices --json: %d %s", code, out)
+	}
+	if devices[0]["serial"] != "R5CX10ABCDE" || devices[2]["state"] != "unauthorized" {
+		t.Fatalf("devices %v", devices)
+	}
+	code, out, _ = run(t, "list", "-s", "R5CX10ABCDE", "--json")
+	var apps []map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &apps) != nil || len(apps) != 3 || apps[0]["package"] == nil {
+		t.Fatalf("list --json: %d %s", code, out)
+	}
+	code, out, _ = run(t, "key", "show", "--json")
+	var key map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &key) != nil || key["algorithm"] != "RSA 3072" {
+		t.Fatalf("key show --json: %d %s", code, out)
+	}
+}
+
+// TestFailed gives 1 when the service fails.
+func TestFailed(t *testing.T) {
+	s := fake.New()
+	s.Fail["Devices"] = "adb was not found"
+	if code, _, errOut := runWith(t, s, "devices"); code != 1 || !strings.Contains(errOut, "adb was not found") {
+		t.Fatalf("exit %d, said %q", code, errOut)
+	}
+}
+
+// TestList prints a table of the packed apps and their settings.
+func TestList(t *testing.T) {
+	code, out, _ := run(t, "list", "-s", "R5CX10ABCDE")
+	if code != 0 || !strings.HasPrefix(out, "PACKAGE") || !strings.Contains(out, "Pixel Farm") || !strings.Contains(out, "framerate=60") {
+		t.Fatalf("list: %d\n%s", code, out)
+	}
+}
