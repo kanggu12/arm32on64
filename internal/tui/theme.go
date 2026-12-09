@@ -1,0 +1,270 @@
+// Package tui is the terminal interface: a home screen of the connected
+// devices and the apps packed on them, a wizard that packs an app file and
+// installs it, the settings of one packed app, and the signing key. Every
+// action goes through core.Service, the same as the command line's.
+package tui
+
+import (
+	"image/color"
+	"os"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// category is what a colour means to the person looking. Surfaces stay
+// neutral grey; colour is only ever one of these, or the brand's own.
+type category int
+
+const (
+	// catNative: runs 32-bit code itself, or a step that is done.
+	catNative category = iota
+	// catNeeds: needs arm32on64 for 32-bit apps, or a packed app; the
+	// brand's colour, since it is what the tool is for, not a warning.
+	catNeeds
+	// catWarn: worth a second look, such as a device that waits for the
+	// person to allow USB debugging.
+	catWarn
+	// catFail: something failed or cannot be done.
+	catFail
+	// catOff: nothing to say about it, such as an offline device.
+	catOff
+)
+
+// theme is one set of colours, for a dark or a light terminal.
+type theme struct {
+	// dark is the background the colours are chosen for.
+	dark bool
+	// plain is set when NO_COLOR asks for no colour: what a colour would
+	// say is said by a mark or a word instead.
+	plain bool
+	// ink and muted are the two text levels; faint is for separators,
+	// quieter than muted yet still read; rule draws the lines.
+	ink, muted, faint, rule color.Color
+	// brand is the tool's own colour: the logo's tile, the chosen item,
+	// what needs arm32on64, and work under way.
+	brand color.Color
+	// cat holds the colour of each category.
+	cat map[category]color.Color
+	// selected is the background of the selected row and of the wizard's
+	// panel; tile is one level above it, for settings tiles and sheets;
+	// key is the keycaps' and the sunken text fields'; track the empty
+	// part of a bar.
+	selected, tile, key, track color.Color
+}
+
+// newTheme returns the theme for a dark or a light background. Every colour
+// words are written in reads at 4.5:1 or more on the background, on the
+// selected row and on a tile; faint, which draws only separators, at 3:1
+// or more (theme_test.go measures them).
+func newTheme(dark bool) theme {
+	// ld picks the light or the dark value of a pair.
+	ld := lipgloss.LightDark(dark)
+	// The brand: an azure no other tool of the family uses as its own.
+	brand := ld(lipgloss.Color("#0A62BF"), lipgloss.Color("#62B0FF"))
+	t := theme{
+		dark: dark,
+		// NO_COLOR is the convention for turning colour off everywhere.
+		plain: os.Getenv("NO_COLOR") != "",
+		ink:   ld(lipgloss.Color("#15171A"), lipgloss.Color("#E6E8EB")),
+		muted: ld(lipgloss.Color("#555C66"), lipgloss.Color("#9CA3AD")),
+		faint: ld(lipgloss.Color("#868D96"), lipgloss.Color("#6E757F")),
+		rule:  ld(lipgloss.Color("#D9DDE2"), lipgloss.Color("#30353C")),
+		brand: brand,
+		cat: map[category]color.Color{
+			catNative: ld(lipgloss.Color("#187A43"), lipgloss.Color("#5CD68A")),
+			catNeeds:  brand,
+			catWarn:   ld(lipgloss.Color("#975006"), lipgloss.Color("#F2B24C")),
+			catFail:   ld(lipgloss.Color("#BF2A35"), lipgloss.Color("#FF6B6B")),
+			catOff:    ld(lipgloss.Color("#555C66"), lipgloss.Color("#9CA3AD")),
+		},
+		// On a light background a raised surface is lighter than the panel
+		// under it, as paper on a desk; on a dark one, lighter as well, as a
+		// surface nearer the light.
+		selected: ld(lipgloss.Color("#EEF1F5"), lipgloss.Color("#1F2329")),
+		tile:     ld(lipgloss.Color("#FFFFFF"), lipgloss.Color("#2A2F36")),
+		key:      ld(lipgloss.Color("#E3E7EC"), lipgloss.Color("#2C3138")),
+		track:    ld(lipgloss.Color("#DFE3E8"), lipgloss.Color("#2E333A")),
+	}
+	if t.plain {
+		// No colour: no surfaces either. A selected row is drawn in reverse
+		// video instead (selectRow), the empty part of a bar in dots.
+		t.selected, t.tile, t.key, t.track = nil, nil, nil, nil
+	}
+	return t
+}
+
+// selectRow draws a selected row in w cells on bg, or in reverse video
+// where there is no colour.
+func (t theme) selectRow(row string, bg color.Color, w int) string {
+	if t.plain {
+		return lipgloss.NewStyle().Reverse(true).Render(ansi.Strip(fit(row, w)))
+	}
+	return highlight(row, bg, w)
+}
+
+// trackCell is the empty part of a bar: the bar's own block in the track's
+// colour, or a dot where there is no colour to tell it by.
+func (t theme) trackCell() string {
+	if t.plain {
+		return "·"
+	}
+	return block
+}
+
+// fg is a style with a foreground colour.
+func fg(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
+
+// bold is a bold style in a colour.
+func bold(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Bold(true).Foreground(c) }
+
+// block is the small square that leads a row: one cell wide in every
+// terminal, where "●" is two in East Asian settings.
+const block = "▪"
+
+// dot is a row's leading square in its category's colour.
+func (t theme) dot(c category) string { return fg(t.cat[c]).Render(block) }
+
+// keyCap draws a key as a small raised cap and what it does after it.
+func (t theme) keyCap(key, label string) string {
+	// The key's own word where the console has no glyph for its mark.
+	k := lipgloss.NewStyle().Background(t.key).Foreground(t.ink).Bold(true).Padding(0, 1).Render(words(key))
+	return k + " " + fg(t.muted).Render(label)
+}
+
+// bar draws how far something is, done of total, in w cells: the part done
+// in c, the rest as the track. A bar that is not done never fills, and one
+// that has begun always shows a cell, so full means done and empty means
+// not started.
+func (t theme) bar(w int, done, total int64, c color.Color) string {
+	if w <= 0 {
+		return ""
+	}
+	lit := 0
+	switch {
+	case total <= 0 || done <= 0:
+		lit = 0
+	case done >= total:
+		lit = w
+	default:
+		lit = int(float64(done) / float64(total) * float64(w))
+		// Begun shows; not done does not fill.
+		lit = max(1, min(w-1, lit))
+	}
+	return fg(c).Render(strings.Repeat(block, lit)) + fg(t.track).Render(strings.Repeat(t.trackCell(), w-lit))
+}
+
+// rider is a bar for work whose size is not known: a short run of the brand
+// riding along the track, at step pos, as the logo's tile rides its slab.
+func (t theme) rider(w, pos int, c color.Color) string {
+	if w <= 0 {
+		return ""
+	}
+	// The run is a fifth of the bar, three cells at least.
+	run := max(3, w/5)
+	run = min(run, w)
+	// It travels from the left end to the right one and starts again.
+	at := pos % max(1, w-run+1)
+	return fg(t.track).Render(strings.Repeat(t.trackCell(), at)) + fg(c).Render(strings.Repeat(block, run)) + fg(t.track).Render(strings.Repeat(t.trackCell(), w-run-at))
+}
+
+// fit pads or cuts s to exactly w cells, with "…" right after the last
+// word kept where it was cut.
+func fit(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if lipgloss.Width(s) > w {
+		cut := ansi.Truncate(s, w-1, "")
+		// A space the cut ends on goes, so "…" stands against the word.
+		for strings.HasSuffix(ansi.Strip(cut), " ") {
+			cut = ansi.Truncate(cut, lipgloss.Width(cut)-1, "")
+		}
+		s = cut + "…"
+	}
+	return s + strings.Repeat(" ", max(0, w-lipgloss.Width(s)))
+}
+
+// fitRight is fit with the text against the right edge.
+func fitRight(s string, w int) string {
+	if lipgloss.Width(s) > w {
+		return fit(s, w)
+	}
+	return strings.Repeat(" ", w-lipgloss.Width(s)) + s
+}
+
+// middle shortens a long path in its middle, keeping its start and its
+// end, which say the most: ~/Downloads/…/old-puzzle-2.4.1.apk.
+func middle(s string, w int) string {
+	if lipgloss.Width(s) <= w || w < 8 {
+		return fit(s, w)
+	}
+	r := []rune(s)
+	// A third of the room for the start, the rest for the end, which
+	// names the file.
+	keep := w - 1
+	head := keep / 3
+	tail := keep - head
+	for lipgloss.Width(string(r[:head])) > keep/3 && head > 0 {
+		head--
+	}
+	end := len(r)
+	start := end
+	for start > 0 && lipgloss.Width(string(r[start-1:end])) <= tail {
+		start--
+	}
+	return fit(string(r[:head])+"…"+string(r[start:]), w)
+}
+
+// highlight paints a laid-out row's background bg across w cells, also
+// behind words that set and reset their own colours.
+func highlight(row string, bg color.Color, w int) string {
+	if bg == nil {
+		// No surface: the row as it is.
+		return fit(row, w)
+	}
+	// The escape sequence that turns this background on, taken from a
+	// rendered space.
+	on := lipgloss.NewStyle().Background(bg).Render(" ")
+	on = on[:strings.Index(on, " ")]
+	// Every reset inside the row turns the background back on after it.
+	row = strings.ReplaceAll(fit(row, w), "\x1b[m", "\x1b[m"+on)
+	row = strings.ReplaceAll(row, "\x1b[0m", "\x1b[0m"+on)
+	return on + row + "\x1b[m"
+}
+
+// wrap breaks s into lines of at most w cells, at spaces; a word longer
+// than a line is cut where the line ends.
+func wrap(s string, w int) []string {
+	if w <= 0 {
+		return nil
+	}
+	var out []string
+	for _, para := range strings.Split(s, "\n") {
+		line := ""
+		for _, word := range strings.Fields(para) {
+			switch {
+			case line == "":
+				line = word
+			case lipgloss.Width(line)+1+lipgloss.Width(word) <= w:
+				line += " " + word
+			default:
+				out = append(out, line)
+				line = word
+			}
+			// A word wider than the line goes on lines of its own.
+			for lipgloss.Width(line) > w {
+				out = append(out, ansi.Truncate(line, w, ""))
+				line = ansi.TruncateLeft(line, w, "")
+			}
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// padCells pads s with spaces to w cells; it never cuts.
+func padCells(s string, w int) string {
+	return s + strings.Repeat(" ", max(0, w-lipgloss.Width(s)))
+}
