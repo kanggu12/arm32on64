@@ -25,13 +25,17 @@ type Facts struct {
 // are left out.
 func SettingsFile(f Facts, s core.Settings) []byte {
 	var b bytes.Buffer
+	// What the file is, for whoever opens it inside an installed app.
 	b.WriteString("# Settings of the arm32on64 runtime for this app, read when it starts.\n")
 	b.WriteString("# arm32on64 set changes them on a device without a new install.\n")
+	// The facts as comments: the runtime skips them, list and report read them.
 	fmt.Fprintf(&b, "# app: %s\n", oneLine(f.App))
 	fmt.Fprintf(&b, "# packer: %s\n", oneLine(f.Packer))
 	fmt.Fprintf(&b, "# runtime: %s\n", oneLine(f.Runtime))
+	// In the order settings lists them: two packs of one app give the same bytes.
 	for _, k := range core.SettingKeys {
 		info, _ := core.Setting(k)
+		// Defaults are left out, so the runtime's own default applies if it ever changes.
 		if v := s[k]; v != "" && !info.Packing {
 			fmt.Fprintf(&b, "%s=%s\n", k, oneLine(v))
 		}
@@ -42,6 +46,7 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 // oneLine keeps text on one line: control characters become spaces.
 func oneLine(s string) string {
 	return strings.Map(func(r rune) rune {
+		// A line break in an app's name would end the comment and start a setting.
 		if r < 0x20 || r == 0x7f {
 			return ' '
 		}
@@ -57,6 +62,7 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
+		// A comment line: a fact when it reads "name: value", else just words.
 		if rest, ok := strings.CutPrefix(line, "#"); ok {
 			k, v, ok := strings.Cut(rest, ":")
 			if !ok {
@@ -73,13 +79,16 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 			}
 			continue
 		}
+		// A comment after a setting, as the runtime allows.
 		if i := strings.IndexByte(line, '#'); i >= 0 {
 			line = line[:i]
 		}
 		k, v, ok := strings.Cut(line, "=")
+		// A line the runtime would skip is skipped here too.
 		if !ok || strings.TrimSpace(k) == "" {
 			continue
 		}
+		// Keys in any case, as the runtime compares them.
 		s[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
 	}
 	return f, s

@@ -20,13 +20,16 @@ type nativeStart struct {
 // library in the android.app.lib_name meta-data, or is android.app.NativeActivity itself
 // and opens libmain.so.
 func nativeStarts(d *axml.Document) []nativeStart {
+	// No application element: an app with nothing to start.
 	app := d.First("application")
 	if app == nil {
 		return nil
 	}
 	var out []nativeStart
+	// An alias starts the activity it points at with its own meta-data, so both count.
 	for _, kind := range []string{"activity", "activity-alias"} {
 		for _, a := range d.Children(app, kind) {
+			// NativeActivity's own default, when the meta-data names no function.
 			s := nativeStart{Func: "ANativeActivity_onCreate"}
 			for _, m := range d.Children(a, "meta-data") {
 				name, _ := d.String(m, axml.AttrName)
@@ -38,9 +41,11 @@ func nativeStarts(d *axml.Document) []nativeStart {
 					s.Func = value
 				}
 			}
+			// NativeActivity with no lib_name opens libmain.so, as Android does.
 			if class, _ := d.String(a, axml.AttrName); s.Lib == "" && class == "android.app.NativeActivity" {
 				s.Lib = "libmain.so"
 			}
+			// Each library and function once, however many activities share them.
 			if s.Lib != "" && !slices.Contains(out, s) {
 				out = append(out, s)
 			}
@@ -59,17 +64,20 @@ func checkNativeStarts(d *axml.Document, label string, libs []string, proxy []by
 		return nil
 	}
 	defer f.Close()
+	// The dynamic table: what Android's dlsym can find, which is what matters here.
 	syms, err := f.DynamicSymbols()
 	if err != nil {
 		return nil
 	}
 	has := map[string]bool{}
 	for _, s := range syms {
+		// Defined in the proxy, not merely used by it.
 		if s.Section != elf.SHN_UNDEF {
 			has[s.Name] = true
 		}
 	}
 	for _, s := range nativeStarts(d) {
+		// Only a library the app ships as 32-bit code is opened through the proxy.
 		if slices.Contains(libs, s.Lib) && !has[s.Func] {
 			return fmt.Errorf("%s starts in native code (%s in %s, through android.app.NativeActivity), "+
 				"and the runtime %s cannot start an app that way yet", label, s.Func, s.Lib, runtimeVersion)
