@@ -34,7 +34,13 @@ fi
 sdk=${sdk:-$HOME/Android/Sdk}
 jar=$sdk/platforms/android-34/android.jar
 bt=$sdk/build-tools/34.0.0
-ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/25.* 2>/dev/null | tail -n 1)}
+# The newest NDK 25 in the SDK, unless ANDROID_NDK_HOME names one: the glob lists them in order.
+ndk=${ANDROID_NDK_HOME:-}
+if [ -z "$ndk" ]; then
+    for d in "$sdk"/ndk/25.*; do
+        [ -d "$d" ] && ndk=$d
+    done
+fi
 llvm=$ndk/toolchains/llvm/prebuilt/linux-x86_64
 for f in "$jar" "$bt/aapt2" "$bt/d8" "$bt/apksigner" "$bt/zipalign" "$llvm/bin/clang"; do
     if [ ! -e "$f" ]; then

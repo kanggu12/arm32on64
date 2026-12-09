@@ -5,7 +5,7 @@ PREFIX  ?= $(HOME)/.local
 # The runtime bundle to build into the binary (runtime/build.sh makes it).
 BUNDLE  ?= build/runtime/bundle
 
-.PHONY: build install check fmt vet test runtime bootstrap test-apps notices clean
+.PHONY: build install check fmt vet test lint runtime bootstrap test-apps notices dist clean
 
 ## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there
 build:
@@ -17,13 +17,17 @@ install: build
 	install -Dm0755 dist/$(BIN) $(PREFIX)/bin/$(BIN)
 
 ## check: what every change has to pass
-check: fmt vet test
+check: fmt vet lint test
 
 fmt:
 	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "not gofmt'ed:"; echo "$$out"; exit 1; fi
 
 vet:
 	go vet ./...
+
+## lint: the shell scripts of the release and the tools, with shellcheck
+lint:
+	shellcheck scripts/*.sh bootstrap/build.sh tests/apps/build.sh
 
 test:
 	go test -count=1 ./...
@@ -33,6 +37,12 @@ runtime:
 	@test -f "$(BUNDLE)/bundle.json" || { echo "no runtime bundle at $(BUNDLE): build it with runtime/build.sh"; exit 1; }
 	find internal/runtime/embedded -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf {} +
 	cp -R "$(BUNDLE)"/. internal/runtime/embedded/
+
+## dist: every file a release carries, in dist/release, with the runtime from $(BUNDLE) built in when it is
+## there (otherwise the one make runtime copied in before); VERSION=X.Y.Z names another version than version.Release
+dist:
+	@if [ -f "$(BUNDLE)/bundle.json" ]; then $(MAKE) --no-print-directory runtime; fi
+	scripts/dist.sh $(VERSION)
 
 ## bootstrap: rebuild the bootstrap dex from bootstrap/src (needs a JDK and the Android SDK)
 bootstrap:
