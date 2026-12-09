@@ -19,6 +19,8 @@ type testService struct {
 	*fake.Service
 	// none lists no device at all.
 	none bool
+	// devices, when set, are listed instead of the made-up ones.
+	devices []core.Device
 	// holdAfter is how many progress reports a pack makes before it is
 	// held there; 0 lets it run to its end.
 	holdAfter int
@@ -39,6 +41,9 @@ func newTestService() *testService { return &testService{Service: fake.New()} }
 func (s *testService) Devices(ctx context.Context) ([]core.Device, error) {
 	if s.none {
 		return nil, nil
+	}
+	if s.devices != nil {
+		return s.devices, nil
 	}
 	return s.Service.Devices(ctx)
 }

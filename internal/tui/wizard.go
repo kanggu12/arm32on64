@@ -10,7 +10,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // wizStep is a page of the pack wizard.
@@ -894,9 +896,23 @@ func (m model) appPage(w, h int) []string {
 	if code == "" {
 		code = "none"
 	}
-	android := androidOf(info.MinSDK) + " and later " + sep() + fmt.Sprintf(" target SDK %d", info.TargetSDK)
-	if info.TargetSDK < 24 {
-		android += " → 24"
+	// What Android the packed app runs on, as packing will change it:
+	// the bootstrap's minimum, and a target new Android installs.
+	// An app with 64-bit code is not packed, and stays as it is.
+	minSDK, target := info.MinSDK, info.TargetSDK
+	if !info.Has64 {
+		minSDK, target = max(minSDK, bootstrap.MinSDK), max(target, bootstrap.MinSDK)
+		if info.TargetSDK < pack.MinTargetSDK && valueOf(m.wiz.settings, settingFor(core.KeyRaiseTarget)) != "off" {
+			target = pack.MinTargetSDK
+		}
+	}
+	android := androidOf(minSDK) + " and later"
+	if minSDK != info.MinSDK {
+		android += " (was " + strings.TrimPrefix(androidOf(info.MinSDK), "Android ") + ")"
+	}
+	android += " " + sep() + fmt.Sprintf(" target SDK %d", info.TargetSDK)
+	if target != info.TargetSDK {
+		android += fmt.Sprintf(" → %d", target)
 	}
 	files := plural(max(1, len(info.Splits)), "APK", "APKs")
 	if len(info.OBBs) > 0 {
@@ -925,6 +941,10 @@ func (m model) devicePage(w int) ([]string, []hit) {
 	var hits []hit
 	for i, d := range m.devices {
 		cat, word, _ := deviceVerdict(d)
+		// An x86_64 emulator gets a test build: say so where it is chosen.
+		if testBuild(d) {
+			cat, word = catNeeds, "x86_64 test build"
+		}
 		note := "  " + fg(t.muted).Render(fit("Android "+d.Android, 12)) + fg(t.cat[cat]).Render(word)
 		if !ready(d) {
 			note = "  " + fg(t.faint).Render(word)

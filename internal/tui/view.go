@@ -352,11 +352,8 @@ func (m model) boxLines(d dialog, withText, airy bool) []string {
 	}
 	if d.path != "" {
 		lines = append(lines, "")
-		// A path breaks anywhere: it has no spaces to break at.
-		for p := []rune(d.path); len(p) > 0; {
-			n := min(len(p), inner-2)
-			lines = append(lines, "  "+bold(t.ink).Render(string(p[:n])))
-			p = p[n:]
+		for _, l := range pathLines(d.path, inner-2) {
+			lines = append(lines, "  "+bold(t.ink).Render(l))
 		}
 	}
 	for i, f := range d.fields {
@@ -444,6 +441,27 @@ func (m model) dialogKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
+}
+
+// pathLines breaks a path into lines of w cells at most. A path has no
+// spaces: it breaks after a slash, a dash, an underscore or a dot in the
+// second half of a line, so whole names stay together, or else anywhere.
+func pathLines(path string, w int) []string {
+	var out []string
+	for p := []rune(path); len(p) > 0; {
+		n := min(len(p), w)
+		if n < len(p) {
+			for i := n; i > w/2; i-- {
+				if strings.ContainsRune("/-_.", p[i-1]) {
+					n = i
+					break
+				}
+			}
+		}
+		out = append(out, string(p[:n]))
+		p = p[n:]
+	}
+	return out
 }
 
 // errorBox is the box for an action that failed: what failed as its

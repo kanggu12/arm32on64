@@ -43,6 +43,29 @@ func deviceVerdict(d core.Device) (category, string, string) {
 	return catOff, d.State, "Not ready: " + d.State
 }
 
+// testBuild reports whether packing for the device makes an x86_64 test
+// build, as the service does for an emulator that lists x86_64 before
+// arm64-v8a.
+func testBuild(d core.Device) bool {
+	for _, abi := range d.ABIs {
+		switch abi {
+		case "arm64-v8a":
+			return false
+		case "x86_64":
+			return true
+		}
+	}
+	return false
+}
+
+// abiBits is how wide an ABI's code is.
+func abiBits(abi string) string {
+	if abi == "arm64-v8a" || abi == "x86_64" {
+		return "64-bit"
+	}
+	return "32-bit"
+}
+
 // ready reports whether adb can talk to a device.
 func ready(d core.Device) bool { return d.State == "device" }
 
@@ -352,17 +375,21 @@ func (m model) deviceDetails(w int) [][]string {
 	if !ready(d) {
 		return [][]string{title, append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Serial", d.Serial})...)}
 	}
+	if testBuild(d) {
+		title = append(title, fg(t.muted).Render(fit("An x86_64 emulator: packing makes a test build for it", w)))
+	}
+	// The code the device runs, in its order, then the ARM code it does
+	// not: what a 64-bit-only phone lacks is what arm32on64 is for.
 	code := []string{bold(t.ink).Render("CPU code")}
-	for _, abi := range []struct{ name, bits string }{{"arm64-v8a", "64-bit"}, {"armeabi-v7a", "32-bit"}, {"armeabi", "32-bit"}} {
-		has := false
-		for _, a := range d.ABIs {
-			has = has || a == abi.name
+	has := map[string]bool{}
+	for _, a := range d.ABIs {
+		has[a] = true
+		code = append(code, fg(t.cat[catNative]).Render("✓")+" "+fg(t.ink).Render(padCells(a, 14))+fg(t.muted).Render(abiBits(a)))
+	}
+	for _, a := range []string{"arm64-v8a", "armeabi-v7a", "armeabi"} {
+		if !has[a] {
+			code = append(code, fg(t.faint).Render("✗")+" "+fg(t.ink).Render(padCells(a, 14))+fg(t.muted).Render(abiBits(a)))
 		}
-		mark := fg(t.cat[catNative]).Render("✓")
-		if !has {
-			mark = fg(t.faint).Render("✗")
-		}
-		code = append(code, mark+" "+fg(t.ink).Render(padCells(abi.name, 14))+fg(t.muted).Render(abi.bits))
 	}
 	dev := append([]string{bold(t.ink).Render("Device")}, m.facts(w,
 		[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)},

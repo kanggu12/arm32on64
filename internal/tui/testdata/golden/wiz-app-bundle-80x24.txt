@@ -12,7 +12,7 @@
                                                                                 
   CPU code  armeabi-v7a                                                         
   Engine    Unity (IL2CPP)                                                      
-  Runs on   Android 4.0.3 and later · target SDK 22 → 24                        
+  Runs on   Android 5.0 and later (was 4.0.3) · target SDK 22 → 24              
   Files     3 APKs · 1 expansion file · 393.0 MB                                
   From      ~/Downloads/pixel-farm.apks                                         
                                                                                 

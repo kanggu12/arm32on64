@@ -350,3 +350,16 @@ func TestMarksFollowTheConsole(t *testing.T) {
 		}
 	}
 }
+
+// TestPathsBreakBetweenNames holds a long path in a box broken after a
+// separator, not in the middle of a name.
+func TestPathsBreakBetweenNames(t *testing.T) {
+	got := pathLines("~/Downloads/arm32on64-report-org.arm32on64.test.jni-20261209-130351.zip", 60)
+	want := []string{"~/Downloads/arm32on64-report-org.arm32on64.test.jni-", "20261209-130351.zip"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("lines %q, want %q", got, want)
+	}
+	if got := pathLines(strings.Repeat("x", 25), 10); len(got) != 3 || got[0] != strings.Repeat("x", 10) {
+		t.Errorf("a path with nothing to break at: %q", got)
+	}
+}

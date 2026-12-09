@@ -51,6 +51,16 @@ var catalogue = []setting{
 		choices: []choice{{"on", "Raise to 24"}, {"off", "Keep as it is"}}},
 }
 
+// settingFor is the catalogue's setting for a key.
+func settingFor(key string) setting {
+	for _, c := range catalogue {
+		if c.key == key {
+			return c
+		}
+	}
+	return setting{key: key}
+}
+
 // defaults are the settings an app is packed with when none is changed,
 // as core has them.
 func defaults() core.Settings { return core.Defaults() }

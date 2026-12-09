@@ -37,6 +37,8 @@ var scenes = []scene{
 	{name: "home-unauthorized", keys: "down down"},
 	{name: "home-apps", keys: "tab"},
 	{name: "home-app-changed", keys: "tab down down"},
+	{name: "home-emulator", setup: withEmulator},
+	{name: "wiz-device-emulator", keys: "p enter enter", setup: withEmulator},
 	{name: "home-no-devices", setup: func(s *testService) { s.none = true }},
 	{name: "home-error", setup: func(s *testService) {
 		s.Fail["Devices"] = "adb was not found: install the Android platform tools and put adb on PATH"
@@ -83,6 +85,13 @@ var scenes = []scene{
 	{name: "key-import-confirm", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter"},
 	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter enter"},
 	{name: "help", keys: "?"},
+}
+
+// withEmulator lists an x86_64 emulator alone, as one with ARM
+// translation lists its code: packing for it makes a test build.
+func withEmulator(s *testService) {
+	s.devices = []core.Device{{Serial: "emulator-5590", State: "device", Model: "sdk_gphone_x86_64", Android: "11", SDK: 30,
+		ABIs: []string{"x86_64", "x86", "arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true}}
 }
 
 // sizes are the two sizes every scene is drawn at: the least terminal
