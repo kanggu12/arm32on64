@@ -1,0 +1,297 @@
+// Package adb runs Android's adb to find devices, install apps, copy files and read and
+// change the runtime's settings on a device. It runs the adb found on PATH or in the
+// Android SDK, with the environment it was given (ANDROID_ADB_SERVER_PORT included).
+package adb
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// ADBEnv names an adb binary to use instead of the one found.
+const ADBEnv = "ARM32ON64_ADB"
+
+// Client runs one adb binary.
+type Client struct {
+	Path string // the adb binary
+}
+
+// ErrNoADB says adb was not found.
+var ErrNoADB = errors.New("adb was not found: install Android platform-tools and put adb on PATH, or set " + ADBEnv)
+
+// Find returns a client for $ARM32ON64_ADB, adb on PATH, or the SDK's adb.
+func Find() (*Client, error) {
+	if p := os.Getenv(ADBEnv); p != "" {
+		return &Client{Path: p}, nil
+	}
+	if p, err := exec.LookPath("adb"); err == nil {
+		return &Client{Path: p}, nil
+	}
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{os.Getenv("ANDROID_HOME"), os.Getenv("ANDROID_SDK_ROOT"),
+		filepath.Join(home, "Android", "Sdk"), filepath.Join(home, "android-sdk"), filepath.Join(home, "Library", "Android", "sdk")} {
+		if dir == "" {
+			continue
+		}
+		for _, name := range []string{"adb", "adb.exe"} {
+			p := filepath.Join(dir, "platform-tools", name)
+			if st, err := os.Stat(p); err == nil && !st.IsDir() {
+				return &Client{Path: p}, nil
+			}
+		}
+	}
+	return nil, ErrNoADB
+}
+
+// run runs adb with args (after -s serial when serial is set) and returns its output.
+// A failure's error carries what adb said.
+func (c *Client) run(ctx context.Context, serial string, args ...string) (string, error) {
+	full := args
+	if serial != "" {
+		full = append([]string{"-s", serial}, args...)
+	}
+	cmd := exec.CommandContext(ctx, c.Path, full...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return out.String(), ctx.Err()
+	}
+	if err != nil {
+		msg := strings.TrimSpace(errOut.String())
+		if msg == "" {
+			msg = strings.TrimSpace(out.String())
+		}
+		return out.String(), &Error{Args: args, Msg: msg, Err: err}
+	}
+	return out.String(), nil
+}
+
+// Error is a failed adb command.
+type Error struct {
+	Args []string // what adb was asked
+	Msg  string   // what it said
+	Err  error    // how it ended
+}
+
+func (e *Error) Error() string {
+	// adb's own words are the most useful part; the command says which step it was.
+	what := strings.Join(e.Args, " ")
+	if len(what) > 60 {
+		what = what[:60] + "..."
+	}
+	if e.Msg != "" {
+		return fmt.Sprintf("adb %s: %s", what, firstLines(e.Msg, 3))
+	}
+	return fmt.Sprintf("adb %s: %v", what, e.Err)
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// firstLines keeps the first n lines of text.
+func firstLines(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return strings.Join(lines, " / ")
+}
+
+// Shell runs a command in the device's shell and returns its output.
+func (c *Client) Shell(ctx context.Context, serial, command string) (string, error) {
+	return c.run(ctx, serial, "shell", command)
+}
+
+// Devices lists the devices adb sees; for those it may talk to, their model, Android and
+// native code.
+func (c *Client) Devices(ctx context.Context) ([]core.Device, error) {
+	out, err := c.run(ctx, "", "devices")
+	if err != nil {
+		return nil, err
+	}
+	var devices []core.Device
+	sc := bufio.NewScanner(strings.NewReader(out))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		// "<serial>\t<state>"; the header line and daemon messages are not devices.
+		if len(f) < 2 || f[0] == "List" || f[0] == "*" {
+			continue
+		}
+		d := core.Device{Serial: f[0], State: f[1]}
+		if d.State == "device" {
+			if err := c.describe(ctx, &d); err != nil {
+				// A device that stops answering is listed with what adb said of it.
+				d.State = "offline"
+			}
+		}
+		devices = append(devices, d)
+	}
+	return devices, nil
+}
+
+// props are the properties describe reads, in one shell command.
+var props = []string{"ro.product.model", "ro.build.version.release", "ro.build.version.sdk",
+	"ro.product.cpu.abilist", "ro.product.cpu.abilist32"}
+
+// describe fills in a device's model, Android and native code.
+func (c *Client) describe(ctx context.Context, d *core.Device) error {
+	var cmd strings.Builder
+	for i, p := range props {
+		if i > 0 {
+			cmd.WriteString("; ")
+		}
+		// One line per property, empty for an unset one.
+		fmt.Fprintf(&cmd, "echo \"$(getprop %s)\"", p)
+	}
+	out, err := c.Shell(ctx, d.Serial, cmd.String())
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.ReplaceAll(out, "\r", ""), "\n")
+	for len(lines) < len(props) {
+		lines = append(lines, "")
+	}
+	d.Model = strings.TrimSpace(lines[0])
+	d.Android = strings.TrimSpace(lines[1])
+	d.SDK, _ = strconv.Atoi(strings.TrimSpace(lines[2]))
+	d.ABIs = splitList(lines[3])
+	d.Supports32 = len(splitList(lines[4])) > 0
+	return nil
+}
+
+// splitList splits a comma list, dropping empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(strings.TrimSpace(s), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// pkgPattern is what a package name may be: it goes into shell commands.
+var pkgPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+
+// CheckPackage refuses a string that is not a package name.
+func CheckPackage(pkg string) error {
+	if !pkgPattern.MatchString(pkg) {
+		return fmt.Errorf("%q is not a package name", pkg)
+	}
+	return nil
+}
+
+// Installed reports whether a package is installed on the device.
+func (c *Client) Installed(ctx context.Context, serial, pkg string) (bool, error) {
+	if err := CheckPackage(pkg); err != nil {
+		return false, err
+	}
+	out, err := c.Shell(ctx, serial, "pm path "+pkg)
+	if err != nil {
+		// pm path ends with an error when there is no such package.
+		var ae *Error
+		if errors.As(err, &ae) && !strings.Contains(ae.Msg, "package:") {
+			return false, nil
+		}
+		return false, err
+	}
+	return strings.Contains(out, "package:"), nil
+}
+
+// Install installs APKs: one with install, several (a bundle's splits) with
+// install-multiple. An installed app of that package is updated and keeps its data.
+func (c *Client) Install(ctx context.Context, serial string, apks []string) error {
+	args := []string{"install", "-r"}
+	if len(apks) > 1 {
+		args = []string{"install-multiple", "-r"}
+	}
+	out, err := c.run(ctx, serial, append(args, apks...)...)
+	if err != nil {
+		return explainInstall(err)
+	}
+	// Old adb reported some failures on stdout with success.
+	if strings.Contains(out, "Failure [") {
+		return explainInstall(&Error{Args: args, Msg: out})
+	}
+	return nil
+}
+
+// installFailures are the install errors a person can act on, and what to do.
+var installFailures = []struct{ code, say string }{
+	{"INSTALL_FAILED_UPDATE_INCOMPATIBLE", "the app is installed already, signed with another key: uninstall it first " +
+		"(its data goes with it), or import the key it was packed with (arm32on64 key import)"},
+	{"INSTALL_FAILED_VERSION_DOWNGRADE", "a newer version of the app is installed: uninstall it first"},
+	{"INSTALL_FAILED_NO_MATCHING_ABIS", "the device runs none of the app's native code"},
+	{"INSTALL_FAILED_DEPRECATED_SDK_VERSION", "the app's target SDK is too low for this Android: pack it with raisetarget=on"},
+	{"INSTALL_FAILED_INSUFFICIENT_STORAGE", "the device is out of storage"},
+	{"INSTALL_FAILED_USER_RESTRICTED", "the device refused the install: allow installs over USB in its developer options"},
+	{"INSTALL_FAILED_INVALID_APK", "the device found the APK broken"},
+}
+
+// explainInstall turns an install error into a sentence with what to do.
+func explainInstall(err error) error {
+	var ae *Error
+	if !errors.As(err, &ae) {
+		return err
+	}
+	for _, f := range installFailures {
+		if strings.Contains(ae.Msg, f.code) {
+			return fmt.Errorf("install failed: %s (%s)", f.say, f.code)
+		}
+	}
+	return fmt.Errorf("install failed: %s", firstLines(ae.Msg, 3))
+}
+
+// Push copies a local file to the device.
+func (c *Client) Push(ctx context.Context, serial, local, remote string) error {
+	_, err := c.run(ctx, serial, "push", local, remote)
+	return err
+}
+
+// Pull copies a device file or folder to a local path.
+func (c *Client) Pull(ctx context.Context, serial, remote, local string) error {
+	_, err := c.run(ctx, serial, "pull", remote, local)
+	return err
+}
+
+// Start opens an app's launcher activity.
+func (c *Client) Start(ctx context.Context, serial, pkg string) error {
+	if err := CheckPackage(pkg); err != nil {
+		return err
+	}
+	// The launcher activity as the package manager resolves it (Android 7 and later).
+	out, err := c.Shell(ctx, serial, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "+pkg)
+	activity := ""
+	if err == nil {
+		for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), pkg+"/") {
+				activity = strings.TrimSpace(line)
+			}
+		}
+	}
+	if activity == "" {
+		if ok, _ := c.Installed(ctx, serial, pkg); !ok {
+			return fmt.Errorf("%s is not installed on %s", pkg, serial)
+		}
+		return fmt.Errorf("%s has no launcher activity to start", pkg)
+	}
+	out, err = c.Shell(ctx, serial, "am start -n "+activity)
+	if err != nil {
+		return err
+	}
+	if strings.Contains(out, "Error") {
+		return fmt.Errorf("starting %s: %s", pkg, firstLines(strings.TrimSpace(out), 2))
+	}
+	return nil
+}
