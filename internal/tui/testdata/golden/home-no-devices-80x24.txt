@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0                                                           
+ ────────────────────────────────────────────────────────────────────────────── 
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                            ▄▄▄▄                                                
+                            ▀▀▀▀                                                
+                        ▄▄▄▄▄▄▄▄                                                
+                        ▀▀▀▀▀▀▀▀                                                
+                                                                                
+                        No device is connected                                  
+                        p packs an app file without one                         
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit               

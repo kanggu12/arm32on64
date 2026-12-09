@@ -1,0 +1,291 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// press runs keys on a snapshot model, as a person would type them.
+func press(m model, keys ...string) model {
+	for _, k := range keys {
+		next, cmd := m.Update(snapshotKey(k))
+		m = next.(model).settle(cmd)
+	}
+	return m
+}
+
+// start is the interface on a service, the devices read.
+func start(s core.Service, w, h int) model {
+	return snapshot(s, newMemFS(), w, h, true, nil)
+}
+
+// TestApplySetsOnlyWhatChanged holds that Apply sends the settings changed
+// on the page and nothing else, and that the device then has them.
+func TestApplySetsOnlyWhatChanged(t *testing.T) {
+	s := newTestService()
+	// Field Notes, its frame rate to 60 fps and its HUD on, then apply.
+	m := press(start(s, 120, 40), strings.Fields("tab enter enter down down enter right down enter down enter a")...)
+	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
+	var got core.Settings
+	for _, a := range apps {
+		if a.Package == "com.example.fieldnotes" {
+			got = a.Settings
+		}
+	}
+	want := core.Settings{core.KeyFrameRate: "60", core.KeyHUD: "on", core.KeyAccuracy: "exact"}
+	if len(got) != len(want) {
+		t.Fatalf("settings on the device: %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q on the device, want %q", k, got[k], v)
+		}
+	}
+	if len(m.ap.pending()) != 0 {
+		t.Errorf("after Apply the page still has changes: %v", m.ap.pending())
+	}
+	if m.toast == nil || !strings.Contains(m.toast.text, "Applied 2 settings") {
+		t.Errorf("the status line after Apply: %+v", m.toast)
+	}
+}
+
+// TestSettingBackToItsDefaultClearsIt holds that a setting changed back to
+// the default is sent as no value, so the app follows the default again.
+func TestSettingBackToItsDefaultClearsIt(t *testing.T) {
+	s := newTestService()
+	// Field Notes' CPU accuracy, exact, back to fast.
+	m := press(start(s, 120, 40), "tab", "enter", "down", "enter", "up", "enter")
+	if p := m.ap.pending(); len(p) != 1 || p[core.KeyAccuracy] != "" {
+		t.Fatalf("changes: %v, want accuracy cleared", p)
+	}
+	press(m, "a")
+	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
+	for _, a := range apps {
+		if _, ok := a.Settings[core.KeyAccuracy]; ok && a.Package == "com.example.fieldnotes" {
+			t.Errorf("accuracy still set on the device: %v", a.Settings)
+		}
+	}
+}
+
+// TestThePackGetsTheSettingsShown holds that the wizard packs with the
+// settings its tiles showed, a changed one too, and installs on the device
+// chosen.
+func TestThePackGetsTheSettingsShown(t *testing.T) {
+	s := newTestService()
+	// The frame rate to 60 fps on the settings page, then pack.
+	press(start(s, 120, 40), strings.Fields(toSettings+" enter down down enter p")...)
+	if s.packed.Settings[core.KeyFrameRate] != "60" || s.packed.Settings[core.KeyRaiseTarget] != "on" {
+		t.Errorf("the pack's settings: %v", s.packed.Settings)
+	}
+	if s.packed.Input != "/home/dev/Downloads/marble-run.apk" || s.installedOn != "R5CX10ABCDE" {
+		t.Errorf("packed %q on %q", s.packed.Input, s.installedOn)
+	}
+}
+
+// TestOnlyPackingInstallsNothing holds that "Only pack it" packs without a
+// device.
+func TestOnlyPackingInstallsNothing(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 120, 40), strings.Fields("p enter enter down down enter p")...)
+	if s.installedOn != "" || m.wiz.step != wDone || m.wiz.runErr != nil {
+		t.Fatalf("installed on %q, step %d, error %v", s.installedOn, m.wiz.step, m.wiz.runErr)
+	}
+	if !strings.Contains(ansi.Strip(m.render()), "✓ Packed") {
+		t.Errorf("the done page does not say it is packed:\n%s", ansi.Strip(m.render()))
+	}
+}
+
+// TestAnInstallShowsOnTheHomeScreen holds that after an install the home
+// screen lists the new app on its device.
+func TestAnInstallShowsOnTheHomeScreen(t *testing.T) {
+	m := press(start(newTestService(), 120, 40), strings.Fields("p down down down enter enter enter p")...)
+	// Back to devices: the last of the done page's actions.
+	m = press(m, "down", "down", "down", "enter")
+	if m.screen != scrHome {
+		t.Fatalf("screen %d, want home", m.screen)
+	}
+	found := false
+	for _, a := range m.apps["R5CX10ABCDE"] {
+		found = found || a.Label == "Survey Kit"
+	}
+	if !found {
+		t.Errorf("Survey Kit is not listed after its install: %+v", m.apps["R5CX10ABCDE"])
+	}
+}
+
+// TestAnAppWith64BitCodeIsNotPacked holds that the wizard stops at an app
+// that needs no packing, and ⏎ goes back to choose another file.
+func TestAnAppWith64BitCodeIsNotPacked(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "p", "down", "down", "enter")
+	if !strings.Contains(ansi.Strip(m.render()), "Has 64-bit code") {
+		t.Fatalf("the app page does not say it has 64-bit code:\n%s", ansi.Strip(m.render()))
+	}
+	if m = press(m, "enter"); m.wiz.step != wFile {
+		t.Errorf("⏎ went to step %d, want the file page", m.wiz.step)
+	}
+}
+
+// TestTypedPathsOpenFoldersAndRefuseOtherFiles holds the path box: a folder
+// opens, a file that is not an app is refused in the box.
+func TestTypedPathsOpenFoldersAndRefuseOtherFiles(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "p", "/", "type:old-builds", "enter")
+	if m.dlg != nil || m.wiz.dir != "/home/dev/Downloads/old-builds" {
+		t.Fatalf("after a folder's path: box %v, folder %q", m.dlg != nil, m.wiz.dir)
+	}
+	m = press(m, "/", "ctrl+u")
+	m.dlg.fields[0].value = []rune("~/Downloads/notes.pdf")
+	m = press(m, "enter")
+	if m.dlg == nil || !strings.Contains(m.dlg.err, "not an app file") {
+		t.Errorf("a PDF's path: box %+v", m.dlg)
+	}
+}
+
+// TestLeavingWithChangesAsksFirst holds that leaving an app's page with
+// changes not applied asks, and leaves on ⏎.
+func TestLeavingWithChangesAsksFirst(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), strings.Fields("tab enter enter down down enter esc")...)
+	if m.dlg == nil || m.screen != scrApp {
+		t.Fatalf("esc with changes: box %v, screen %d", m.dlg != nil, m.screen)
+	}
+	if m = press(m, "enter"); m.screen != scrHome || m.dlg != nil {
+		t.Errorf("⏎ in the box: screen %d, box %v", m.screen, m.dlg != nil)
+	}
+}
+
+// TestExportRefusesAShortPassword holds the export box's checks.
+func TestExportRefusesAShortPassword(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "k", "e", "tab", "type:short", "tab", "type:short", "enter")
+	if m.dlg == nil || !strings.Contains(m.dlg.err, "8 characters") || m.dlg.focus != 1 {
+		t.Fatalf("a short password: %+v", m.dlg)
+	}
+	m.dlg.fields[1].value, m.dlg.fields[2].value = []rune("long enough"), []rune("long enough")
+	// The name offered is taken in the made-up home: a file is there.
+	if m = press(m, "enter"); m.dlg == nil || !strings.Contains(m.dlg.err, "already") || m.dlg.focus != 0 {
+		t.Fatalf("a taken name: %+v", m.dlg)
+	}
+	m.dlg.fields[0].value = []rune("~/backup-key.p12")
+	if m = press(m, "enter"); m.dlg != nil || m.toast == nil || !strings.Contains(m.toast.text, "Exported") {
+		t.Errorf("a good password: box %+v, toast %+v", m.dlg, m.toast)
+	}
+}
+
+// TestImportReplacesTheKeyAfterAsking holds that importing over a key asks
+// first and then shows the new key.
+func TestImportReplacesTheKeyAfterAsking(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "k", "i", "type:~/arm32on64-signing-key.p12", "tab", "type:secret-words", "enter")
+	if m.dlg == nil || m.dlg.title != "Replace the signing key?" {
+		t.Fatalf("importing over a key does not ask: %+v", m.dlg)
+	}
+	m = press(m, "enter")
+	if !strings.HasPrefix(m.key.info.Fingerprint, "A7C0") {
+		t.Errorf("the page shows the key %s after the import", m.key.info.Fingerprint)
+	}
+}
+
+// TestServicesWithoutExtrasHideThem holds that a service without starting
+// and the signing key offers neither.
+func TestServicesWithoutExtrasHideThem(t *testing.T) {
+	m := start(bareService{newTestService().Service}, 120, 40)
+	m = press(m, "tab")
+	bar := strings.Split(ansi.Strip(m.render()), "\n")[39]
+	if strings.Contains(bar, "Start") || strings.Contains(bar, "Signing key") {
+		t.Errorf("keys offered without the service's extras: %q", bar)
+	}
+	if m = press(m, "k"); m.screen != scrHome {
+		t.Errorf("k opened screen %d without a key keeper", m.screen)
+	}
+}
+
+// TestClicksSelectAndOpen holds the mouse: a click selects a row, a click
+// on the selected row opens it.
+func TestClicksSelectAndOpen(t *testing.T) {
+	m := start(newTestService(), 120, 40)
+	click := func(m model, x, y int) model {
+		next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		return next.(model).settle(cmd)
+	}
+	// The emulator's row: the second device, the body's second row.
+	if m = click(m, 10, 4); m.dev != 1 {
+		t.Fatalf("a click on the emulator selected device %d", m.dev)
+	}
+	m = click(m, 10, 3)
+	// Pixel Farm, the third app, under the apps table's header.
+	m = click(m, 10, 10)
+	if m.focus != 1 || m.app != 2 {
+		t.Fatalf("a click on Pixel Farm: focus %d, app %d", m.focus, m.app)
+	}
+	if m = click(m, 10, 10); m.screen != scrApp || m.ap.app.Label != "Pixel Farm" {
+		t.Errorf("a second click: screen %d, app %q", m.screen, m.ap.app.Label)
+	}
+}
+
+// TestTooSmallSaysSo holds the screen below the least size.
+func TestTooSmallSaysSo(t *testing.T) {
+	m := start(newTestService(), 50, 14)
+	f := m.render()
+	if !strings.Contains(ansi.Strip(f), "Make the window larger") {
+		t.Errorf("a small screen:\n%s", ansi.Strip(f))
+	}
+	for i, l := range strings.Split(f, "\n") {
+		if w := ansi.StringWidth(l); w != 50 {
+			t.Errorf("line %d is %d cells", i, w)
+		}
+	}
+}
+
+// blockingService installs until it is stopped.
+type blockingService struct{ *testService }
+
+// Install reports a step and waits for the stop.
+func (b blockingService) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	progress(core.Step{Name: "Reading", Done: 3, Total: 10})
+	<-ctx.Done()
+	return core.InstallResult{}, ctx.Err()
+}
+
+// TestStoppingAPackCancelsIt holds that esc, then ⏎ in the box, stops the
+// service's work, and the wizard says it stopped: run as the program runs
+// it, the work in its own goroutine.
+func TestStoppingAPackCancelsIt(t *testing.T) {
+	m := start(blockingService{newTestService()}, 120, 40)
+	m = press(m, strings.Fields(toSettings)...)
+	m.still = false
+	// p starts the pack; its first message is the step it reports.
+	next, cmd := m.Update(snapshotKey("p"))
+	m = next.(model)
+	r := m.wiz.run
+	msg := r.wait()()
+	next, _ = m.Update(msg)
+	m = next.(model)
+	if len(m.wiz.run.steps) != 1 {
+		t.Fatalf("steps under way: %+v", m.wiz.run.steps)
+	}
+	_ = cmd
+	// esc asks; ⏎ stops.
+	next, _ = m.Update(snapshotKey("esc"))
+	m = next.(model)
+	next, _ = m.Update(snapshotKey("enter"))
+	m = next.(model)
+	done := make(chan tea.Msg, 1)
+	go func() { done <- r.wait()() }()
+	select {
+	case msg = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the pack did not stop")
+	}
+	next, _ = m.Update(msg)
+	m = next.(model)
+	if m.wiz.step != wDone || !errors.Is(m.wiz.runErr, context.Canceled) {
+		t.Fatalf("after the stop: step %d, error %v", m.wiz.step, m.wiz.runErr)
+	}
+	if !strings.Contains(ansi.Strip(m.render()), "Stopped") {
+		t.Errorf("the page does not say it stopped:\n%s", ansi.Strip(m.render()))
+	}
+}

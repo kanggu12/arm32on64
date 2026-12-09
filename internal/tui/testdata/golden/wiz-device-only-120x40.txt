@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                              step 3 of 6 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ File                                                                                                                
+  ✓ The app       Install it on                                                                                         
+  ▪ Device                                                                                                              
+  ▪ Settings        ○ Galaxy S26 Ultra    Android 17  needs arm32on64                                                   
+  ▪ Packing         ○ sdk_gphone64_arm64  Android 13  runs natively                                                     
+  ▪ Done            ○ R3CW70QX2LM         allow debugging                                                               
+                                                                                                                        
+                  ▌ ● Only pack it        a file to install later                                                       
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Next   ↑↓  Choose   ⌫  Back   esc  Close                                                                           

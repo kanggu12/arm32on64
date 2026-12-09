@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 1 of 6 · File 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Choose an app file                                                            
+  ~/Downloads                                                                   
+                                                                                
+    NAME                      KIND       SIZE  CHANGED                          
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Go to a folder or an app file                             │        
+        │                                                              │        
+        │    Path                                                      │        
+        │     ~/Downloads/▌                                            │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  3 other files are not shown                                                   
+                                                                                
+  ⏎  Go   esc  Cancel                                                           

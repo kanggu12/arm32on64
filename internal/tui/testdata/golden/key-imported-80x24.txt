@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Signing key                                           
+ ────────────────────────────────────────────────────────────────────────────── 
+                                                                                
+  ▄▀▀▄▀▀█▀▀█▀▀▄▀▀▄    Packed apps are signed with this key                      
+  ▀▄▄▀▄▀████▀▄▀▄▄▀                                                              
+  ▄█▀  ▀█▄▄█▀  ▀█▄    Fingerprint                                               
+   █▄██▄▀▀▀▀▄██▄█     A7C0 E219 4B5D 88F3 1C6A 0E97 D2B4 F506                   
+                      1E8C 3A9D 7B2F 40E6 C195 8D3A 0F7E 2B64                   
+                                                                                
+  Algorithm  RSA 3072                                                           
+  Created    Dec 9, 2026                                                        
+  Kept at    ~/.config/arm32on64/signing-key.p12                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+ ✓ Imported the key from ~/arm32on64-signing-key.p12                            
+  e  Export   i  Import   esc  Back   ?  Help                                   

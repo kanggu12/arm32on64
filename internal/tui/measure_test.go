@@ -1,0 +1,330 @@
+package tui
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// measureSizes are the sizes every frame is measured at: the least the
+// interface lays out on, the common ones, and a large one.
+var measureSizes = [][2]int{{60, 18}, {80, 24}, {99, 30}, {100, 30}, {120, 40}, {160, 50}}
+
+// eachFrame calls f with every scene's frame at every measured size, on a
+// dark and a light background.
+func eachFrame(t *testing.T, f func(t *testing.T, name string, w, h int, frame string)) {
+	for _, sc := range scenes {
+		for _, sz := range measureSizes {
+			for _, dark := range []bool{true, false} {
+				name := sc.name + "-" + itoa(sz[0]) + "x" + itoa(sz[1])
+				if !dark {
+					name += "-light"
+				}
+				f(t, name, sz[0], sz[1], sc.draw(sz[0], sz[1], dark))
+			}
+		}
+	}
+}
+
+// TestEveryFrameIsExactlyTheScreen holds that every line of every frame is
+// the screen's width, no more and no less, and there are as many lines as
+// rows: nothing wraps, nothing is left over from a frame before.
+func TestEveryFrameIsExactlyTheScreen(t *testing.T) {
+	eachFrame(t, func(t *testing.T, name string, w, h int, frame string) {
+		lines := strings.Split(frame, "\n")
+		if len(lines) != h {
+			t.Errorf("%s: %d lines, want %d", name, len(lines), h)
+		}
+		for i, l := range lines {
+			if got := lipgloss.Width(l); got != w {
+				t.Errorf("%s: line %d is %d cells, want %d: %q", name, i, got, w, ansi.Strip(l))
+			}
+		}
+	})
+}
+
+// TestNothingTouchesTheScreensEdges holds the page's margin: no text in the
+// first or the last column of any frame.
+func TestNothingTouchesTheScreensEdges(t *testing.T) {
+	eachFrame(t, func(t *testing.T, name string, w, h int, frame string) {
+		for i, l := range strings.Split(ansi.Strip(frame), "\n") {
+			r := []rune(l)
+			if len(r) == 0 {
+				continue
+			}
+			if r[0] != ' ' || r[len(r)-1] != ' ' {
+				t.Errorf("%s: line %d touches an edge: %q", name, i, l)
+			}
+		}
+	})
+}
+
+// TestBoxesStandClear holds that a box over the screen has a cleared row
+// above and below it, a blank row inside its border at its top and its
+// foot, and two cells of room inside each side: nothing touches its border.
+func TestBoxesStandClear(t *testing.T) {
+	eachFrame(t, func(t *testing.T, name string, w, h int, frame string) {
+		lines := strings.Split(ansi.Strip(frame), "\n")
+		top, foot := -1, -1
+		for i, l := range lines {
+			if strings.Contains(l, "┌") {
+				top = i
+			}
+			if strings.Contains(l, "└") {
+				foot = i
+			}
+		}
+		if top < 0 && foot < 0 {
+			return
+		}
+		if top < 1 || foot < 0 || foot >= len(lines)-1 {
+			t.Errorf("%s: the box does not fit the screen (rows %d to %d)", name, top, foot)
+			return
+		}
+		left := strings.Index(lines[top], "┌")
+		right := left + len([]rune(strings.TrimSpace(lines[top]))) - 1
+		at := func(i, col int) rune { return []rune(lines[i])[col] }
+		for _, i := range []int{top - 1, foot + 1} {
+			if strings.TrimSpace(lines[i]) != "" {
+				t.Errorf("%s: the row by the box, %d, is not clear: %q", name, i, lines[i])
+			}
+		}
+		for _, i := range []int{top + 1, foot - 1} {
+			inner := string([]rune(lines[i])[utf8.RuneCountInString(lines[i][:left])+1 : right])
+			if strings.TrimSpace(inner) != "" {
+				t.Errorf("%s: the box's row %d inside its border is not blank: %q", name, i, inner)
+			}
+		}
+		col := utf8.RuneCountInString(lines[top][:left])
+		for i := top + 1; i < foot; i++ {
+			if at(i, col) != '│' || at(i, col+right-left) != '│' {
+				t.Errorf("%s: the box's border is broken at row %d: %q", name, i, lines[i])
+				continue
+			}
+			for _, c := range []int{col + 1, col + 2, col + right - left - 2, col + right - left - 1} {
+				if at(i, c) != ' ' {
+					t.Errorf("%s: text touches the box's border at row %d: %q", name, i, lines[i])
+					break
+				}
+			}
+		}
+	})
+}
+
+// TestTablesLineUp holds the home screen's columns: each header word over
+// the values under it, and the two tables' second columns under each other.
+func TestTablesLineUp(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		lines := strings.Split(ansi.Strip(scenes[1].draw(sz[0], sz[1], true)), "\n")
+		col := func(line, word string) int {
+			i := strings.Index(line, word)
+			if i < 0 {
+				return -1
+			}
+			return utf8.RuneCountInString(line[:i])
+		}
+		find := func(word string) string {
+			for _, l := range lines {
+				// A table's row: its square, then the name.
+				if strings.Contains(l, word) && (strings.Contains(l, block+" "+word) || strings.ToUpper(word) == word) {
+					return l
+				}
+			}
+			t.Fatalf("%dx%d: no line has %q", sz[0], sz[1], word)
+			return ""
+		}
+		head, app := find("DEVICES"), find("PACKED APPS")
+		checks := []struct{ line, head, row, value string }{
+			{head, "ANDROID", find("Galaxy S26 Ultra"), "17"},
+			{head, "32-BIT APPS", find("Galaxy S26 Ultra"), "needs arm32on64"},
+			{app, "VERSION", find("Pixel Farm"), "3.0.1"},
+			{app, "SETTINGS", find("Pixel Farm"), "60 fps"},
+			{head, "DEVICES", find("Galaxy S26 Ultra"), "Galaxy"},
+			{app, "PACKED APPS", find("Pixel Farm"), "Pixel Farm"},
+		}
+		for _, c := range checks {
+			if h, v := col(c.line, c.head), col(c.row, c.value); h != v {
+				t.Errorf("%dx%d: %s at %d, %q under it at %d", sz[0], sz[1], c.head, h, c.value, v)
+			}
+		}
+		if a, v := col(head, "ANDROID"), col(app, "VERSION"); a != v {
+			t.Errorf("%dx%d: the tables' second columns differ: ANDROID at %d, VERSION at %d", sz[0], sz[1], a, v)
+		}
+	}
+}
+
+// TestPackingBarsShareOneScale holds that the steps' bars start in one
+// column and are one length, so their fill compares.
+func TestPackingBarsShareOneScale(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		frame := ansi.Strip(scene{keys: toPacked, setup: func(s *testService) { s.holdAfter = 25 }}.draw(sz[0], sz[1], true))
+		start, length := -1, -1
+		rows := 0
+		for i, l := range strings.Split(frame, "\n") {
+			// A step's bar is a run of eight blocks or more; the segment
+			// bar under the header is not a step's.
+			loc := barRun.FindStringIndex(l)
+			if i < 2 || loc == nil {
+				continue
+			}
+			rows++
+			at := utf8.RuneCountInString(l[:loc[0]])
+			n := utf8.RuneCountInString(l[loc[0]:loc[1]])
+			if start < 0 {
+				start, length = at, n
+				continue
+			}
+			if at != start || n != length {
+				t.Errorf("%dx%d: a bar at %d of %d cells, the first at %d of %d", sz[0], sz[1], at, n, start, length)
+			}
+		}
+		if rows < 3 {
+			t.Errorf("%dx%d: %d bars, want 3", sz[0], sz[1], rows)
+		}
+	}
+}
+
+// barRun is a bar's cells in a frame without its colours: lit blocks and,
+// in the track's colour, more blocks.
+var barRun = regexp.MustCompile(`▪{8,}`)
+
+// TestHeaderSidesStayApart holds that a header's right side, when there is
+// one, is at least headerGap cells from its left side and ends a cell
+// short of the edge.
+func TestHeaderSidesStayApart(t *testing.T) {
+	eachFrame(t, func(t *testing.T, name string, w, h int, frame string) {
+		head := []rune(strings.Split(ansi.Strip(frame), "\n")[0])
+		text := strings.TrimRight(string(head), " ")
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		// The longest run of spaces is the gap between the sides.
+		run, best := 0, 0
+		for _, r := range []rune(text) {
+			if r == ' ' {
+				run++
+				best = max(best, run)
+			} else {
+				run = 0
+			}
+		}
+		if best > 5 && best < headerGap {
+			t.Errorf("%s: the header's sides are %d cells apart: %q", name, best, text)
+		}
+		if best >= headerGap && utf8.RuneCountInString(text) != w-1 {
+			t.Errorf("%s: the header's right side ends at %d, want %d", name, utf8.RuneCountInString(text), w-1)
+		}
+	})
+}
+
+// TestASCIIConsolesGetOnlyASCII holds that with MarksASCII every frame is
+// ASCII but for the words in it, and still exactly the screen.
+func TestASCIIConsolesGetOnlyASCII(t *testing.T) {
+	SetMarks(MarksASCII)
+	defer SetMarks(MarksUnicode)
+	for _, sc := range scenes {
+		for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+			frame := ansi.Strip(sc.draw(sz[0], sz[1], true))
+			for i, l := range strings.Split(frame, "\n") {
+				for _, r := range l {
+					if r > 0x7e {
+						t.Errorf("%s %dx%d: line %d has %q: %q", sc.name, sz[0], sz[1], i, r, l)
+						break
+					}
+				}
+				if len(l) != sz[0] {
+					t.Errorf("%s %dx%d: line %d is %d cells", sc.name, sz[0], sz[1], i, len(l))
+				}
+			}
+		}
+	}
+}
+
+// TestNoColorStillShowsTheSelection holds that with NO_COLOR, which turns
+// every colour off, the selected row is still told apart (in reverse video)
+// and what a colour said is said by a mark.
+func TestNoColorStillShowsTheSelection(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, sc := range []scene{{name: "home"}, {name: "home-apps", keys: "tab"}, {name: "wiz-file", keys: "p"}} {
+		frame := sc.draw(80, 24, true)
+		if !strings.Contains(frame, "\x1b[7m") {
+			t.Errorf("%s: no row in reverse video", sc.name)
+		}
+	}
+	// The wizard's bar: the steps to come are dots, the open one its own
+	// mark.
+	frame := ansi.Strip(scene{keys: toSettings}.draw(80, 24, true))
+	bar := strings.Split(frame, "\n")[1]
+	if !strings.Contains(bar, "▬") || !strings.Contains(bar, "·") {
+		t.Errorf("no colour: the steps' bar does not tell the steps apart: %q", bar)
+	}
+}
+
+// contrast is the WCAG contrast ratio of two colours given as #RRGGBB.
+func contrast(a, b string) float64 {
+	lum := func(hex string) float64 {
+		v, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
+		ch := func(c uint64) float64 {
+			s := float64(c) / 255
+			if s <= 0.03928 {
+				return s / 12.92
+			}
+			return math.Pow((s+0.055)/1.055, 2.4)
+		}
+		return 0.2126*ch(v>>16&0xff) + 0.7152*ch(v>>8&0xff) + 0.0722*ch(v&0xff)
+	}
+	la, lb := lum(a), lum(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+// hex is a colour as #RRGGBB.
+func hex(c interface{ RGBA() (r, g, b, a uint32) }) string {
+	r, g, b, _ := c.RGBA()
+	return "#" + strings.ToUpper(strconv.FormatUint(uint64(r>>8)<<16|uint64(g>>8)<<8|uint64(b>>8), 16))
+}
+
+// TestColoursReadOnEverySurface holds the theme's contrast: every colour
+// words are written in reads at 4.5:1 or more on the terminal's
+// background, on the selected row and the panel, and on a tile; faint,
+// which only draws separators and hints, at 3:1 or more.
+func TestColoursReadOnEverySurface(t *testing.T) {
+	// The backgrounds the screenshots are taken on stand for the
+	// terminal's own.
+	backgrounds := map[bool]string{true: "#161719", false: "#FFFFFF"}
+	for _, dark := range []bool{true, false} {
+		th := newTheme(dark)
+		surfaces := map[string]string{"background": backgrounds[dark], "selected": pad(hex(th.selected)), "tile": pad(hex(th.tile))}
+		texts := map[string]string{"ink": pad(hex(th.ink)), "muted": pad(hex(th.muted)), "brand": pad(hex(th.brand))}
+		for c, col := range th.cat {
+			texts["category "+itoa(int(c))] = pad(hex(col))
+		}
+		for sn, s := range surfaces {
+			for tn, tc := range texts {
+				if r := contrast(s, tc); r < 4.5 {
+					t.Errorf("dark=%v: %s on %s reads at %.2f:1, want 4.5", dark, tn, sn, r)
+				}
+			}
+			if r := contrast(s, pad(hex(th.faint))); r < 3 && sn == "background" {
+				t.Errorf("dark=%v: faint on %s at %.2f:1, want 3", dark, sn, r)
+			}
+		}
+		// Keycaps: the key's ink on its cap.
+		if r := contrast(pad(hex(th.key)), pad(hex(th.ink))); r < 4.5 {
+			t.Errorf("dark=%v: a key on its cap reads at %.2f:1", dark, r)
+		}
+	}
+}
+
+// pad writes #RGB-short hex as six digits.
+func pad(h string) string {
+	return "#" + strings.Repeat("0", 7-len(h)) + strings.TrimPrefix(h, "#")
+}

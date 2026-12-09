@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Galaxy S26 Ultra 
+ ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
+  Settings  2 changes to apply                              │  Field Notes                                              
+                                                            │  Packed with arm32on64 0.1.0                              
+    Frame rate                   Frame pacing               │                                                           
+    60 fps                 •     On                         │  App                                                      
+                                                            │  Package  com.example.fieldnotes                          
+    CPU accuracy               ▌ Performance HUD            │  Version  2.4                                             
+    Exact                  •   ▌ On                     •   │                                                           
+                                                            │  Device                                                   
+    Statistics                   Trace log                  │  Model    Galaxy S26 Ultra                                
+    Off                          Off                        │  Android  17 · SDK 37                                     
+                                                            │  Serial   R5CX10ABCDE                                     
+  Frame rate and CPU time drawn over the app.               │                                                           
+                                                            │  Report                                                   
+                                                            │  None saved yet                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                                                                                        
+  ⏎  Change   a  Apply   u  Undo changes   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help                    

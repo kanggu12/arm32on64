@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                      step 3 of 6 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Install it on                                                                 
+                                                                                
+    ○ Galaxy S26 Ultra    Android 17  needs arm32on64                           
+    ○ sdk_gphone64_arm64  Android 13  runs natively                             
+    ○ R3CW70QX2LM         allow debugging                                       
+                                                                                
+  ▌ ● Only pack it        a file to install later                               
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Next   ↑↓  Choose   ⌫  Back   esc  Close                                   

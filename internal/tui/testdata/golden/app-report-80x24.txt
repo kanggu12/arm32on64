@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Galaxy S26 Ultra 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · packed with arm32on64 0.1.0                    
+                                                                                
+  Settings                                                                      
+                                                                                
+  ▌ Frame rate                Frame pacing              CPU accuracy            
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ✓ Report saved                                              │        
+        │                                                              │        
+        │    ~/Downloads/arm32on64-report-com.example.fieldnotes.zip   │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Close   o  Open the folder                                                 

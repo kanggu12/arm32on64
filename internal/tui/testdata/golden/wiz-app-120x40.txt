@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                             step 2 of 6 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ File                                                                                                                
+  ▪ The app       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Marble Run                                                                         
+  ▪ Device        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.marblerun                                                              
+  ▪ Settings      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                                                
+  ▪ Packing       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+  ▪ Done          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   32-bit only: packed, it runs on 64-bit-only phones                                 
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                                                                                                                        
+                  CPU code  armeabi-v7a                                                                                 
+                  Engine    Unity (IL2CPP)                                                                              
+                  Runs on   Android 4.0.3 and later · target SDK 22 → 24                                                
+                  Files     1 APK · 83.4 MB                                                                             
+                  From      ~/Downloads/marble-run.apk                                                                  
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Next   ⌫  Back   esc  Close                                                                                        

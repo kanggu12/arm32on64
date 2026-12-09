@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0                                                               ▪ 2 devices ready  ·  3 packed apps 
+ ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
+    DEVICES               ANDROID  32-BIT APPS              │  Field Notes                                              
+ ▏▪ Galaxy S26 Ultra      17       needs arm32on64          │  Packed with arm32on64 0.1.0                              
+  ▪ sdk_gphone64_arm64    13       runs natively            │                                                           
+                                                            │  App                                                      
+    PACKED APPS           VERSION   RUNTIME  SETTINGS       │  Package  com.example.fieldnotes                          
+  ▪ Field Notes           2.4       0.1.0    exact CPU      │  Version  2.4                                             
+  ▪ Marble Run            1.8.2     0.1.0    defaults       │  Device   Galaxy S26 Ultra                                
+  ▪ Pixel Farm            3.0.1     0.1.0    60 fps · HUD   │                                                           
+                                                            │  Settings                                                 
+                                                            │  Frame rate        Match the display                      
+                                                            │  Frame pacing      On                                     
+                                                            │  CPU accuracy      Exact •                                
+                                                            │  Performance HUD   Off                                    
+                                                            │  Statistics        Off                                    
+                                                            │  Trace log         Off                                    
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                                                                                        
+  ⏎  Settings   p  Pack an app   ↑↓  Select   tab  Devices   r  Reload   ?  Help   q  Quit                              

@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 6 of 6 · Done 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ✓ Packed                                                                      
+                                                                                
+  What changed                                                                  
+  ✓ Added the runtime for arm64-v8a beside the 32-bit libraries                 
+  ✓ Target SDK 22 raised to 24, the lowest Android 15 installs                  
+  ✓ Signed with this computer's key                                             
+                                                                                
+  Files                                                                         
+  ~/Downloads/marble-run-arm32on64.apk                                          
+                                                                                
+  ▌ ● Show the packed file                                                      
+    ○ Pack another app                                                          
+    ○ Back to devices                                                           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Do it   ↑↓  Choose   esc  Close                                            

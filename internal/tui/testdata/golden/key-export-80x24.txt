@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Signing key                                           
+ ────────────────────────────────────────────────────────────────────────────── 
+                                                                                
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Export the signing key                                    │        
+        │                                                              │        
+        │    The file holds the key, locked with the password.         │        
+        │                                                              │        
+        │    Save to                                                   │        
+        │     ~/arm32on64-signing-key.p12▌                             │        
+        │                                                              │        
+        │    Password                                                  │        
+        │      8 characters or more                                    │        
+        │                                                              │        
+        │    Password again                                            │        
+        │                                                              │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Export   tab  Next field   esc  Cancel                                     

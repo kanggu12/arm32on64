@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                     step 2 of 6 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Pixel Farm                                                 
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.pixelfarm                                      
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                        
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   32-bit only: packed, it runs on 64-bit-only phones         
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+                                                                                
+  CPU code  armeabi-v7a                                                         
+  Engine    Unity (IL2CPP)                                                      
+  Runs on   Android 4.0.3 and later · target SDK 22 → 24                        
+  Files     3 APKs · 1 expansion file · 393.0 MB                                
+  From      ~/Downloads/pixel-farm.apks                                         
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Next   ⌫  Back   esc  Close                                                

@@ -1,0 +1,24 @@
+ ▄▀▀▄ arm32on64 0.1.0  ·  Pack an app                     step 5 of 6 · Packing 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Packing Marble Run                                                            
+  for Galaxy S26 Ultra                                                          
+                                                                                
+  ✓ Reading             ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪  done          
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ? Stop packing and quit?                                    │        
+        │                                                              │        
+        │    The app is not packed yet; the files made so far are      │        
+        │    left out.                                                 │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Stop and quit   esc  Cancel                                                

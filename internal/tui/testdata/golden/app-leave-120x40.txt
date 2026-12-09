@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Galaxy S26 Ultra 
+ ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
+  Settings  1 change to apply                               │  Field Notes                                              
+                                                            │  Packed with arm32on64 0.1.0                              
+  ▌ Frame rate                   Frame pacing               │                                                           
+  ▌ 60 fps                 •     On                         │  App                                                      
+                                                            │  Package  com.example.fieldnotes                          
+    CPU accuracy                 Performance HUD            │  Version  2.4                                             
+    Exact                  •     Off                        │                                                           
+                                                            │  Device                                                   
+    Statistics                   Trace log                  │  Model    Galaxy S26 Ultra                                
+    Off                          Off                        │  Android  17 · SDK 37                                     
+                                                            │  Serial   R5CX10ABCDE                                     
+  How often the app may draw a frame.                       │                                                           
+                                                            │  Report                                                   
+                                                                                                                        
+                            ┌──────────────────────────────────────────────────────────────┐                            
+                            │                                                              │                            
+                            │  ? Leave without applying?                                   │                            
+                            │                                                              │                            
+                            │    1 setting is changed here and not on the device.          │                            
+                            │                                                              │                            
+                            └──────────────────────────────────────────────────────────────┘                            
+                                                                                                                        
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                                                                                        
+  ⏎  Leave   esc  Cancel                                                                                                

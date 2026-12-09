@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                                step 1 of 6 · File 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ▪ File                                                                                                                
+  ▪ The app       Choose an app file                                                                                    
+  ▪ Device        ~/Downloads                                                                                           
+  ▪ Settings                                                                                                            
+  ▪ Packing         NAME                      KIND       SIZE  CHANGED                                                  
+  ▪ Done          ↑ ..                                                                                                  
+                  ▸ old-builds/                                                                                         
+                  ▸ screenshots/                                                                                        
+                  ▪ marble-run.apk            APK     83.4 MB  Dec 3                                                    
+                  ▪ pixel-farm.apks           APKS   393.0 MB  Nov 28                                                   
+                  ▪ star-atlas-64.apk         APK     61.2 MB  Oct 14                                                   
+                  ▪ survey-kit.xapk           XAPK   196.0 MB  Dec 8                                                    
+                                                                                                                        
+                            ┌──────────────────────────────────────────────────────────────┐                            
+                            │                                                              │                            
+                            │  ▪ Go to a folder or an app file                             │                            
+                            │                                                              │                            
+                            │    Path                                                      │                            
+                            │     ~/Downloads/▌                                            │                            
+                            │                                                              │                            
+                            └──────────────────────────────────────────────────────────────┘                            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                  3 other files are not shown                                                                           
+                                                                                                                        
+  ⏎  Go   esc  Cancel                                                                                                   

@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0                                                               ▪ 2 devices ready  ·  3 packed apps 
+ ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
+    DEVICES               ANDROID  32-BIT APPS              │  sdk_gphone64_arm64                                       
+  ▪ Galaxy S26 Ultra      17       needs arm32on64          │  Runs 32-bit apps natively                                
+  ▪ sdk_gphone64_arm64    13       runs natively            │                                                           
+  ▪ R3CW70QX2LM           —        allow debugging          │  CPU code                                                 
+                                                            │  ✓ arm64-v8a     64-bit                                   
+    PACKED APPS           VERSION   RUNTIME  SETTINGS       │  ✓ armeabi-v7a   32-bit                                   
+    Nothing packed on this device yet                       │  ✓ armeabi       32-bit                                   
+                                                            │                                                           
+                                                            │  Device                                                   
+                                                            │  Android  13 · SDK 33                                     
+                                                            │  Serial   emulator-5554                                   
+                                                            │                                                           
+                                                            │  Packed apps                                              
+                                                            │  None                                                     
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                                                                                        
+  p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit                                          

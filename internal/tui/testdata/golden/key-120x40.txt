@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Signing key                                                                                   
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+                                                                                                                        
+  ▄▄  ▄▄████▄▄  ▄▄    Packed apps are signed with this key                                                              
+  ▄▀▀ ▄▀▀  ▀▀▄ ▀▀▄                                                                                                      
+  ▄  ██▄▄▀▀▄▄██  ▄    Fingerprint                                                                                       
+  ▄ ▀ ▄█▄  ▄█▄ ▀ ▄    3FA2 1C9B 77D0 4E15 A9C3 0B62 D8F1 2E47                                                           
+                      90AB 5C3D E812 6F04 B7A9 31CE 0D58 E19C                                                           
+                                                                                                                        
+  Algorithm  RSA 3072                                                                                                   
+  Created    Nov 30, 2026                                                                                               
+  Kept at    ~/.config/arm32on64/signing-key.p12                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  e  Export   i  Import   esc  Back   ?  Help                                                                           

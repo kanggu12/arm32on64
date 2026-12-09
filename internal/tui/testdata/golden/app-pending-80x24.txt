@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Galaxy S26 Ultra 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · packed with arm32on64 0.1.0                    
+                                                                                
+  Settings  2 changes to apply                                                  
+                                                                                
+    Frame rate                Frame pacing              CPU accuracy            
+    60 fps              •     On                        Exact               •   
+                                                                                
+    Performance HUD         ▌ Statistics                Trace log               
+    Off                     ▌ On                  •     Off                     
+                                                                                
+  Counts of translated code, kept for a report.                                 
+                                                                                
+  Device  Galaxy S26 Ultra · Android 17 · R5CX10ABCDE                           
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Change   a  Apply   u  Undo changes   s  Start   ←→↑↓  Choose   esc  Back  

@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Galaxy S26 Ultra 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · packed with arm32on64 0.1.0                    
+                                                                                
+  Settings  1 change to apply                                                   
+                                                                                
+  ▌ Frame rate                Frame pacing              CPU accuracy            
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ✗ Could not apply the settings                              │        
+        │                                                              │        
+        │    The device refused the change: it is locked.              │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Close                                                                      

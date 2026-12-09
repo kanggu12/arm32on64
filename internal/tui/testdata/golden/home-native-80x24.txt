@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0                       ▪ 2 devices ready  ·  3 packed apps 
+ ────────────────────────────────────────────────────────────────────────────── 
+    DEVICES                 ANDROID  32-BIT APPS                                
+  ▪ Galaxy S26 Ultra        17       needs arm32on64                            
+  ▪ sdk_gphone64_arm64      13       runs natively                              
+  ▪ R3CW70QX2LM             —        allow debugging                            
+                                                                                
+    PACKED APPS             VERSION   RUNTIME  SETTINGS                         
+    Nothing packed on this device yet                                           
+                                                                                
+  sdk_gphone64_arm64                                                            
+  Runs 32-bit apps natively                                                     
+                                                                                
+  CPU code                                                                      
+  ✓ arm64-v8a     64-bit                                                        
+  ✓ armeabi-v7a   32-bit                                                        
+  ✓ armeabi       32-bit                                                        
+                                                                                
+  Device                                                                        
+  Android  13 · SDK 33                                                          
+  Serial   emulator-5554                                                        
+                                                                                
+                                                                                
+  p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit  

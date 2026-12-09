@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 1 of 6 · File 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Choose an app file                                                            
+  ~/Downloads                                                                   
+                                                                                
+    NAME                      KIND       SIZE  CHANGED                          
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ✗ Could not read marble-run.apk                             │        
+        │                                                              │        
+        │    The file is not an app: it has no AndroidManifest.xml.    │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  3 other files are not shown                                                   
+                                                                                
+  ⏎  Close                                                                      

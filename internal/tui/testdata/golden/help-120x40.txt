@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Help                                                                                          
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+                                                                                                                        
+  Devices                                                     Boxes and sheets                                          
+    ↑↓     Select a device or an app                            ⏎      Do it, or set                                    
+    tab    Devices or their apps                                tab    Next field                                       
+    ⏎      Open the app's settings                              esc    Cancel                                           
+    p      Pack an app                                                                                                  
+    s      Start the app                                                                                                
+    k      Signing key                                                                                                  
+    r      Read the devices again                                                                                       
+    q      Quit                                                                                                         
+                                                                                                                        
+  Pack an app                                                                                                           
+    ⏎      Open, choose, next                                                                                           
+    ↑↓     Choose                                                                                                       
+    ←      Up a folder                                                                                                  
+    /      Type a path                                                                                                  
+    ~      Home folder                                                                                                  
+    p      Pack, on the settings page                                                                                   
+    ⌫      Back a page                                                                                                  
+    esc    Close, or stop packing                                                                                       
+                                                                                                                        
+  App settings                                                                                                          
+    ←→↑↓   Choose a setting                                                                                             
+    ⏎      Change it                                                                                                    
+    a      Apply the changes                                                                                            
+    u      Undo the changes                                                                                             
+    r      Save a report                                                                                                
+    s      Start the app                                                                                                
+    esc    Back                                                                                                         
+                                                                                                                        
+  Signing key                                                                                                           
+    e      Export the key                                                                                               
+    i      Import a key                                                                                                 
+    esc    Back                                                                                                         
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  esc  Back                                                                                                             

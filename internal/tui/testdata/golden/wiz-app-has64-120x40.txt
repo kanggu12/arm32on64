@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                             step 2 of 6 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ File                                                                                                                
+  ▪ The app       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Star Atlas 64                                                                      
+  ▪ Device        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.staratlas64                                                            
+  ▪ Settings      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                                                
+  ▪ Packing       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+  ▪ Done          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Has 64-bit code: it runs on any phone as it is                                     
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                                                                                                                        
+                  CPU code  arm64-v8a · armeabi-v7a                                                                     
+                  Engine    Unity (IL2CPP)                                                                              
+                  Runs on   Android 4.0.3 and later · target SDK 33                                                     
+                  Files     1 APK · 83.4 MB                                                                             
+                  From      ~/Downloads/star-atlas-64.apk                                                               
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Choose another file   esc  Close                                                                                   
