@@ -42,6 +42,7 @@ type APK struct {
 	Manifest *axml.Document      // its parsed AndroidManifest.xml
 	Info     axml.Info           // what the manifest says
 	Libs     map[string][]string // library file names by ABI folder, sorted
+	src      io.ReaderAt         // its bytes, for WriteAPKs
 }
 
 // OBB is one expansion file that comes with the app.
@@ -111,6 +112,7 @@ func Open(file string) (*Input, error) {
 			in.Close()
 			return nil, Damaged(file, err)
 		}
+		a.src = f
 		in.APKs = []*APK{a}
 		in.OBBs = obbsBeside(file, a.Info.Package)
 		return in, nil
@@ -279,6 +281,7 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		if err != nil {
 			return err
 		}
+		a.src = r
 		in.APKs = append(in.APKs, a)
 	}
 	// The base first, then the splits by name, as an install lists them.
@@ -337,6 +340,32 @@ func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error
 		return nil, 0, fmt.Errorf("unpacking %s: %w", e.Name, err)
 	}
 	return out, n, nil
+}
+
+// APKFiles gives the app's APKs as files, base first, as an install takes them: a plain
+// APK is its own file, and a bundle's are written to dir.
+func (in *Input) APKFiles(dir string) ([]string, error) {
+	if !in.Bundle {
+		return []string{in.Path}, nil
+	}
+	var out []string
+	for i, a := range in.APKs {
+		// Numbered, so two splits with one name in different folders stay two files.
+		p := filepath.Join(dir, fmt.Sprintf("%02d-%s", i, a.Name))
+		f, err := os.Create(p)
+		if err != nil {
+			return nil, err
+		}
+		_, err = io.Copy(f, io.NewSectionReader(a.src, 0, a.Size))
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return nil, fmt.Errorf("writing %s: %w", a.Name, err)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // obbsBeside finds expansion files next to a plain APK: main.<code>.<package>.obb and

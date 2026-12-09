@@ -170,3 +170,21 @@ func TestNewKeyNotice(t *testing.T) {
 		t.Errorf("said %q", errOut)
 	}
 }
+
+// TestInstallAsIs installs an app that needs no packing unchanged, and refuses the flags
+// that would change it.
+func TestInstallAsIs(t *testing.T) {
+	// Packing it says how to install it instead.
+	if code, _, errOut := run(t, "pack", "game64.apk", "--dry-run"); code != 1 ||
+		!strings.Contains(errOut, "needs no packing: install it as it is with `arm32on64 install --as-is game64.apk`") {
+		t.Errorf("pack of an app with 64-bit code: %d %q", code, errOut)
+	}
+	code, out, errOut := run(t, "install", "-s", "R5CX10ABCDE", "--as-is", "game64.apk")
+	if code != 0 || !strings.Contains(out, "installed as it is, without packing") {
+		t.Errorf("--as-is: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "install", "-s", "R5CX10ABCDE", "--as-is", "--set", "hud=on", "game64.apk"); code != 2 ||
+		!strings.Contains(errOut, "leave out --set, --host-abi and -o") {
+		t.Errorf("--as-is with --set: %d %q", code, errOut)
+	}
+}

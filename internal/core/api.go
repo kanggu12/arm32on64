@@ -102,6 +102,9 @@ type PackOptions struct {
 	Output   string   `json:"output,omitempty"`   // where to write the packed file; "" puts it next to the input
 	HostABI  string   `json:"host_abi,omitempty"` // "arm64-v8a" for phones; "x86_64" only for testing on an emulator
 	Settings Settings `json:"settings,omitempty"` // written into the packed app
+	// AsIs is for Install only: the app file goes on the device unchanged, without packing,
+	// for an app that needs none (one with 64-bit code, or with no native code at all).
+	AsIs bool `json:"as_is,omitempty"`
 }
 
 // PackResult describes the packed app.

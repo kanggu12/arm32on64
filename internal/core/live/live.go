@@ -220,6 +220,9 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if err != nil {
 		return core.InstallResult{}, err
 	}
+	if opts.AsIs {
+		return s.installAsIs(ctx, c, serial, opts.Input, progress)
+	}
 	// Packed for the device at hand, unless --host-abi chose.
 	if opts.HostABI == "" {
 		if opts.HostABI, err = hostABI(d); err != nil {
@@ -265,6 +268,42 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	obbs, err := s.pushOBBs(ctx, c, serial, pkg, opts.Input, work, progress)
 	// The ones copied before a failure are still reported.
 	out.OBBs = obbs
+	return out, err
+}
+
+// installAsIs installs an app file unchanged, with its expansion files: for an app that
+// needs no packing. Without the bootstrap, expansion files go where the shell may write
+// them.
+func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial, input string, progress func(core.Step)) (core.InstallResult, error) {
+	step(progress, "Reading", 0, 0)
+	in, err := apk.Open(input)
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	defer in.Close()
+	// A bundle's APKs as files for install-multiple; removed after.
+	work, err := os.MkdirTemp("", "arm32on64-install-")
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	defer os.RemoveAll(work)
+	apks, err := in.APKFiles(work)
+	if err != nil {
+		return core.InstallResult{}, apk.Damaged(input, err)
+	}
+	info := in.Info()
+	updated, err := c.Installed(ctx, serial, info.Package)
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	step(progress, "Installing", 0, 1)
+	if err := c.Install(ctx, serial, apks); err != nil {
+		return core.InstallResult{}, err
+	}
+	step(progress, "Installing", 1, 1)
+	out := core.InstallResult{Pack: core.PackResult{Info: info, Changes: []string{"installed as it is, without packing"}},
+		Serial: serial, Updated: updated}
+	out.OBBs, err = s.pushOBBs(ctx, c, serial, info.Package, input, work, progress)
 	return out, err
 }
 

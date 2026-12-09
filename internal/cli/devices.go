@@ -132,14 +132,17 @@ func stateList(devices []core.Device) string {
 func cmdInstall(g *globals) *cobra.Command {
 	var pf packFlags
 	var serial string
+	var asIs bool
 	c := &cobra.Command{
 		Use:   "install FILE",
 		Short: "Pack an app file and install it on a device",
 		Long: `install packs an app file for the device and installs it, with its expansion
 files. An app installed before from the same key is updated and keeps its data.
-The packed file is not kept unless -o names where to keep it.`,
+The packed file is not kept unless -o names where to keep it. --as-is installs
+the file unchanged, for an app that needs no packing.`,
 		Example: `  arm32on64 install game.apk
-  arm32on64 install game.xapk -s R5CX10ABCDE --set hud=on`,
+  arm32on64 install game.xapk -s R5CX10ABCDE --set hud=on
+  arm32on64 install app-with-64-bit-code.apk --as-is`,
 		Args: exactArgs(1, "one app file"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The flags first: a wrong one fails before any device is asked.
@@ -147,6 +150,11 @@ The packed file is not kept unless -o names where to keep it.`,
 			if err != nil {
 				return err
 			}
+			// Unchanged means nothing to set, pack for or keep.
+			if asIs && (len(pf.set) > 0 || pf.hostABI != "" || pf.output != "") {
+				return usageError{errors.New("--as-is installs the file unchanged: leave out --set, --host-abi and -o")}
+			}
+			opts.AsIs = asIs
 			svc := newService(g)
 			dev, err := pickDevice(cmd.Context(), svc, serial)
 			if err != nil {
@@ -183,6 +191,7 @@ The packed file is not kept unless -o names where to keep it.`,
 		},
 	}
 	pf.add(c, "also keep the packed file here")
+	c.Flags().BoolVar(&asIs, "as-is", false, "install the file unchanged, without packing: for an app that needs none")
 	addSerial(c, &serial)
 	addJSON(c, g)
 	return c

@@ -330,13 +330,15 @@ func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 	p.guestABI = in.GuestABI()
 	if p.guestABI == "" {
 		if len(in.ABIs()) == 0 {
-			return nil, fmt.Errorf("%s has no native code: it runs on every phone as it is", filepath.Base(in.Path))
+			return nil, fmt.Errorf("%s has no native code and needs no packing: install it as it is with `arm32on64 install --as-is %s`",
+				filepath.Base(in.Path), in.Path)
 		}
 		return nil, fmt.Errorf("%s has no 32-bit ARM code (it has %s): there is nothing to pack",
 			filepath.Base(in.Path), strings.Join(in.ABIs(), ", "))
 	}
 	if in.HasABI(hostABI) {
-		return nil, fmt.Errorf("%s already has %s code: install it as it is", filepath.Base(in.Path), hostABI)
+		return nil, fmt.Errorf("%s already has %s code and needs no packing: install it as it is with `arm32on64 install --as-is %s`",
+			filepath.Base(in.Path), hostABI, in.Path)
 	}
 	for i, a := range in.APKs {
 		if len(a.Libs[p.guestABI]) > 0 {

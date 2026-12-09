@@ -193,7 +193,8 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 		abi = "arm64-v8a"
 	}
 	if info.Has64 {
-		return core.PackPlan{}, fmt.Errorf("%s already has %s code: install it as it is", filepath.Base(opts.Input), abi)
+		return core.PackPlan{}, fmt.Errorf("%s already has %s code and needs no packing: install it as it is with `arm32on64 install --as-is %s`",
+			filepath.Base(opts.Input), abi, opts.Input)
 	}
 	plan := core.PackPlan{HostABI: abi, MinSDK: info.MinSDK, TargetSDK: info.TargetSDK,
 		Changes: []string{"added the runtime 0.1.0 for " + abi + ", carrying 2 32-bit libraries"}}
@@ -215,6 +216,21 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 
 // Install packs, then goes through the install steps, and adds the app to the device.
 func (s *Service) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	// Unchanged: installed, but not one of the packed apps List shows.
+	if opts.AsIs {
+		info, err := s.Inspect(ctx, opts.Input)
+		if err != nil {
+			return core.InstallResult{}, err
+		}
+		if err := s.walk(ctx, []string{"Installing", "Copying expansion files"}, progress); err != nil {
+			return core.InstallResult{}, err
+		}
+		if err := s.failed("Install"); err != nil {
+			return core.InstallResult{}, err
+		}
+		return core.InstallResult{Pack: core.PackResult{Info: info, Changes: []string{"installed as it is, without packing"}},
+			Serial: serial, OBBs: info.OBBs}, nil
+	}
 	// The pack comes first, with its own steps.
 	pack, err := s.Pack(ctx, opts, progress)
 	if err != nil {
