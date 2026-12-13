@@ -143,6 +143,69 @@ index 909dde73..56d18d6b 100644
 +
  template<>
  void EmitIR<IR::Opcode::A32GetCpsr>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+diff --git a/src/dynarmic/backend/arm64/emit_arm64_memory.cpp b/src/dynarmic/backend/arm64/emit_arm64_memory.cpp
+index 339e2c59..c17a3e6c 100644
+--- a/src/dynarmic/backend/arm64/emit_arm64_memory.cpp
++++ b/src/dynarmic/backend/arm64/emit_arm64_memory.cpp
+@@ -18,4 +18,5 @@
+ #include "dynarmic/backend/arm64/fpsr_manager.h"
+ #include "dynarmic/backend/arm64/reg_alloc.h"
++#include "dynarmic/interface/halt_reason.h"
+ #include "dynarmic/ir/acc_type.h"
+ #include "dynarmic/ir/basic_block.h"
+@@ -129,4 +130,28 @@ LinkTarget ExclusiveWriteMemoryLinkTarget(size_t bitsize) {
+ }
+
++// Behind a call to a callback made where the access stands, not behind the block. All of the check but the test is put behind
++// the block, as for the other accesses, so that it is emitted when every register it may have to write is known.
++// Trashes NZCV, which PrepareForCall has spilled
++void EmitCheckMemoryAbortAfterCall(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
++    if (!ctx.conf.check_halt_on_memory_access) {
++        return;
++    }
++
++    SharedLabel abort = GenSharedLabel(), end = GenSharedLabel();
++
++    // It is this thread that halts for an abort, in the callback: no ordering is needed to see it.
++    code.LDR(Wscratch0, Xhalt);
++    code.TST(Wscratch0, static_cast<u32>(HaltReason::MemoryAbort));
++    code.B(NE, *abort);
++
++    ctx.deferred_emits.emplace_back([&code, &ctx, inst, abort, end] {
++        code.l(*abort);
++        ctx.conf.emit_check_memory_abort(code, ctx, inst, *end);
++        code.B(*end);
++    });
++
++    code.l(*end);
++}
++
+ template<size_t bitsize>
+ void CallbackOnlyEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+@@ -146,4 +171,5 @@ void CallbackOnlyEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, I
+         ctx.reg_alloc.DefineAsRegister(inst, X0);
+     }
++    EmitCheckMemoryAbortAfterCall(code, ctx, inst);
+ }
+
+@@ -167,4 +193,5 @@ void CallbackOnlyEmitExclusiveReadMemory(oaknut::CodeGenerator& code, EmitContex
+         ctx.reg_alloc.DefineAsRegister(inst, X0);
+     }
++    EmitCheckMemoryAbortAfterCall(code, ctx, inst);
+ }
+
+@@ -182,4 +209,5 @@ void CallbackOnlyEmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx,
+         code.DMB(oaknut::BarrierOp::ISH);
+     }
++    EmitCheckMemoryAbortAfterCall(code, ctx, inst);
+ }
+
+@@ -205,4 +233,5 @@ void CallbackOnlyEmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitConte
+     code.l(end);
+     ctx.reg_alloc.DefineAsRegister(inst, X0);
++    EmitCheckMemoryAbortAfterCall(code, ctx, inst);
+ }
+
 diff --git a/src/dynarmic/backend/arm64/emit_context.h b/src/dynarmic/backend/arm64/emit_context.h
 index 6bfc6f3c..34bf4080 100644
 --- a/src/dynarmic/backend/arm64/emit_context.h

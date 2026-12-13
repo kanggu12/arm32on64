@@ -118,9 +118,12 @@ echo "$text" | grep -q "touching a PROT_NONE page" && ! echo "$text" | grep -q "
 result $code guard "$text"
 
 # Faults that the guest handles itself, through the guest page table (above) and the host's.
-text=$(on "$runner --sysroot $sysroot --fastmem $dir/faults")
-echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-result $code "faults --fastmem" "$text"
+# The second way has atomic operations as apps do by default.
+for options in "--fastmem" "--fastmem --fast-atomics"; do
+    text=$(on "$runner --sysroot $sysroot $options $dir/faults")
+    echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result $code "faults $options" "$text"
+done
 
 # More threads than there can be at once.
 text=$(on "$runner --sysroot $sysroot --max-threads 40 $dir/threads 40")

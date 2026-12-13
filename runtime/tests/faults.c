@@ -29,6 +29,8 @@ static char *pages, *page;
 static volatile int count, code;
 static void* volatile address;
 static volatile uint32_t pc, context_address, context_error;
+// The registers r0 to r3 at it.
+static volatile uint32_t held[4];
 // Put back when the handler jumps out.
 static sigjmp_buf out;
 // What the handler does: jump out, open the page, or go on behind the (4 byte) instruction with a value in r0.
@@ -41,6 +43,10 @@ static void note(siginfo_t* info, ucontext_t* uc) {
     pc = uc->uc_mcontext.arm_pc;
     context_address = uc->uc_mcontext.fault_address;
     context_error = uc->uc_mcontext.error_code;
+    held[0] = uc->uc_mcontext.arm_r0;
+    held[1] = uc->uc_mcontext.arm_r1;
+    held[2] = uc->uc_mcontext.arm_r2;
+    held[3] = uc->uc_mcontext.arm_r3;
 }
 static void handler(int sig, siginfo_t* info, void* context) {
     (void)sig;
@@ -208,6 +214,95 @@ static void put_right(void) {
     CHECK("atomic operations", seen == 1 && one == 5 && count == 1 && two == 6);
 }
 
+// The instructions of atomic operations: exclusive, ordered and swapping ones. Each stands at the label, whose address goes to
+// seen[0], and what follows it counts in seen[1] how often it was come to: once, when the handler has put things right, and
+// not with the value of a load that was not made.
+#define LOAD(name, instruction)                                                                                            \
+    __attribute__((naked, noinline, target("arm"))) static uint32_t name(void* p, uint32_t* seen) {                        \
+        __asm__(".arch armv8-a\n mov r12, r1\n adr r2, 1f\n str r2, [r12]\n mov r3, #7\n mov r1, #0\n1: " instruction     \
+                "\n add r3, r3, r0\n add r0, r3, r1\n ldr r2, [r12, #4]\n add r2, r2, #1\n str r2, [r12, #4]\n clrex\n bx lr\n"); \
+    }
+LOAD(ldrexb, "ldrexb r0, [r0]")
+LOAD(ldrexh, "ldrexh r0, [r0]")
+LOAD(ldrex, "ldrex r0, [r0]")
+LOAD(ldrexd, "ldrexd r0, r1, [r0]")
+LOAD(ldaexb, "ldaexb r0, [r0]")
+LOAD(ldaexh, "ldaexh r0, [r0]")
+LOAD(ldaex, "ldaex r0, [r0]")
+LOAD(ldaexd, "ldaexd r0, r1, [r0]")
+LOAD(ldab, "ldab r0, [r0]")
+LOAD(ldah, "ldah r0, [r0]")
+LOAD(lda, "lda r0, [r0]")
+// The page is closed (mprotect, 125) between an exclusive load and the store. The value is 55, and 9 is in the register that
+// says whether an exclusive store was made: after a signal it is not, as a phone's processor forgets the load then.
+#define STORE(name, load, instruction)                                                                                     \
+    __attribute__((naked, noinline, target("arm"))) static uint32_t name(void* p, uint32_t* seen) {                        \
+        __asm__(".arch armv8-a\n push {r4-r8, lr}\n mov r4, r0\n mov r8, r1\n " load                                       \
+                "\n mov r0, r4\n mov r1, #16384\n mov r2, #0\n mov r7, #125\n svc #0\n adr r2, 1f\n str r2, [r8]\n"        \
+                " mov r0, #9\n mov r2, #55\n mov r3, #0\n1: " instruction                                                  \
+                "\n ldr r1, [r8, #4]\n add r1, r1, #1\n str r1, [r8, #4]\n pop {r4-r8, pc}\n");                           \
+    }
+STORE(strexb, "ldrexb r2, [r4]", "strexb r0, r2, [r4]")
+STORE(strexh, "ldrexh r2, [r4]", "strexh r0, r2, [r4]")
+STORE(strex, "ldrex r2, [r4]", "strex r0, r2, [r4]")
+STORE(strexd, "ldrexd r2, r3, [r4]", "strexd r0, r2, r3, [r4]")
+STORE(stlexb, "ldaexb r2, [r4]", "stlexb r0, r2, [r4]")
+STORE(stlexh, "ldaexh r2, [r4]", "stlexh r0, r2, [r4]")
+STORE(stlex, "ldaex r2, [r4]", "stlex r0, r2, [r4]")
+STORE(stlexd, "ldaexd r2, r3, [r4]", "stlexd r0, r2, r3, [r4]")
+STORE(stlb, "", "stlb r2, [r4]")
+STORE(stlh, "", "stlh r2, [r4]")
+STORE(stl, "", "stl r2, [r4]")
+// swp and swpb r0, r2, [r4], which an assembler for this architecture knows no more.
+STORE(swp, "", ".inst 0xe1040092")
+STORE(swpb, "", ".inst 0xe1440092")
+static void atomics(void) {
+    answer = kOpen;
+    uint32_t* const w = (uint32_t*)page;
+    static const struct {
+        const char* name;
+        uint32_t (*make)(void* p, uint32_t* seen);
+        int store;
+        uint32_t result, after;  // what it returns, and the first word when it is done
+    } all[] = {
+        {"ldrexb", ldrexb, 0, 107, 100}, {"ldrexh", ldrexh, 0, 107, 100}, {"ldrex", ldrex, 0, 107, 100}, {"ldrexd", ldrexd, 0, 1107, 100},
+        {"ldaexb", ldaexb, 0, 107, 100}, {"ldaexh", ldaexh, 0, 107, 100}, {"ldaex", ldaex, 0, 107, 100}, {"ldaexd", ldaexd, 0, 1107, 100},
+        {"ldab", ldab, 0, 107, 100},     {"ldah", ldah, 0, 107, 100},     {"lda", lda, 0, 107, 100},
+        {"strexb", strexb, 1, 1, 100},   {"strexh", strexh, 1, 1, 100},   {"strex", strex, 1, 1, 100},   {"strexd", strexd, 1, 1, 100},
+        {"stlexb", stlexb, 1, 1, 100},   {"stlexh", stlexh, 1, 1, 100},   {"stlex", stlex, 1, 1, 100},   {"stlexd", stlexd, 1, 1, 100},
+        {"stlb", stlb, 1, 9, 55},        {"stlh", stlh, 1, 9, 55},        {"stl", stl, 1, 9, 55},        {"swp", swp, 1, 100, 55},
+        {"swpb", swpb, 1, 100, 55},
+    };
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) {
+        int right = 1;
+        // Again, as code that faulted may be translated anew.
+        for (int again = 0; again < 2; again++) {
+            mprotect(page, kPage, PROT_READ | PROT_WRITE);
+            w[0] = 100, w[1] = 1000;
+            count = 0;
+            // A store closes the page itself.
+            if (!all[i].store) close_page();
+            uint32_t seen[2] = {0};
+            const uint32_t result = all[i].make(page, seen);
+            right = right && count == 1 && address == page && code == SEGV_ACCERR && pc == seen[0] && seen[1] == 1 && result == all[i].result &&
+                    w[0] == all[i].after && w[1] == 1000;
+            // The registers were as before it at the signal.
+            right = right && (all[i].store ? held[0] == 9 && held[2] == 55 : held[0] == (uint32_t)(uintptr_t)page && held[3] == 7);
+            if (!right) {
+                printf("     %s: %d signals, pc %+d, r0 %u r2 %u r3 %u at it, %u times past it, returned %u, the word is %u\n", all[i].name,
+                       count, (int)(pc - seen[0]), held[0], held[2], held[3], seen[1], result, w[0]);
+                break;
+            }
+        }
+        char name[40];
+        snprintf(name, sizeof name, "%s that faults runs again", all[i].name);
+        CHECK(name, right);
+    }
+    w[0] = 0x55667788, w[1] = 0x11223344;
+    close_page();
+    CHECK("a 64-bit atomic load", __atomic_load_n((uint64_t*)page, __ATOMIC_SEQ_CST) == 0x1122334455667788ull && count == 1);
+}
+
 // A stack that runs over ends in the guard page below it; the handler has a stack of its own.
 __attribute__((noinline)) static int deeper(int n) {
     volatile char frame[512];
@@ -250,6 +345,7 @@ int main(void) {
     jumping_out();
     going_on();
     put_right();
+    atomics();
     overflow();
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;
