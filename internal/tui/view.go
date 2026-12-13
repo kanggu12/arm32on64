@@ -410,7 +410,7 @@ func (m model) dialogKeys() [][2]string {
 // dialogKey takes a key while a box is open.
 func (m model) dialogKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := m.dlg
-	switch k.String() {
+	switch keyName(k) {
 	case "esc":
 		m.dlg = nil
 		return m, nil
@@ -441,7 +441,7 @@ func (m model) dialogKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	for _, mk := range d.more {
-		if k.String() == mk.key {
+		if keyName(k) == mk.key {
 			return mk.do(m)
 		}
 	}

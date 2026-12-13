@@ -256,6 +256,26 @@ func TestImportReplacesTheKeyAfterAsking(t *testing.T) {
 	}
 }
 
+// TestCapsLockAndAltGrType holds the keys as a Windows console sends them:
+// with Caps Lock on a letter comes in upper case, AltGr as Ctrl and Alt. A
+// field takes both, and a screen's letter does what it does in lower case.
+func TestCapsLockAndAltGrType(t *testing.T) {
+	caps := func(r rune) tea.KeyPressMsg {
+		return tea.KeyPressMsg{Code: r, Text: strings.ToUpper(string(r)), Mod: tea.ModCapsLock}
+	}
+	f := field{}
+	for _, k := range []tea.KeyPressMsg{caps('a'), {Code: '\\', Text: `\`, Mod: tea.ModCtrl | tea.ModAlt}, {Code: 'u', Mod: tea.ModAlt}} {
+		f.key(k)
+	}
+	if f.text() != `A\` {
+		t.Errorf("the field holds %q, want %q", f.text(), `A\`)
+	}
+	next, _ := start(newTestService(), 80, 24).Update(caps('p'))
+	if m := next.(model); m.screen != scrWizard {
+		t.Errorf("p with Caps Lock on opened screen %d, want the wizard", m.screen)
+	}
+}
+
 // TestClicksSelectAndOpen holds the mouse: a click selects a row, a click
 // on the selected row opens it.
 func TestClicksSelectAndOpen(t *testing.T) {

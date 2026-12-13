@@ -42,8 +42,11 @@ func (f *field) key(k tea.KeyPressMsg) bool {
 		f.value = []rune(v[:cut+1])
 		return true
 	}
-	// Printable text only: a key with a modifier but Shift types nothing.
-	if k.Text != "" && k.Mod&^tea.ModShift == 0 {
+	// A key types what the terminal says it does, whatever is held with it:
+	// Caps Lock, or the AltGr that writes a backslash on many keyboards and
+	// comes as Ctrl and Alt. A shortcut, such as Ctrl and a letter, has no
+	// text.
+	if k.Text != "" {
 		f.value = append(f.value, []rune(k.Text)...)
 		return true
 	}

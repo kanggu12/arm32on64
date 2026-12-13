@@ -477,7 +477,7 @@ func (m model) homeKeys() [][2]string {
 
 // homeKey takes a key on the home screen.
 func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch k.String() {
+	switch keyName(k) {
 	case "q":
 		return m.quit()
 	case "?":
@@ -492,7 +492,7 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if !m.loaded || len(m.devices) == 0 {
 		return m, nil
 	}
-	switch k.String() {
+	switch keyName(k) {
 	case "up":
 		if m.focus == 1 {
 			m.app = max(0, m.app-1)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"strings"
 	"sync"
 	"time"
 
@@ -353,6 +354,10 @@ func (m model) deviceBySerial(serial string) (core.Device, bool) {
 	return core.Device{}, false
 }
 
+// keyName is a key as the screens name it, a letter in lower case: p packs
+// with Caps Lock on too.
+func keyName(k tea.KeyPressMsg) string { return strings.ToLower(k.String()) }
+
 // keyPress takes a key: a box over the screen first, then the open
 // screen's own keys.
 func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -361,12 +366,12 @@ func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// A toast says what the last key did; the next key moves on from it.
 	m.toast = nil
-	if k.String() == "ctrl+c" {
+	if keyName(k) == "ctrl+c" {
 		return m.quit()
 	}
 	switch m.screen {
 	case scrHelp:
-		switch k.String() {
+		switch keyName(k) {
 		case "esc", "?", "q", "enter", "backspace":
 			m.screen = m.helpFrom
 		}

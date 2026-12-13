@@ -364,7 +364,7 @@ func (m model) doneActions() []string {
 // wizardKey takes a key in the wizard.
 func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	w := &m.wiz
-	key := k.String()
+	key := keyName(k)
 	if w.sheet != nil {
 		return m.sheetKey(k, w.settings, func(m *model) *sheet { return m.wiz.sheet }, func(m *model, v string) {
 			m.wiz.settings[m.wiz.sheet.set.key] = v
@@ -611,7 +611,7 @@ func (m model) gotOpened(msg openedMsg) model {
 // choices, ⏎ sets the one they are on, esc closes it as it was.
 func (m model) sheetKey(k tea.KeyPressMsg, s core.Settings, get func(*model) *sheet, set func(*model, string), closeIt func(*model)) (tea.Model, tea.Cmd) {
 	sh := get(&m)
-	switch k.String() {
+	switch keyName(k) {
 	case "up":
 		sh.cur = max(0, sh.cur-1)
 	case "down":

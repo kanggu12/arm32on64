@@ -79,10 +79,10 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	list := appSettings(p.app)
 	tw := m.appTilesWidth()
 	// Without settings to change, only the keys that are not about them.
-	if p.app.Native && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, k.String()) {
+	if p.app.Native && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, keyName(k)) {
 		return m, nil
 	}
-	switch k.String() {
+	switch keyName(k) {
 	case "q":
 		return m.quit()
 	case "?":

@@ -149,7 +149,7 @@ func (m model) gotKeyDone(msg keyDoneMsg) (tea.Model, tea.Cmd) {
 
 // keyScreenKey takes a key on the signing key's page.
 func (m model) keyScreenKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch k.String() {
+	switch keyName(k) {
 	case "q":
 		return m.quit()
 	case "?":
