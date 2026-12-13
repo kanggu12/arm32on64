@@ -188,8 +188,9 @@ func (m model) homeBody() ([]string, []hit) {
 	return m.homeNarrow(h)
 }
 
-// listWidth is the left pane's width on a wide screen.
-func (m model) listWidth() int { return min(66, max(54, m.width/2)) }
+// listWidth is the left pane's width on a wide screen: half of it, with room
+// at the least for the names and all the columns the narrow screen shows.
+func (m model) listWidth() int { return min(66, max(58, m.width/2)) }
 
 // homeWide is the two panes: the tables on the left, the selected row's
 // details on the right, a rule between.
@@ -234,8 +235,10 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	var lines []string
 	var hits []hit
 	// The devices: name, Android version, what it means for 32-bit apps.
-	const androidW, verdictW = 7, 15
+	// The apps: name, version, what packed it, its settings. The second
+	// columns are one width, so that the third ones start together too.
 	const verW, rtW, setW = 8, 7, 14
+	const androidW = verW
 	// Both tables' names take the same column, as wide as the longest name
 	// and a little room, so their columns line up under each other.
 	longest := 12

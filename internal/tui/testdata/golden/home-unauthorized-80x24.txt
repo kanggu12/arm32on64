@@ -1,9 +1,9 @@
  ▄▄▀▀ arm32on64 0.1.0                       ▪ 2 devices ready  ·  3 packed apps 
  ────────────────────────────────────────────────────────────────────────────── 
-    DEVICES                 ANDROID  32-BIT APPS                                
-  ▪ Example Phone X9        17       needs arm32on64                            
-  ▪ sdk_gphone64_arm64      13       runs natively                              
-  ▪ 0B3F2C7A19DE            —        allow debugging                            
+    DEVICES                 ANDROID   32-BIT APPS                               
+  ▪ Example Phone X9        17        needs arm32on64                           
+  ▪ sdk_gphone64_arm64      13        runs natively                             
+  ▪ 0B3F2C7A19DE            —         allow debugging                           
                                                                                 
     PACKED APPS             VERSION   RUNTIME  SETTINGS                         
     None to read until the device is ready                                      

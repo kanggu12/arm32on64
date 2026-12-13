@@ -226,9 +226,10 @@ func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 }
 
 // TestTablesLineUp holds the home screen's columns: each header word over
-// the values under it, and the two tables' second columns under each other.
+// the values under it, and the two tables' second and third columns under
+// each other. find looks for the names whole: no common size cuts them.
 func TestTablesLineUp(t *testing.T) {
-	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+	for _, sz := range [][2]int{{80, 24}, {100, 24}, {110, 30}, {120, 40}} {
 		lines := strings.Split(ansi.Strip(scenes[1].draw(sz[0], sz[1], true)), "\n")
 		col := func(line, word string) int {
 			i := strings.Index(line, word)
@@ -261,8 +262,10 @@ func TestTablesLineUp(t *testing.T) {
 				t.Errorf("%dx%d: %s at %d, %q under it at %d", sz[0], sz[1], c.head, h, c.value, v)
 			}
 		}
-		if a, v := col(head, "ANDROID"), col(app, "VERSION"); a != v {
-			t.Errorf("%dx%d: the tables' second columns differ: ANDROID at %d, VERSION at %d", sz[0], sz[1], a, v)
+		for _, pair := range [][2]string{{"ANDROID", "VERSION"}, {"32-BIT APPS", "RUNTIME"}} {
+			if a, v := col(head, pair[0]), col(app, pair[1]); a != v {
+				t.Errorf("%dx%d: the tables' columns differ: %s at %d, %s at %d", sz[0], sz[1], pair[0], a, pair[1], v)
+			}
 		}
 	}
 }
