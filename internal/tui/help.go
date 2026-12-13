@@ -82,10 +82,10 @@ func (m model) helpMore() int {
 func (m model) helpView() string {
 	more := m.helpMore()
 	at := min(m.helpAt, more)
-	body := []string{""}
+	body, columns := []string{""}, m.helpColumns()
 	for i := at; i < at+m.helpRows(); i++ {
 		line := "  "
-		for c, col := range m.helpColumns() {
+		for c, col := range columns {
 			if c > 0 {
 				line += "    "
 			}
