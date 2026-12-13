@@ -1,0 +1,94 @@
+package live
+
+import (
+	"archive/zip"
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// TestInstallAsIs installs a plain app file by the very path it was given: nothing is
+// packed, no key is made, and an app that was there counts as updated.
+func TestInstallAsIs(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, input)
+	key := filepath.Join(dir, "config", "signing-key.pem")
+	f := adbtest.New(t, append(adbtest.DeviceRules(),
+		adbtest.Rule{Match: `shell pm path org\.example\.sample$`, Out: "package:/data/app/base.apk\n"},
+		adbtest.Rule{Match: `^-s emulator-5554 install -r `, Out: "Performing Streamed Install\nSuccess\n"},
+	)...)
+	res, err := New(Options{KeyPath: key}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Updated || res.Pack.Info.Package != "org.example.sample" || res.Pack.Output != "" || res.Pack.NewKey != "" {
+		t.Fatalf("result %+v", res)
+	}
+	// The file itself, not a copy of it: adb is given the path as it came.
+	if !f.Called(`^-s emulator-5554 install -r ` + regexp.QuoteMeta(input) + `$`) {
+		t.Fatalf("calls %q", f.Calls())
+	}
+	if _, err := os.Stat(key); !os.IsNotExist(err) {
+		t.Fatalf("a key was made though nothing was signed: %v", err)
+	}
+}
+
+// TestInstallAsIsBundle installs the APKs inside a bundle together, base first, from a
+// work folder that is gone afterwards.
+func TestInstallAsIsBundle(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.apk")
+	sampleAPK(t, base)
+	data, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	split, err := os.ReadFile(filepath.Join("..", "..", "apk", "testdata", "split-manifest.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(dir, "sample.xapk")
+	out, err := os.Create(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(out)
+	// The split comes first in the file, to show that the order is made right.
+	w, _ := zw.Create("config.armeabi_v7a.apk")
+	inner := zip.NewWriter(w)
+	iw, _ := inner.Create("AndroidManifest.xml")
+	iw.Write(split)
+	inner.Close()
+	w, _ = zw.Create("org.example.sample.apk")
+	w.Write(data)
+	zw.Close()
+	out.Close()
+	f := adbtest.New(t, append(adbtest.DeviceRules(),
+		adbtest.Rule{Match: `shell pm path`, Code: 1},
+		adbtest.Rule{Match: `install-multiple -r `, Out: "Success\n"},
+	)...)
+	res, err := New(Options{}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
+	if err != nil || res.Updated {
+		t.Fatalf("result %+v: %v", res, err)
+	}
+	// Both parts in one install, since Android takes a bundle whole or not at all.
+	var files []string
+	for _, c := range f.Calls() {
+		if _, rest, ok := strings.Cut(c, "install-multiple -r "); ok {
+			files = strings.Fields(rest)
+		}
+	}
+	if len(files) != 2 || !strings.HasSuffix(files[0], "org.example.sample.apk") || !strings.HasSuffix(files[1], "config.armeabi_v7a.apk") {
+		t.Fatalf("installed %q", files)
+	}
+	if _, err := os.Stat(filepath.Dir(files[0])); !os.IsNotExist(err) {
+		t.Fatalf("the work folder is still there: %v", err)
+	}
+}
