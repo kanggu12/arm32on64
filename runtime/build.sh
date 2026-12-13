@@ -204,8 +204,9 @@ run guest "
   rm \$out/aaudio.o \$out/newer_android.o
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
-  $native_cc -O2 -fno-vectorize -fno-slp-vectorize -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||
-    $native_cc -O2 -fno-tree-vectorize -o build/runtime/$abi/bench-native \$t/bench.c"
+  # Aligned for Android on 16 KB pages, as the runner is.
+  $native_cc -O2 -fno-vectorize -fno-slp-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||
+    $native_cc -O2 -fno-tree-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c"
 # The Java side of the JNI test, as dex for app_process. Needs an SDK platform and build-tools;
 # without them only that test is left out (the runtime does not need it).
 if [ "$abi" != linux ]; then

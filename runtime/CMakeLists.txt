@@ -47,6 +47,8 @@ endif()
 add_executable(arm32run src/main.cpp)
 target_compile_options(arm32run PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(arm32run PRIVATE arm32core)
+# 16 KB segment alignment: Android on 16 KB pages starts no program aligned for 4 KB, and the tests run there as well.
+target_link_options(arm32run PRIVATE -Wl,-z,max-page-size=16384)
 
 # The rest is the app library, which needs Android's own libraries.
 if(NOT ANDROID)
