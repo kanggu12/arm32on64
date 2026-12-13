@@ -66,6 +66,11 @@ jobs:
   # The release as people download and install it, from the addresses just published.
   installers:
     needs: release
+    # What the workflow called asks for: GitHub starts none of this one when a called
+    # workflow asks for more than its job gives.
+    permissions:
+      contents: read
+      attestations: read
     uses: ./.github/workflows/installers.yml
     with:
       version: ${{ github.ref_name }}
