@@ -154,6 +154,36 @@ func boxStandsClear(t *testing.T, name string, w, h int, frame string) {
 	}
 }
 
+// TestTheDonePageKeepsItsChoices holds the page a pack ends on at every size
+// from the least: every choice is on it, whole, whatever else there is to
+// say, and how it ended.
+func TestTheDonePageKeepsItsChoices(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("the device answered something else ", 60))
+	for name, setup := range map[string]func(*testService){
+		"installed": func(s *testService) { s.noKey = true },
+		"failed":    func(s *testService) { s.noKey = true; s.Fail["Install"] = long },
+	} {
+		for _, keys := range []string{"p down down down enter enter enter p", "p enter enter down down enter p", "p down down enter enter enter"} {
+			for w := 60; w <= 124; w += 2 {
+				for h := 18; h <= 30; h++ {
+					s := newTestService()
+					setup(s)
+					m := snapshot(s, newMemFS(), w, h, true, strings.Fields(keys))
+					if m.wiz.step != wDone {
+						t.Fatalf("%s, %s: step %d", name, keys, m.wiz.step)
+					}
+					page := ansi.Strip(m.render())
+					for _, want := range append(m.doneActions(), map[bool]string{true: "✓ ", false: "✗ "}[m.wiz.runErr == nil]) {
+						if !strings.Contains(page, want) {
+							t.Errorf("%s, %s, %dx%d: no %q:\n%s", name, keys, w, h, want, page)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestTablesLineUp holds the home screen's columns: each header word over
 // the values under it, and the two tables' second columns under each other.
 func TestTablesLineUp(t *testing.T) {

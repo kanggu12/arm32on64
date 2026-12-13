@@ -1054,7 +1054,7 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		}
 		return m.packingPage(w), [][2]string{{"esc", "Stop"}}, nil
 	}
-	lines, hits := m.donePage(w)
+	lines, hits := m.donePage(w, h)
 	return lines, [][2]string{{"⏎", "Do it"}, {"↑↓", "Choose"}, {"esc", "Close"}}, hits
 }
 
@@ -1465,35 +1465,41 @@ func pct(done, total int64) int {
 }
 
 // donePage is how the pack ended: what changed and where the files are,
-// or why it failed; then what to do next.
-func (m model) donePage(w int) ([]string, []hit) {
+// or why it failed; then what to do next. The choices always stay: on a
+// short screen what is over them gives way, what was said before first.
+func (m model) donePage(w, h int) ([]string, []hit) {
 	t := m.th
 	wz := m.wiz
-	var lines []string
+	head := []string{}
+	// long is the part as long as the app or the error makes it: each line's
+	// words, and the mark before them.
+	var long, marks []string
+	least := 0
+	var rest [][]string
 	switch {
 	case errors.Is(wz.runErr, context.Canceled):
-		lines = append(lines, bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render(fit(m.stoppedWords(), w)))
+		head = []string{bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render(fit(m.stoppedWords(), w))}
 	case wz.runErr != nil:
-		lines = append(lines, bold(t.cat[catFail]).Render("✗ "+m.failed()))
-		for _, l := range wrap(sentence(wz.runErr), w) {
-			lines = append(lines, fg(t.ink).Render(l))
-		}
+		head = []string{bold(t.cat[catFail]).Render(fit("✗ "+m.failed(), w))}
+		// Why it failed stays, if only its first line.
+		long, least = wrap(sentence(wz.runErr), w), 1
+		marks = make([]string, len(long))
 	default:
-		head := "Packed"
+		word := "Packed"
 		switch {
 		case wz.res.Updated:
-			head = "Updated on " + wz.run.device
+			word = "Updated on " + wz.run.device
 		case wz.run.serial != "":
-			head = "Installed on " + wz.run.device
+			word = "Installed on " + wz.run.device
 		}
-		lines = append(lines, bold(t.cat[catNative]).Render(fit("✓ "+head, w)), "", bold(t.ink).Render("What changed"))
+		head = []string{bold(t.cat[catNative]).Render(fit("✓ "+word, w)), "", bold(t.ink).Render("What changed")}
 		for _, c := range wz.res.Pack.Changes {
 			for i, l := range wrap(capital(c), w-2) {
-				lead := fg(t.cat[catNative]).Render("✓") + " "
+				mark := fg(t.cat[catNative]).Render("✓") + " "
 				if i > 0 {
-					lead = "  "
+					mark = "  "
 				}
-				lines = append(lines, lead+fg(t.ink).Render(l))
+				long, marks = append(long, l), append(marks, mark)
 			}
 		}
 		// The packed file, where one was kept, and the expansion files
@@ -1506,20 +1512,54 @@ func (m model) donePage(w int) ([]string, []hit) {
 			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))
 		}
 		if len(files) > 0 {
-			lines = append(append(lines, "", bold(t.ink).Render("Files")), files...)
+			rest = append(rest, append([]string{"", bold(t.ink).Render("Files")}, files...))
 		}
 	}
 	// Said the one time it was made, however the pack ended: whoever loses
 	// it can no longer update the apps it signed.
 	if key := wz.res.Pack.NewKey; key != "" {
-		lines = append(lines, "", bold(t.ink).Render("New signing key"), fg(t.ink).Render(middle(m.tilde(key), w)))
+		part := []string{"", bold(t.ink).Render("New signing key"), fg(t.ink).Render(middle(m.tilde(key), w))}
 		for _, l := range wrap("Updates of the apps it signs need the same key.", w) {
-			lines = append(lines, fg(t.muted).Render(l))
+			part = append(part, fg(t.muted).Render(l))
 		}
+		rest = append(rest, part)
+	}
+	acts := m.doneActions()
+	// over is how many rows do not fit, a blank one before the choices in.
+	over := func() int {
+		n := len(head) + len(long) + 1 + len(acts) - h
+		for _, r := range rest {
+			n += len(r)
+		}
+		return n
+	}
+	if n := over(); n > 0 && len(long) > 0 {
+		long = cutLines(long, max(least, len(long)-n), w-2)
+		if len(long) == 0 && least == 0 {
+			// Its title goes with the last of the changes.
+			head = head[:1]
+		}
+	}
+	// The parts after it lose their last lines, the first part first.
+	for i := range rest {
+		if n := over(); n > 0 {
+			rest[i] = rest[i][:max(0, len(rest[i])-n)]
+			// A title alone says nothing.
+			if len(rest[i]) < 3 {
+				rest[i] = nil
+			}
+		}
+	}
+	lines := head
+	for i, l := range long {
+		lines = append(lines, marks[i]+fg(t.ink).Render(l))
+	}
+	for _, r := range rest {
+		lines = append(lines, r...)
 	}
 	lines = append(lines, "")
 	var hits []hit
-	for i, a := range m.doneActions() {
+	for i, a := range acts {
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "action", i: i})
 		lines = append(lines, m.option(i == wz.action, true, a, "", 0))
 	}
