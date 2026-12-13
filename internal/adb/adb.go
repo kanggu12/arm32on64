@@ -404,6 +404,7 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_INSUFFICIENT_STORAGE", "the device is out of storage"},
 	{"INSTALL_FAILED_USER_RESTRICTED", "the device refused the install: allow installs over USB in its developer options"},
 	{"INSTALL_FAILED_INVALID_APK", "the device found the APK broken"},
+	{"INSTALL_PARSE_FAILED_NO_CERTIFICATES", "the app file is not signed, or its signature is broken, and Android installs no such app: get the app again from where it came from"},
 }
 
 // lostWords are how adb words a device or a server that went away while it worked.

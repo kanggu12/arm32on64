@@ -73,6 +73,8 @@ func TestInstallFailures(t *testing.T) {
 		"adb: failed to install app.apk: Failure [-26: Package org.example.app new target SDK 22 doesn't support " +
 			"runtime permissions but the old target SDK 24 does.]": "uninstall it first",
 		// One without advice of its own comes in Android's words, without the temporary file's name.
+		"adb: failed to install app.apk: Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES: Failed to collect certificates from " +
+			"/data/app/vmdl1.tmp/base.apk: Attempt to get length of null array]": "install failed: the app file is not signed",
 		"adb: failed to install /tmp/a b/app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "install failed: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]",
 		// A cable pulled out half way: adb stops in the middle of its sentence, or names the device.
 		"adb: failed to install /tmp/app.apk:":                  "the connection to the device was lost",
