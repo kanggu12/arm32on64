@@ -115,6 +115,15 @@ with it:
 | macOS | `~/Library/Application Support/arm32on64/signing-key.pem` |
 | Windows | `%AppData%\arm32on64\signing-key.pem` |
 
+After the first pack in the interface, the last page names the new key and offers to keep a copy of it:
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screen-new-key-dark.png">
+    <img alt="The interface's last page after the first pack: the app is installed, with the list of what packing changed, and under New signing key the key's file and that updates of the apps it signs need the same key. The choices are to start the app, keep a copy of the key, pack another app, or go back to the devices." src="assets/screen-new-key-light.png">
+  </picture>
+</p>
+
 `arm32on64 key show` prints its fingerprint. An app packed with another key does not update the one on the phone, so
 take the key along to a new computer:
 

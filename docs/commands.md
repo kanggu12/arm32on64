@@ -100,9 +100,16 @@ Both ask for the password in the terminal. In a script it comes from the first l
 
 `arm32on64` in a terminal opens it: the devices, the packed apps on the selected one, and the settings each app runs
 with. Packing goes through six pages, from the file to the installed app, and only offers the devices and settings
-that fit. An app that needs no packing, or was packed before, is installed as it is, in five. After the first pack the
-last page names the new [signing key](setup.md#the-signing-key) and offers to keep a copy of it. <kbd>?</kbd> lists the
-keys:
+that fit. An app that needs no packing, or was packed before, is installed as it is, in five.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screen-home-dark.png">
+    <img alt="The interface's first page in a terminal. Left, the devices, with one that needs arm32on64 for 32-bit apps, and the packed apps on it: GLES Test, whose HUD setting was changed, and JNI Test with its defaults. Right, the selected app's package, version, engine and device, and its settings, each marked as packed or applied. Below, the keys." src="assets/screen-home-light.png">
+  </picture>
+</p>
+
+<kbd>?</kbd> lists the keys:
 
 | Where | Keys |
 |:---|:---|

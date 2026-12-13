@@ -61,6 +61,10 @@ app computes something wrong or crashes in its own code.
 last two seconds as a graph, where a frame that took more than half again its share is amber, and the CPU use of the
 app's process. It keeps clear of the status bar and a camera cut-out. It is drawn in OpenGL ES 2 and 3.
 
+<p>
+  <img alt="The overlay over a test app that draws a turning triangle, on an emulator: a small dark box at the top left with the frame rate and frame time, a graph of even gray bars with one taller amber bar, and the CPU use." src="assets/overlay.png">
+</p>
+
 ## Logs
 
 The runtime keeps the logs of an app's last three runs, at most 4 MB each, in
@@ -95,4 +99,13 @@ adb shell setprop debug.arm32on64.hud ''
 ```
 
 `arm32on64 set` clears an app's own property as it saves a value, and says so when a property for every app is in the
-way. `arm32on64 list` shows what each app runs with, and `list --json` where each value comes from.
+way. `arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's
+page in the interface: a value is *packed*, *applied* by `set` or the interface, or a *property*, and one just changed
+waits for <kbd>a</kbd>.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screen-app-settings-dark.png">
+    <img alt="An app's page in the interface, with one change to apply: Frame rate is set to 30 fps and not applied yet, Performance HUD is On and applied, and Frame pacing, CPU accuracy, Statistics and Trace log have the values they were packed with. Beside them are the app, its device, and its last report." src="assets/screen-app-settings-light.png">
+  </picture>
+</p>
