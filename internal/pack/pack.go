@@ -242,7 +242,7 @@ func packApp(ctx context.Context, o Options) (Result, error) {
 // manifest's changes, a test build's missing folders, and the key. Pack prints it after
 // packing and Preview before, in the same words.
 func (p *plan) summary(o Options, libCount int) []string {
-	out := []string{fmt.Sprintf("added the runtime %s for %s, carrying %d 32-bit %s",
+	out := []string{fmt.Sprintf("added the runtime %s for %s, to run %d %s of 32-bit code",
 		o.Runtime.Version, o.HostABI, libCount, plural(libCount, "library", "libraries"))}
 	out = append(out, p.changes...)
 	if p.onlyHost {
@@ -322,9 +322,11 @@ func (p *plan) guestCount() int {
 func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 	if packed, v := in.Packed(); packed {
 		if v != "" {
-			return nil, fmt.Errorf("%s was packed already (by arm32on64 %s): pack the original app instead", filepath.Base(in.Path), v)
+			return nil, fmt.Errorf("%s was packed already (by arm32on64 %s): pack the original app, or install this one with `arm32on64 install --as-is %s`",
+				filepath.Base(in.Path), v, in.Path)
 		}
-		return nil, fmt.Errorf("%s was packed already: pack the original app instead", filepath.Base(in.Path))
+		return nil, fmt.Errorf("%s was packed already: pack the original app, or install this one with `arm32on64 install --as-is %s`",
+			filepath.Base(in.Path), in.Path)
 	}
 	p := &plan{in: in, host: hostABI, onlyHost: OnlyHost(hostABI), runtime: -1}
 	p.guestABI = in.GuestABI()

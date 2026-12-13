@@ -156,7 +156,7 @@ func TestPackPlain(t *testing.T) {
 		t.Fatalf("info %+v", res.Info)
 	}
 	joined := strings.Join(res.Changes, "\n")
-	for _, want := range []string{"carrying 2 32-bit libraries", "target SDK 19 raised to 24", "minimum SDK 9 raised to 21", "signed with the key"} {
+	for _, want := range []string{"to run 2 libraries of 32-bit code", "target SDK 19 raised to 24", "minimum SDK 9 raised to 21", "signed with the key"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("changes lack %q:\n%s", want, joined)
 		}
