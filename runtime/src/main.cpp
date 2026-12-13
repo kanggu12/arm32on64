@@ -91,6 +91,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--host-page") && i + 1 < argc) host_page = std::strtoul(argv[++i], nullptr, 10);
         // For a test of what happens at the limit, which takes a second a hundred threads to reach otherwise.
         else if (!std::strcmp(argv[i], "--max-threads") && i + 1 < argc) proc.max_threads = std::strtoul(argv[++i], nullptr, 10);
+        // In MB, for a test of what happens when it is full.
+        else if (!std::strcmp(argv[i], "--code-cache") && i + 1 < argc) proc.code_cache = std::strtoul(argv[++i], nullptr, 10) << 20;
         else if (!std::strcmp(argv[i], "--agent") && i + 1 < argc) agent = argv[++i];
         else if (!std::strcmp(argv[i], "--call")) {
             ++i;

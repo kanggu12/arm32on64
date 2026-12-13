@@ -231,6 +231,8 @@ struct Process {
     // The most threads the guest can have at once; one more is refused with EAGAIN. The monitor has room for this many
     // (thread.cpp), so it can only be made less, as a test does.
     std::size_t max_threads = 1024;
+    // Room for each thread's translated code; when it is full the thread starts over. A test makes it small.
+    std::size_t code_cache = 64 * 1024 * 1024;
     std::atomic<int> exit_code{0};
 
     // Signal dispositions set by rt_sigaction (handler, flags, restorer, mask), per signal 1..64.

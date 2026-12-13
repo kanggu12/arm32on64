@@ -208,7 +208,7 @@ Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id),
     // in their place. Looked at only after the callbacks, so a load or store that does not fault pays nothing.
     config.check_halt_on_memory_access = true;
     // Translated code per thread; most threads run little code.
-    config.code_cache_size = 64 * 1024 * 1024;
+    config.code_cache_size = proc.code_cache;
     jit_ = std::make_unique<Dynarmic::A32::Jit>(config);
     // Not listed in proc.threads yet: publish() does that once the caller has set the state.
 }

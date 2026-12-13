@@ -169,6 +169,7 @@ run guest "
   \$cc -O2 -o \$out/restart \$t/restart.c
   \$cc -O2 -o \$out/coherence \$t/coherence.c
   \$cc -O2 -o \$out/threads \$t/threads.c
+  \$cc -O2 -o \$out/cache \$t/cache.c
   \$cc -O2 -o \$out/memory \$t/memory.c
   \$cc -O2 -o \$out/calls \$t/calls.c
   \$cc -O2 -o \$out/descriptors \$t/descriptors.c

@@ -124,6 +124,11 @@ text=$(on "$runner --sysroot $sysroot --max-threads 40 $dir/threads 40")
 echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
 result $code "threads at the limit" "$text"
 
+# More code than there is room for.
+text=$(on "$runner --sysroot $sysroot --code-cache 5 $dir/cache")
+echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+result $code "a full code cache" "$text"
+
 # The app bridge: four host threads become guest threads and call into a guest library.
 text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
 [ "$(echo "$text" | grep -c 'returned 1005')" = 4 ] && code=0 || code=1
