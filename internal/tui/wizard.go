@@ -221,13 +221,15 @@ func (m model) choose(t target) model {
 func (m model) retarget() (model, tea.Cmd) {
 	w := &m.wiz
 	open := m.screen == scrWizard || (m.screen == scrHelp && m.helpFrom == scrWizard)
-	// A pack under way and one that has ended keep the device they had.
-	if !open || w.step >= wPacking {
+	// A pack under way and one that has ended keep the device they had, and
+	// so does one about to start when the devices could not be read: the
+	// install says what is wrong with it.
+	if !open || w.step >= wPacking || (m.err != nil && w.step == wSettings) {
 		return m, nil
 	}
 	switch d, there := m.deviceBySerial(w.to.dev.Serial); {
 	case w.to.file && w.to.chosen:
-	case !w.to.chosen || w.step < wDevice && !ready(d):
+	case !w.to.chosen || m.err != nil || (w.step < wDevice && !ready(d)):
 		w.to = m.suggest()
 	case ready(d):
 		w.to.dev = d

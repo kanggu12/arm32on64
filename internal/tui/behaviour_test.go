@@ -184,6 +184,32 @@ func TestTheWizardWaitsForTheDevices(t *testing.T) {
 	}
 }
 
+// TestNoKeyActsOnWhatIsNotShown holds the home screen after a reading that
+// failed: it shows the error alone, no key works on the devices and apps
+// read before, and the next reading selects the same device again.
+func TestNoKeyActsOnWhatIsNotShown(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 80, 24), "down", "up", "tab")
+	s.Fail["Devices"] = "adb was not found"
+	m = press(m, "r")
+	for _, k := range []string{"tab", "enter", "s", "down"} {
+		if m = press(m, k); m.screen != scrHome || m.toast != nil || m.focus != 0 {
+			t.Errorf("%s: screen %d, status %+v, table %d", k, m.screen, m.toast, m.focus)
+		}
+	}
+	if bar := ansi.Strip(m.keyBar(m.homeKeys())); strings.Contains(bar, "Select") || strings.Contains(bar, "Apps") {
+		t.Errorf("the keys under the error: %s", bar)
+	}
+	delete(s.Fail, "Devices")
+	m = press(m, "r", "down", "r")
+	s.Fail["Devices"] = "adb was not found"
+	m = press(m, "r")
+	delete(s.Fail, "Devices")
+	if m = press(m, "r"); m.dev != 1 {
+		t.Errorf("device %d is selected after the error, want the one before it", m.dev)
+	}
+}
+
 // TestAnInstallShowsOnTheHomeScreen holds that after an install the home
 // screen lists the new app on its device.
 func TestAnInstallShowsOnTheHomeScreen(t *testing.T) {

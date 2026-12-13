@@ -62,6 +62,9 @@ type model struct {
 	dev     int                            // the selected device
 	app     int                            // the selected app on it
 	focus   int                            // 0: the devices; 1: their apps
+	// was is the serial of the device selected before a reading that failed,
+	// to select it again once one works.
+	was string
 
 	dlg   *dialog // a box over the screen, if one is open
 	toast *toast  // the status line's last word
@@ -296,17 +299,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // is still there.
 func (m model) gotDevices(msg devicesMsg) model {
 	m.loading, m.loaded, m.err = false, true, msg.err
-	if msg.err != nil {
-		return m
-	}
-	was := ""
 	if d, ok := m.device(); ok {
-		was = d.Serial
+		m.was = d.Serial
+	}
+	if msg.err != nil {
+		// The screens show the error in the devices' place: none of those
+		// read before stays for a key to act on unseen.
+		m.devices, m.apps, m.appsErr, m.focus = nil, map[string][]core.InstalledApp{}, map[string]error{}, 0
+		return m
 	}
 	m.devices, m.apps, m.appsErr = msg.devs, msg.apps, msg.appsErr
 	m.dev = 0
 	for i, d := range m.devices {
-		if d.Serial == was {
+		if d.Serial == m.was {
 			m.dev = i
 		}
 	}
