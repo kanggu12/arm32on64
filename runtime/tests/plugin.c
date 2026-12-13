@@ -1,5 +1,9 @@
 // A guest library for the dlopen test and the app bridge tests.
 #include <pthread.h>
+#include <signal.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
+#include <unistd.h>
 
 static int calls = 0;
 int plugin_add(int a, int b) { calls++; return a + b + 1000; }
@@ -26,4 +30,23 @@ int plugin_spawn(int n) {
         if ((long)r == i) done++;
     }
     return done;
+}
+
+// In an app the id that the C library took for the process is not the host process's. The system calls that name the
+// process by it have to know it, and a signal the process sends itself has to come from it. 42 when they do.
+static volatile int sender;
+static void note_sender(int sig, siginfo_t* info, void* context) {
+    (void)sig, (void)context;
+    sender = info->si_pid;
+}
+int plugin_knows_itself(void) {
+    int from = 40, to = 0, right = 0;
+    struct iovec here = {&to, sizeof to}, there = {&from, sizeof from};
+    if (syscall(__NR_process_vm_readv, getpid(), &here, 1, &there, 1, 0) == sizeof to) right += to;
+    from = 1;
+    if (syscall(__NR_process_vm_writev, getpid(), &there, 1, &here, 1, 0) == sizeof to) right += to;
+    struct sigaction act = {.sa_sigaction = note_sender, .sa_flags = SA_SIGINFO};
+    sigaction(SIGUSR2, &act, NULL);
+    raise(SIGUSR2);
+    return right + (kill(getpid(), 0) == 0 && sender == getpid());
 }

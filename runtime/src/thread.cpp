@@ -603,8 +603,9 @@ std::optional<SigInfo> Thread::take_signal(int sig) {
     }
     // Neither: a sender marked it, and it was taken, before the sender made it pending.
     if (!(from_thread.fetch_and(~bit) & bit)) return std::nullopt;
-    // SI_TKILL, with the sender's process and user.
-    return SigInfo{-6, {static_cast<std::uint32_t>(getpid()), getuid(), 0}};
+    // SI_TKILL, with the sender's process and user: this one, by the id the guest's getpid() says.
+    const int own = proc.guest_pid.load();
+    return SigInfo{-6, {static_cast<std::uint32_t>(own ? own : getpid()), getuid(), 0}};
 }
 
 bool Thread::deliver_signal() {

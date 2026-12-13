@@ -1758,7 +1758,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 377: {  // process_vm_writev
         // This process only, the one whose addresses the runtime knows: a program reads its own memory this way where it
         // is not sure there is any. The host's call says EFAULT for what the guest cannot touch.
-        if (static_cast<pid_t>(a0) != getpid()) return err(static_cast<std::int32_t>(a0) <= 0 ? ESRCH : EPERM);
+        if (!is_own_pid(p, static_cast<int>(a0))) return err(static_cast<std::int32_t>(a0) <= 0 ? ESRCH : EPERM);
         std::vector<iovec> here, there;
         if (!get_iovecs(p, a1, a2, here) || !get_iovecs(p, a3, a4, there)) return err(EFAULT);
         return res(syscall(nr == 376 ? __NR_process_vm_readv : __NR_process_vm_writev, getpid(), here.data(), static_cast<unsigned long>(here.size()),

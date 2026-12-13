@@ -139,6 +139,10 @@ result $code "a full code cache" "$text"
 text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
 [ "$(echo "$text" | grep -c 'returned 1005')" = 4 ] && code=0 || code=1
 result $code bridge "$text"
+# The guest's own process id there, in the calls that take one.
+text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_knows_itself")
+echo "$text" | grep -q 'returned 42$' && code=0 || code=1
+result $code bridge-pid "$text"
 # Eight host threads become guest threads, 5 ms apart, while the ones already running create and
 # join guest threads: every clone must run its own start routine, none may land on a host thread
 # that waits for a guest thread. Each guest thread ends with its host thread.
