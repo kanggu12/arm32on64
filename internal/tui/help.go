@@ -12,8 +12,8 @@ type helpSection struct {
 var helpSections = []helpSection{
 	{"Devices", [][2]string{{"↑↓", "Select a device or an app"}, {"tab", "Devices or their apps"}, {"⏎", "Open the app's settings"},
 		{"p", "Pack an app"}, {"s", "Start the app"}, {"k", "Signing key"}, {"r", "Read the devices again"}, {"q", "Quit"}}},
-	{"Pack an app", [][2]string{{"⏎", "Open, choose, next"}, {"↑↓", "Choose"}, {"←", "Up a folder"}, {"/", "Type a path"},
-		{"~", "Home folder"}, {"p", "Pack, on the settings page"}, {"⌫", "Back a page"}, {"esc", "Close, or stop packing"}}},
+	{"Pack an app", [][2]string{{"⏎", "Open, choose, next"}, {"↑↓", "Choose"}, {"← ~", "Up a folder, home folder"}, {"/", "Type a path"},
+		{"r", "Read the devices again"}, {"p", "Pack, on the settings page"}, {"⌫", "Back a page"}, {"esc", "Close, or stop packing"}}},
 	{"App settings", [][2]string{{"←→↑↓", "Choose a setting"}, {"⏎", "Change it"}, {"a", "Apply the changes"},
 		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"esc", "Back"}}},
 	{"Signing key", [][2]string{{"e", "Export the key"}, {"i", "Import a key"}, {"esc", "Back"}}},

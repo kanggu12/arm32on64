@@ -1436,10 +1436,11 @@ func (m model) packingPage(w int) []string {
 		}
 		mark, name := m.spinner(), bold(t.ink).Render(fit(s.Name, nameW))
 		bar := t.bar(barW, s.Done, s.Total, t.brand)
-		if s.Total <= 0 {
-			bar = t.rider(barW, m.spin, t.brand)
-		}
 		amount := fitRight(fmt.Sprintf("%d%%", pct(s.Done, s.Total)), 4)
+		// Of a step that cannot say how far it is, no number: it would stay at 0%.
+		if s.Total <= 0 {
+			bar, amount = t.rider(barW, m.spin, t.brand), ""
+		}
 		if s.Bytes && s.Total > 0 {
 			amount = ofSize(s.Done, s.Total)
 		}

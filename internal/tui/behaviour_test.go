@@ -1318,3 +1318,14 @@ func TestThePlanFollowsTheDevice(t *testing.T) {
 		t.Errorf("packed for %q on %q", s.packed.HostABI, s.installedOn)
 	}
 }
+
+// TestNoPercentOfUnknown shows a step that cannot say how far it is with a moving bar and
+// no number, which would stay at 0%.
+func TestNoPercentOfUnknown(t *testing.T) {
+	m := start(newTestService(), 80, 24)
+	m.wiz.run = &runState{steps: []core.Step{{Name: "Reading", Done: 1, Total: 1}, {Name: "Installing"}}}
+	page := ansi.Strip(strings.Join(m.packingPage(76), "\n"))
+	if strings.Contains(page, "%") || !strings.Contains(page, "Installing") {
+		t.Errorf("the packing page:\n%s", page)
+	}
+}

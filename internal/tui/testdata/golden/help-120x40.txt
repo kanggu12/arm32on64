@@ -14,9 +14,9 @@
   Pack an app                                                   e       Export the key                                  
     ⏎       Open, choose, next                                  i       Import a key                                    
     ↑↓      Choose                                              esc     Back                                            
-    ←       Up a folder                                                                                                 
+    ← ~     Up a folder, home folder                                                                                    
     /       Type a path                                       Boxes and sheets                                          
-    ~       Home folder                                         ⏎       Do it, or set                                   
+    r       Read the devices again                              ⏎       Do it, or set                                   
     p       Pack, on the settings page                          tab     Next field                                      
     ⌫       Back a page                                         ctrl+u  Clear the field                                 
     esc     Close, or stop packing                              esc     Cancel                                          
