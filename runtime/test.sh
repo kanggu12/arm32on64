@@ -174,7 +174,7 @@ if [ "$mode" = adb ]; then
     text=$(jni)
     $adb shell "setprop debug.arm32on64.$package.stats ''; setprop debug.arm32on64.stats ''; setprop debug.arm32on64.trace ''"
     echo "$text" | grep -q "arm32: settings: unityfps=auto (file), stats=off (app), trace=on (device)" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result $code settings-properties "$(echo "$text" | grep 'settings:' || echo 'no settings line')"
+    result $code settings-properties "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
     # The app's saved settings, in its private data folder, which only root can write for an app_process run: they come
     # after the device-wide property and before the baked file.
     saved=/data/user/0/$package/files/arm32on64
@@ -183,7 +183,7 @@ if [ "$mode" = adb ]; then
         text=$(jni)
         $adb shell "setprop debug.arm32on64.stats ''; rm -rf /data/user/0/$package"
         echo "$text" | grep -q "arm32: settings: unityfps=30 (saved), stats=on (device), trace=on (saved)" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-        result $code settings-saved "$(echo "$text" | grep 'settings:' || echo 'no settings line')"
+        result $code settings-saved "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
     else
         echo "SKIP settings-saved (the shell user may not write $saved; adb root first)"
     fi
