@@ -76,6 +76,7 @@ Packing writes a new file and leaves the input as it was. `install` changes the 
 
 ```sh
 make check                 # gofmt, go vet, shellcheck, go test ./...
+make vuln                  # known vulnerabilities in Go and the modules, with govulncheck
 runtime/test.sh host       # the runtime's host unit tests
 runtime/build.sh linux && runtime/test.sh linux      # the guest test programs, on this machine in a container
 export ANDROID_ADB_SERVER_PORT=5137                  # an adb server for the tests alone

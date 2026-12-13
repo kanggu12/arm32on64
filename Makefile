@@ -4,8 +4,9 @@ BIN     := arm32on64
 PREFIX  ?= $(HOME)/.local
 # The runtime bundle to build into the binary (runtime/build.sh makes it).
 BUNDLE  ?= build/runtime/bundle
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
-.PHONY: build install check fmt vet test lint runtime bootstrap test-apps notices dist clean
+.PHONY: build install check fmt vet test lint vuln runtime bootstrap test-apps notices dist clean
 
 ## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there, and the version
 ## scripts/build-version.sh gives: X.Y.Z on a clean checkout of tag vX.Y.Z, X.Y.Z-dev+<commit> anywhere else
@@ -34,6 +35,11 @@ lint:
 
 test:
 	go test -count=1 ./...
+
+## vuln: known vulnerabilities in the code the command runs, Go's own library included, on each system
+vuln:
+	go install $(GOVULNCHECK)
+	for os in linux darwin windows; do GOOS=$$os $$(go env GOPATH)/bin/govulncheck ./... || exit 1; done
 
 ## runtime: copy the runtime bundle into internal/runtime/embedded, where the build embeds it
 runtime:

@@ -28,6 +28,10 @@ jobs:
       # The code that differs by system compiles for the other systems a release is built for.
       - name: go vet for macOS and Windows
         run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...
+      # A vulnerability found since in Go or a module stops the build: the app files read are
+      # other people's. The fix is a newer version in go.mod.
+      - name: known vulnerabilities
+        run: make vuln
       # The notices ship with every release: they must list what the command is built from now.
       - name: the third-party notices are current
         run: make notices && git diff --exit-code docs/THIRD_PARTY_NOTICES.md
