@@ -17,6 +17,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // reportDir is the folder on the device the runtime writes an app's reports to.
@@ -71,7 +72,10 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 			return nil, err
 		}
 		problem := ""
-		if err != nil {
+		var silent silentApp
+		if errors.As(err, &silent) {
+			problem = silent.problem()
+		} else if err != nil {
 			problem = err.Error()
 		}
 		settings, sources := st.withSources()
@@ -241,6 +245,10 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	}
 	logcat := appLog(ctx, c, serial, st.uid)
 	facts := st.facts
+	// Only the app itself says what packed it.
+	if silent != "" {
+		facts = pack.Facts{Packer: "unknown", Runtime: "unknown", Engine: "unknown"}
+	}
 	// The time in this computer's zone, as the person making the report reads their
 	// clock: the file name and the summary agree with it, and the summary adds the offset.
 	made := now()
