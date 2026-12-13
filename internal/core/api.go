@@ -149,13 +149,14 @@ type InstallResult struct {
 
 // InstalledApp is a packed app found on a device.
 type InstalledApp struct {
-	Package        string   `json:"package"`        // the package name
-	Label          string   `json:"label"`          // the app's name
-	VersionName    string   `json:"version_name"`   // the app's own version
-	RuntimeVersion string   `json:"packer_version"` // the version of this tool that packed it
-	Engine         string   `json:"engine"`         // as ApkInfo.Engine, found when it was packed; "" when packed before it was kept
-	Native         bool     `json:"native"`         // true when the device runs its 32-bit code itself, without the runtime: no setting applies
-	Settings       Settings `json:"settings"`       // the settings in effect: packed ones, with the device's changes over them
+	Package        string   `json:"package"`           // the package name
+	Label          string   `json:"label"`             // the app's name
+	VersionName    string   `json:"version_name"`      // the app's own version
+	RuntimeVersion string   `json:"packer_version"`    // the version of this tool that packed it
+	Engine         string   `json:"engine"`            // as ApkInfo.Engine, found when it was packed; "" when packed before it was kept
+	Native         bool     `json:"native"`            // true when the device runs its 32-bit code itself, without the runtime: no setting applies
+	Settings       Settings `json:"settings"`          // the settings in effect: packed ones, with the device's changes over them
+	Problem        string   `json:"problem,omitempty"` // why the app's settings, engine and packer could not be read, such as an app that stops when it starts; "" when they were
 	// Sources says, for each key of Settings, where its value comes from: SourcePacked,
 	// SourceDevice or SourceProperty. A key with no entry runs with its default.
 	Sources map[string]string `json:"sources"`

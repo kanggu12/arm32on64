@@ -3,12 +3,14 @@ package live
 import (
 	"archive/zip"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -63,8 +65,14 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 	var apps []core.InstalledApp
 	for _, pkg := range pkgs {
 		st, err := readState(ctx, c, serial, pkg)
-		if err != nil {
+		// The device gone, or the person stopped it: there is no list. One app that does not
+		// answer is listed all the same, and hides no other.
+		if err != nil && (adb.Lost(err) || ctx.Err() != nil) {
 			return nil, err
+		}
+		problem := ""
+		if err != nil {
+			problem = err.Error()
 		}
 		settings, sources := st.withSources()
 		// None is in effect where nothing reads them.
@@ -72,7 +80,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 			settings, sources = core.Settings{}, map[string]string{}
 		}
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
-			RuntimeVersion: st.facts.Packer, Engine: st.facts.Engine, Native: st.native(), Settings: settings, Sources: sources}
+			RuntimeVersion: st.facts.Packer, Engine: st.facts.Engine, Native: st.native(), Problem: problem, Settings: settings, Sources: sources}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
 			app.Label = st.facts.App
@@ -159,6 +167,32 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 	return "", nil
 }
 
+// appLog is what the device's log has from an app's own processes: the runtime's and the
+// bootstrap's lines, and Android's words when the app crashes. Other apps' lines are not
+// ours to send, and a second packed app writes under the same tags: the user ID tells them
+// apart. A log that cannot be read is empty; the rest of the report still helps.
+func appLog(ctx context.Context, c *adb.Client, serial string, uid int) string {
+	out, err := c.Shell(ctx, serial, "logcat -d -v threadtime -v uid -s arm32:V arm32on64:V AndroidRuntime:E libc:F DEBUG:V")
+	if err != nil || uid == 0 {
+		// Android 6 and older do not write user IDs: the two tags of ours alone.
+		out, _ = c.Shell(ctx, serial, "logcat -d -v threadtime -s arm32:V arm32on64:V")
+		return out
+	}
+	var kept strings.Builder
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		// "12-13 14:56:47.955 10187  5641  5641 I arm32   : ...": the user ID is the third
+		// word. In a work profile it is the app's own with the profile's number before it.
+		f := strings.Fields(line)
+		if len(f) < 3 {
+			continue
+		}
+		if id, err := strconv.Atoi(strings.TrimSuffix(f[2], ":")); err == nil && id%100000 == uid {
+			kept.WriteString(line + "\n")
+		}
+	}
+	return kept.String()
+}
+
 // Report collects an app's report folder, its runtime log lines and a summary into a zip.
 func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (string, error) {
 	c, err := s.client(ctx)
@@ -191,12 +225,21 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		return "", err
 	}
 	st, err := readState(ctx, c, serial, pkg)
-	if err != nil {
+	// An app that stops when it starts is what a report is most needed for: it goes on with
+	// what the device knows, if the app was packed at all.
+	var silent silentApp
+	if errors.As(err, &silent) {
+		pkgs, err := packedPackages(ctx, c, serial)
+		if err != nil {
+			return "", err
+		}
+		if !contains(pkgs, pkg) {
+			return "", fmt.Errorf("%s was not packed by arm32on64: pack it and install it again", pkg)
+		}
+	} else if err != nil {
 		return "", err
 	}
-	// Only the runtime's and the bootstrap's own tags: other apps' lines are not ours to send.
-	// A failed read leaves the file empty; the rest of the report still helps.
-	logcat, _ := c.Shell(ctx, serial, "logcat -d -v threadtime -s arm32:V arm32on64:V")
+	logcat := appLog(ctx, c, serial, st.uid)
 	facts := st.facts
 	// The time in this computer's zone, as the person making the report reads their
 	// clock: the file name and the summary agree with it, and the summary adds the offset.
@@ -214,11 +257,17 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	}
 	fmt.Fprintf(&sum, "runs as: %s%s\n", orNone(st.abi), how)
 	fmt.Fprintf(&sum, "device: %s, Android %s (SDK %d), ABIs %s\n", d.Model, d.Android, d.SDK, strings.Join(d.ABIs, ","))
-	fmt.Fprintf(&sum, "settings packed: %s\n", settingsLine(st.packed))
-	fmt.Fprintf(&sum, "settings set on the device: %s\n", settingsLine(st.device))
-	fmt.Fprintf(&sum, "device properties: %s\n", settingsLine(props(pkg, st)))
-	fmt.Fprintf(&sum, "settings it runs with: %s\n", settingsLine(st.effective()))
-	if pulled == "" {
+	if silent != "" {
+		fmt.Fprintf(&sum, "settings: not read, as the app does not answer: it stops when it starts (logcat.txt)\n")
+		fmt.Fprintf(&sum, "device properties: %s\n", settingsLine(props(pkg, st)))
+	} else {
+		fmt.Fprintf(&sum, "settings packed: %s\n", settingsLine(st.packed))
+		fmt.Fprintf(&sum, "settings set on the device: %s\n", settingsLine(st.device))
+		fmt.Fprintf(&sum, "device properties: %s\n", settingsLine(props(pkg, st)))
+		fmt.Fprintf(&sum, "settings it runs with: %s\n", settingsLine(st.effective()))
+	}
+	// The app hands the folder out itself, so one that does not answer may well have one.
+	if pulled == "" && silent == "" {
 		fmt.Fprintf(&sum, "report folder: none on the device (the app has not run with the runtime yet)\n")
 	}
 

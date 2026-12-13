@@ -238,6 +238,10 @@ both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 				if a.Native {
 					set = "none apply: the device runs its 32-bit code itself"
 				}
+				// Nothing is known of them: "defaults" would be a guess.
+				if a.Problem != "" {
+					set = "not read: " + a.Problem
+				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Package, a.Label, orDash(a.VersionName), orDash(a.RuntimeVersion), set)
 			}
 			return tw.Flush()

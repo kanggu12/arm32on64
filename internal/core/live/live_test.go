@@ -185,13 +185,11 @@ func TestSetRefused(t *testing.T) {
 	if err == nil || err.Error() != "org.example.app did not take the settings: framerate cannot be fast" {
 		t.Fatalf("refused: %v", err)
 	}
-	// An app whose provider is not there.
-	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`,
-		Err: "Error while accessing provider:org.example.app.arm32on64\njava.lang.IllegalStateException: Could not find provider: org.example.app.arm32on64\n"}},
-		deviceRules(appSettingsOut)...)...)
+	// A packed app that stops when it starts: packing it again would change nothing.
+	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`, Err: noProviderOut}}, deviceRules(appSettingsOut)...)...)
 	err = New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
-	if err == nil || !strings.Contains(err.Error(), "pack it and install it again") {
-		t.Fatalf("no provider: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "arm32on64 report org.example.app") {
+		t.Fatalf("no answer: %v", err)
 	}
 }
 
@@ -203,7 +201,7 @@ func TestReport(t *testing.T) {
 			Out: "Row: 0 name=session-1.log, size=48\n"},
 		adbtest.Rule{Match: `exec-out content read --uri 'content://org\.example\.app\.arm32on64/report/session-1\.log'$`,
 			Out: "signed in as someone@example.com on emulator-5554\n"},
-		adbtest.Rule{Match: `shell logcat`, Out: "12-09 21:37:44.842  6998  6998 I arm32   : arm32: settings: all defaults\n"},
+		adbtest.Rule{Match: `shell logcat`, Out: "12-09 21:37:44.842 10168  6998  6998 I arm32   : arm32: settings: all defaults\n"},
 	)...)
 	dir := t.TempDir()
 	// A clock nine hours ahead of UTC: 22:03 there is 13:03 UTC, and the report goes by 22:03.

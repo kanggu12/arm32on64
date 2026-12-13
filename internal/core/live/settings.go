@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
@@ -27,6 +29,7 @@ func settingsURI(pkg string) string {
 // appState is what is read of one packed app on a device.
 type appState struct {
 	versionName string            // the app's version, from the package manager
+	uid         int               // the user ID its processes run under, 0 when not found
 	abi         string            // the ABI Android runs it with
 	label       string            // its name, from the provider
 	facts       pack.Facts        // what packed it, from the packed settings file's comments
@@ -67,17 +70,50 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 	return out, from
 }
 
+// silentApp is the error for a packed app whose provider Android cannot find: it starts the
+// app for it, and the app's process ended before the provider was up.
+type silentApp string
+
+// Error says what is wrong and where to look next.
+func (pkg silentApp) Error() string {
+	return fmt.Sprintf("%s does not answer, as it stops when it starts: `arm32on64 report %s` collects what its log says", string(pkg), string(pkg))
+}
+
 // readState reads one packed app's version, its settings from every source, and its name.
+// With a silentApp error, what the device knows of the app is still filled in.
 func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState, error) {
 	// Empty maps, not nil: callers write into them and read them without checks.
 	st := appState{packed: core.Settings{}, device: core.Settings{}, global: map[string]string{}, props: map[string]string{}}
 	if err := st.readPackage(ctx, c, serial, pkg); err != nil {
 		return st, err
 	}
-	// The provider reads both settings files, which the shell may not read itself.
+	// All properties in one call: the runtime reads two names per key, and there are seven keys.
+	props, err := c.Shell(ctx, serial, "getprop")
+	if err != nil {
+		return st, err
+	}
+	// Lines of "[name]: [value]"; a property set to '' is no property.
+	for _, line := range strings.Split(strings.ReplaceAll(props, "\r", ""), "\n") {
+		name, value, ok := strings.Cut(strings.TrimSpace(line), "]: [")
+		name, isOurs := strings.CutPrefix(name, "["+propPrefix)
+		value = strings.TrimSuffix(value, "]")
+		// Other properties, and ours set to nothing, say nothing about this app.
+		if !ok || !isOurs || value == "" {
+			continue
+		}
+		// debug.arm32on64.<this package>.<key>: for this app alone.
+		if key, ok := strings.CutPrefix(name, pkg+"."); ok {
+			st.props[key] = value
+		} else if _, known := core.Setting(name); known {
+			// debug.arm32on64.<key>, not another app's debug.arm32on64.<package>.<key>.
+			st.global[name] = value
+		}
+	}
+	// The provider reads both settings files, which the shell may not read itself. It comes
+	// last: what was read before it still stands when the app does not answer.
 	rows, err := providerRows(ctx, c, serial, settingsURI(pkg), "name", "value", "source")
 	if errors.Is(err, adb.ErrNoProvider) {
-		return st, providerFailed(pkg, err)
+		return st, silentApp(pkg)
 	} else if err != nil {
 		return st, fmt.Errorf("reading the settings of %s: %w", pkg, err)
 	}
@@ -104,28 +140,6 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 			st.device[r["name"]] = r["value"]
 		}
 	}
-	// All properties in one call: the runtime reads two names per key, and there are seven keys.
-	props, err := c.Shell(ctx, serial, "getprop")
-	if err != nil {
-		return st, err
-	}
-	// Lines of "[name]: [value]"; a property set to '' is no property.
-	for _, line := range strings.Split(strings.ReplaceAll(props, "\r", ""), "\n") {
-		name, value, ok := strings.Cut(strings.TrimSpace(line), "]: [")
-		name, isOurs := strings.CutPrefix(name, "["+propPrefix)
-		value = strings.TrimSuffix(value, "]")
-		// Other properties, and ours set to nothing, say nothing about this app.
-		if !ok || !isOurs || value == "" {
-			continue
-		}
-		// debug.arm32on64.<this package>.<key>: for this app alone.
-		if key, ok := strings.CutPrefix(name, pkg+"."); ok {
-			st.props[key] = value
-		} else if _, known := core.Setting(name); known {
-			// debug.arm32on64.<key>, not another app's debug.arm32on64.<package>.<key>.
-			st.global[name] = value
-		}
-	}
 	return st, nil
 }
 
@@ -149,9 +163,16 @@ func (st *appState) readPackage(ctx context.Context, c *adb.Client, serial, pkg 
 		if v, ok := strings.CutPrefix(line, "primaryCpuAbi="); ok && st.abi == "" {
 			st.abi = v
 		}
+		// The user ID its processes run under: userId, or appId since Android 13.
+		if m := uidPattern.FindStringSubmatch(line); m != nil && st.uid == 0 {
+			st.uid, _ = strconv.Atoi(m[1])
+		}
 	}
 	return nil
 }
+
+// uidPattern finds an app's user ID in what dumpsys says about its package.
+var uidPattern = regexp.MustCompile(`^(?:userId|appId)=([0-9]+)`)
 
 // providerRows runs a content query and returns its rows by column. Rows print as
 // "Row: 0 a=x, b=y, c=z": every column but the first is found from the end, so the first
@@ -193,10 +214,11 @@ func providerRows(ctx context.Context, c *adb.Client, serial, uri string, column
 	return rows, nil
 }
 
-// providerFailed puts a provider's failure in words a person can act on.
+// providerFailed puts a provider's failure in words a person can act on, for an app known to
+// be packed.
 func providerFailed(pkg string, err error) error {
 	if errors.Is(err, adb.ErrNoProvider) {
-		return fmt.Errorf("%s was not packed by arm32on64: pack it and install it again", pkg)
+		return silentApp(pkg)
 	}
 	return fmt.Errorf("%s did not take the settings: %w", pkg, err)
 }
