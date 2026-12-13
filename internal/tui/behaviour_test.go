@@ -170,6 +170,18 @@ func TestTheNewKeyIsOfferedOnce(t *testing.T) {
 	}
 }
 
+// TestHomeSelectsTheInstalledApp holds that going back to the home screen
+// after an install lands on the app installed, on its device.
+func TestHomeSelectsTheInstalledApp(t *testing.T) {
+	for _, back := range []string{"down down enter", "esc"} {
+		m := press(start(newTestService(), 120, 40), strings.Fields(toPacked+" "+back)...)
+		apps := m.appsOn()
+		if m.screen != scrHome || m.focus != 1 || m.app >= len(apps) || apps[m.app].Package != m.wiz.res.Pack.Info.Package {
+			t.Errorf("%s: screen %d, table %d, app %d of %+v", back, m.screen, m.focus, m.app, apps)
+		}
+	}
+}
+
 // TestFailuresNameTheirPart holds that the done page says which part of the
 // work failed: the pack, the install, or the expansion files after it.
 func TestFailuresNameTheirPart(t *testing.T) {

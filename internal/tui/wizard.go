@@ -389,6 +389,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.screen = scrHome
+		m = m.selectInstalled()
 		return m, nil
 	}
 	switch w.step {
@@ -546,6 +547,24 @@ func (m model) pathBox() *dialog {
 		}}
 }
 
+// selectInstalled selects the app this wizard installed, on its device: what
+// people come back to the home screen for. Another one's done, or a file
+// installed as it is, leaves the selection.
+func (m model) selectInstalled() model {
+	w := m.wiz
+	if w.step != wDone || w.runErr != nil || w.run == nil {
+		return m
+	}
+	for i, d := range m.devices {
+		for j, a := range m.apps[d.Serial] {
+			if d.Serial == w.run.serial && a.Package == w.res.Pack.Info.Package {
+				m.dev, m.app, m.focus = i, j, 1
+			}
+		}
+	}
+	return m
+}
+
 // doneAction does what the done page's chosen action says.
 func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 	w := &m.wiz
@@ -561,6 +580,7 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 		return m.openWizard()
 	case "Back to devices":
 		m.screen = scrHome
+		m = m.selectInstalled()
 	case "Try again":
 		return m.startRun()
 	case "Change settings":
