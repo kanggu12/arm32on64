@@ -61,6 +61,8 @@ const (
 	AttrMultiArch         = 0x0101048e
 	AttrExtractNativeLibs = 0x010104ea
 	AttrUse32bitAbi       = 0x01010515
+	AttrIsSplitRequired   = 0x01010591
+	AttrRequiredSplits    = 0x0101064e
 	AttrRoundIcon         = 0x0101052c
 )
 

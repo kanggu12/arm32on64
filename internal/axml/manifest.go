@@ -6,6 +6,7 @@ import "errors"
 type Info struct {
 	Package     string            // the package name (plain attribute "package")
 	Split       string            // the split's name for a split APK, "" for a base APK
+	NeedsSplits bool              // whether Android refuses the APK without its splits
 	VersionCode int64             // android:versionCode, 0 when missing
 	VersionName string            // android:versionName when it is text
 	MinSDK      int               // android:minSdkVersion, 1 when missing (Android's default)
@@ -39,6 +40,10 @@ func (d *Document) Info() (Info, error) {
 	info := Info{MinSDK: 1, HasCode: true, MetaData: map[string]string{}}
 	info.Package, _ = d.Plain(m, "package")
 	info.Split, _ = d.Plain(m, "split")
+	// Android 9's word for it, and the list of split types Android 13 reads.
+	required, _ := d.Int(m, AttrIsSplitRequired)
+	types, _ := d.String(m, AttrRequiredSplits)
+	info.NeedsSplits = required != 0 || types != ""
 	if v, ok := d.Int(m, AttrVersionCode); ok {
 		// The code is unsigned in Android's eyes: a negative int32 is a large code.
 		info.VersionCode = int64(uint32(v))

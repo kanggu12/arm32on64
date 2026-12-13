@@ -87,8 +87,22 @@ func (in *Input) Close() error {
 }
 
 // Open reads an app file: a plain APK, or a bundle of split APKs. Whether a zip is an APK
-// or a bundle goes by what is in it, not by its file name.
+// or a bundle goes by what is in it, not by its file name. One APK of an app that comes as
+// several is refused: Android does not install it, and what it lacks is not known.
 func Open(file string) (*Input, error) {
+	in, err := OpenPart(file)
+	if err != nil {
+		return nil, err
+	}
+	if a := in.Base(); !in.Bundle && (a.Info.Split != "" || a.Info.NeedsSplits) {
+		in.Close()
+		return nil, fmt.Errorf("%s is one part of an app that comes as several APKs: give them all as one .apks, .xapk or .apkm file", filepath.Base(file))
+	}
+	return in, nil
+}
+
+// OpenPart is Open for any APK, one part of an app included.
+func OpenPart(file string) (*Input, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, openError(file, err)

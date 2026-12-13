@@ -278,10 +278,12 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 // readBack is what the packed app is, from its APKs as separate files: what the app was,
 // with what packing changed. It has no path, as no one file holds the app.
 func (p *plan) readBack(apks []string) (core.ApkInfo, error) {
-	base, err := apk.Inspect(apks[0])
+	in, err := apk.OpenPart(apks[0])
 	if err != nil {
 		return core.ApkInfo{}, err
 	}
+	defer in.Close()
+	base := in.Info()
 	info := p.in.Info()
 	info.Path, info.Packed = "", base.Packed
 	info.MinSDK, info.TargetSDK = base.MinSDK, base.TargetSDK
