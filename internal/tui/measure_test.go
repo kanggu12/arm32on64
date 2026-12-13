@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"math"
 	"regexp"
 	"strconv"
@@ -8,7 +9,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -266,6 +269,32 @@ func TestNoColorStillShowsTheSelection(t *testing.T) {
 	}
 }
 
+// TestFewColoursGetThePlainLook holds what a terminal with fewer than 256
+// colours is drawn: no colour at all, which it would turn into the nearest
+// of its 16, the selected row in reverse video; and the colours come back
+// where the terminal says it has more.
+func TestFewColoursGetThePlainLook(t *testing.T) {
+	colour := regexp.MustCompile(`\x1b\[[0-9;:]*(3[0-9]|4[0-9]|9[0-7]|10[0-7])[;:m]`)
+	for _, p := range []colorprofile.Profile{colorprofile.NoTTY, colorprofile.ASCII, colorprofile.ANSI} {
+		for _, sc := range scenes {
+			next, _ := sc.model(80, 24, true).Update(tea.ColorProfileMsg{Profile: p})
+			// What the terminal says of its background changes nothing.
+			next, _ = next.Update(tea.BackgroundColorMsg{Color: color.White})
+			if c := colour.FindString(next.(model).render()); c != "" {
+				t.Errorf("%s with %s colours: %q in the frame", sc.name, p, c)
+			}
+		}
+	}
+	next, _ := scenes[1].model(80, 24, true).Update(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
+	if !strings.Contains(next.(model).render(), "\x1b[7m") {
+		t.Error("16 colours: the selected device is not in reverse video")
+	}
+	next, _ = next.Update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+	if !colour.MatchString(next.(model).render()) {
+		t.Error("a terminal that says it has every colour is still drawn without")
+	}
+}
+
 // contrast is the WCAG contrast ratio of two colours given as #RRGGBB.
 func contrast(a, b string) float64 {
 	lum := func(hex string) float64 {
@@ -301,7 +330,7 @@ func TestColoursReadOnEverySurface(t *testing.T) {
 	// terminal's own.
 	backgrounds := map[bool]string{true: "#161719", false: "#FFFFFF"}
 	for _, dark := range []bool{true, false} {
-		th := newTheme(dark)
+		th := newTheme(dark, false)
 		surfaces := map[string]string{"background": backgrounds[dark], "selected": pad(hex(th.selected)), "tile": pad(hex(th.tile)), "sheet": pad(hex(th.sheet))}
 		texts := map[string]string{"ink": pad(hex(th.ink)), "muted": pad(hex(th.muted)), "brand": pad(hex(th.brand))}
 		for c, col := range th.cat {

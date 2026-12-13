@@ -151,7 +151,7 @@ type (
 // first.
 func newModel(ctx context.Context, svc core.Service, fs fileSystem, dark bool) model {
 	return model{
-		ctx: ctx, svc: svc, fs: fs, th: newTheme(dark),
+		ctx: ctx, svc: svc, fs: fs, th: newTheme(dark, noColor()),
 		width: 80, height: 24, now: time.Now(),
 		loading: true,
 		apps:    map[string][]core.InstalledApp{},
@@ -232,9 +232,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.BackgroundColorMsg:
 		// The terminal said what its background is: colours for it.
-		plain := m.th.plain
-		m.th = newTheme(msg.IsDark())
-		m.th.plain = plain
+		m.th = newTheme(msg.IsDark(), m.th.plain)
+		return m, nil
+	case tea.ColorProfileMsg:
+		// How many colours the terminal has, told at the start and again if
+		// it answers that it has more.
+		m.th = newTheme(m.th.dark, noColor() || tooFew(msg.Profile))
 		return m, nil
 	case tickMsg:
 		if !m.busy() {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -36,8 +37,9 @@ const (
 type theme struct {
 	// dark is the background the colours are chosen for.
 	dark bool
-	// plain is set when NO_COLOR asks for no colour: what a colour would
-	// say is said by a mark or a word instead.
+	// plain is set when NO_COLOR asks for no colour, and on a terminal with
+	// too few to tell the surfaces apart: what a colour would say is said by
+	// a mark, a word or reverse video instead.
 	plain bool
 	// ink and muted are the two text levels; faint is for separators,
 	// quieter than muted yet still read; rule draws the lines.
@@ -55,19 +57,34 @@ type theme struct {
 	selected, tile, sheet, key, track color.Color
 }
 
-// newTheme returns the theme for a dark or a light background. Every colour
-// words are written in reads at 4.5:1 or more on the background, on the
-// selected row and on a tile; faint, for separators and hints, on the
-// first two (measure_test.go measures them).
-func newTheme(dark bool) theme {
+// noColor reports whether NO_COLOR, the convention for turning colour off
+// everywhere, is set.
+func noColor() bool { return os.Getenv("NO_COLOR") != "" }
+
+// tooFew reports whether a terminal's colours are too few for the theme.
+// Its greys are a shade apart: at 16 colours a key and its cap, or the
+// selected row and the background, come out as one.
+func tooFew(p colorprofile.Profile) bool { return p < colorprofile.ANSI256 }
+
+// newTheme returns the theme for a dark or a light background, or the plain
+// one without colour. Every colour words are written in reads at 4.5:1 or
+// more on the background, on the selected row and on a tile; faint, for
+// separators and hints, on the first two (measure_test.go measures them).
+func newTheme(dark, plain bool) theme {
+	if plain {
+		// Not one colour, so that a terminal with 16 draws no nearest ones
+		// either, and no surfaces: a selected row is drawn in reverse video
+		// (selectRow), the empty part of a bar in dots.
+		none := color.Color(lipgloss.NoColor{})
+		return theme{dark: dark, plain: true, ink: none, muted: none, faint: none, rule: none, brand: none,
+			cat: map[category]color.Color{catNative: none, catNeeds: none, catWarn: none, catFail: none, catOff: none}}
+	}
 	// ld picks the light or the dark value of a pair.
 	ld := lipgloss.LightDark(dark)
 	// The brand: an azure no other tool of the family uses as its own.
 	brand := ld(lipgloss.Color("#0A62BF"), lipgloss.Color("#62B0FF"))
-	t := theme{
-		dark: dark,
-		// NO_COLOR is the convention for turning colour off everywhere.
-		plain: os.Getenv("NO_COLOR") != "",
+	return theme{
+		dark:  dark,
 		ink:   ld(lipgloss.Color("#15171A"), lipgloss.Color("#E6E8EB")),
 		muted: ld(lipgloss.Color("#555C66"), lipgloss.Color("#9CA3AD")),
 		faint: ld(lipgloss.Color("#676E78"), lipgloss.Color("#828A95")),
@@ -91,12 +108,6 @@ func newTheme(dark bool) theme {
 		key:   ld(lipgloss.Color("#E3E7EC"), lipgloss.Color("#2C3138")),
 		track: ld(lipgloss.Color("#DFE3E8"), lipgloss.Color("#2E333A")),
 	}
-	if t.plain {
-		// No colour: no surfaces either. A selected row is drawn in reverse
-		// video instead (selectRow), the empty part of a bar in dots.
-		t.selected, t.tile, t.sheet, t.key, t.track = nil, nil, nil, nil, nil
-	}
-	return t
 }
 
 // dim is how what stands behind a box or beside a sheet is drawn: in the
