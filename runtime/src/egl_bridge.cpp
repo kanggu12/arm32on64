@@ -47,15 +47,17 @@ EGLBoolean freed(HandleKind kind, std::uint32_t h, EGLBoolean ok) {
     return ok;
 }
 
-// The host's EGL error, for tracing (the guest's own eglGetError comes through the bridge).
-EGLint host_error() {
-    static auto fn = reinterpret_cast<EGLint (*)()>(egl_proc("eglGetError"));
-    return fn ? fn() : EGL_SUCCESS;
-}
-
 // An error read on this thread for a trace line, kept for the guest's next eglGetError: reading
 // the host's error clears it.
 thread_local EGLint t_traced_error = EGL_SUCCESS;
+
+// The host's EGL error, for tracing.
+EGLint host_error() {
+    static auto fn = reinterpret_cast<EGLint (*)()>(egl_proc("eglGetError"));
+    const EGLint error = fn ? fn() : EGL_SUCCESS;
+    if (error != EGL_SUCCESS) t_traced_error = error;
+    return error;
+}
 
 std::uint64_t missing(const char* name) {
     gl_missing(name);
@@ -313,8 +315,7 @@ std::uint64_t egl_SwapBuffers(Thread& t) {
     note_frame();
     unsigned n = static_cast<unsigned>(g_frames.load());
     if (g_trace && (n <= 3 || n % 120 == 0 || !ok)) {
-        EGLint error = EGL_SUCCESS;
-        if (!ok) t_traced_error = error = host_error();
+        const EGLint error = ok ? EGL_SUCCESS : host_error();
         log("trace: eglSwapBuffers #%u (surface %p) -> %d, error %#x", n, s, ok, error);
     }
     return ok;
