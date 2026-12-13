@@ -86,6 +86,7 @@ type wizard struct {
 	// The file page: the folder, what it shows, the selected row, and how
 	// many names it leaves out.
 	dir     string
+	want    string // the folder asked for last, until it is read
 	entries []fileEntry
 	hidden  int
 	sel     int
@@ -131,7 +132,7 @@ func (m model) openWizard() (tea.Model, tea.Cmd) {
 	}
 	m.wiz = wizard{step: wFile, dir: dir, settings: defaults(), to: m.suggest()}
 	m.screen = scrWizard
-	return m, m.readFolder(dir, "")
+	return m.readFolder(dir, "")
 }
 
 // suggest is where a new pack goes unless the person chooses: the device
@@ -253,17 +254,27 @@ func (m model) retarget() (model, tea.Cmd) {
 }
 
 // readFolder lists a folder; sel names the row to select once read.
-func (m model) readFolder(dir, sel string) tea.Cmd {
+func (m model) readFolder(dir, sel string) (model, tea.Cmd) {
+	m.wiz.want = dir
 	fs := m.fs
-	return func() tea.Msg {
+	return m, func() tea.Msg {
 		entries, err := fs.readDir(dir)
 		return folderMsg{dir: dir, entries: entries, err: err, sel: sel}
 	}
 }
 
 // gotFolder shows a folder read, its parent first, the first app file
-// selected or the one named.
+// selected or the one named. Only the folder asked for last is shown: a
+// slow one may answer after the person went elsewhere.
 func (m model) gotFolder(msg folderMsg) model {
+	if msg.dir != m.wiz.want {
+		return m
+	}
+	m.wiz.want = ""
+	if msg.err != nil && (m.screen != scrWizard || m.wiz.step != wFile) {
+		// Nobody is looking at folders any more.
+		return m
+	}
 	if msg.err != nil {
 		return m.tell(errorBox("Could not open "+m.tilde(msg.dir), msg.err))
 	}
@@ -300,10 +311,19 @@ func (m model) inspect(path string) (model, tea.Cmd) {
 	}, tick)
 }
 
+// forget gives up on an app file still being read, whose page is left: what
+// the reading answers then is for nobody.
+func (m model) forget() model {
+	if m.wiz.inspecting {
+		m.wiz.path, m.wiz.inspecting = "", false
+	}
+	return m
+}
+
 // gotInspect shows what the app is; a file that is not one goes back to the
 // file page, with a box that says why.
 func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
-	if msg.path != m.wiz.path {
+	if msg.path != m.wiz.path || !m.wiz.inspecting {
 		return m, nil
 	}
 	m.wiz.inspecting = false
@@ -518,7 +538,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.screen = scrHome
-		m = m.selectInstalled()
+		m = m.forget().selectInstalled()
 		return m, nil
 	}
 	switch w.step {
@@ -537,6 +557,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 		case "backspace", "left", "shift+tab":
 			w.step = wFile
+			m = m.forget()
 		}
 	case wDevice:
 		switch key {
@@ -609,11 +630,11 @@ func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
 		w.sel = min(len(w.entries)-1, w.sel+10)
 	case "left", "backspace":
 		if parent := paths.dir(w.dir); parent != w.dir {
-			return m, m.readFolder(parent, paths.base(w.dir))
+			return m.readFolder(parent, paths.base(w.dir))
 		}
 	case "~":
 		if h := m.fs.home(); h != "" {
-			return m, m.readFolder(h, "")
+			return m.readFolder(h, "")
 		}
 	case "/":
 		m.dlg = m.pathBox()
@@ -624,9 +645,9 @@ func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
 		e := w.entries[w.sel]
 		switch {
 		case e.name == "..":
-			return m, m.readFolder(paths.dir(w.dir), paths.base(w.dir))
+			return m.readFolder(paths.dir(w.dir), paths.base(w.dir))
 		case e.dir:
-			return m, m.readFolder(paths.join(w.dir, e.name), "")
+			return m.readFolder(paths.join(w.dir, e.name), "")
 		case key == "enter":
 			return m.inspect(paths.join(w.dir, e.name))
 		}
@@ -655,7 +676,7 @@ func (m model) pathBox() *dialog {
 				return m, nil
 			case e.dir:
 				m.dlg = nil
-				return m, m.readFolder(paths.clean(p), "")
+				return m.readFolder(paths.clean(p), "")
 			case appKind(p) == "":
 				m.dlg.err = "That is not an app file: choose an .apk, .apks, .xapk or .apkm."
 				return m, nil

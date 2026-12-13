@@ -127,6 +127,35 @@ func TestALateErrorWaitsForTheOpenBox(t *testing.T) {
 	}
 }
 
+// TestLateFoldersAndFilesAreLeftOut holds answers that come after the person
+// went elsewhere: a folder left again does not come back, and neither a
+// folder nor a file that cannot be read says so on another page.
+func TestLateFoldersAndFilesAreLeftOut(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "p")
+	// Up a folder, slowly, and home meanwhile.
+	m, up := later(m, "left")
+	m = press(m, "~").settle(up)
+	if m.wiz.dir != "/home/user" {
+		t.Errorf("the folder left comes back: %s", m.wiz.dir)
+	}
+	m, up = later(m, "left")
+	m = press(m, "esc")
+	fs := m.fs.(*memFS)
+	delete(fs.entries, "/home")
+	if m = m.settle(up); m.dlg != nil || m.screen != scrHome {
+		t.Errorf("a folder asked for before the wizard was closed: %+v", m.dlg)
+	}
+	// A file that is no app, its page left before the answer.
+	for _, leave := range []string{"esc", "backspace"} {
+		s := newTestService()
+		s.Fail["Inspect"] = "this is not an app"
+		m, reading := later(press(start(s, 80, 24), "p"), "enter")
+		if m = press(m, leave).settle(reading); m.dlg != nil {
+			t.Errorf("after %s: %+v", leave, m.dlg)
+		}
+	}
+}
+
 // TestSettingBackToItsDefaultClearsIt holds that a setting changed back to
 // the default is sent as no value, so the app follows the default again.
 func TestSettingBackToItsDefaultClearsIt(t *testing.T) {
