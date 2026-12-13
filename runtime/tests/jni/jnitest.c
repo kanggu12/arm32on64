@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <jni.h>
 #include <malloc.h>
+#include <math.h>
 #include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
@@ -295,6 +296,20 @@ static void fill_floats(JNIEnv* e, jclass c, jobject buf, jfloat v) {
     for (jlong i = 0; p && i < n; i++) p[i] = v;
 }
 
+// The float at a direct buffer's position, found as Android's own libraries find it, and set to v. Not a number when the
+// buffer has no such place.
+static jfloat swap_at_position(JNIEnv* e, jclass c, jobject buf, jfloat v) {
+    (void)c;
+    jclass access = (*e)->FindClass(e, "java/nio/NIOAccess");
+    jmethodID pointer = access ? (*e)->GetStaticMethodID(e, access, "getBasePointer", "(Ljava/nio/Buffer;)J") : NULL;
+    // As they do: a 64-bit number that holds an address of 32 bits.
+    float* p = pointer ? (float*)(uintptr_t)(*e)->CallStaticLongMethod(e, access, pointer, buf) : NULL;
+    if (!p) return NAN;
+    float was = *p;
+    *p = v;
+    return was;
+}
+
 // Bytes the guest heap has handed out.
 static jint heap_in_use(JNIEnv* e, jclass c) {
     (void)e, (void)c;
@@ -338,6 +353,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"localSymbols", "(Ljava/lang/String;)I", (void*)local_symbols},
         {"frameProbe", "()I", (void*)frame_probe},
         {"fillFloats", "(Ljava/nio/FloatBuffer;F)V", (void*)fill_floats},
+        {"swapAtPosition", "(Ljava/nio/FloatBuffer;F)F", (void*)swap_at_position},
         {"heapInUse", "()I", (void*)heap_in_use},
     };
     if ((*e)->RegisterNatives(e, c, methods, sizeof methods / sizeof methods[0]) != 0) return -1;

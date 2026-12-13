@@ -471,6 +471,12 @@ std::vector<jvalue> values_array(const std::string& params, gaddr array) {
 // ---------------------------------------------------------------------------------------------
 // Call<Type>Method, CallNonvirtual<Type>Method, CallStatic<Type>Method in their three forms.
 
+// java.nio.NIOAccess.getBasePointer, once the guest has asked for it: how Android's own libraries, and app libraries
+// written after them, find a direct buffer's memory at its position without GetDirectBufferAddress.
+std::atomic<jmethodID> g_base_pointer{nullptr};
+// Its result for the guest (below, with the rest on direct buffers).
+std::uint64_t base_pointer(JNIEnv* e, jobject buffer, jlong address);
+
 // Which call, which form of arguments, and the return types in jni.h's order: Object, Boolean, ... Void. Each kind,
 // form and type is one host function, made from the template below.
 enum Kind { kVirtual, kNonvirtual, kStatic };
@@ -527,7 +533,10 @@ std::uint64_t call_method(Thread& t) {
     } else if constexpr (R == 'I') {
         return static_cast<std::uint32_t>(ARM32_CALL(Int));
     } else if constexpr (R == 'J') {
-        return static_cast<std::uint64_t>(ARM32_CALL(Long));
+        const jlong result = ARM32_CALL(Long);
+        // An address in the host's memory, which the guest would cut to its lower half.
+        if (K == kStatic && id == g_base_pointer.load(std::memory_order_relaxed)) return base_pointer(e, v[0].l, result);
+        return static_cast<std::uint64_t>(result);
     } else if constexpr (R == 'F') {
         return float_bits(ARM32_CALL(Float));
     } else {
@@ -1358,6 +1367,13 @@ std::uint64_t get_method_id(Thread& t) {
     std::string sig = guest_string(w.u32());
     JNIEnv* e = env();
     jmethodID id = Static ? e->GetStaticMethodID(cls, name.c_str(), sig.c_str()) : e->GetMethodID(cls, name.c_str(), sig.c_str());
+    if (Static && id && name == "getBasePointer" && sig == "(Ljava/nio/Buffer;)J") {
+        // Not an app's own method of that name.
+        jclass access = e->FindClass("java/nio/NIOAccess");
+        if (access && e->IsSameObject(access, cls)) g_base_pointer = id;
+        if (!access) e->ExceptionClear();
+        e->DeleteLocalRef(access);
+    }
     return method_handle(id, sig);
 }
 // GetFieldID and GetStaticFieldID.
@@ -1583,10 +1599,8 @@ ARM32_JNI(NewDirectByteBuffer) {
     auto capacity = static_cast<jlong>(w.u64());
     return local(env()->NewDirectByteBuffer(mem().host(address), capacity));
 }
-ARM32_JNI(GetDirectBufferAddress) {
-    ARGS;
-    jobject b = obj(w.u32());
-    JNIEnv* e = env();
+// Where the guest finds a direct buffer's memory: where it is, or in a copy of it. 0 for any other object.
+gaddr direct_address(JNIEnv* e, jobject b) {
     auto* h = static_cast<std::uint8_t*>(e->GetDirectBufferAddress(b));
     if (!h) return 0;
     // A buffer over guest memory needs no copy.
@@ -1633,6 +1647,18 @@ ARM32_JNI(GetDirectBufferAddress) {
         e->DeleteLocalRef(pending);
     }
     return shadow_for(h, bytes, writable);
+}
+// The address the guest knows the byte at `address` of a direct buffer by: as far on from its start there as here. A
+// buffer in an array has none (zero), and the guest goes on to ask for the array.
+std::uint64_t base_pointer(JNIEnv* e, jobject buffer, jlong address) {
+    if (!address) return 0;
+    const jlong start = reinterpret_cast<jlong>(e->GetDirectBufferAddress(buffer));
+    const gaddr guest = direct_address(e, buffer);
+    return guest ? guest + static_cast<gaddr>(address - start) : 0;
+}
+ARM32_JNI(GetDirectBufferAddress) {
+    ARGS;
+    return direct_address(env(), obj(w.u32()));
 }
 // In elements, as Java counts them, whatever the guest's copy spans.
 ARM32_JNI(GetDirectBufferCapacity) {

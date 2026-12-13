@@ -58,6 +58,7 @@ public class Arm32JniTest {
     static native int localSymbols(String plugin);
     static native int frameProbe();
     static native void fillFloats(FloatBuffer b, float v);
+    static native float swapAtPosition(FloatBuffer b, float v);
     static native int heapInUse();
     // Not registered: the VM finds these by their Java_ names.
     static native int byName(int v);
@@ -244,6 +245,11 @@ public class Arm32JniTest {
         boolean floats = fb.capacity() == 16;
         for (int i = 0; i < 16; i++) floats &= fb.get(i) == 2.5f;
         check("direct float buffer copied whole", floats);
+        // By the other way to its memory, which gives the place of the buffer's position.
+        fb.put(3, 7.5f);
+        fb.position(3);
+        float was = swapAtPosition(fb, 9.5f);
+        check("direct buffer found by NIOAccess", was == 7.5f && fb.get(3) == 9.5f && fb.get(2) == 2.5f && Float.isNaN(swapAtPosition(FloatBuffer.allocate(4), 1)));
         System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
