@@ -168,6 +168,30 @@ func TestTheAppGoesWhereItWasSentTo(t *testing.T) {
 	}
 }
 
+// TestTryingAgainNeedsTheDevice holds trying again after the phone went away
+// in the middle of the install: the device page says so, and the pack starts
+// when the phone is back.
+func TestTryingAgainNeedsTheDevice(t *testing.T) {
+	for _, act := range [][]string{{"enter"}, {"down", "enter"}} {
+		s := newTestService()
+		s.devices = phones("Alpha", "Beta")
+		m := press(start(s, 80, 24), strings.Fields(toSettings)...)
+		s.Fail["Install"] = "Alpha went away"
+		s.devices = phones("Beta")
+		m = press(m, "p")
+		s.installedOn = ""
+		m = press(m, act...)
+		if page := ansi.Strip(m.render()); s.installedOn != "" || m.wiz.step != wDevice || !strings.Contains(page, "Alpha is not connected any more") {
+			t.Errorf("%v: installed on %q, step %d:\n%s", act, s.installedOn, m.wiz.step, page)
+		}
+		delete(s.Fail, "Install")
+		s.devices = phones("Alpha", "Beta")
+		if m = press(m, "r", "up", "up", "enter", "p"); s.installedOn != "ALPHA" || m.wiz.runErr != nil {
+			t.Errorf("%v: with Alpha back, installed on %q, error %v", act, s.installedOn, m.wiz.runErr)
+		}
+	}
+}
+
 // TestTheWizardWaitsForTheDevices holds a wizard opened before the devices
 // are read: nothing is suggested until they are, then the phone that needs
 // the app packed, and the plan is for that phone.

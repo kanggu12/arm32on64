@@ -702,10 +702,15 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 	case "Back to devices":
 		m.screen = scrHome
 		m = m.selectInstalled()
-	case "Try again":
-		return m.startRun()
-	case "Change settings":
+	case "Try again", "Change settings":
+		// Back where the pack started from: the devices were read since it
+		// ended, and the one it was for may be gone.
 		w.step = wSettings
+		m, cmd := m.retarget()
+		if act == "Change settings" || m.wiz.step != wSettings {
+			return m, cmd
+		}
+		return m.startRun()
 	case "Keep a copy of the key":
 		// The key's page with its export box open: leaving either leads
 		// where the page always does.
