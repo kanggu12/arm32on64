@@ -1,6 +1,8 @@
 package arsc
 
 import (
+	"bytes"
+	"math/rand/v2"
 	"os"
 	"strings"
 	"testing"
@@ -46,6 +48,32 @@ func TestDamaged(t *testing.T) {
 	for _, data := range [][]byte{nil, []byte("not a table at all"), {2, 0, 12, 0, 0xff, 0xff, 0, 0, 0, 0, 0, 0}} {
 		if _, err := Parse(data); err == nil {
 			t.Fatalf("%q parsed", data)
+		}
+	}
+}
+
+// TestDamagedAnywhere reads the sample table with bytes changed: any error will do, and no
+// crash. A damaged table costs an app its name and icon, nothing more.
+func TestDamagedAnywhere(t *testing.T) {
+	whole, err := os.ReadFile("../axml/testdata/sample-resources.arsc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same changes every time, so a failure can be looked at.
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for range 20000 {
+		data := bytes.Clone(whole)
+		for range 1 + rnd.IntN(4) {
+			// Edges are where lengths go wrong.
+			data[rnd.IntN(len(data))] = []byte{0, 1, 0x7f, 0x80, 0xff, byte(rnd.Uint32())}[rnd.IntN(6)]
+		}
+		table, err := Parse(data[:len(data)-rnd.IntN(2)*rnd.IntN(len(data))])
+		if err != nil {
+			continue
+		}
+		for id := range table.values {
+			table.String(id)
+			table.Files(id)
 		}
 	}
 }

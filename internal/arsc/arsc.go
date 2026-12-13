@@ -59,7 +59,7 @@ func Parse(data []byte) (*Table, error) {
 	}
 	hsize := int(binary.LittleEndian.Uint16(data[2:]))
 	size := int(binary.LittleEndian.Uint32(data[4:]))
-	if size > len(data) {
+	if size < 0 || size > len(data) {
 		return nil, errors.New("damaged resource table: shorter than it says")
 	}
 	t := &Table{values: map[uint32][]Value{}}
@@ -85,7 +85,7 @@ func chunks(data []byte, start int, fn func(ctype uint16, chunk []byte) error) e
 	for at := start; at+8 <= len(data); {
 		ctype := binary.LittleEndian.Uint16(data[at:])
 		size := int(binary.LittleEndian.Uint32(data[at+4:]))
-		if size < 8 || at+size > len(data) {
+		if size < 8 || size > len(data)-at {
 			return fmt.Errorf("damaged chunk at byte %d", at)
 		}
 		if err := fn(ctype, data[at:at+size]); err != nil {
@@ -117,6 +117,10 @@ func (t *Table) parseType(c []byte, pkgID uint32, globals []string) error {
 		return errors.New("damaged type chunk")
 	}
 	hsize := int(binary.LittleEndian.Uint16(c[2:]))
+	// The configuration lies between the fixed fields and the header's end.
+	if hsize < 20 || hsize > len(c) {
+		return errors.New("damaged type chunk")
+	}
 	typeID := uint32(c[8])
 	flags := c[9]
 	count := int(binary.LittleEndian.Uint32(c[12:]))
@@ -164,7 +168,8 @@ func (t *Table) parseType(c []byte, pkgID uint32, globals []string) error {
 	}
 	for _, s := range slots {
 		at := entriesStart + s.offset
-		if at+8 > len(c) {
+		// Offsets past the chunk, or wrapped below it on a 32-bit computer.
+		if at < 0 || at+8 > len(c) {
 			continue
 		}
 		size := int(binary.LittleEndian.Uint16(c[at:]))
