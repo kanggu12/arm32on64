@@ -169,6 +169,26 @@ JNIEXPORT jint JNICALL Java_Arm32JniTest_over__Ljava_lang_String_2(JNIEnv* e, jc
     return (*e)->GetStringUTFLength(e, s);
 }
 
+// Names that begin with '_', which JNI writes as "_1", one of them overloaded: "__1over__I" is a separator, "_1", "over",
+// and then the arguments. An array's argument begins with "_3".
+JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1plain(JNIEnv* e, jclass c, jint v) {
+    (void)e, (void)c;
+    return v + 3;
+}
+JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1over__I(JNIEnv* e, jclass c, jint v) {
+    (void)e, (void)c;
+    return v * 3;
+}
+JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1over___3I(JNIEnv* e, jclass c, jintArray a) {
+    (void)c;
+    return (*e)->GetArrayLength(e, a);
+}
+// Never called: its parameter's class is not there.
+JNIEXPORT jint JNICALL Java_Arm32JniTestNewer_missing(JNIEnv* e, jclass c, jobject m) {
+    (void)e, (void)c, (void)m;
+    return 0;
+}
+
 // A signal for a thread that is in Java between native calls, the way the garbage collector
 // stops the world: the handler acknowledges, waits in sigsuspend for the restart signal, and
 // acknowledges again.

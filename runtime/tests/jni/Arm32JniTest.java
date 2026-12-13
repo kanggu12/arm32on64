@@ -9,6 +9,18 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Arrays;
 
+// Compiled but left out of the dex: stands for a class of an Android newer than the one the test runs on.
+class Arm32JniTestMissing {}
+
+// Natives found by their Java_ names in a class with one method whose signature cannot be resolved, as apps have for newer
+// Androids behind a version check. Their names begin with '_', which JNI writes as "_1".
+class Arm32JniTestNewer {
+    static native int _plain(int v);
+    static native int _over(int v);
+    static native int _over(int[] v);
+    static native int missing(Arm32JniTestMissing m);
+}
+
 public class Arm32JniTest {
     static int failures = 0;
 
@@ -178,6 +190,8 @@ public class Arm32JniTest {
         check("local frames left open end with the native call (" + Integer.toHexString(f1) + " " + Integer.toHexString(f2) + " "
                 + Integer.toHexString(f3) + ")", f1 == f2 && f2 == f3);
         check("native methods found by name, overloads included", byName(41) == 42 && over(21) == 42 && over("abc") == 3);
+        check("native methods found by name beside one with a class this Android lacks",
+              Arm32JniTestNewer._plain(40) == 43 && Arm32JniTestNewer._over(21) == 63 && Arm32JniTestNewer._over(new int[5]) == 5);
         prepareSignal();
         final int myTid = android.os.Process.myTid();
         final int[] result = new int[1];

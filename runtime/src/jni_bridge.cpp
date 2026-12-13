@@ -13,6 +13,7 @@
 #include <elf.h>
 #include <fcntl.h>
 #include <map>
+#include <set>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <tuple>
@@ -366,6 +367,8 @@ std::string reflected_signature(JNIEnv* e, jobject member) {
     // A Method or a Constructor: each class has its own getParameterTypes.
     bool is_method = e->IsInstanceOf(member, r.method_class);
     auto params = static_cast<jobjectArray>(e->CallObjectMethod(member, is_method ? r.method_params : r.constructor_params));
+    // A class of the signature that this Android does not have: the VM has thrown, and there is no signature to give.
+    if (e->ExceptionCheck()) return "";
     std::string sig = "(";
     jsize n = params ? e->GetArrayLength(params) : 0;
     for (jsize i = 0; i < n; ++i) {
@@ -378,6 +381,8 @@ std::string reflected_signature(JNIEnv* e, jobject member) {
     // A method's return type; a constructor returns nothing, which a signature writes as V.
     if (is_method) {
         auto ret = static_cast<jclass>(e->CallObjectMethod(member, r.method_return));
+        // The same for the class it returns.
+        if (e->ExceptionCheck()) return "";
         sig += descriptor_of(e, ret);
         e->DeleteLocalRef(ret);
     } else {
@@ -1106,7 +1111,8 @@ std::vector<std::string> java_exports(const std::string& file) {
 
 // JNI name mangling undone: _1 '_', _2 ';', _3 '[', _0xxxx a UTF-16 unit; a plain '_' is the
 // separator, which is '/' in the class and argument parts. "Java_a_B_run__I" gives class "a/B",
-// method "run" and arguments "I" (has_args), for overloaded methods.
+// method "run" and arguments "I" (has_args), for overloaded methods; "Java_a_B__1run" is method "_run",
+// as no argument descriptor begins with a digit.
 bool decode_jni_name(const std::string& symbol, std::string& cls, std::string& method, std::string& args, bool& has_args) {
     // The parts between separators, the last of which is the method; the arguments, if any, go to `args`.
     std::vector<std::string> parts{""};
@@ -1144,8 +1150,9 @@ bool decode_jni_name(const std::string& symbol, std::string& cls, std::string& m
             i += 5;
         } else if (has_args) {
             *out += '/';
-        } else if (next == '_') {
-            // "__": the rest is the argument descriptor.
+        } else if (next == '_' && !(i + 2 < s.size() && s[i + 2] >= '0' && s[i + 2] <= '2')) {
+            // "__": the rest is the argument descriptor, which may begin with an array's "_3". Any other escape after
+            // the two begins a name with a character that has to be escaped: there the first '_' only separates.
             has_args = true;
             out = &args;
             ++i;
@@ -1848,24 +1855,31 @@ gaddr jni_guest_vm() { return g_guest_vm; }
 gaddr jni_guest_env() { return g_guest_env; }
 
 void jni_bind_exports(JNIEnv* e, gaddr handle, const std::string& file) {
+    // An export and the method its name spells.
+    struct Export {
+        std::string symbol, cls, method, args;
+        bool has_args;
+    };
+    std::vector<Export> exports;
+    for (const std::string& symbol : java_exports(file)) {
+        Export x;
+        x.symbol = symbol;
+        if (decode_jni_name(symbol, x.cls, x.method, x.args, x.has_args)) exports.push_back(std::move(x));
+    }
     // Long names (with arguments) name one overload and take precedence over short names.
     // emplace keeps the first function bound to a class, method and signature: with long names sorted first, a long
     // name wins over a short one for its overload.
     std::map<std::tuple<std::string, std::string, std::string>, gaddr> bound;  // class, method, signature
-    std::vector<std::string> exports = java_exports(file);
-    std::stable_sort(exports.begin(), exports.end(), [](const std::string& a, const std::string& b) {
-        return (a.find("__", 5) != std::string::npos) > (b.find("__", 5) != std::string::npos);
-    });
+    std::stable_sort(exports.begin(), exports.end(), [](const Export& a, const Export& b) { return a.has_args > b.has_args; });
     // Reflection, to find each class's native methods and their signatures: a short name gives no signature.
     jclass class_class = e->FindClass("java/lang/Class");
     jclass method_class = e->FindClass("java/lang/reflect/Method");
     jmethodID declared = e->GetMethodID(class_class, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;");
     jmethodID get_name = e->GetMethodID(method_class, "getName", "()Ljava/lang/String;");
     jmethodID get_mods = e->GetMethodID(method_class, "getModifiers", "()I");
-    for (const std::string& symbol : exports) {
-        std::string cls, method, args;
-        bool has_args;
-        if (!decode_jni_name(symbol, cls, method, args, has_args)) continue;
+    // Classes whose methods cannot be listed, each reported once.
+    std::set<std::string> unlisted;
+    for (const auto& [symbol, cls, method, args, has_args] : exports) {
         // The class through the loader of the library being loaded (JNI_OnLoad's context).
         jclass c = e->FindClass(cls.c_str());
         // A class the app does not have: the NoClassDefFoundError cleared, so that the next lookup works, and the
@@ -1878,8 +1892,18 @@ void jni_bind_exports(JNIEnv* e, gaddr handle, const std::string& file) {
         // The export's guest address, which the native's stub will call.
         gaddr fn = Guest::get().dlsym(handle, symbol);
         auto methods = static_cast<jobjectArray>(e->CallObjectMethod(c, declared));
+        // One method with a parameter of a class newer than this Android (kept behind a version check, so that it is
+        // never called here) makes the VM throw for the whole list. The same list made without looking those classes up is
+        // not part of the public API (Android 7 and later have it, open to apps): asked for only then, and done without
+        // where it is missing.
+        if (e->ExceptionCheck()) {
+            e->ExceptionClear();
+            jmethodID unchecked = e->GetMethodID(class_class, "getDeclaredMethodsUnchecked", "(Z)[Ljava/lang/reflect/Method;");
+            methods = unchecked ? static_cast<jobjectArray>(e->CallObjectMethod(c, unchecked, JNI_FALSE)) : nullptr;
+        }
         if (e->ExceptionCheck() || !methods) {
             e->ExceptionClear();
+            if (unlisted.insert(cls).second) log("arm32: jni: cannot list the methods of %s: its natives are not bound", cls.c_str());
             e->DeleteLocalRef(c);
             continue;
         }
@@ -1895,7 +1919,9 @@ void jni_bind_exports(JNIEnv* e, gaddr handle, const std::string& file) {
             if (same && (e->CallIntMethod(m, get_mods) & 0x100 /* Modifier.NATIVE */)) {
                 // A long name binds only the overload whose arguments it spells.
                 std::string sig = reflected_signature(e, m);
-                if (!has_args || sig.compare(0, args.size() + 2, "(" + args + ")") == 0) bound.emplace(std::make_tuple(cls, method, sig), fn);
+                // A signature with a class this Android lacks: nothing to register the method by.
+                if (sig.empty()) e->ExceptionClear();
+                else if (!has_args || sig.compare(0, args.size() + 2, "(" + args + ")") == 0) bound.emplace(std::make_tuple(cls, method, sig), fn);
             }
             e->DeleteLocalRef(m);
         }
