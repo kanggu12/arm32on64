@@ -284,10 +284,14 @@ int main(void) {
     // MADV_DONTNEED: private anonymous memory reads as zero afterwards and goes back to the system.
     const size_t big = 16 << 20;
     char* z = mmap(NULL, big, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    memset(z, 7, big);
-    long before = resident();
-    r = madvise(z, big, MADV_DONTNEED);
-    long after = resident();
+    long before = 0, after = 0;
+    // Twice, and the second counts: code that runs for the first time takes memory of the translator's own, here too.
+    for (int round = 0; round < 2; round++) {
+        memset(z, 7, big);
+        before = resident();
+        r = madvise(z, big, MADV_DONTNEED);
+        after = resident();
+    }
     CHECK("madvise(MADV_DONTNEED) zeroes anonymous memory", z != MAP_FAILED && r == 0 && z[0] == 0 && z[big - 1] == 0);
     printf("     resident before %ld KB, after %ld KB\n", before >> 10, after >> 10);
     CHECK("madvise(MADV_DONTNEED) gives anonymous memory back", before - after >= (long)(big / 2));
