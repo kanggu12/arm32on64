@@ -68,8 +68,9 @@ for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-ar
     linux-arm64) pattern='ELF 64-bit LSB executable, ARM aarch64, .*statically linked' ;;
     macos-x64) pattern='Mach-O 64-bit x86_64 executable' ;;
     macos-arm64) pattern='Mach-O 64-bit arm64 executable' ;;
-    windows-x64) pattern='PE32\+ executable \(console\) x86-64' ;;
-    windows-arm64) pattern='PE32\+ executable \(console\) Aarch64' ;;
+    # file puts the Windows version before the word console, and ARM64 for Aarch64, since 5.46.
+    windows-x64) pattern='PE32\+ executable .*\(console\).*x86-64' ;;
+    windows-arm64) pattern='PE32\+ executable .*\(console\).*(Aarch64|ARM64)' ;;
   esac
   kind=$(file -b "$tmp/$target/$name/$exe")
   if echo "$kind" | grep -Eq "$pattern"; then ok "$name: $kind"; else bad "$name: $kind"; fi
