@@ -83,7 +83,6 @@ func (s *testService) Pack(ctx context.Context, opts core.PackOptions, progress 
 }
 
 // Install installs, or stops part way for a frame of the work under way.
-// As the real service does, it keeps no packed file.
 func (s *testService) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
 	s.packed, s.installedOn = opts, serial
 	p, held := s.hold(progress)
@@ -91,7 +90,6 @@ func (s *testService) Install(ctx context.Context, serial string, opts core.Pack
 	if held() {
 		return core.InstallResult{}, errStillRunning
 	}
-	res.Pack.Output = ""
 	if !opts.AsIs {
 		s.makeKey(ctx, &res.Pack)
 	}

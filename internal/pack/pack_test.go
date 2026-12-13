@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -339,10 +341,51 @@ func TestPackBundle(t *testing.T) {
 	if splitEs["lib/arm64-v8a/libarm32.so"] == nil || splitEs["lib/arm64-v8a/libmain.so"] == nil || splitEs["lib/arm64-v8a/"+SettingsLib] == nil {
 		t.Fatal("split: the runtime goes with the libraries")
 	}
+	// For an install, the same APKs and the same account of the app, with no file written.
+	only := options(t, in)
+	only.WorkDir, only.APKsOnly = t.TempDir(), true
+	var steps []string
+	only.Progress = func(s core.Step) { steps = append(steps, s.Name) }
+	got, err := Pack(context.Background(), only)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(only.WorkDir); len(got.APKs) != 2 || len(left) != 2 || got.Output != "" || slices.Contains(steps, "Writing") {
+		t.Fatalf("APKs %v among %v, output %q, steps %v", got.APKs, left, got.Output, steps)
+	}
+	want := res.Info
+	want.Path = ""
+	if !reflect.DeepEqual(got.Info, want) {
+		t.Fatalf("read back %+v\nwant %+v", got.Info, want)
+	}
+	if _, err := os.Stat(DefaultOutput(in, "arm64-v8a", true)); err != nil {
+		t.Fatalf("the first pack's output: %v", err)
+	}
 	apksigner := sdktest.Tool(t, "apksigner")
 	for _, p := range res.APKs {
 		if out, err := exec.Command(apksigner, "verify", p).CombinedOutput(); err != nil {
 			t.Fatalf("apksigner %s: %v\n%s", p, err, out)
+		}
+	}
+}
+
+// TestOutputFolder says what is wrong with the folder the packed app should go to.
+func TestOutputFolder(t *testing.T) {
+	dir := t.TempDir()
+	o := options(t, sampleAPK(t, dir))
+	o.Output = filepath.Join(dir, "none", "out.apk")
+	if _, err := Pack(context.Background(), o); err == nil || err.Error() != "there is no folder "+filepath.Join(dir, "none")+": make it first, or give a file in another folder with -o" {
+		t.Errorf("a missing folder: %v", err)
+	}
+	// A folder that is not for writing; root writes everywhere, and Windows keeps no such bit.
+	if os.Getuid() > 0 {
+		ro := filepath.Join(dir, "ro")
+		if err := os.Mkdir(ro, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		o.Output = filepath.Join(ro, "out.apk")
+		if _, err := Pack(context.Background(), o); err == nil || !strings.HasPrefix(err.Error(), "nothing can be written in "+ro+" (permission denied)") {
+			t.Errorf("a read-only folder: %v", err)
 		}
 	}
 }

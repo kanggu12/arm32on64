@@ -338,7 +338,7 @@ func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error
 	defer rc.Close()
 	n, err := io.Copy(out, rc)
 	if err != nil {
-		return nil, 0, fmt.Errorf("unpacking %s: %w", e.Name, err)
+		return nil, 0, TempRoom(fmt.Errorf("unpacking %s: %w", e.Name, err))
 	}
 	return out, n, nil
 }

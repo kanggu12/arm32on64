@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -59,6 +60,7 @@ type Options struct {
 	Version  string          // this tool's version, for the marker
 	Progress func(core.Step) // called as the work goes on; may be nil
 	WorkDir  string          // where to keep the signed APKs as separate files; "" for none
+	APKsOnly bool            // the files in WorkDir are all that is wanted: no packed file is written
 }
 
 // Result is what Pack made.
@@ -104,14 +106,36 @@ type plan struct {
 }
 
 // Pack writes the packed app. An app file whose contents cannot be read says it is
-// damaged, whichever entry that is found in.
+// damaged, whichever entry that is found in, and a full disk says which.
 func Pack(ctx context.Context, o Options) (Result, error) {
-	res, err := packApp(ctx, o)
-	return res, apk.Damaged(o.Input, err)
+	res, err := packApp(ctx, &o)
+	if o.APKsOnly {
+		return res, apk.TempRoom(apk.Damaged(o.Input, err))
+	}
+	return res, apk.NoRoom(apk.Damaged(o.Input, err), filepath.Dir(o.Output), "free some, or give a file in another folder with -o")
 }
 
-// packApp is Pack.
-func packApp(ctx context.Context, o Options) (Result, error) {
+// workFolder makes the folder the APKs are written in on their way to dir. It sits in
+// dir itself, so that a large app is not copied across disks.
+func workFolder(dir string) (string, error) {
+	work, err := os.MkdirTemp(dir, ".arm32on64-")
+	switch {
+	case err == nil:
+		return work, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return "", fmt.Errorf("there is no folder %s: make it first, or give a file in another folder with -o", dir)
+	}
+	// A full disk keeps its error, which Pack puts in words; the rest is a folder that is
+	// not for writing.
+	var pe *fs.PathError
+	if errors.As(err, &pe) && apk.NoRoom(err, "", "") == err {
+		return "", fmt.Errorf("nothing can be written in %s (%v): give a file in another folder with -o", dir, pe.Err)
+	}
+	return "", err
+}
+
+// packApp is Pack. It fills in what o leaves open, the output among it.
+func packApp(ctx context.Context, o *Options) (Result, error) {
 	if o.HostABI == "" {
 		o.HostABI = "arm64-v8a"
 	}
@@ -135,14 +159,17 @@ func packApp(ctx context.Context, o Options) (Result, error) {
 	if o.Output == "" {
 		o.Output = DefaultOutput(o.Input, o.HostABI, in.Bundle)
 	}
-	if same(o.Input, o.Output) {
+	if !o.APKsOnly && same(o.Input, o.Output) {
 		return Result{}, errors.New("the output would replace the input: give another output file")
 	}
-	// The work folder sits next to the output, so that a large app is not copied across
-	// disks, and it goes when packing is done.
-	work, err := os.MkdirTemp(filepath.Dir(o.Output), ".arm32on64-")
+	// Beside what is made, and gone when packing is done.
+	dir := filepath.Dir(o.Output)
+	if o.APKsOnly {
+		dir = o.WorkDir
+	}
+	work, err := workFolder(dir)
 	if err != nil {
-		return Result{}, fmt.Errorf("making a work folder next to the output: %w", err)
+		return Result{}, err
 	}
 	defer os.RemoveAll(work)
 	runtimeLib, proxy, err := o.Runtime.HostFiles(o.HostABI)
@@ -207,35 +234,73 @@ func packApp(ctx context.Context, o Options) (Result, error) {
 	}
 	o.step("Signing", int64(len(in.APKs)), int64(len(in.APKs)))
 
-	p.changes = p.summary(o, libCount)
-
-	o.step("Writing", 0, 0)
-	if err := writeOutput(in, signed, o.Output); err != nil {
-		return Result{}, err
-	}
-	// The kept copies, when asked for: moved out of the work folder before it goes.
-	var kept []string
-	if o.WorkDir != "" {
-		for _, s := range signed {
-			dst := filepath.Join(o.WorkDir, filepath.Base(s))
-			if err := os.Rename(s, dst); err != nil {
-				return Result{}, err
-			}
-			kept = append(kept, dst)
-		}
-	}
-	res := Result{APKs: kept}
-	res.Output = o.Output
+	p.changes = p.summary(*o, libCount)
+	res := Result{}
+	res.Changes = p.changes
 	for _, s := range signed {
 		res.Files = append(res.Files, filepath.Base(s))
 	}
-	res.Changes = p.changes
-	// The output read back, as inspect reads it: this also checks it opens.
-	res.Info, err = apk.Inspect(o.Output)
+
+	if !o.APKsOnly {
+		o.step("Writing", 0, 0)
+		if err := writeOutput(in, signed, o.Output, o.WorkDir != ""); err != nil {
+			return Result{}, err
+		}
+		res.Output = o.Output
+	}
+	// The kept copies, when asked for: moved out of the work folder before it goes.
+	if o.WorkDir != "" {
+		for _, s := range signed {
+			dst := filepath.Join(o.WorkDir, filepath.Base(s))
+			if err := moveFile(s, dst); err != nil {
+				return Result{}, apk.TempRoom(err)
+			}
+			res.APKs = append(res.APKs, dst)
+		}
+	}
+	// What was made read back, as inspect reads it: this also checks it opens.
+	if o.APKsOnly {
+		res.Info, err = p.readBack(res.APKs)
+	} else {
+		res.Info, err = apk.Inspect(o.Output)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("the packed app cannot be read back: %w", err)
 	}
 	return res, nil
+}
+
+// readBack is what the packed app is, from its APKs as separate files: what the app was,
+// with what packing changed. It has no path, as no one file holds the app.
+func (p *plan) readBack(apks []string) (core.ApkInfo, error) {
+	base, err := apk.Inspect(apks[0])
+	if err != nil {
+		return core.ApkInfo{}, err
+	}
+	info := p.in.Info()
+	info.Path, info.Packed = "", base.Packed
+	info.MinSDK, info.TargetSDK = base.MinSDK, base.TargetSDK
+	// The runtime's folder beside the app's own, or alone in a test build.
+	if p.onlyHost {
+		info.ABIs = nil
+	}
+	if !slices.Contains(info.ABIs, p.host) {
+		info.ABIs = append(info.ABIs, p.host)
+		slices.Sort(info.ABIs)
+	}
+	// The packed APKs' sizes, with the expansion files as they were.
+	info.SizeBytes = 0
+	for _, f := range apks {
+		st, err := os.Stat(f)
+		if err != nil {
+			return core.ApkInfo{}, err
+		}
+		info.SizeBytes += st.Size()
+	}
+	for _, o := range p.in.OBBs {
+		info.SizeBytes += o.Size
+	}
+	return info, nil
 }
 
 // summary is every change in words, in the order people read them: the runtime, the
@@ -581,8 +646,13 @@ func apkName(in *apk.Input, a *apk.APK) string {
 }
 
 // writeOutput puts the signed APKs where they go: a plain APK as the output itself, a
-// bundle's APKs and expansion files in an .apks archive. Nothing large is held in memory.
-func writeOutput(in *apk.Input, signed []string, output string) error {
+// bundle's APKs and expansion files in an .apks archive. keep leaves the signed APKs
+// where they are. Nothing large is held in memory.
+func writeOutput(in *apk.Input, signed []string, output string, keep bool) error {
+	// A plain APK nobody else wants is the output already: the work folder is on its disk.
+	if !in.Bundle && !keep {
+		return os.Rename(signed[0], output)
+	}
 	tmp := output + ".part"
 	defer os.Remove(tmp)
 	if !in.Bundle {
@@ -620,6 +690,17 @@ func writeOutput(in *apk.Input, signed []string, output string) error {
 		return err
 	}
 	return os.Rename(tmp, output)
+}
+
+// moveFile moves a file, to another disk too, which a rename cannot.
+func moveFile(src, dst string) error {
+	if os.Rename(src, dst) == nil {
+		return nil
+	}
+	if err := copyFile(src, dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
 }
 
 // copyFile copies a file.

@@ -15,7 +15,6 @@ import (
 // TestOBBProgressInBytes reports an expansion file's copy by the bytes gone, about every
 // MiB, from 0 to the whole size, and feeds the app the file as it is.
 func TestOBBProgressInBytes(t *testing.T) {
-	dir := t.TempDir()
 	// A plain APK with the sample manifest (org.example.sample, version code 7)...
 	manifest, err := os.ReadFile(filepath.Join("..", "..", "axml", "testdata", "sample-manifest.bin"))
 	if err != nil {
@@ -26,16 +25,57 @@ func TestOBBProgressInBytes(t *testing.T) {
 	w, _ := zw.Create("AndroidManifest.xml")
 	w.Write(manifest)
 	zw.Close()
-	input := filepath.Join(dir, "sample.apk")
-	if err := os.WriteFile(input, apkData.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// ...and an expansion file of a little over 3 MiB beside it, as the store names it.
+	// ...and an expansion file of a little over 3 MiB.
+	const name = "main.7.org.example.sample.obb"
 	obb := bytes.Repeat([]byte("0123456789abcdef"), 3<<16)
 	obb = append(obb, "tail"...)
-	if err := os.WriteFile(filepath.Join(dir, "main.7.org.example.sample.obb"), obb, 0o644); err != nil {
+	// Beside the APK, as the store names it, or inside a bundle: one file is fed to the app
+	// the same way from either, and nothing is unpacked on the way.
+	for _, c := range []struct {
+		input string
+		files map[string][]byte
+	}{
+		{"sample.apk", map[string][]byte{"sample.apk": apkData.Bytes(), name: obb}},
+		{"sample.xapk", map[string][]byte{"sample.xapk": bundle(t, map[string][]byte{"org.example.sample.apk": apkData.Bytes(),
+			"Android/obb/org.example.sample/" + name: obb})}},
+	} {
+		t.Run(c.input, func(t *testing.T) {
+			dir, work := t.TempDir(), t.TempDir()
+			for n, data := range c.files {
+				if err := os.WriteFile(filepath.Join(dir, n), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			checkOBBCopy(t, filepath.Join(dir, c.input), work, obb)
+			if left, _ := os.ReadDir(work); len(left) != 0 {
+				t.Errorf("left in the work folder: %v", left)
+			}
+		})
+	}
+}
+
+// bundle is a zip of files by name.
+func bundle(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	for n, data := range files {
+		w, err := zw.Create(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(data)
+	}
+	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return out.Bytes()
+}
+
+// checkOBBCopy copies the expansion file of the app at input, whose bytes are obb, and
+// checks what the app was fed and what was reported.
+func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
+	t.Helper()
 	fake := adbtest.New(t,
 		adbtest.Rule{Match: `exec-in content write --uri content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb$`},
 		// The app lists the file with its whole size: the copy counts.
@@ -48,7 +88,7 @@ func TestOBBProgressInBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var steps []core.Step
-	done, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", input, dir, func(st core.Step) { steps = append(steps, st) })
+	done, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", input, work, func(st core.Step) { steps = append(steps, st) })
 	if err != nil || len(done) != 1 {
 		t.Fatalf("copied %v: %v", done, err)
 	}

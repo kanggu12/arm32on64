@@ -129,9 +129,22 @@ func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error
 	return apk.Inspect(path)
 }
 
+// tempFolder makes a folder for an install's files; whoever asks for it removes it.
+func tempFolder() (string, error) {
+	work, err := os.MkdirTemp("", "arm32on64-install-")
+	if err == nil {
+		return work, nil
+	}
+	// A full disk and a folder that is not there or not for writing get the same cure.
+	if full := apk.TempRoom(err); full != err {
+		return "", full
+	}
+	return "", fmt.Errorf("the temporary folder cannot be used: %w", err)
+}
+
 // Pack writes a packed copy of an app file.
 func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
-	// No work folder: pack keeps only the file the person asked for.
+	// No folder for the APKs: pack keeps only the file the person asked for.
 	res, err := s.pack(ctx, opts, progress, "")
 	return res.PackResult, err
 }
@@ -157,7 +170,8 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	return pack.Preview(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version})
 }
 
-// pack packs with the runtime and key, keeping the signed APKs in workDir when given.
+// pack packs with the runtime and key, keeping the signed APKs in workDir when given;
+// with that and no output asked for, they are all it makes.
 func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func(core.Step), workDir string) (pack.Result, error) {
 	// The runtime and the app file first: a broken bundle or a file that is not an app is
 	// found before a key is made, so a new key is reported with the app it signed.
@@ -173,7 +187,7 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func
 		return pack.Result{}, err
 	}
 	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version,
-		Progress: progress, WorkDir: workDir})
+		Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == ""})
 	// Said once, with the first app signed: whoever loses the key cannot update the apps.
 	res.NewKey = made
 	return res, err
@@ -230,19 +244,11 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		}
 	}
 	// The packed APKs as separate files, for the install; removed after.
-	work, err := os.MkdirTemp("", "arm32on64-install-")
+	work, err := tempFolder()
 	if err != nil {
 		return core.InstallResult{}, err
 	}
 	defer os.RemoveAll(work)
-	// Without an output asked for, the packed file goes to the work folder too.
-	if opts.Output == "" {
-		info, err := apk.Inspect(opts.Input)
-		if err != nil {
-			return core.InstallResult{}, err
-		}
-		opts.Output = pack.DefaultOutput(filepath.Join(work, filepath.Base(opts.Input)), opts.HostABI, len(info.Splits) > 0)
-	}
 	res, err := s.pack(ctx, opts, progress, work)
 	if err != nil {
 		return core.InstallResult{}, err
@@ -260,10 +266,6 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: updated}
-	// The output was the work folder's: it is gone after this, so it is not reported.
-	if filepath.Dir(res.Output) == work {
-		out.Pack.Output = ""
-	}
 	// After the install: the provider that takes them is part of the new app.
 	obbs, err := s.pushOBBs(ctx, c, serial, pkg, opts.Input, work, progress)
 	// The ones copied before a failure are still reported.
@@ -282,14 +284,14 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial, input 
 	}
 	defer in.Close()
 	// A bundle's APKs as files for install-multiple; removed after.
-	work, err := os.MkdirTemp("", "arm32on64-install-")
+	work, err := tempFolder()
 	if err != nil {
 		return core.InstallResult{}, err
 	}
 	defer os.RemoveAll(work)
 	apks, err := in.APKFiles(work)
 	if err != nil {
-		return core.InstallResult{}, apk.Damaged(input, err)
+		return core.InstallResult{}, apk.TempRoom(apk.Damaged(input, err))
 	}
 	info := in.Info()
 	updated, err := c.Installed(ctx, serial, info.Package)
@@ -345,25 +347,13 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 	stepBytes(progress, name, 0, total)
 	var done []string
 	for _, o := range in.OBBs {
-		local := o.Path
-		// One inside a bundle is unpacked first: adb copies files.
-		if local == "" {
-			local = filepath.Join(work, o.Name)
-			if err := unpack(o, local); err != nil {
-				return done, err
-			}
-		}
 		// Each file's bytes as they go, on top of the files before it.
 		before := sent
-		if err := pushOBB(ctx, c, serial, pkg, local, o, func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
-			return done, err
+		if err := pushOBB(ctx, c, serial, pkg, work, o, func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
+			return done, apk.Damaged(input, err)
 		}
 		sent += o.Size
 		stepBytes(progress, name, sent, total)
-		// An unpacked copy goes at once: expansion files can be gigabytes each.
-		if local != o.Path {
-			os.Remove(local)
-		}
 		done = append(done, o.Name)
 	}
 	return done, nil
@@ -375,6 +365,7 @@ type counter struct {
 	r      io.Reader
 	n      int64       // the bytes read so far
 	told   int64       // n when it was last reported
+	err    error       // what stopped the reading, when it was not the end
 	report func(int64) // called with n
 }
 
@@ -382,6 +373,9 @@ type counter struct {
 func (c *counter) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
+	if err != nil && err != io.EOF {
+		c.err = err
+	}
 	if c.n-c.told >= 1<<20 || (err == io.EOF && c.n != c.told) {
 		c.told = c.n
 		c.report(c.n)
@@ -390,17 +384,24 @@ func (c *counter) Read(p []byte) (int, error) {
 }
 
 // pushOBB copies one expansion file, through the provider or, failing that, directly,
-// and checks its size on the device when it can.
-// sent is told how many of the file's bytes have gone, as they go.
-func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o apk.OBB, sent func(int64)) error {
-	f, err := os.Open(local)
+// and checks its size on the device when it can. work is a folder for a copy, where one
+// is needed. sent is told how many of the file's bytes have gone, as they go.
+func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk.OBB, sent func(int64)) error {
+	// Read straight from the bundle when it is in one: expansion files can be gigabytes,
+	// and a copy on this computer would need as much room again.
+	rc, err := o.Open()
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer rc.Close()
 	base := "content://" + pkg + bootstrap.AuthoritySuffix
 	// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
-	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, &counter{r: f, report: sent})
+	in := &counter{r: rc, report: sent}
+	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, in)
+	// A file that cannot be read stops here: no other way of copying it reads more.
+	if in.err != nil {
+		return fmt.Errorf("reading %s: %w", o.Name, in.err)
+	}
 	if viaProvider == nil {
 		// exec-in reports no exit status, and may return before the device has written
 		// the last bytes: the copy counts when the app lists the file with its whole
@@ -423,7 +424,16 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, local string, o ap
 	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {
 		return fmt.Errorf("copying %s: the app did not take it (%v), and the shell may not write %s", o.Name, viaProvider, dir)
 	}
-	// adb push checks the size itself.
+	// adb push takes a file, and checks the size itself. One inside a bundle is unpacked
+	// for it, and the copy goes at once.
+	local := o.Path
+	if local == "" {
+		local = filepath.Join(work, o.Name)
+		defer os.Remove(local)
+		if err := unpack(o, local); err != nil {
+			return apk.TempRoom(err)
+		}
+	}
 	if err := c.Push(ctx, serial, local, dir+"/"+o.Name); err != nil {
 		return fmt.Errorf("copying %s: %w", o.Name, err)
 	}

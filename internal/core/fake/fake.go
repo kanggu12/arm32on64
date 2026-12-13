@@ -141,11 +141,20 @@ func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error
 	return info, nil
 }
 
-// steps are the progress phrases of a pack, in order.
+// steps are the progress phrases of a pack, in order; the last is the packed file's.
 var steps = []string{"Reading", "Adding the runtime", "Signing", "Writing"}
 
 // Pack goes through the steps of a pack without writing anything.
 func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
+	// Next to the input, as the real packer puts it by default.
+	if opts.Output == "" {
+		opts.Output = strings.TrimSuffix(opts.Input, filepath.Ext(opts.Input)) + "-arm32on64" + filepath.Ext(opts.Input)
+	}
+	return s.pack(ctx, opts, steps, progress)
+}
+
+// pack is Pack for the output opts names, or for none, as an install packs.
+func (s *Service) pack(ctx context.Context, opts core.PackOptions, steps []string, progress func(core.Step)) (core.PackResult, error) {
 	// The made-up app is the one Inspect would describe.
 	info, err := s.Inspect(ctx, opts.Input)
 	if err != nil {
@@ -159,18 +168,13 @@ func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func
 	if err := s.failed("Pack"); err != nil {
 		return core.PackResult{}, err
 	}
-	out := opts.Output
-	// Next to the input, as the real packer puts it by default.
-	if out == "" {
-		out = strings.TrimSuffix(opts.Input, filepath.Ext(opts.Input)) + "-arm32on64" + filepath.Ext(opts.Input)
-	}
 	// The same lines Plan showed before, as the real packer prints them.
 	plan, err := planFor(info, opts)
 	if err != nil {
 		return core.PackResult{}, err
 	}
-	info.Packed, info.MinSDK, info.TargetSDK = true, plan.MinSDK, plan.TargetSDK
-	return core.PackResult{Output: out, Files: info.Splits, Info: info, Changes: plan.Changes}, nil
+	info.Path, info.Packed, info.MinSDK, info.TargetSDK = opts.Output, true, plan.MinSDK, plan.TargetSDK
+	return core.PackResult{Output: opts.Output, Files: info.Splits, Info: info, Changes: plan.Changes}, nil
 }
 
 // Plan says what packing the made-up app would do, in the real packer's words and with its
@@ -232,8 +236,12 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return core.InstallResult{Pack: core.PackResult{Info: info, Changes: []string{"installed as it is, without packing"}},
 			Serial: serial, OBBs: info.OBBs}, nil
 	}
-	// The pack comes first, with its own steps.
-	pack, err := s.Pack(ctx, opts, progress)
+	// The pack comes first, with its own steps: without an output asked for, no file is written.
+	packing := steps
+	if opts.Output == "" {
+		packing = steps[:len(steps)-1]
+	}
+	pack, err := s.pack(ctx, opts, packing, progress)
 	if err != nil {
 		return core.InstallResult{}, err
 	}

@@ -62,7 +62,7 @@ func NotReady(d Device) string {
 
 // ApkInfo is what Inspect reads from an app file without changing it.
 type ApkInfo struct {
-	Path        string   `json:"path"`             // the file that was read: .apk, .apks, .xapk or .apkm
+	Path        string   `json:"path"`             // the file that was read: .apk, .apks, .xapk or .apkm; "" for an app packed only to be installed
 	Package     string   `json:"package"`          // the package name, which stays the same after packing
 	Label       string   `json:"label"`            // the app's name as the launcher shows it (default locale)
 	VersionName string   `json:"version_name"`     // the version people read, such as "2.4.1"
