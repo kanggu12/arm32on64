@@ -271,16 +271,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
-      # One device's failure says nothing about the other.
+      # One device's failure says nothing about the others.
       fail-fast: false
       matrix:
         include:
-          # An older Android that still runs 32-bit x86 code, and one as new phones have it: 64-bit only, with memory
+          # An older Android that still runs 32-bit x86 code, and two as new phones have them: 64-bit only, with memory
           # pages of 16 KB.
           - device: an Android 11 emulator
             image: system-images;android-30;google_apis;x86_64
           - device: an Android 15 emulator with 16 KB pages
             image: system-images;android-35;google_apis_ps16k;x86_64
+          - device: an Android 17 emulator with 16 KB pages
+            image: system-images;android-37.2;google_apis_ps16k;x86_64
     env:
       ANDROID_SERIAL: emulator-5554
       # An adb server of the job's own, which tests/emulator.sh starts to see the emulator alone.
