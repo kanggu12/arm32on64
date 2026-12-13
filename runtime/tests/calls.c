@@ -1,12 +1,15 @@
 // System calls whose 32-bit forms the runtime converts: select (the C library makes it pselect6),
 // sched_getaffinity with the C library's 4-byte CPU set, fcntl locks and owners with 32-bit
 // structures, the old stat call's 64-byte structure, output pointers that are NULL, which must
-// fail with EFAULT instead of bringing the process down, the auxiliary vector read as a file, and
-// the process's own memory read through the kernel. Prints one line per check.
+// fail with EFAULT instead of bringing the process down, the auxiliary vector read as a file,
+// the process's own memory read through the kernel, and the calls with 64-bit times that newer
+// kernels have. Prints one line per check.
 #define _GNU_SOURCE
 #include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/futex.h>
+#include <poll.h>
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -142,6 +145,37 @@ int main(void) {
     errno = 0;
     long none = syscall(__NR_process_vm_readv, getpid(), &here, 1, &there, 1, 0);
     CHECK("process_vm_readv reads memory, and fails where there is none", whole == 6 && strcmp(copy, "there") == 0 && none == -1 && errno == EFAULT);
+
+    // Programs make these themselves where uname tells of Linux 5.1 or later.
+    struct { int64_t sec, nsec; } wide, wide_left, wait64 = {0, 30000000 | 5LL << 32};  // the upper half of nsec is padding
+    struct timespec narrow;
+    clock_gettime(CLOCK_REALTIME, &narrow);
+    long r64 = syscall(__NR_clock_gettime64, CLOCK_REALTIME, &wide);
+    CHECK("clock_gettime64 tells the same time", r64 == 0 && wide.sec - narrow.tv_sec >= 0 && wide.sec - narrow.tv_sec <= 1 && wide.nsec >= 0 && wide.nsec < 1000000000);
+    int word = 1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    errno = 0;
+    r64 = syscall(__NR_futex_time64, &word, FUTEX_WAIT_PRIVATE, 1, &wait64, NULL, 0);
+    ms = ms_since(&t0);
+    CHECK("futex_time64 waits for its time", r64 == -1 && errno == ETIMEDOUT && ms >= 20 && ms < 2000 && syscall(__NR_futex_time64, &word, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0) == 0);
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    r64 = syscall(__NR_clock_nanosleep_time64, CLOCK_MONOTONIC, 0, &wait64, NULL);
+    long polled = syscall(__NR_ppoll_time64, NULL, 0, &wait64, NULL, 0);
+    wide_left.sec = 0, wide_left.nsec = 30000000;
+    long selected = syscall(__NR_pselect6_time64, 0, NULL, NULL, NULL, &wide_left, NULL);
+    ms = ms_since(&t0);
+    CHECK("the sleep, poll and select with 64-bit times", r64 == 0 && polled == 0 && selected == 0 && ms >= 80 && ms < 5000 && wide_left.sec == 0 && wide_left.nsec == 0);
+
+    // A file moved only where there is none, or the answer that this cannot be done.
+    close(open("calls.from", O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+    close(open("calls.to", O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+    errno = 0;
+    long kept = syscall(__NR_renameat2, AT_FDCWD, "calls.from", AT_FDCWD, "calls.to", 1 /* RENAME_NOREPLACE */);
+    int why = errno;
+    long moved = syscall(__NR_renameat2, AT_FDCWD, "calls.from", AT_FDCWD, "calls.to", 0);
+    CHECK("renameat2", kept == -1 && (why == EEXIST || why == EINVAL) && moved == 0 && access("calls.from", F_OK) == -1);
+    unlink("calls.to");
+
     int status;
     errno = 0;
     CHECK("a process without children has none to wait for", waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);

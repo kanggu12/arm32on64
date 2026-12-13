@@ -166,10 +166,10 @@ struct CmsghdrArm {
     std::int32_t type;
 };
 static_assert(sizeof(MsghdrArm) == 28 && sizeof(MmsghdrArm) == 32 && sizeof(CmsghdrArm) == 12);
-// struct itimerspec, of timerfd.
-struct Itimerspec32 {
-    Timespec32 interval;
-    Timespec32 value;
+// struct timespec of the calls with 64-bit times.
+struct Timespec64 {
+    std::int64_t tv_sec;
+    std::int64_t tv_nsec;
 };
 
 // ARM values of the open() flags that differ from the host's (asm-generic) ones.
@@ -276,9 +276,6 @@ bool guest_str(Process& p, gaddr g, std::string& out, std::size_t max = PATH_MAX
 }
 
 timespec to_host(const Timespec32& t) { return timespec{t.tv_sec, t.tv_nsec}; }
-Timespec32 to_guest(const timespec& t) { return Timespec32{static_cast<std::int32_t>(t.tv_sec), static_cast<std::int32_t>(t.tv_nsec)}; }
-itimerspec to_host(const Itimerspec32& t) { return itimerspec{to_host(t.interval), to_host(t.value)}; }
-Itimerspec32 to_guest(const itimerspec& t) { return Itimerspec32{to_guest(t.it_interval), to_guest(t.it_value)}; }
 Timespec32 to_arm(const timespec& t) { return Timespec32{static_cast<std::int32_t>(t.tv_sec), static_cast<std::int32_t>(t.tv_nsec)}; }
 
 void put_stat(Process& p, gaddr dst, const struct stat& st) {
@@ -1032,6 +1029,19 @@ void note_connect(const sockaddr* a, std::uint32_t len, int error) {
     if (seen.insert(where).second) log("stats: connect %s: %s", where, error ? std::strerror(error) : "ok");
 }
 
+// Whether the host lets an app's process make the renameat2 call: Android's C library has it since Android 11.
+static bool host_allows_renameat2() {
+#ifdef __ANDROID__
+    static const bool allowed = [] {
+        char v[PROP_VALUE_MAX] = "";
+        return __system_property_get("ro.build.version.sdk", v) > 0 && std::atoi(v) >= 30;
+    }();
+    return allowed;
+#else
+    return true;
+#endif
+}
+
 std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     Process& p = t.proc;
     Memory& m = p.mem;
@@ -1049,6 +1059,44 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     // A guest structure the runtime itself reads or writes (the conversions below): NULL or
     // unmapped memory is EFAULT, as the kernel would answer, rather than a fault in the host.
     auto mem_ok = [&](gaddr g, std::uint32_t n) { return g != 0 && m.readable(g, n); };
+    // Linux 5.1 gave 32-bit processors the calls that take or give a time once more, with 64-bit times (for dates past
+    // 2038). A program that finds a kernel that new by uname, which tells the host's, makes them without a way back. They
+    // are the older calls in all else.
+    bool wide = false;
+    auto is_wide = [&](std::uint32_t older) { nr = older, wide = true; };
+    switch (nr) {
+    case 403: is_wide(263); break;  // clock_gettime64
+    case 404: is_wide(262); break;  // clock_settime64
+    case 406: is_wide(264); break;  // clock_getres_time64
+    case 407: is_wide(265); break;  // clock_nanosleep_time64
+    case 408: is_wide(259); break;  // timer_gettime64
+    case 409: is_wide(258); break;  // timer_settime64
+    case 410: is_wide(354); break;  // timerfd_gettime64
+    case 411: is_wide(353); break;  // timerfd_settime64
+    case 412: is_wide(348); break;  // utimensat_time64
+    case 413: is_wide(335); break;  // pselect6_time64
+    case 414: is_wide(336); break;  // ppoll_time64
+    case 417: is_wide(365); break;  // recvmmsg_time64
+    case 421: is_wide(177); break;  // rt_sigtimedwait_time64
+    case 422: is_wide(240); break;  // futex_time64
+    case 423: is_wide(161); break;  // sched_rr_get_interval_time64
+    default: break;
+    }
+    // The times at g, in the call's width: whether n of them can be there, and the i-th read and written.
+    const auto time_size = static_cast<std::uint32_t>(wide ? sizeof(Timespec64) : sizeof(Timespec32));
+    auto time_ok = [&](gaddr g, std::uint32_t n = 1) { return mem_ok(g, n * time_size); };
+    auto get_time = [&](gaddr g, std::uint32_t i = 0) {
+        if (!wide) return to_host(*m.ptr<Timespec32>(g + i * time_size));
+        Timespec64 v;
+        std::memcpy(&v, m.host(g + i * time_size), sizeof v);
+        // The upper half of the nanoseconds is padding, which the C library need not clear.
+        return timespec{static_cast<time_t>(v.tv_sec), static_cast<long>(v.tv_nsec & 0xffffffff)};
+    };
+    auto put_time = [&](gaddr g, const timespec& v, std::uint32_t i = 0) {
+        const Timespec64 w{v.tv_sec, v.tv_nsec};
+        const Timespec32 o = to_arm(v);
+        std::memcpy(m.host(g + i * time_size), wide ? static_cast<const void*>(&w) : &o, time_size);
+    };
 
     switch (nr) {
     // ----------------------------------------------------------------- process and thread exit
@@ -1237,6 +1285,14 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (!path_arg(nr == 38 ? a0 : a1, from) || !path_arg(nr == 38 ? a1 : a3, to)) return err(EFAULT);
         return nr == 38 ? res(rename(from.c_str(), to.c_str())) : res(renameat(dirfd(a0), from.c_str(), dirfd(a2), to.c_str()));
     }
+    case 382: {  // renameat2(from_dir, from, to_dir, to, flags)
+        std::string from, to;
+        if (!path_arg(a1, from) || !path_arg(a3, to)) return err(EFAULT);
+        if (!a4) return res(renameat(dirfd(a0), from.c_str(), dirfd(a2), to.c_str()));
+        // A phone older than Android 11 ends an app that makes the call itself; a file system without it says this.
+        if (!host_allows_renameat2()) return err(EINVAL);
+        return res(syscall(__NR_renameat2, dirfd(a0), from.c_str(), dirfd(a2), to.c_str(), a4));
+    }
     case 9:      // link
     case 330: {  // linkat(from_dir, from, to_dir, to, flags)
         std::string from, to;
@@ -1378,10 +1434,9 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         timespec ts[2];
         timespec* tp = nullptr;
         if (a2) {
-            if (!mem_ok(a2, 2 * sizeof(Timespec32))) return err(EFAULT);
-            auto* g = m.ptr<Timespec32>(a2);
-            ts[0] = to_host(g[0]);
-            ts[1] = to_host(g[1]);
+            if (!time_ok(a2, 2)) return err(EFAULT);
+            ts[0] = get_time(a2);
+            ts[1] = get_time(a2, 1);
             tp = ts;
         }
         // The call itself: no path means the descriptor, which a C library's utimensat may refuse.
@@ -1824,23 +1879,21 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
 
     // ----------------------------------------------------------------- time
     case 263: {  // clock_gettime
-        if (!mem_ok(a1, sizeof(Timespec32))) return err(EFAULT);
+        if (!time_ok(a1)) return err(EFAULT);
         timespec ts{};
         if (clock_gettime(static_cast<clockid_t>(a0), &ts) < 0) return err(errno);
-        Timespec32 o = to_arm(ts);
-        std::memcpy(m.host(a1), &o, sizeof o);
+        put_time(a1, ts);
         return 0;
     }
     case 264: {  // clock_getres
-        if (a1 && !mem_ok(a1, sizeof(Timespec32))) return err(EFAULT);
+        if (a1 && !time_ok(a1)) return err(EFAULT);
         timespec ts{};
         if (clock_getres(static_cast<clockid_t>(a0), &ts) < 0) return err(errno);
-        if (a1) {
-            Timespec32 o = to_arm(ts);
-            std::memcpy(m.host(a1), &o, sizeof o);
-        }
+        if (a1) put_time(a1, ts);
         return 0;
     }
+    case 262:  // clock_settime: not for a program
+        return err(EPERM);
     case 78: {  // gettimeofday
         if (a0 && !mem_ok(a0, sizeof(Timeval32))) return err(EFAULT);
         timeval tv{};
@@ -1872,8 +1925,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return rc < 0 ? err(errno) : 0;
     }
     case 265: {  // clock_nanosleep(clock, flags, req, rem): returns the error number directly
-        if (!mem_ok(a2, sizeof(Timespec32)) || (a3 && !mem_ok(a3, sizeof(Timespec32)))) return err(EFAULT);
-        timespec req = to_host(*m.ptr<Timespec32>(a2)), rem{};
+        if (!time_ok(a2) || (a3 && !time_ok(a3))) return err(EFAULT);
+        timespec req = get_time(a2), rem{};
         long rc;
         GuestSleep sleeping;
         for (;;) {
@@ -1886,10 +1939,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         }
         // The time left only means something for a relative sleep; the kernel leaves it alone for
         // an absolute one.
-        if (rc < 0 && errno == EINTR && a3 && !(a1 & TIMER_ABSTIME)) {
-            Timespec32 o = to_arm(rem);
-            std::memcpy(m.host(a3), &o, sizeof o);
-        }
+        if (rc < 0 && errno == EINTR && a3 && !(a1 & TIMER_ABSTIME)) put_time(a3, rem);
         return rc < 0 ? err(errno) : 0;
     }
 
@@ -1905,7 +1955,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         void* arg4 = reinterpret_cast<void*>(static_cast<std::uintptr_t>(a3));
         // Only the waits take a timespec; the requeue operations pass a count there.
         if (waits && a3) {
-            ts = to_host(*m.ptr<Timespec32>(a3));
+            if (!time_ok(a3)) return err(EFAULT);
+            ts = get_time(a3);
             arg4 = &ts;
         }
         // A wake happens whatever signals are about: the kernel never fails one with EINTR, and the
@@ -1950,6 +2001,13 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return res(syscall(__NR_sched_getscheduler, static_cast<pid_t>(a0)));
     case 159:  // sched_get_priority_max
         return res(sched_get_priority_max(static_cast<int>(a0)));
+    case 161: {  // sched_rr_get_interval(pid, interval)
+        timespec ts{};
+        if (!time_ok(a1)) return err(EFAULT);
+        if (sched_rr_get_interval(static_cast<pid_t>(a0), &ts) < 0) return err(errno);
+        put_time(a1, ts);
+        return 0;
+    }
     case 160:  // sched_get_priority_min
         return res(sched_get_priority_min(static_cast<int>(a0)));
     case 96:  // getpriority: the raw call returns 20 - nice
@@ -2066,11 +2124,12 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 258:    // timer_settime(id, flags, new, old)
     case 259: {  // timer_gettime(id, current)
         const gaddr told = nr == 258 ? a3 : a1;
-        if ((nr == 258 && !mem_ok(a2, sizeof(Itimerspec32))) || ((nr == 259 || told) && !mem_ok(told, sizeof(Itimerspec32)))) return err(EFAULT);
+        // struct itimerspec: the interval and the time, one after the other.
+        if ((nr == 258 && !time_ok(a2, 2)) || ((nr == 259 || told) && !time_ok(told, 2))) return err(EFAULT);
         itimerspec before{};
-        const int rc = nr == 258 ? guest_timer_set(static_cast<int>(a0), static_cast<int>(a1), to_host(*m.ptr<Itimerspec32>(a2)), before)
+        const int rc = nr == 258 ? guest_timer_set(static_cast<int>(a0), static_cast<int>(a1), itimerspec{get_time(a2), get_time(a2, 1)}, before)
                                  : guest_timer_get(static_cast<int>(a0), before);
-        if (rc == 0 && told) *m.ptr<Itimerspec32>(told) = to_guest(before);
+        if (rc == 0 && told) put_time(told, before.it_interval), put_time(told, before.it_value, 1);
         return static_cast<std::uint32_t>(rc);
     }
     case 260:  // timer_getoverrun
@@ -2122,7 +2181,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         std::memcpy(&set, m.host(a0), sizeof set);
         auto deadline = std::chrono::steady_clock::time_point::max();
         if (a2) {
-            Timespec32 ts = *m.ptr<Timespec32>(a2);
+            if (!time_ok(a2)) return err(EFAULT);
+            const timespec ts = get_time(a2);
             deadline = std::chrono::steady_clock::now() + std::chrono::seconds(ts.tv_sec) + std::chrono::nanoseconds(ts.tv_nsec);
         }
         std::optional<SigInfo> info;
@@ -2163,8 +2223,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         timespec ts{};
         timespec* tp = nullptr;
         if (a2) {
-            if (!mem_ok(a2, sizeof(Timespec32))) return err(EFAULT);
-            ts = to_host(*m.ptr<Timespec32>(a2));
+            if (!time_ok(a2)) return err(EFAULT);
+            ts = get_time(a2);
             tp = &ts;
         }
         return res(blocking(t, kRestart, __NR_ppoll, P(a0), a1, reinterpret_cast<std::intptr_t>(tp), 0, 8));
@@ -2191,16 +2251,13 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         timespec ts{};
         timespec* tp = nullptr;
         if (a4) {
-            if (!mem_ok(a4, sizeof(Timespec32))) return err(EFAULT);
-            ts = to_host(*m.ptr<Timespec32>(a4));
+            if (!time_ok(a4)) return err(EFAULT);
+            ts = get_time(a4);
             tp = &ts;
         }
         long rc = blocking(t, kRestart, __NR_pselect6, sint(a0), P(a1), P(a2), P(a3), reinterpret_cast<std::intptr_t>(tp), 0);
         // The kernel counts the timeout down; select() turns what is left back into its timeval.
-        if (rc >= 0 && a4) {
-            Timespec32 o = to_arm(ts);
-            std::memcpy(m.host(a4), &o, sizeof o);
-        }
+        if (rc >= 0 && a4) put_time(a4, ts);
         return res(rc);
     }
     case 250:  // epoll_create
@@ -2253,14 +2310,15 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 354: {  // timerfd_gettime(fd, current)
         itimerspec set{}, old{};
         const gaddr told = nr == 353 ? a3 : a1;
-        if ((nr == 354 || told) && !mem_ok(told, sizeof(Itimerspec32))) return err(EFAULT);
+        // struct itimerspec: the interval and the time, one after the other.
+        if ((nr == 354 || told) && !time_ok(told, 2)) return err(EFAULT);
         if (nr == 353) {
-            if (!mem_ok(a2, sizeof(Itimerspec32))) return err(EFAULT);
-            set = to_host(*m.ptr<Itimerspec32>(a2));
+            if (!time_ok(a2, 2)) return err(EFAULT);
+            set = itimerspec{get_time(a2), get_time(a2, 1)};
         }
         const int rc = nr == 353 ? timerfd_settime(static_cast<int>(a0), static_cast<int>(a1), &set, &old) : timerfd_gettime(static_cast<int>(a0), &old);
         if (rc < 0) return err(errno);
-        if (told) *m.ptr<Itimerspec32>(told) = to_guest(old);
+        if (told) put_time(told, old.it_interval), put_time(told, old.it_value, 1);
         return 0;
     }
 
@@ -2348,8 +2406,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         // The timeout, looked at after each message only, as the kernel does.
         timespec end{};
         if (receive && a4) {
-            if (!mem_ok(a4, sizeof(Timespec32))) return err(EFAULT);
-            const timespec wait = to_host(*m.ptr<Timespec32>(a4));
+            if (!time_ok(a4)) return err(EFAULT);
+            const timespec wait = get_time(a4);
             clock_gettime(CLOCK_MONOTONIC, &end);
             end.tv_sec += wait.tv_sec + (end.tv_nsec + wait.tv_nsec) / 1000000000;
             end.tv_nsec = (end.tv_nsec + wait.tv_nsec) % 1000000000;
@@ -2388,9 +2446,14 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         t.tls = a0;
         return 0;
 
-    default:
-        log("arm32: unhandled system call %u (r0 %#x r1 %#x r2 %#x) at pc %#x", nr, a0, a1, a2, r[15]);
+    default: {
+        // Once for each call: a program may try one again and again.
+        static std::mutex lock;
+        static std::set<std::uint32_t> seen;
+        std::lock_guard<std::mutex> g(lock);
+        if (seen.insert(nr).second) log("arm32: unhandled system call %u (r0 %#x r1 %#x r2 %#x) at pc %#x", nr, a0, a1, a2, r[15]);
         return err(ENOSYS);
+    }
     }
 }
 

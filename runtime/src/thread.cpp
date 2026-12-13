@@ -542,10 +542,12 @@ Restart restart_after_handler(std::uint32_t nr, const std::array<std::uint32_t, 
     case 143:                                                // flock
     case 283: case 285: case 366:                            // connect, accept, accept4
     case 289: case 290: case 291: case 292: case 296: case 297:  // send(to), recv(from), sendmsg, recvmsg
+    case 365: case 374: case 417:                            // recvmmsg, sendmmsg, recvmmsg_time64
+    case 187: case 239: case 340: case 342:                  // sendfile, sendfile64, splice, tee
         return Restart::kWithSaRestart;
     case 55: case 221:  // fcntl, fcntl64: only the lock that waits (F_SETLKW, F_SETLKW64)
         return r[1] == 7 || r[1] == 14 ? Restart::kWithSaRestart : Restart::kNever;
-    case 240: {  // futex: a wait without a timeout; a priority-inheritance lock always
+    case 240: case 422: {  // futex, futex_time64: a wait without a timeout; a priority-inheritance lock always
         int cmd = static_cast<int>(r[1]) & FUTEX_CMD_MASK;
         if (cmd == FUTEX_LOCK_PI || cmd == FUTEX_LOCK_PI2) return Restart::kAlways;
         if ((cmd == FUTEX_WAIT || cmd == FUTEX_WAIT_BITSET) && !r[3]) return Restart::kWithSaRestart;
