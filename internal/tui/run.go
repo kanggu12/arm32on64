@@ -18,10 +18,12 @@ import (
 // the command line sets it from its own before Run.
 var Version = "dev"
 
-// Run opens the interface on the terminal and returns when it is closed.
-// A pack still running then is stopped.
-func Run(s core.Service) error {
-	ctx, cancel := context.WithCancel(context.Background())
+// Run opens the interface on the terminal and returns when it is closed, or
+// when ctx ends: the command line ends it on a signal and when the terminal
+// is closed. A pack still running then is stopped, and has a few seconds to
+// delete its files before Run returns.
+func Run(ctx context.Context, s core.Service) error {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// The colours start from what the environment says of the background;
 	// the terminal's own answer, asked for in Init, then decides. Asking
@@ -29,8 +31,22 @@ func Run(s core.Service) error {
 	// terminal that does not answer, and lose what is typed meanwhile.
 	m := newModel(ctx, s, osFS{}, guessDark(os.Getenv("COLORFGBG")))
 	m.open = openFolder
-	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	if errors.Is(err, tea.ErrProgramKilled) {
+	return m.run()
+}
+
+// run shows the interface until it is closed or its context ends.
+func (m model) run(opts ...tea.ProgramOption) error {
+	// Signals are the command line's to take: they end the context.
+	opts = append(opts, tea.WithContext(m.ctx), tea.WithoutSignalHandler())
+	last, err := tea.NewProgram(m, opts...).Run()
+	if end, ok := last.(model); ok && end.wiz.run != nil {
+		// However the interface ended, the program ending must not cut the
+		// pack off in the middle of deleting its files.
+		end.wiz.run.cancel()
+		end.wiz.run.await()
+	}
+	if errors.Is(err, tea.ErrProgramKilled) && m.ctx.Err() != nil {
+		// Ended from outside, which is no failure of the interface.
 		return nil
 	}
 	return err

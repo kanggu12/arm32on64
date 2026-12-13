@@ -381,7 +381,7 @@ func appVerdict(info core.ApkInfo) (category, string, bool) {
 func (m model) startRun() (model, tea.Cmd) {
 	w := &m.wiz
 	ctx, cancel := context.WithCancel(m.ctx)
-	r := &runState{cancel: cancel, started: m.now, wake: make(chan struct{}, 1), done: make(chan runDoneMsg, 1)}
+	r := newRun(cancel)
 	if !w.to.file {
 		r.serial, r.device = w.to.dev.Serial, deviceName(w.to.dev)
 	}
@@ -393,6 +393,7 @@ func (m model) startRun() (model, tea.Cmd) {
 	}
 	svc := m.svc
 	work := func() runDoneMsg {
+		defer close(r.over)
 		if r.serial == "" {
 			res, err := svc.Pack(ctx, opts, r.record)
 			return runDoneMsg{run: r, res: core.InstallResult{Pack: res}, err: err}
@@ -441,6 +442,9 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	}
 	r.ended = true
 	r.cancel()
+	if m.quitting {
+		return m, tea.Quit
+	}
 	m.wiz.step, m.wiz.res, m.wiz.runErr, m.wiz.action = wDone, msg.then.res, msg.then.err, 0
 	if r.serial != "" {
 		// Read the device again, however it ended: what failed or was
@@ -996,8 +1000,11 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		}
 		return lines, [][2]string{{"p", do}, {"⏎", "Change"}, {"←→↑↓", "Choose"}, back, closeKey}, hits
 	case wPacking:
-		if m.wiz.run.stopping {
+		if m.quitting {
 			return m.packingPage(w), nil, nil
+		}
+		if m.wiz.run.stopping {
+			return m.packingPage(w), [][2]string{{"q", "Quit"}}, nil
 		}
 		return m.packingPage(w), [][2]string{{"esc", "Stop"}}, nil
 	}

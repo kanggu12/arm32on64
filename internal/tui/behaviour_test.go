@@ -3,8 +3,10 @@ package tui
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -331,6 +333,93 @@ func TestTheStopBoxGoesWithThePack(t *testing.T) {
 		if m = next.(model); m.dlg != nil || m.wiz.step != wDone {
 			t.Errorf("%s: after the pack ended the box is %+v, step %d", leave, m.dlg, m.wiz.step)
 		}
+	}
+}
+
+// slowToStop is a service whose install, told to stop, deletes its files only
+// once somebody waits for it.
+type slowToStop struct {
+	*testService
+	awaited chan struct{}
+	deleted atomic.Bool
+	// onDevices, when set, is called with each reading of the devices.
+	onDevices func()
+}
+
+// Devices lists the devices.
+func (s *slowToStop) Devices(ctx context.Context) ([]core.Device, error) {
+	if s.onDevices != nil {
+		s.onDevices()
+	}
+	return s.testService.Devices(ctx)
+}
+
+// Install waits for the stop, then for somebody to wait, and deletes.
+func (s *slowToStop) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	<-ctx.Done()
+	<-s.awaited
+	s.deleted.Store(true)
+	return core.InstallResult{}, ctx.Err()
+}
+
+// underWay is an interface with a pack of that service running, and no limit
+// to waiting for it.
+func underWay(t *testing.T, ctx context.Context, s *slowToStop) model {
+	s.awaited = make(chan struct{})
+	m := newModel(ctx, s, newMemFS(), true)
+	m.width, m.height, m.now, m.still = 80, 24, snapshotNow, true
+	m = press(m.settle(m.Init()), strings.Fields(toSettings)...)
+	m.still = false
+	next, _ := m.Update(snapshotKey("p"))
+	m = next.(model)
+	if m.wiz.run == nil {
+		t.Fatalf("p started no pack: step %d, box %+v", m.wiz.step, m.dlg)
+	}
+	m.wiz.run.limit = func() <-chan struct{} { close(s.awaited); return nil }
+	return m
+}
+
+// TestQuittingWaitsForTheCleanUp holds quitting while a pack runs: the
+// screen says it is stopping, nothing can be started, and the program ends
+// only once the pack has deleted its files, or when that takes too long.
+func TestQuittingWaitsForTheCleanUp(t *testing.T) {
+	s := &slowToStop{testService: newTestService()}
+	m := underWay(t, context.Background(), s)
+	next, _ := m.Update(snapshotKey("q"))
+	next, cmd := next.(model).Update(snapshotKey("enter"))
+	m = next.(model)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Stopping") {
+		t.Errorf("the page does not say it is stopping:\n%s", page)
+	}
+	if next, more := m.Update(snapshotKey("esc")); more != nil || next.(model).screen != scrWizard || next.(model).dlg != nil {
+		t.Error("a key still does something while the program ends")
+	}
+	if _, quits := cmd().(tea.QuitMsg); !quits || !s.deleted.Load() {
+		t.Errorf("quits: %v; the pack had deleted its files: %v", quits, s.deleted.Load())
+	}
+	// One that never ends is left behind.
+	r := newRun(func() {})
+	late := make(chan struct{})
+	close(late)
+	r.limit = func() <-chan struct{} { return late }
+	r.await()
+}
+
+// TestTheInterfaceEndsWithItsContext holds what a signal or a closed
+// terminal does: the interface ends without an error, and a pack running
+// then has deleted its files first.
+func TestTheInterfaceEndsWithItsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	s := &slowToStop{testService: newTestService()}
+	m := underWay(t, ctx, s)
+	// The interface is up once it reads the devices.
+	s.onDevices = cancel
+	if err := m.run(tea.WithInput(nil), tea.WithOutput(io.Discard)); err != nil {
+		t.Errorf("the interface ended with %v", err)
+	}
+	if !s.deleted.Load() {
+		t.Error("the interface ended before the pack had deleted its files")
 	}
 }
 

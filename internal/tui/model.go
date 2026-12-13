@@ -66,6 +66,10 @@ type model struct {
 	// to select it again once one works.
 	was string
 
+	// quitting is set while a stopped pack cleans up before the program
+	// ends: no key or click starts anything else then.
+	quitting bool
+
 	dlg   *dialog // a box over the screen, if one is open
 	toast *toast  // the status line's last word
 
@@ -369,6 +373,9 @@ func keyName(k tea.KeyPressMsg) string { return strings.ToLower(k.String()) }
 // keyPress takes a key: a box over the screen first, then the open
 // screen's own keys.
 func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.quitting {
+		return m, nil
+	}
 	if m.dlg != nil {
 		return m.dialogKey(k)
 	}
@@ -400,32 +407,39 @@ func (m model) help() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// quit ends the program, asking first when a pack would be cut short.
+// quit ends the program, asking first when a pack would be cut short. A
+// pack that is stopped is waited for: it deletes its files before it ends.
 func (m model) quit() (tea.Model, tea.Cmd) {
-	if r := m.wiz.run; r != nil && !r.ended {
-		m.dlg = &dialog{
-			cat: catWarn, mark: "?", title: "Stop " + m.doing() + " and quit?",
-			text: []string{m.stopWords()}, run: r,
-			yes: "Stop and quit",
-			ok: func(m model) (model, tea.Cmd) {
-				r.stop()
-				m.dlg = nil
-				return m, tea.Quit
-			},
-		}
-		return m, nil
+	r := m.wiz.run
+	if r == nil || r.ended {
+		return m, tea.Quit
 	}
-	return m, tea.Quit
+	leave := func(m model) (model, tea.Cmd) {
+		r.stop()
+		m.dlg, m.quitting = nil, true
+		return m, func() tea.Msg {
+			r.await()
+			return tea.Quit()
+		}
+	}
+	if r.stopping {
+		// Stopped already, which was asked about then.
+		return leave(m)
+	}
+	m.dlg = &dialog{
+		cat: catWarn, mark: "?", title: "Stop " + m.doing() + " and quit?",
+		text: []string{m.stopWords()}, run: r, yes: "Stop and quit", ok: leave,
+	}
+	return m, nil
 }
 
 // runState is a pack under way: how far each of its steps has gone, and
 // its end once it comes.
 type runState struct {
-	cancel  context.CancelFunc
-	started time.Time
-	serial  string // the device installed on; "" to only pack
-	device  string // its name, as the screen says it
-	steps   []core.Step
+	cancel context.CancelFunc
+	serial string // the device installed on; "" to only pack
+	device string // its name, as the screen says it
+	steps  []core.Step
 	// stopping is set once the person stopped it; ended once it has.
 	stopping bool
 	ended    bool
@@ -437,6 +451,37 @@ type runState struct {
 	latest []core.Step
 	wake   chan struct{}
 	done   chan runDoneMsg
+
+	// over is closed when the work has ended, its files cleaned up. Whoever
+	// leaves waits for it, but no longer than limit allows: the one limit
+	// for all who wait, counted from the first.
+	over  chan struct{}
+	limit func() <-chan struct{}
+}
+
+// stopWait is how long a pack told to stop may take to clean up before the
+// program ends without it. Deleting a few files takes no time; a device
+// that does not answer may never let go.
+const stopWait = 5 * time.Second
+
+// newRun is a pack about to start, which cancel stops.
+func newRun(cancel context.CancelFunc) *runState {
+	return &runState{
+		cancel: cancel, wake: make(chan struct{}, 1), done: make(chan runDoneMsg, 1), over: make(chan struct{}),
+		limit: sync.OnceValue(func() <-chan struct{} {
+			c := make(chan struct{})
+			time.AfterFunc(stopWait, func() { close(c) })
+			return c
+		}),
+	}
+}
+
+// await returns once the work has ended, or when it takes too long.
+func (r *runState) await() {
+	select {
+	case <-r.over:
+	case <-r.limit():
+	}
 }
 
 // stop tells the work to stop, and the screen that it will.

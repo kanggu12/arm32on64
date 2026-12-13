@@ -562,7 +562,7 @@ func (m model) gotStart(msg startMsg) model {
 // click takes a click: a row is selected, a click on the selected row
 // opens it as ⏎ would.
 func (m model) click(at tea.Mouse) (tea.Model, tea.Cmd) {
-	if at.Button != tea.MouseLeft || m.dlg != nil {
+	if at.Button != tea.MouseLeft || m.dlg != nil || m.quitting {
 		return m, nil
 	}
 	var hits []hit

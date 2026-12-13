@@ -119,7 +119,7 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 			tui.Version = version.String()
 			// The marks the console can draw, each a single cell wide.
 			tui.SetMarks(tui.MarksFor(runtime.GOOS, os.Getenv, consoleCodePage()))
-			return tui.Run(newService(g))
+			return tui.Run(cmd.Context(), newService(g))
 		},
 	}
 	// The same line as the version command prints.
