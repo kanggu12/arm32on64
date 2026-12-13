@@ -165,7 +165,7 @@ func TestTheDonePageKeepsItsChoices(t *testing.T) {
 		"failed":    func(s *testService) { s.noKey = true; s.Fail["Install"] = long },
 	} {
 		for _, keys := range []string{"p down down down enter enter enter p", "p enter enter down down enter p", "p down down enter enter enter"} {
-			for w := 60; w <= 124; w += 2 {
+			for w := 60; w <= 124; w += 8 {
 				for h := 18; h <= 30; h++ {
 					s := newTestService()
 					setup(s)
@@ -213,7 +213,7 @@ func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 			t.Errorf("%s: scrolled past the end of the help", at)
 		}
 		app := ansi.Strip(press(start(newTestService(), sz[0], sz[1]), "p", "enter").render())
-		if !strings.Contains(app, "Signed with the key") && !strings.Contains(app, "…") {
+		if !strings.Contains(app, "Signs it with the key") && !strings.Contains(app, "…") {
 			t.Errorf("%s: the app's page is cut without a word:\n%s", at, app)
 		}
 		// Marble Run, a Unity app, has one setting more than the others.

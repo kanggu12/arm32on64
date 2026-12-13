@@ -143,6 +143,39 @@ func TestNoKeyWorksOnAScreenNotDrawn(t *testing.T) {
 	}
 }
 
+// TestThePlanIsNotYetDone holds the app page's list of changes to the
+// present: nothing is packed yet. The done page says the same changes as
+// made.
+func TestThePlanIsNotYetDone(t *testing.T) {
+	for change, want := range map[string]string{
+		"added the runtime 0.1.0 for arm64-v8a, to run 2 libraries of 32-bit code": "adds the runtime 0.1.0 for arm64-v8a, to run 2 libraries of 32-bit code",
+		"minimum SDK 15 raised to 21 (the bootstrap needs Android 5)":              "raises the minimum SDK from 15 to 21 (the bootstrap needs Android 5)",
+		"target SDK 22 raised to 24, so that new Android installs it":              "raises the target SDK from 22 to 24, so that new Android installs it",
+		"marked the app as having code, for the bootstrap":                         "marks the app as having code, for the bootstrap",
+		"left the 32-bit library folders out (a test build for x86_64)":            "leaves the 32-bit library folders out (a test build for x86_64)",
+		"signed with this computer's key, made on the first pack":                  "signs it with this computer's key, made on the first pack",
+		"something new": "something new",
+	} {
+		if got := toCome(change); got != want {
+			t.Errorf("%q to come is %q, want %q", change, got, want)
+		}
+	}
+	s := newTestService()
+	withEmulator(s)
+	m := press(start(s, 120, 40), "p", "enter")
+	plan := ansi.Strip(m.render())
+	for _, l := range strings.Split(plan[strings.Index(plan, "What packing changes"):], "\n") {
+		for _, made := range []string{"Added", "Signed", "Left", "Marked", "raised to"} {
+			if strings.Contains(l, made) {
+				t.Errorf("before packing the page says %q", strings.TrimSpace(l))
+			}
+		}
+	}
+	if page := ansi.Strip(press(m, "enter", "enter", "p").render()); !strings.Contains(page, "✓ Added the runtime") || !strings.Contains(page, "✓ Signed with") {
+		t.Errorf("after packing:\n%s", page)
+	}
+}
+
 // TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
 // the device: it asks about the changes made since, not about those on
 // their way.
@@ -1267,7 +1300,7 @@ func TestThePlanFollowsTheDevice(t *testing.T) {
 	s := newTestService()
 	withEmulator(s)
 	m := press(start(s, 120, 40), "p", "enter")
-	if page := ansi.Strip(m.render()); !strings.Contains(page, "Left the 32-bit library folders out (a test build for x86_64)") {
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Leaves the 32-bit library folders out (a test build for x86_64)") {
 		t.Fatalf("the emulator's plan is not shown:\n%s", page)
 	}
 	// Only packing makes the phones' build: back on the app page, the plan says so.

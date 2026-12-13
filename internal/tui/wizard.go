@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -1271,9 +1272,9 @@ func (m model) planLines(w int) []string {
 		}
 		return lines
 	}
-	// The done page checks the same lines off once they are done.
+	// The done page checks the same changes off once they are made.
 	for _, c := range wz.plan.Changes {
-		for i, l := range wrap(capital(c), w-2) {
+		for i, l := range wrap(capital(toCome(c)), w-2) {
 			lead := fg(t.faint).Render(block) + " "
 			if i > 0 {
 				lead = "  "
@@ -1282,6 +1283,28 @@ func (m model) planLines(w int) []string {
 		}
 	}
 	return lines
+}
+
+// tenses turn the service's words for a change it made, which the plan uses
+// too, into words for one it makes when asked. A change in other words is
+// said as the service says it.
+var tenses = []struct {
+	made *regexp.Regexp
+	make string
+}{
+	{regexp.MustCompile(`^added `), "adds "},
+	{regexp.MustCompile(`^left `), "leaves "},
+	{regexp.MustCompile(`^marked `), "marks "},
+	{regexp.MustCompile(`^signed with `), "signs it with "},
+	{regexp.MustCompile(`^(minimum|target) SDK (\d+) raised to (\d+)`), "raises the $1 SDK from $2 to $3"},
+}
+
+// toCome is a change as what packing does, not as what it did.
+func toCome(change string) string {
+	for _, t := range tenses {
+		change = t.made.ReplaceAllString(change, t.make)
+	}
+	return change
 }
 
 // connectWords say what makes a phone show up, for someone who has never
