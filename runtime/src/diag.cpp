@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <sys/syscall.h>
+#include <sys/uio.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -151,6 +153,24 @@ std::string thread_name(int tid) {
     return name.substr(0, name.find('\n'));
 }
 
+// Copies up to `size` bytes of the guest's memory for a report, and tells how many it could. The kernel does the reading:
+// the thread it belongs to runs on and may end, and what the guest was lent may be gone from the host, so that a page
+// which the guest has may not be there when it is read.
+std::size_t copy_for_report(const Process& p, gaddr at, void* to, std::size_t size) {
+    std::size_t done = 0;
+    while (done < size) {
+        const gaddr from = at + static_cast<gaddr>(done);
+        // One guest page at a time: two beside each other may lie anywhere in the host's memory.
+        const std::size_t n = std::min<std::size_t>(size - done, 4096 - (from & 4095));
+        if (!p.mem.readable(from, static_cast<std::uint32_t>(n))) break;
+        iovec here{static_cast<char*>(to) + done, n}, there{p.mem.host(from), n};
+        // By its number: the C library of the oldest Android this is built for has no function for it.
+        if (syscall(__NR_process_vm_readv, getpid(), &here, 1UL, &there, 1UL, 0UL) != static_cast<long>(n)) break;
+        done += n;
+    }
+    return done;
+}
+
 void dump_thread(Process& p, Thread& t) {
     std::uint32_t what = t.busy.load(std::memory_order_relaxed);
     const auto& a = t.busy_args;
@@ -169,8 +189,10 @@ void dump_thread(Process& p, Thread& t) {
     // Return addresses are among the words above sp: list the ones pointing into code.
     std::string found;
     int count = 0;
-    for (gaddr at = r[13]; count < 24 && at - r[13] < 8192 && p.mem.readable(at, 4); at += 4) {
-        std::string where = p.mem.code_location(*p.mem.ptr<std::uint32_t>(at));
+    std::array<std::uint32_t, 2048> above;
+    const std::size_t words = copy_for_report(p, r[13] & ~3u, above.data(), sizeof above) / 4;
+    for (std::size_t i = 0; count < 24 && i < words; ++i) {
+        std::string where = p.mem.code_location(above[i]);
         if (where.empty()) continue;
         found += " " + where;
         ++count;
