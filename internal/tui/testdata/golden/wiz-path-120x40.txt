@@ -37,4 +37,4 @@
                                                                                                                         
                   3 other files are not shown                                                                           
                                                                                                                         
-  ⏎  Go   esc  Cancel                                                                                                   
+  ⏎  Go   ctrl+u  Clear   esc  Cancel                                                                                   

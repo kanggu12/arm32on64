@@ -17,7 +17,7 @@ var helpSections = []helpSection{
 	{"App settings", [][2]string{{"←→↑↓", "Choose a setting"}, {"⏎", "Change it"}, {"a", "Apply the changes"},
 		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"esc", "Back"}}},
 	{"Signing key", [][2]string{{"e", "Export the key"}, {"i", "Import a key"}, {"esc", "Back"}}},
-	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"esc", "Cancel"}}},
+	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"ctrl+u", "Clear the field"}, {"esc", "Cancel"}}},
 }
 
 // helpView lists every key, a section a screen, in two columns where
@@ -32,7 +32,7 @@ func (m model) helpView() string {
 	keyW := 0
 	for _, s := range helpSections {
 		for _, k := range s.keys {
-			keyW = max(keyW, lipgloss.Width(words(k[0]))+3)
+			keyW = max(keyW, lipgloss.Width(words(k[0]))+2)
 		}
 	}
 	section := func(s helpSection) []string {

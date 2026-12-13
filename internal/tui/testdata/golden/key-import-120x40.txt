@@ -37,4 +37,4 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  ⏎  Next   tab  Next field   esc  Cancel                                                                               
+  ⏎  Next   tab  Next field   ctrl+u  Clear   esc  Cancel                                                               

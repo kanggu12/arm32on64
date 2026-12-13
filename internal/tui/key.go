@@ -47,7 +47,7 @@ func (m model) exportBox() *dialog {
 	home, paths := m.fs.home(), m.fs.paths()
 	start := m.tilde(paths.join(home, "arm32on64-signing-key.json"))
 	fields := []field{
-		{label: "Save to", value: []rune(start)},
+		{label: "Save to", value: []rune(start), paths: &paths},
 		{label: "Password", mask: true, hint: "8 characters or more"},
 		{label: "Password again", mask: true},
 	}
@@ -56,7 +56,7 @@ func (m model) exportBox() *dialog {
 		text: []string{"The file holds the key, locked with the password."},
 		ok: func(m model) (model, tea.Cmd) {
 			f := m.dlg.fields
-			path := paths.untilde(strings.TrimSpace(f[0].text()), home)
+			path := paths.untilde(bare(f[0].text()), home)
 			switch {
 			case path == "":
 				m.dlg.err, m.dlg.focus = "Type where to save it.", 0
@@ -87,14 +87,14 @@ func (m model) exportBox() *dialog {
 func (m model) importBox() *dialog {
 	home, paths := m.fs.home(), m.fs.paths()
 	fields := []field{
-		{label: "Key file", hint: "~/arm32on64-signing-key.json"},
+		{label: "Key file", hint: "~/arm32on64-signing-key.json", paths: &paths},
 		{label: "Password", mask: true},
 	}
 	kk := m.svc
 	return &dialog{cat: catNeeds, mark: block, title: "Import a signing key", fields: fields, yes: "Next",
 		ok: func(m model) (model, tea.Cmd) {
 			f := m.dlg.fields
-			path := paths.untilde(strings.TrimSpace(f[0].text()), home)
+			path := paths.untilde(bare(f[0].text()), home)
 			if path == "" {
 				m.dlg.err, m.dlg.focus = "Type where the key file is.", 0
 				return m, nil

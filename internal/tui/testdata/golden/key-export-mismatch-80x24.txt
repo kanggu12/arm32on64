@@ -21,4 +21,4 @@
         └──────────────────────────────────────────────────────────────┘        
                                                                                 
                                                                                 
-  ⏎  Export   tab  Next field   esc  Cancel                                     
+  ⏎  Export   tab  Next field   ctrl+u  Clear   esc  Cancel                     

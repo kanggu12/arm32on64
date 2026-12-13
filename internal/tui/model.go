@@ -343,7 +343,12 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openedMsg:
 		return m.gotOpened(msg), nil
 	case tea.PasteMsg:
-		// Pasted text goes to the field that has the cursor.
+		// Pasted text goes to the field that has the cursor. On the file page
+		// it is a path, also when a file is dropped on the terminal: the box
+		// for one opens with it.
+		if m.dlg == nil && m.screen == scrWizard && m.wiz.step == wFile {
+			m.dlg = m.pathBox()
+		}
 		if m.dlg != nil && len(m.dlg.fields) > 0 {
 			m.dlg.fields[m.dlg.focus].paste(msg.Content)
 			m.dlg.err = ""

@@ -175,7 +175,7 @@ func (m model) header(where string, right ...string) string {
 
 // dropOrder is which keys leave the bar first when it does not fit; help
 // lists them all.
-var dropOrder = []string{"r", "?", "k", "tab", "~", "/", "u", "↑↓", "←→↑↓", "⌫", "s", "o", "esc"}
+var dropOrder = []string{"ctrl+u", "r", "?", "k", "tab", "~", "/", "u", "↑↓", "←→↑↓", "⌫", "s", "o", "esc"}
 
 // keyBar joins keycaps to fit the width, dropping the least needed first.
 func (m model) keyBar(keys [][2]string) string {
@@ -399,6 +399,9 @@ func (m model) dialogKeys() [][2]string {
 	}
 	if len(d.fields) > 1 {
 		keys = append(keys, [2]string{"tab", "Next field"})
+	}
+	if len(d.fields) > 0 {
+		keys = append(keys, [2]string{"ctrl+u", "Clear"})
 	}
 	for _, k := range d.more {
 		keys = append(keys, [2]string{k.key, k.words})

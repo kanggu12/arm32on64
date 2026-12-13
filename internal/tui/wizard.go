@@ -658,10 +658,10 @@ func (m model) fileKey(key string) (tea.Model, tea.Cmd) {
 // pathBox asks for a path to go to: a folder opens, an app file is chosen.
 func (m model) pathBox() *dialog {
 	home, paths := m.fs.home(), m.fs.paths()
-	f := field{label: "Path", hint: "~/Downloads/app.apk", value: []rune(m.tilde(m.wiz.dir) + paths.sep)}
+	f := field{label: "Path", hint: "~/Downloads/app.apk", value: []rune(m.tilde(m.wiz.dir) + paths.sep), paths: &paths}
 	return &dialog{cat: catNeeds, mark: block, title: "Go to a folder or an app file", fields: []field{f}, yes: "Go",
 		ok: func(m model) (model, tea.Cmd) {
-			p := paths.untilde(strings.TrimSpace(m.dlg.fields[0].text()), home)
+			p := paths.untilde(bare(m.dlg.fields[0].text()), home)
 			if p == "" {
 				m.dlg.err = "Type a path first."
 				return m, nil

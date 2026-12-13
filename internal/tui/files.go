@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -43,6 +45,48 @@ type pathRules struct {
 	clean func(string) string         // a path without doubled or dotted names
 	isAbs func(string) bool           // whether a path starts at the top, not in the open folder
 }
+
+// whole reports whether a path says where it starts: at the top, or at the
+// home folder.
+func (r pathRules) whole(path string) bool {
+	return r.isAbs(path) || path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`)
+}
+
+// bare is a typed path without the spaces and the quotes around it: Windows'
+// "Copy as path" puts quotes, and so do many terminals around a file dropped
+// on them.
+func bare(path string) string {
+	path = strings.TrimSpace(path)
+	if n := len(path); n > 1 && (path[0] == '"' || path[0] == '\'') && path[n-1] == path[0] {
+		// A quote in a name, as a shell is told of it.
+		return strings.ReplaceAll(path[1:n-1], `'\''`, "'")
+	}
+	return path
+}
+
+// pasted is a path as it comes from elsewhere made plain: its quotes off, a
+// file: link turned into its path, and the backslashes some terminals put
+// before a dropped file's spaces taken out where a backslash parts no names.
+func (r pathRules) pasted(path string) string {
+	plain := bare(path)
+	if strings.HasPrefix(plain, "file://") {
+		if u, err := url.Parse(plain); err == nil && u.Path != "" {
+			p := u.Path
+			// A link to a drive has a slash before it: /C:/Users.
+			if len(p) > 2 && p[0] == '/' && p[2] == ':' && r.sep == `\` {
+				p = p[1:]
+			}
+			return r.clean(p)
+		}
+	}
+	if plain == strings.TrimSpace(path) && r.sep == "/" {
+		plain = escaped.ReplaceAllString(plain, "$1")
+	}
+	return plain
+}
+
+// escaped is a character with a backslash before it.
+var escaped = regexp.MustCompile(`\\(.)`)
 
 // osPaths are the computer's own path rules.
 var osPaths = pathRules{sep: string(filepath.Separator), join: filepath.Join, dir: filepath.Dir,

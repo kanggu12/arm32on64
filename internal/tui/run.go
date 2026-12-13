@@ -124,6 +124,7 @@ var namedKeys = map[string]tea.KeyPressMsg{
 	"enter":     {Code: tea.KeyEnter},
 	"esc":       {Code: tea.KeyEscape},
 	"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
+	"ctrl+u":    {Code: 'u', Mod: tea.ModCtrl},
 	"down":      {Code: tea.KeyDown},
 	"up":        {Code: tea.KeyUp},
 	"left":      {Code: tea.KeyLeft},

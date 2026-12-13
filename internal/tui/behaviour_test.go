@@ -820,6 +820,54 @@ func TestImportAsksOverAKeyThatCannotBeRead(t *testing.T) {
 	}
 }
 
+// TestAPastedPathIsTakenWhole holds what people paste for a path: with the
+// quotes or the backslashes a terminal or Windows puts in it, or a link; one
+// that says where it starts takes the place of what the box held, any other
+// goes on from there.
+func TestAPastedPathIsTakenWhole(t *testing.T) {
+	windows := pathRules{sep: `\`, clean: func(p string) string { return strings.ReplaceAll(p, "/", `\`) },
+		isAbs: func(p string) bool { return len(p) > 2 && p[1] == ':' }}
+	for _, c := range []struct {
+		paths              pathRules
+		held, pasted, want string
+	}{
+		{slashPaths, "~/Downloads/", "/srv/apps/a.apk\n", "/srv/apps/a.apk"},
+		{slashPaths, "~/Downloads/", "~/Documents/a.apk", "~/Documents/a.apk"},
+		{slashPaths, "~/Downloads/", "'/srv/my apps/it'\\''s.apk' ", "/srv/my apps/it's.apk"},
+		{slashPaths, "~/Downloads/", `/srv/my\ apps/a\(1\).apk `, "/srv/my apps/a(1).apk"},
+		{slashPaths, "~/Downloads/", "file:///srv/my%20apps/a.apk", "/srv/my apps/a.apk"},
+		{slashPaths, "~/Downloads/", "old-builds", "~/Downloads/old-builds"},
+		{windows, `~\Downloads\`, `"D:\My apps\a.apk"`, `D:\My apps\a.apk`},
+		{windows, `~\Downloads\`, "file:///D:/My%20apps/a.apk", `D:\My apps\a.apk`},
+	} {
+		f := field{value: []rune(c.held), paths: &c.paths}
+		if f.paste(c.pasted); f.text() != c.want {
+			t.Errorf("%q pasted after %q: %q, want %q", c.pasted, c.held, f.text(), c.want)
+		}
+	}
+	// A password is taken as it is.
+	f := field{}
+	if f.paste(`"a\ b"`); f.text() != `"a\ b"` {
+		t.Errorf("a pasted password became %q", f.text())
+	}
+	// On the file page the box opens with it, and ⏎ goes there.
+	m := press(start(newTestService(), 80, 24), "p", "type:'/home/user/Downloads/old-builds/marble-run-1.7.apk'")
+	if m.dlg == nil || m.dlg.fields[0].text() != "/home/user/Downloads/old-builds/marble-run-1.7.apk" {
+		t.Fatalf("a path pasted on the file page: box %+v", m.dlg)
+	}
+	if m = press(m, "enter"); m.wiz.path != "/home/user/Downloads/old-builds/marble-run-1.7.apk" || m.wiz.step != wApp {
+		t.Errorf("⏎ reads %q, step %d", m.wiz.path, m.wiz.step)
+	}
+	// Quotes typed by hand count as little, and ctrl+u clears the line.
+	m = press(start(newTestService(), 80, 24), "p", "/", "ctrl+u")
+	for _, r := range `"~/Downloads/old-builds"` {
+		m = press(m, string(r))
+	}
+	if m = press(m, "enter"); m.wiz.dir != "/home/user/Downloads/old-builds" {
+		t.Errorf("a quoted path typed leads to %s, box %+v", m.wiz.dir, m.dlg)
+	}
+}
+
 // TestFailuresNameTheirPart holds that the done page says which part of the
 // work failed: the pack, the install, or the expansion files after it.
 func TestFailuresNameTheirPart(t *testing.T) {

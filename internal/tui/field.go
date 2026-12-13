@@ -16,6 +16,8 @@ type field struct {
 	value []rune // what is typed
 	mask  bool   // a password: drawn as dots
 	hint  string // shown, faint, while it is empty
+	// paths are set for a path: how it is written here.
+	paths *pathRules
 }
 
 // text is what is typed.
@@ -53,10 +55,16 @@ func (f *field) key(k tea.KeyPressMsg) bool {
 	return false
 }
 
-// paste adds pasted text, its line breaks left out: a path or a
-// password is one line.
+// paste adds pasted text, its line breaks left out: a path or a password is
+// one line. A path that says where it starts takes the place of what the
+// field holds, which is the open folder until something is typed.
 func (f *field) paste(s string) {
 	s = strings.NewReplacer("\r", "", "\n", "").Replace(s)
+	if f.paths != nil {
+		if s = f.paths.pasted(s); f.paths.whole(s) {
+			f.value = nil
+		}
+	}
 	f.value = append(f.value, []rune(s)...)
 }
 
