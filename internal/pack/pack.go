@@ -160,6 +160,11 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if o.Output == "" {
 		o.Output = DefaultOutput(o.Input, o.HostABI, in.Bundle)
 	}
+	// Said before the work, not after it: a file cannot take a folder's place.
+	if st, err := os.Stat(o.Output); err == nil && st.IsDir() && !o.APKsOnly {
+		return Result{}, fmt.Errorf("%s is a folder: give the file to write, such as %s", o.Output,
+			filepath.Join(o.Output, filepath.Base(DefaultOutput(o.Input, o.HostABI, in.Bundle))))
+	}
 	if !o.APKsOnly && same(o.Input, o.Output) {
 		return Result{}, errors.New("the output would replace the input: give another output file")
 	}

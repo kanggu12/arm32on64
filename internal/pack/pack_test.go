@@ -377,6 +377,11 @@ func TestOutputFolder(t *testing.T) {
 	if _, err := Pack(context.Background(), o); err == nil || err.Error() != "there is no folder "+filepath.Join(dir, "none")+": make it first, or give a file in another folder with -o" {
 		t.Errorf("a missing folder: %v", err)
 	}
+	// A folder in the packed file's place, found before the work is done.
+	o.Output = dir
+	if _, err := Pack(context.Background(), o); err == nil || !strings.HasPrefix(err.Error(), dir+" is a folder: give the file to write, such as "+dir) {
+		t.Errorf("a folder as the output: %v", err)
+	}
 	// A folder that is not for writing; root writes everywhere, and Windows keeps no such bit.
 	if os.Getuid() > 0 {
 		ro := filepath.Join(dir, "ro")
