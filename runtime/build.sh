@@ -126,7 +126,9 @@ run gen "
   grep -o '[A-Za-z0-9_][A-Za-z0-9_]*;' runtime/guest/compat.map | tr -d ';' | sort | comm -23 - \$gen/compat/exported > \$gen/compat/missing
   [ ! -s \$gen/compat/missing ] || { echo 'not in libarm32compat.so:' >&2; cat \$gen/compat/missing >&2; exit 1; }
   # The guest's libc brings it along.
-  python3 runtime/tools/add_needed.py \$lib/libc.so libarm32compat.so"
+  python3 runtime/tools/add_needed.py \$lib/libc.so libarm32compat.so
+  # The word of each thread's storage that newer Androids leave to the app is free for it.
+  python3 runtime/tools/move_errno.py \$lib/libc.so build/runtime/sysroot/bin/linker"
 
 if [ "$abi" = linux ]; then
     # The runner for this machine, with the container's own compiler: the guest tests then run here (test.sh linux).

@@ -394,6 +394,26 @@ static void threads(void) {
     CHECK("a lock with that attribute", pthread_mutex_init(&with, &mutex_attr) == 0 && pthread_mutex_lock(&with) == 0 && pthread_mutex_unlock(&with) == 0);
 }
 
+// The word of its storage that a thread has for itself since Android 10 (TLS_SLOT_APP): language runtimes keep their
+// state there, through every call of the C library.
+static void* own_word(void* unused) {
+    (void)unused;
+    void** word;
+    __asm__("mrc p15, 0, %0, c13, c0, 3" : "=r"(word));  // the thread's storage
+    word += 2;
+    *word = &word;
+    errno = 0;
+    int failed = open("/no/such/file", O_RDONLY);
+    dlopen("no_such_library.so", RTLD_NOW);
+    return failed == -1 && errno != 0 && *word == &word ? word : NULL;
+}
+static void storage(void) {
+    void* result = NULL;
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, own_word, NULL) == 0) pthread_join(thread, &result);
+    CHECK("the app's word of a thread's storage", own_word(NULL) && result);
+}
+
 static int near(double complex a, double complex b) { return cabs(a - b) < 1e-12; }
 static void maths(void) {
     CHECK("clog", near(clog(CMPLX(-1, 0)), CMPLX(0, M_PI)) && near(clog(CMPLX(3, 4)), CMPLX(log(5), atan2(4, 3))));
@@ -414,6 +434,7 @@ int main(int argc, char** argv) {
     signals();
     threads();
     maths();
+    storage();
     // Found by name too, as libraries look for functions they can do without; and what nobody has stays missing.
     void* libc = dlopen("libc.so", RTLD_NOW);
     CHECK("dlsym(RTLD_DEFAULT)", dlsym(RTLD_DEFAULT, "getrandom") != NULL);

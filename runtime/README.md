@@ -21,7 +21,8 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   built for. A small guest program, the agent (`guest/agent.c`), serves the runtime's requests: load a library, look
   up a symbol, give a host thread a guest thread. What later versions up to Android 11 added to the C library
   (`guest/compat.map` lists it) is in a library of its own, `libarm32compat.so`, which the guest's libc names as needed:
-  an app built for a newer Android finds those functions after libc's.
+  an app built for a newer Android finds those functions after libc's. Both keep `errno` in another word of a thread's
+  storage than Android 6 did: since Android 10 the old one is the app's own.
 - **CPU.** Dynarmic translates A32, T32 and NEON code to the host's (`src/thread.cpp`), with fast memory access straight
   to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
 - **System calls and signals** (`src/syscalls.cpp`): every ARM EABI call is converted to the host's layout and run by
