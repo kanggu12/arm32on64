@@ -16,7 +16,8 @@ build:
 
 ## install: copy the binary to $(PREFIX)/bin
 install: build
-	install -Dm0755 dist/$(BIN) $(PREFIX)/bin/$(BIN)
+	mkdir -p $(PREFIX)/bin
+	install -m 0755 dist/$(BIN) $(PREFIX)/bin/$(BIN)
 
 ## check: what every change has to pass
 check: fmt vet lint test
