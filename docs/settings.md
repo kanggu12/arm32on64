@@ -81,6 +81,9 @@ targets below 23, and Android 15 can refuse one below 24. Packing raises such a 
 [makes up for what that changes](how-it-works.md#what-packing-changes). `raisetarget=off` keeps the app's own, for a
 phone that installs it. It is the one setting `arm32on64 set` does not take: pack the app again to change it.
 
+Newer Android still tells at such an app's first start that it was built for an older version. <kbd>OK</kbd> closes that
+for good.
+
 ## Which value wins
 
 Each setting is read once, when the app starts, from the first of these that has it:
