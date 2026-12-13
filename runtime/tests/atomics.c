@@ -9,6 +9,8 @@
 //   aba        a stack of recycled nodes pushed and popped with ldrex/strex alone (no tag): correct with an exclusive
 //              monitor, where a store between the load and the store-exclusive makes the latter fail; a
 //              compare-and-swap cannot see such a store when it writes the value that was there
+//   barriers   two threads that each store and then load what the other stores: with a full barrier between, at least
+//              one of them sees the other's store. ARMv7's instruction, and ARMv6's, a write to coprocessor 15
 // Run with a phase name to run that one only.
 #include <errno.h>
 #include <pthread.h>
@@ -344,6 +346,61 @@ static void run_aba(void) {
     check("pops counted by the nodes' owners", total, atomic_load(&aba_pops));
 }
 
+// ----------------------------------------------------------------------------------------------------- barriers
+
+enum { kRounds = 1000000 };
+static volatile int stored[2][16] __attribute__((aligned(64)));  // a cache line for each thread, as for what follows
+static int loaded[2][16] __attribute__((aligned(64)));
+static int done[2][16] __attribute__((aligned(64)));
+static int missed;
+typedef void (*round_fn)(volatile int* mine, int value, volatile int* other, int* got);
+#define ROUND(name, barrier)                                                                                       \
+    __attribute__((naked, noinline, target("arm"))) static void name(volatile int* mine, int value, volatile int* other, int* got) { \
+        __asm__("mov r12, #0\n str r1, [r0]\n " barrier "\n ldr r1, [r2]\n str r1, [r3]\n bx lr\n");              \
+    }
+ROUND(round_dmb, "dmb ish")
+ROUND(round_cp15_dmb, "mcr p15, 0, r12, c7, c10, 5")
+ROUND(round_cp15_dsb, "mcr p15, 0, r12, c7, c10, 4")
+static round_fn round_of;
+static void* barrier_thread(void* arg) {
+    int me = (int)(intptr_t)arg, other = !me;
+    for (int i = 1; i <= kRounds; i++) {
+        round_of(&stored[me][0], i, &stored[other][0], &loaded[me][0]);
+        __atomic_store_n(&done[me][0], i, __ATOMIC_SEQ_CST);
+        // The other one is done with this round soon, unless it waits for a processor.
+        for (int spins = 0; __atomic_load_n(&done[other][0], __ATOMIC_SEQ_CST) < i; spins++)
+            if (spins > 2000) sched_yield();
+        // What both loaded stays until both have passed here: the next round writes its own from the side that is done.
+        if (me == 0) {
+            missed += loaded[0][0] < i && loaded[1][0] < i;
+            __atomic_store_n(&done[0][1], i, __ATOMIC_SEQ_CST);
+        } else {
+            for (int spins = 0; __atomic_load_n(&done[0][1], __ATOMIC_SEQ_CST) < i; spins++)
+                if (spins > 2000) sched_yield();
+        }
+        if ((i & 1023) == 0) tick();
+    }
+    return NULL;
+}
+static void run_barriers(void) {
+    static const struct {
+        const char* name;
+        round_fn fn;
+    } kinds[] = {{"dmb", round_dmb}, {"mcr p15, 0, r, c7, c10, 5", round_cp15_dmb}, {"mcr p15, 0, r, c7, c10, 4", round_cp15_dsb}};
+    for (unsigned k = 0; k < sizeof kinds / sizeof *kinds; k++) {
+        memset((void*)stored, 0, sizeof stored);
+        memset(done, 0, sizeof done);
+        missed = 0;
+        round_of = kinds[k].fn;
+        pthread_t t[2];
+        for (int i = 0; i < 2; i++) pthread_create(&t[i], NULL, barrier_thread, (void*)(intptr_t)i);
+        for (int i = 0; i < 2; i++) pthread_join(t[i], NULL);
+        char what[80];
+        snprintf(what, sizeof what, "rounds in which neither saw the other's store, %s", kinds[k].name);
+        check(what, missed, 0);
+    }
+}
+
 // ----------------------------------------------------------------------------------------------------- driver
 
 static void* watchdog(void* arg) {
@@ -386,6 +443,7 @@ int main(int argc, char** argv) {
     PHASE("spin", run_spin);
     PHASE("mutex", run_mutex);
     PHASE("aba", run_aba);
+    PHASE("barriers", run_barriers);
     if (atomic_load(&failures)) {
         printf("SOME CHECKS FAILED\n");
         return 1;

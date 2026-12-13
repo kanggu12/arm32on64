@@ -89,7 +89,11 @@ std::uint64_t read_counter(void*, std::uint32_t, std::uint32_t) {
     return static_cast<std::uint64_t>(ts.tv_sec) * kTimerHz + static_cast<std::uint64_t>(ts.tv_nsec) * (kTimerHz / 1'000'000) / 1000;
 }
 
-std::uint64_t no_op(void*, std::uint32_t, std::uint32_t) { return 0; }
+// All three barriers: what this thread loaded and stored before comes before what it does after, for every thread.
+std::uint64_t full_barrier(void*, std::uint32_t, std::uint32_t) {
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    return 0;
+}
 
 // Coprocessor 15 as user mode sees it: the two thread ID registers, barriers written the
 // ARMv6 way, and the generic timer.
@@ -107,7 +111,7 @@ public:
         if (crn == CoprocReg::C13 && crm == CoprocReg::C0 && opc2 == 2) return &t_->tls_rw;
         // mcr p15, 0, rX, c7, c10, 4/5 and c7, c5, 4: DSB, DMB, ISB in the old encoding.
         if (crn == CoprocReg::C7 && ((crm == CoprocReg::C10 && (opc2 == 4 || opc2 == 5)) || (crm == CoprocReg::C5 && opc2 == 4))) {
-            return Callback{&no_op, std::nullopt};
+            return Callback{&full_barrier, std::nullopt};
         }
         return std::monostate{};
     }
