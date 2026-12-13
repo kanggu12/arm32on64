@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -36,11 +37,9 @@ func deviceVerdict(d core.Device) (category, string, string) {
 		}
 		return catNeeds, "needs arm32on64", "Needs arm32on64 for 32-bit apps"
 	case "unauthorized":
-		return catWarn, "allow debugging", "Waiting for USB debugging to be allowed"
-	case "offline":
-		return catOff, "offline", "Offline"
+		return catWarn, "allow debugging", "Not ready yet"
 	}
-	return catOff, d.State, "Not ready: " + d.State
+	return catOff, d.State, "Not ready yet"
 }
 
 // testBuild reports whether install packs a test build for the device, as
@@ -357,12 +356,13 @@ func (m model) deviceDetails(w int) [][]string {
 	d, _ := m.device()
 	cat, _, verdict := deviceVerdict(d)
 	title := []string{bold(t.ink).Render(fit(deviceName(d), w)), bold(t.cat[cat]).Render(fit(verdict, w))}
-	if d.State == "unauthorized" {
-		title = append(title, fg(t.muted).Render(fit("Allow it on the device's screen, then press r.", w)))
-		return [][]string{title, append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Serial", d.Serial})...)}
-	}
 	if !ready(d) {
-		return [][]string{title, append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Serial", d.Serial})...)}
+		// What makes it ready, in the words the command line has for it.
+		for _, l := range wrap(sentence(errors.New(core.NotReady(d)))+" Then press r.", w) {
+			title = append(title, fg(t.muted).Render(l))
+		}
+		// Its serial is the title: adb knows nothing more of it yet.
+		return [][]string{title}
 	}
 	if testBuild(d) {
 		title = append(title, fg(t.muted).Render(fit("An "+d.PackABI+" emulator: packing makes a test build for it", w)))

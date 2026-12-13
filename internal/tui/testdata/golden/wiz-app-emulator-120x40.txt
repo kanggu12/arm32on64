@@ -18,7 +18,7 @@
                   From      ~/Downloads/marble-run.apk                                                                  
                                                                                                                         
                   What packing changes                                                                                  
-                  ▪ Added the runtime 0.1.0 for x86_64, carrying 2 32-bit libraries                                     
+                  ▪ Added the runtime 0.1.0 for x86_64, to run 2 libraries of 32-bit code                               
                   ▪ Minimum SDK 15 raised to 21 (the bootstrap needs Android 5)                                         
                   ▪ Target SDK 22 raised to 24, so that new Android installs it                                         
                   ▪ Left the 32-bit library folders out (a test build for x86_64)                                       

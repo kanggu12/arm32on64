@@ -1,5 +1,5 @@
- ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                     step 2 of 6 · The app 
- ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Install an app                  step 2 of 5 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Star Atlas 64                                              
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.staratlas64                                    
@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Choose another file   esc  Close                                           
+  ⏎  Next   ⌫  Back   esc  Close                                                

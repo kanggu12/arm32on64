@@ -142,7 +142,7 @@ func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error
 }
 
 // steps are the progress phrases of a pack, in order.
-var steps = []string{"Reading", "Adding the runtime", "Writing", "Signing"}
+var steps = []string{"Reading", "Adding the runtime", "Signing", "Writing"}
 
 // Pack goes through the steps of a pack without writing anything.
 func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
@@ -164,17 +164,13 @@ func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func
 	if out == "" {
 		out = strings.TrimSuffix(opts.Input, filepath.Ext(opts.Input)) + "-arm32on64" + filepath.Ext(opts.Input)
 	}
-	info.Packed = true
-	return core.PackResult{
-		Output: out,
-		Files:  info.Splits,
-		Info:   info,
-		Changes: []string{
-			"added the runtime for arm64-v8a beside the 32-bit libraries",
-			"target SDK 22 raised to 24, the lowest Android 15 installs",
-			"signed with this computer's key",
-		},
-	}, nil
+	// The same lines Plan showed before, as the real packer prints them.
+	plan, err := planFor(info, opts)
+	if err != nil {
+		return core.PackResult{}, err
+	}
+	info.Packed, info.MinSDK, info.TargetSDK = true, plan.MinSDK, plan.TargetSDK
+	return core.PackResult{Output: out, Files: info.Splits, Info: info, Changes: plan.Changes}, nil
 }
 
 // Plan says what packing the made-up app would do, in the real packer's words and with its
@@ -188,6 +184,11 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	if err := s.failed("Plan"); err != nil {
 		return core.PackPlan{}, err
 	}
+	return planFor(info, opts)
+}
+
+// planFor is what packing the app with these options does.
+func planFor(info core.ApkInfo, opts core.PackOptions) (core.PackPlan, error) {
 	abi := opts.HostABI
 	if abi == "" {
 		abi = "arm64-v8a"
@@ -197,7 +198,7 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 			filepath.Base(opts.Input), abi, opts.Input)
 	}
 	plan := core.PackPlan{HostABI: abi, MinSDK: info.MinSDK, TargetSDK: info.TargetSDK,
-		Changes: []string{"added the runtime 0.1.0 for " + abi + ", carrying 2 32-bit libraries"}}
+		Changes: []string{"added the runtime 0.1.0 for " + abi + ", to run 2 libraries of 32-bit code"}}
 	if plan.MinSDK < bootstrap.MinSDK {
 		plan.Changes = append(plan.Changes, fmt.Sprintf("minimum SDK %d raised to %d (the bootstrap needs Android 5)", plan.MinSDK, bootstrap.MinSDK))
 		plan.MinSDK = bootstrap.MinSDK
@@ -222,7 +223,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		if err != nil {
 			return core.InstallResult{}, err
 		}
-		if err := s.walk(ctx, []string{"Installing", "Copying expansion files"}, progress); err != nil {
+		if err := s.walk(ctx, []string{"Installing"}, progress); err != nil {
 			return core.InstallResult{}, err
 		}
 		if err := s.failed("Install"); err != nil {
@@ -236,13 +237,19 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if err != nil {
 		return core.InstallResult{}, err
 	}
-	// The install's own steps follow the pack's.
-	if err := s.walk(ctx, []string{"Installing", "Copying expansion files"}, progress); err != nil {
+	// The install's own steps follow the pack's. A planned failure stands for the device
+	// refusing the install, so the expansion files never follow.
+	if err := s.walk(ctx, []string{"Installing"}, progress); err != nil {
 		return core.InstallResult{}, err
 	}
-	// A planned failure stands for the device refusing the install.
 	if err := s.failed("Install"); err != nil {
 		return core.InstallResult{}, err
+	}
+	// Only an app with expansion files has any to copy.
+	if len(pack.Info.OBBs) > 0 {
+		if err := s.walk(ctx, []string{"Copying expansion files"}, progress); err != nil {
+			return core.InstallResult{}, err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

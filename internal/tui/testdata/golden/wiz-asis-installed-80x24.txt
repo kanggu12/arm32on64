@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Install an app                     step 5 of 5 · Done 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ✓ Installed on Example Phone X9                                               
+                                                                                
+  What changed                                                                  
+  ✓ Installed as it is, without packing                                         
+                                                                                
+  ▌ ● Start the app                                                             
+    ○ Pack another app                                                          
+    ○ Back to devices                                                           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Do it   ↑↓  Choose   esc  Close                                            

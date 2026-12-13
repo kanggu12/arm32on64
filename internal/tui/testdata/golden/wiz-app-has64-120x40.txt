@@ -1,12 +1,12 @@
- ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                             step 2 of 6 · The app 
- ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Install an app                                                          step 2 of 5 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                                                         
   ✓ File                                                                                                                
   ▪ The app       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Star Atlas 64                                                                      
   ▪ Device        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.staratlas64                                                            
-  ▪ Settings      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                                                
-  ▪ Packing       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
-  ▪ Done          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Has 64-bit code: it runs on any phone as it is                                     
+  ▪ Installing    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                                                
+  ▪ Done          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Has 64-bit code: it runs on any phone as it is                                     
                   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
                   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
                   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
@@ -37,4 +37,4 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  ⏎  Choose another file   esc  Close                                                                                   
+  ⏎  Next   ⌫  Back   esc  Close                                                                                        

@@ -121,15 +121,67 @@ func TestAnInstallShowsOnTheHomeScreen(t *testing.T) {
 	}
 }
 
-// TestAnAppWith64BitCodeIsNotPacked holds that the wizard stops at an app
-// that needs no packing, and ⏎ goes back to choose another file.
-func TestAnAppWith64BitCodeIsNotPacked(t *testing.T) {
-	m := press(start(newTestService(), 80, 24), "p", "down", "down", "enter")
+// TestAnAppWith64BitCodeIsInstalledAsItIs holds that an app that needs no
+// packing skips the settings, goes on the device unchanged, and makes no
+// signing key; with no device ready there is nothing to go on to.
+func TestAnAppWith64BitCodeIsInstalledAsItIs(t *testing.T) {
+	s := newTestService()
+	s.noKey = true
+	m := press(start(s, 80, 24), "p", "down", "down", "enter")
 	if !strings.Contains(ansi.Strip(m.render()), "Has 64-bit code") {
 		t.Fatalf("the app page does not say it has 64-bit code:\n%s", ansi.Strip(m.render()))
 	}
-	if m = press(m, "enter"); m.wiz.step != wFile {
-		t.Errorf("⏎ went to step %d, want the file page", m.wiz.step)
+	if m = press(m, "enter"); m.wiz.step != wDevice || strings.Contains(ansi.Strip(m.render()), "Only pack it") {
+		t.Fatalf("⏎ went to step %d:\n%s", m.wiz.step, ansi.Strip(m.render()))
+	}
+	m = press(m, "enter")
+	if m.wiz.step != wDone || m.wiz.runErr != nil || !s.packed.AsIs || len(s.packed.Settings) != 0 || s.installedOn != "R5CX10ABCDE" {
+		t.Fatalf("step %d, error %v, options %+v on %q", m.wiz.step, m.wiz.runErr, s.packed, s.installedOn)
+	}
+	if m.wiz.res.Pack.NewKey != "" || !s.noKey {
+		t.Errorf("a key was made though nothing was signed")
+	}
+	// The same file with no device to go to: ⏎ does nothing there.
+	s = newTestService()
+	s.devices = waiting
+	m = press(start(s, 80, 24), "p", "down", "down", "enter", "enter", "enter")
+	if m.wiz.step != wDevice || s.installedOn != "" {
+		t.Errorf("with no device ready: step %d, installed on %q", m.wiz.step, s.installedOn)
+	}
+}
+
+// TestTheNewKeyIsOfferedOnce holds that the pack that made the signing key
+// says where it is and opens the box that keeps a copy, and the next pack
+// says nothing of it.
+func TestTheNewKeyIsOfferedOnce(t *testing.T) {
+	s := newTestService()
+	s.noKey = true
+	m := press(start(s, 120, 40), strings.Fields(toPacked)...)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "New signing key") || !strings.Contains(page, "signing-key.pem") {
+		t.Fatalf("the done page does not name the new key:\n%s", page)
+	}
+	m = press(m, "down", "enter")
+	if m.screen != scrKey || m.dlg == nil || m.dlg.title != "Export the signing key" {
+		t.Fatalf("keeping a copy opened screen %d, box %+v", m.screen, m.dlg)
+	}
+	m = press(start(s, 120, 40), strings.Fields(toPacked)...)
+	if page := ansi.Strip(m.render()); strings.Contains(page, "New signing key") {
+		t.Errorf("the second pack names the key again:\n%s", page)
+	}
+}
+
+// TestFailuresNameTheirPart holds that the done page says which part of the
+// work failed: the pack, the install, or the expansion files after it.
+func TestFailuresNameTheirPart(t *testing.T) {
+	for _, c := range []struct{ step, want string }{
+		{"Signing", "Packing failed"},
+		{"Installing", "Installing failed"},
+		{"Copying expansion files", "Installed, but without all its expansion files"},
+	} {
+		m := model{wiz: wizard{step: wDone, info: core.ApkInfo{ABIs: []string{"armeabi-v7a"}}, run: &runState{steps: []core.Step{{Name: c.step}}}}}
+		if got := m.failed(); got != c.want {
+			t.Errorf("failed while %s: %q, want %q", c.step, got, c.want)
+		}
 	}
 }
 

@@ -60,7 +60,7 @@ func (s *testService) hold(progress func(core.Step)) (func(core.Step), func() bo
 	return func(st core.Step) {
 			n++
 			if st.Name == "Copying expansion files" {
-				st.Done, st.Total = st.Done*obbBytes/st.Total, obbBytes
+				st.Done, st.Total, st.Bytes = st.Done*obbBytes/st.Total, obbBytes, true
 			}
 			if s.holdAfter == 0 || n <= s.holdAfter {
 				progress(st)
@@ -78,6 +78,7 @@ func (s *testService) Pack(ctx context.Context, opts core.PackOptions, progress 
 	if held() {
 		return core.PackResult{}, errStillRunning
 	}
+	s.makeKey(ctx, &res)
 	return res, err
 }
 
@@ -91,7 +92,19 @@ func (s *testService) Install(ctx context.Context, serial string, opts core.Pack
 		return core.InstallResult{}, errStillRunning
 	}
 	res.Pack.Output = ""
+	if !opts.AsIs {
+		s.makeKey(ctx, &res.Pack)
+	}
 	return res, err
+}
+
+// makeKey says where the key was made with a computer's first pack, as the
+// real service does.
+func (s *testService) makeKey(ctx context.Context, res *core.PackResult) {
+	if s.noKey {
+		info, _ := s.Service.KeyInfo(ctx)
+		res.NewKey, s.noKey = info.Path, false
+	}
 }
 
 // Report says where the report would be, without writing it.

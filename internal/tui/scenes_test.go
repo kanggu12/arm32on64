@@ -70,6 +70,16 @@ var scenes = []scene{
 	{name: "wiz-quit", keys: toPacked + " q", setup: func(s *testService) { s.holdAfter = 25 }},
 	{name: "wiz-updated", keys: toPacked},
 	{name: "wiz-installed", keys: "p down down down enter enter enter p"},
+	// A computer's first pack, which made its signing key.
+	{name: "wiz-installed-key", keys: "p down down down enter enter enter p", setup: func(s *testService) { s.noKey = true }},
+	// An app with 64-bit code goes on as it is, without the settings page.
+	{name: "wiz-asis-device", keys: "p down down enter enter"},
+	{name: "wiz-asis-no-device", keys: "p down down enter enter", setup: func(s *testService) { s.devices = waiting }},
+	{name: "wiz-asis-installing", keys: "p down down enter enter enter", setup: func(s *testService) { s.holdAfter = 4 }},
+	{name: "wiz-asis-installed", keys: "p down down enter enter enter"},
+	{name: "wiz-install-failed", keys: toPacked, setup: func(s *testService) {
+		s.Fail["Install"] = "install failed: the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)"
+	}},
 	{name: "wiz-packed", keys: "p enter enter down down enter p"},
 	{name: "wiz-failed", keys: toPacked, setup: func(s *testService) {
 		s.Fail["Pack"] = "could not sign the app: the signing key's file cannot be read"
@@ -93,6 +103,9 @@ var scenes = []scene{
 	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter enter"},
 	{name: "help", keys: "?"},
 }
+
+// waiting is a lone phone on which USB debugging has not been allowed yet.
+var waiting = []core.Device{{Serial: "0B3F2C7A19DE", State: "unauthorized"}}
 
 // withEmulator lists an x86_64 emulator alone, as one with ARM
 // translation lists its code: packing for it makes a test build.

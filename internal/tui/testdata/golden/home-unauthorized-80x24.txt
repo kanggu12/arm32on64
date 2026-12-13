@@ -9,11 +9,11 @@
     None to read until the device is ready                                      
                                                                                 
   0B3F2C7A19DE                                                                  
-  Waiting for USB debugging to be allowed                                       
-  Allow it on the device's screen, then press r.                                
+  Not ready yet                                                                 
+  0B3F2C7A19DE waits for USB debugging to be allowed: unlock it and confirm     
+  the prompt on its screen. Then press r.                                       
                                                                                 
-  Device                                                                        
-  Serial  0B3F2C7A19DE                                                          
+                                                                                
                                                                                 
                                                                                 
                                                                                 
