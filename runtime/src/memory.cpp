@@ -317,6 +317,12 @@ std::int64_t Memory::map_shared(gaddr hint, std::uint32_t length, int prot, bool
     const bool writes = (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDWR;
     if ((prot & kProtWrite) && !writes) return -EACCES;
     void* pages = mmap(nullptr, whole, writes ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, fd, static_cast<off_t>(offset));
+    // Open for writing, and yet not to be written: shared memory its maker has closed for writing (ASharedMemory_setProt,
+    // a memfd's seals).
+    if (pages == MAP_FAILED && writes && (errno == EPERM || errno == EACCES)) {
+        if (prot & kProtWrite) return -errno;
+        pages = mmap(nullptr, whole, PROT_READ, MAP_SHARED, fd, static_cast<off_t>(offset));
+    }
     if (pages == MAP_FAILED) return -ENOTSUP;
     return place_file(pages, hint, asked, whole, prot, fixed, name, offset);
 }
