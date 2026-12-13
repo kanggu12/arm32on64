@@ -274,9 +274,10 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		fmt.Fprintf(&sum, "device properties: %s\n", settingsLine(props(pkg, st)))
 		fmt.Fprintf(&sum, "settings it runs with: %s\n", settingsLine(st.effective()))
 	}
-	// The app hands the folder out itself, so one that does not answer may well have one.
+	// The app hands the folder out itself, so one that does not answer may well have one. Nor
+	// can an app read what an earlier install of it left there, should Android not remove it.
 	if pulled == "" && silent == "" {
-		fmt.Fprintf(&sum, "report folder: none on the device (the app has not run with the runtime yet)\n")
+		fmt.Fprintf(&sum, "report folder: no logs that the app can read (it may not have run with the runtime yet)\n")
 	}
 
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
