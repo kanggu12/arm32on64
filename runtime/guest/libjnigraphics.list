@@ -1,0 +1,5 @@
+# libjnigraphics.so for the guest: a Java bitmap's size and pixels (pixels_bridge.cpp).
+AndroidBitmap_getInfo
+AndroidBitmap_lockPixels
+AndroidBitmap_unlockPixels
+AndroidBitmap_getDataSpace

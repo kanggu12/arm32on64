@@ -2,7 +2,7 @@ What arm32on64 adds to this app, and the licenses of those parts. None of this c
 
 The arm32on64 runtime (https://github.com/kanggu12/arm32on64): libarm32.so, the proxy libraries under the app's 32-bit
 library names, the guest agent and the guest stub libraries (libEGL, libGLESv1_CM, libGLESv2, libGLESv3, libandroid,
-libOpenSLES) are under the MIT License, below.
+libjnigraphics, libOpenSLES) are under the MIT License, below.
 
 Android's 32-bit linker and system libraries (libc, libm, libdl, libstdc++, libc++, libz, liblog) come from the Android
 Open Source Project, unchanged, by way of Google's Android 6.0 ARM system image. They are under the Apache License 2.0 and

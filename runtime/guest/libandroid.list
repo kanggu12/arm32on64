@@ -137,3 +137,6 @@ ANativeActivity_setWindowFormat
 ANativeActivity_setWindowFlags
 ANativeActivity_showSoftInput
 ANativeActivity_hideSoftInput
+# Pixels drawn with the CPU (pixels_bridge.cpp).
+ANativeWindow_lock
+ANativeWindow_unlockAndPost

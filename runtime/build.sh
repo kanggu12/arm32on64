@@ -97,6 +97,7 @@ run gen "
   python3 runtime/tools/gen_stubs.py runtime/guest/libEGL.list 0x100000 0x201000 \$gen/egl.S \$gen/egl_numbers.h kEgl_
   python3 runtime/tools/gen_stubs.py runtime/guest/libandroid.list 0x102000 0x201100 \$gen/android.S \$gen/android_numbers.h kAndroid_
   python3 runtime/tools/gen_stubs.py runtime/guest/libOpenSLES.list 0x103000 0x201200 \$gen/opensl.S \$gen/opensl_numbers.h kSl_
+  python3 runtime/tools/gen_stubs.py runtime/guest/libjnigraphics.list 0x104000 0x201300 \$gen/jnigraphics.S \$gen/jnigraphics_numbers.h kBitmap_
   cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang
   lib=build/runtime/sysroot/lib
   \$cc -shared -nostdlib -Wl,-soname,libEGL.so -o \$lib/libEGL.so \$gen/egl.S
@@ -104,7 +105,8 @@ run gen "
   \$cc -shared -nostdlib -Wl,-soname,libGLESv3.so -o \$lib/libGLESv3.so \$gen/gl_stubs.S
   \$cc -shared -nostdlib -Wl,-soname,libGLESv1_CM.so -o \$lib/libGLESv1_CM.so \$gen/gl1_stubs.S
   \$cc -shared -nostdlib -Wl,-soname,libandroid.so -o \$lib/libandroid.so \$gen/android.S
-  \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S"
+  \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S
+  \$cc -shared -nostdlib -Wl,-soname,libjnigraphics.so -o \$lib/libjnigraphics.so \$gen/jnigraphics.S"
 
 if [ "$abi" = linux ]; then
     # The runner for this machine, with the container's own compiler: the guest tests then run here (test.sh linux).
@@ -154,7 +156,8 @@ run guest "
   \$cc -O2 -shared -fPIC -o \$out/libplugin.so \$t/plugin.c
   \$cc -O2 -o \$out/dl \$t/dl.c
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
-  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES
+  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \
+    -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES -landroid -ljnigraphics
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
   $native_cc -O2 -fno-vectorize -fno-slp-vectorize -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||

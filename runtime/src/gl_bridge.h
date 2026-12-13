@@ -113,5 +113,6 @@ void android_register();
 void input_register();
 void native_activity_register();
 void opensl_register();
+void pixels_register();
 
 }  // namespace arm32

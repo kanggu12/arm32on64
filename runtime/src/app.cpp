@@ -94,13 +94,15 @@ bool start(JavaVM* vm, const std::string& self) {
             return;
         }
         jni_init(vm);
-        // The system API bridges behind the guest's libEGL, libGLESv1_CM, libGLESv2/3, libandroid and libOpenSLES.
+        // The system API bridges behind the guest's libEGL, libGLESv1_CM, libGLESv2/3, libandroid,
+        // libjnigraphics and libOpenSLES.
         gl_register();
         egl_register();
         android_register();
         input_register();
         native_activity_register();
         opensl_register();
+        pixels_register();
         // Hang dumps with tracing, performance counters with stats.
         start_diagnostics(g.proc);
         // The watch thread (Unity's focus, the phone's temperature); here FindClass still sees the app's classes.

@@ -58,12 +58,12 @@ endif()
 set(ARM32_GEN_DIR "" CACHE PATH "Folder with the generated bridge sources")
 add_library(arm32 SHARED src/app.cpp src/jni_bridge.cpp ${ARM32_JNI_ENTRY} src/unity.cpp src/gl_special.cpp ${ARM32_GEN_DIR}/gl_thunks.cpp
             src/egl_bridge.cpp src/pacing.cpp src/follow.cpp src/android_bridge.cpp src/input_bridge.cpp src/native_activity.cpp
-            src/hud.cpp src/hud_layout.cpp
+            src/pixels_bridge.cpp src/hud.cpp src/hud_layout.cpp
             src/opensl_bridge.cpp src/focus_watch.cpp
             src/window_rate.cpp)
 target_include_directories(arm32 PRIVATE src ${ARM32_GEN_DIR})
 target_compile_options(arm32 PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-unused-function)
-target_link_libraries(arm32 PRIVATE arm32core android OpenSLES)
+target_link_libraries(arm32 PRIVATE arm32core android jnigraphics OpenSLES)
 # 16 KB segment alignment: Android 15 and later phones may use 16 KB pages and refuse to load
 # libraries aligned for 4 KB.
 target_link_options(arm32 PRIVATE -Wl,-z,max-page-size=16384)

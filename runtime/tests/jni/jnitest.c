@@ -18,6 +18,8 @@ jint media_gl(JNIEnv* e, jclass c);
 jint media_audio(JNIEnv* e, jclass c, jint want);
 jint media_hud(JNIEnv* e, jclass c);
 jint media_gles1(JNIEnv* e, jclass c);
+jint pixels_bitmap(JNIEnv* e, jclass c, jobject bitmap);
+jint pixels_window(JNIEnv* e, jclass c, jobject surface);
 
 static JavaVM* vm;
 static jclass test_class;
@@ -300,6 +302,8 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"audio", "(I)I", (void*)media_audio},
         {"hud", "()I", (void*)media_hud},
         {"gles1", "()I", (void*)media_gles1},
+        {"bitmap", "(Landroid/graphics/Bitmap;)I", (void*)pixels_bitmap},
+        {"window", "(Landroid/view/Surface;)I", (void*)pixels_window},
         {"prepareSignal", "()V", (void*)prepare_signal},
         {"signalPrepared", "(I)I", (void*)signal_prepared},
         {"stackCheck", "()I", (void*)stack_check},

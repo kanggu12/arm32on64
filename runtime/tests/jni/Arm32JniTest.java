@@ -34,6 +34,8 @@ public class Arm32JniTest {
     static native int audio(int callbacks);
     static native int hud();
     static native int gles1();
+    static native int bitmap(android.graphics.Bitmap b);
+    static native int window(android.view.Surface s);
     static native void prepareSignal();
     static native int signalPrepared(int tid);
     static native int stackCheck();
@@ -53,6 +55,35 @@ public class Arm32JniTest {
     static String concat(String a, String b) { return a + b; }
     static int counter = 0;
     static synchronized void bump() { counter++; }
+
+    // Pixels the 32-bit code draws with the CPU, read back here: a bitmap's, then a window's, whose surface is an image
+    // reader's (no screen needed).
+    static void pixels() {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(16, 8, android.graphics.Bitmap.Config.ARGB_8888);
+        b.eraseColor(0xffff0000);
+        int r = bitmap(b);
+        // The 32-bit code left x in red and y in green, opaque.
+        boolean gradient = true;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 16; x++) gradient &= b.getPixel(x, y) == (0xff000000 | x << 16 | y << 8);
+        check("a Java bitmap's pixels read and written by 32-bit code (" + r + "/15)", r == 15 && gradient);
+        // An immutable copy: its pixels can be read, and the unlock must not write to them.
+        android.graphics.Bitmap fixed = b.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+        check("an immutable bitmap", !fixed.isMutable() && bitmap(fixed) != -1);
+        android.media.ImageReader reader = android.media.ImageReader.newInstance(64, 32, android.graphics.PixelFormat.RGBA_8888, 2);
+        int w = window(reader.getSurface());
+        android.media.Image image = reader.acquireLatestImage();
+        boolean drawn = false;
+        if (image != null) {
+            ByteBuffer p = image.getPlanes()[0].getBuffer();
+            int row = image.getPlanes()[0].getRowStride();
+            // Little endian RGBA: white in the corner, blue elsewhere.
+            p.order(ByteOrder.LITTLE_ENDIAN);
+            drawn = p.getInt(3 * row + 3 * 4) == 0xffffffff && p.getInt(3 * row + 4 * 4) == 0xffff0000 && p.getInt(31 * row + 63 * 4) == 0xffff0000;
+            image.close();
+        }
+        reader.close();
+        check("a window drawn with the CPU by 32-bit code (" + w + "/63)", w == 63 && drawn);
+    }
 
     public static void main(String[] args) {
         System.load(args[0] + "/libarm32.so");
@@ -100,6 +131,7 @@ public class Arm32JniTest {
         // not have, client arrays and fixed-point arguments.
         int g1 = gles1();
         check("OpenGL ES 1 from 32-bit code (" + g1 + "/511)", g1 == 511);
+        pixels();
         int a = audio(20);
         check("OpenSL ES buffer queue callbacks on the audio thread (" + a + ")", a >= 20);
         // A second engine and player after the first were destroyed: interfaces of destroyed

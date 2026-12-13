@@ -32,8 +32,9 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   `ANativeActivity` of its own, and each of the host's callbacks (start, pause, window, input queue, focus, saved
   state and the rest) calls the guest's with guest handles for the window and the input queue.
 - **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv1_CM, libGLESv2/3,
-  libandroid and libOpenSLES are stubs that trap into the runtime, which calls the phone's own libraries with converted
-  arguments. JNI goes through `src/jni_bridge.cpp` in both directions.
+  libandroid, libjnigraphics and libOpenSLES are stubs that trap into the runtime, which calls the phone's own libraries
+  with converted arguments. Pixels an app draws with the CPU, into a locked window or a Java bitmap, go through a copy
+  in guest memory. JNI goes through `src/jni_bridge.cpp` in both directions.
 - **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
@@ -128,7 +129,7 @@ reason, since a desktop Linux often raises `pid_max` to 4194304.
 | Path | What |
 | --- | --- |
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
-| `guest/` | the agent and the stub lists of the guest's libEGL, libandroid and libOpenSLES |
+| `guest/` | the agent and the stub lists of the guest's libEGL, libandroid, libjnigraphics and libOpenSLES |
 | `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
 | `tools/` | generators of the GL bridge and the stubs, and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
