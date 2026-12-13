@@ -81,12 +81,27 @@ static void jumping_out(void) {
 __attribute__((naked, noinline, target("arm"))) static int skipped(void* p, uint32_t* where) {
     __asm__("adr r2, 1f\n str r2, [r1]\n mov r3, #7\n1: ldr r0, [r0]\n add r0, r0, r3\n mov r3, #0\n bx lr\n");
 }
+// Loads into registers that hold something already, as a program gives a default to a load that may fail.
+__attribute__((naked, noinline, target("arm"))) static int kept(void* p) {
+    __asm__("mov r1, #5\n ldr r1, [r0]\n mov r0, r1\n bx lr\n");
+}
+__attribute__((naked, noinline, target("arm"))) static int kept_two(void* p) {
+    __asm__("mov r2, #5\n mov r3, #6\n ldrd r2, r3, [r0]\n add r0, r2, r3\n bx lr\n");
+}
+__attribute__((naked, noinline, target("arm"))) static int kept_vfp(void* p) {
+    __asm__("vmov.i32 d16, #3\n vldr d16, [r0]\n mov r2, #4\n vmov s0, r2\n mov r0, #0\n vldr s0, [r0]\n"
+            " vmov r0, r1, d16\n vmov r1, s0\n add r0, r0, r1\n bx lr\n");
+}
 static void going_on(void) {
     answer = kSkip;
     count = 0;
     uint32_t where = 0;
     int got = skipped(NULL, &where);
     CHECK("a handler can go on behind the instruction", count == 1 && pc == where && got == 1241);
+    // Without a value of the handler's, a register has the one from before the instruction that would have loaded it.
+    int right = 1;
+    for (int again = 0; right && again < 3; again++) right = kept(NULL) == 5 && kept_two(NULL) == 5 + 6 && kept_vfp(NULL) == 3 + 4;
+    CHECK("the registers of a load that is gone past keep what they held", right);
 }
 
 // Each stores or loads across the page's start, so that a part of it is done when it faults, and leaves what the registers
