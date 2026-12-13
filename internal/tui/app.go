@@ -21,7 +21,9 @@ type appPage struct {
 	settings core.Settings
 	tile     int
 	sheet    *sheet
-	working  bool   // Set or Report under way
+	working  bool // Set or Report under way
+	// applying are the settings on their way to the device.
+	applying core.Settings
 	report   string // the last report saved, this run
 }
 
@@ -73,6 +75,18 @@ func (p appPage) pending() core.Settings {
 	return out
 }
 
+// unsent is how many changes nobody has asked to apply yet: pending without
+// those on their way.
+func (p appPage) unsent() int {
+	n := 0
+	for k, v := range p.pending() {
+		if to, ok := p.applying[k]; !ok || to != v {
+			n++
+		}
+	}
+	return n
+}
+
 // appKey takes a key on an app's page.
 func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	p := &m.ap
@@ -94,9 +108,9 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "?":
 		return m.help()
 	case "esc", "backspace":
-		if len(p.pending()) > 0 {
+		if n := p.unsent(); n > 0 {
 			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Leave without applying?",
-				text: []string{plural(len(p.pending()), "setting is", "settings are") + " changed here and not on the device."},
+				text: []string{notApplied(n)},
 				yes:  "Leave",
 				ok:   func(m model) (model, tea.Cmd) { m.dlg, m.screen = nil, scrHome; return m, nil }}
 			return m, nil
@@ -132,12 +146,18 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// notApplied says that n changes are lost unless they are applied.
+func notApplied(n int) string {
+	return plural(n, "setting is", "settings are") + " changed here and not on the device."
+}
+
 // apply sets the changed settings on the device.
 func (m model) apply() (tea.Model, tea.Cmd) {
 	p := &m.ap
 	p.working = true
 	ctx, svc := m.ctx, m.svc
 	from, s := *p, p.pending()
+	p.applying = s
 	m, tick := m.animate()
 	return m, tea.Batch(func() tea.Msg {
 		return setMsg{from: from, s: s, err: svc.Set(ctx, from.serial, from.app.Package, s)}
@@ -149,7 +169,7 @@ func (m model) apply() (tea.Model, tea.Cmd) {
 func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 	p := &m.ap
 	if p.opened == msg.from.opened {
-		p.working = false
+		p.working, p.applying = false, nil
 	}
 	if msg.err != nil {
 		return m.tell(errorBox("Could not apply the settings to "+msg.from.app.Label, msg.err)), nil

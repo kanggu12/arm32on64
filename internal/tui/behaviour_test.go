@@ -59,6 +59,27 @@ func TestApplySetsOnlyWhatChanged(t *testing.T) {
 	}
 }
 
+// TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
+// the device: it asks about the changes made since, not about those on
+// their way.
+func TestLeavingWhileApplyingAsksNothing(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), strings.Fields("tab enter enter down down enter")...)
+	m, set := later(m, "a")
+	if left := press(m, "esc"); left.dlg != nil || left.screen != scrHome {
+		t.Errorf("esc while applying: screen %d, box %+v", left.screen, left.dlg)
+	}
+	// The frame pacing changed after Apply.
+	m = press(m, "right", "enter", "down", "enter", "esc")
+	if m.dlg == nil || !strings.Contains(m.dlg.text[0], "1 setting is") {
+		t.Errorf("esc with one more change: box %+v", m.dlg)
+	}
+	// Applied, that one is still the only change; and esc asks about it.
+	m = press(m, "esc").settle(set)
+	if n := len(m.ap.pending()); n != 1 {
+		t.Errorf("%d changes after Apply, want 1: %v", n, m.ap.pending())
+	}
+}
+
 // later presses a key and holds back what it starts: the model after the
 // key, and that work, to be settled when its answer is to come.
 func later(m model, k string) (model, tea.Cmd) {
