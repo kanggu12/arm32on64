@@ -110,6 +110,12 @@ void* gl_proc(const char* name) {
     static void* egl = dlopen(kHostEgl, RTLD_NOW | RTLD_LOCAL);
     static auto get_proc = egl ? reinterpret_cast<void* (*)(const char*)>(dlsym(egl, "eglGetProcAddress")) : nullptr;
     void* f = gles ? dlsym(gles, name) : nullptr;
+    if (!f) {
+        // The ES 1 core functions: exported by the ES 1 library only. Looked for before eglGetProcAddress, which on
+        // Android hands out a forwarder for any name starting with "gl", known to the driver or not.
+        static void* gles1 = dlopen(kHostGles1, RTLD_NOW | RTLD_LOCAL);
+        f = gles1 ? dlsym(gles1, name) : nullptr;
+    }
     if (!f && get_proc) f = get_proc(name);
     return f;
 }
@@ -441,11 +447,15 @@ std::uint64_t gl_special_glGetBufferPointerv(Thread& t) {
 std::uint64_t gl_special_glGetBufferPointervOES(Thread& t) { return gl_special_glGetBufferPointerv(t); }
 
 std::uint64_t gl_special_glGetPointerv(Thread& t) {
-    // Only debug callback pointers can be asked for in GLES, and the guest cannot set those.
+    ARM32_FN(void (*)(GLenum, void**), glGetPointerv);
     Words w{t};
-    w.u32();
+    auto pname = static_cast<GLenum>(w.u32());
     gaddr out = w.u32();
-    if (out) *gmem().ptr<std::uint32_t>(out) = 0;
+    void* p = nullptr;
+    // ES 1's client arrays (GL_VERTEX_ARRAY_POINTER and the like) are the guest's own pointers, given back as it set
+    // them. The debug callback's two are never the guest's: it cannot set one (glDebugMessageCallback below).
+    if (fn && pname != GL_DEBUG_CALLBACK_FUNCTION && pname != GL_DEBUG_CALLBACK_USER_PARAM) fn(pname, &p);
+    put_pointer(out, p);
     return 0;
 }
 

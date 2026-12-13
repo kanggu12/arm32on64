@@ -18,12 +18,16 @@ void log_reports_start();
 
 // The host's EGL and GLES libraries: the phone's own on Android; on a Linux host, where the command-line runner and
 // the host tests build, the GL vendor-neutral dispatch's, by their run-time names.
+// kHostGles1 has the functions only OpenGL ES 1 has (the matrix stack, client arrays, fixed point), which the other
+// library does not export.
 #ifdef __ANDROID__
 inline constexpr const char* kHostEgl = "libEGL.so";
 inline constexpr const char* kHostGles = "libGLESv3.so";
+inline constexpr const char* kHostGles1 = "libGLESv1_CM.so";
 #else
 inline constexpr const char* kHostEgl = "libEGL.so.1";
 inline constexpr const char* kHostGles = "libGLESv2.so.2";
+inline constexpr const char* kHostGles1 = "libGLESv1_CM.so.1";
 #endif
 
 // Frames the app has presented (eglSwapBuffers); the hang watch looks for it standing still.

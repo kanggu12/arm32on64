@@ -33,6 +33,7 @@ public class Arm32JniTest {
     static native int gl();
     static native int audio(int callbacks);
     static native int hud();
+    static native int gles1();
     static native void prepareSignal();
     static native int signalPrepared(int tid);
     static native int stackCheck();
@@ -95,6 +96,10 @@ public class Arm32JniTest {
         check("four 32-bit threads attach and call Java", counter == 400);
         int g = gl();
         check("EGL and OpenGL ES from 32-bit code (" + g + "/8191)", g == 8191);
+        // The fixed-function pipeline of ES 1, which older engines draw with: its own library, functions ES 2/3 do
+        // not have, client arrays and fixed-point arguments.
+        int g1 = gles1();
+        check("OpenGL ES 1 from 32-bit code (" + g1 + "/511)", g1 == 511);
         int a = audio(20);
         check("OpenSL ES buffer queue callbacks on the audio thread (" + a + ")", a >= 20);
         // A second engine and player after the first were destroyed: interfaces of destroyed

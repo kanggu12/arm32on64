@@ -94,7 +94,7 @@ bool start(JavaVM* vm, const std::string& self) {
             return;
         }
         jni_init(vm);
-        // The system API bridges behind the guest's libEGL, libGLESv2/3, libandroid and libOpenSLES.
+        // The system API bridges behind the guest's libEGL, libGLESv1_CM, libGLESv2/3, libandroid and libOpenSLES.
         gl_register();
         egl_register();
         android_register();

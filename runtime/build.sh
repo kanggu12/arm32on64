@@ -102,6 +102,7 @@ run gen "
   \$cc -shared -nostdlib -Wl,-soname,libEGL.so -o \$lib/libEGL.so \$gen/egl.S
   \$cc -shared -nostdlib -Wl,-soname,libGLESv2.so -o \$lib/libGLESv2.so \$gen/gl_stubs.S
   \$cc -shared -nostdlib -Wl,-soname,libGLESv3.so -o \$lib/libGLESv3.so \$gen/gl_stubs.S
+  \$cc -shared -nostdlib -Wl,-soname,libGLESv1_CM.so -o \$lib/libGLESv1_CM.so \$gen/gl1_stubs.S
   \$cc -shared -nostdlib -Wl,-soname,libandroid.so -o \$lib/libandroid.so \$gen/android.S
   \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S"
 
@@ -153,7 +154,7 @@ run guest "
   \$cc -O2 -shared -fPIC -o \$out/libplugin.so \$t/plugin.c
   \$cc -O2 -o \$out/dl \$t/dl.c
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
-  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c -lEGL -lGLESv3 -lOpenSLES
+  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
   $native_cc -O2 -fno-vectorize -fno-slp-vectorize -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||

@@ -483,11 +483,16 @@ std::uint64_t egl_GetProcAddress(Thread& t) {
     if (!name) return 0;
     bool is_egl = std::strncmp(name, "egl", 3) == 0;
     if (is_egl ? !egl_proc(name) : !gl_proc(name)) return 0;
-    static gaddr gles = 0, egl = 0;
+    static gaddr gles = 0, gles1 = 0, egl = 0;
     Guest& g = Guest::get();
     if (!gles) gles = g.dlopen("libGLESv3.so", RTLD_NOW);
     if (!egl) egl = g.dlopen("libEGL.so", RTLD_NOW);
-    return g.dlsym(is_egl ? egl : gles, name);
+    if (is_egl) return g.dlsym(egl, name);
+    gaddr f = g.dlsym(gles, name);
+    if (f) return f;
+    // A function only ES 1 has (glDrawTexiOES, glMatrixMode): its stub is in the guest's ES 1 library alone.
+    if (!gles1) gles1 = g.dlopen("libGLESv1_CM.so", RTLD_NOW);
+    return gles1 ? g.dlsym(gles1, name) : 0;
 }
 
 }  // namespace
