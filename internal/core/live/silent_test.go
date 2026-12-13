@@ -34,6 +34,9 @@ func silentRules() []adbtest.Rule {
 		// Android 11 and later keep the folder from the shell.
 		{Match: `^-s emulator-5554 pull`, Err: "adb: error: failed to stat remote object: Permission denied", Code: 1},
 		{Match: `shell logcat .*-v uid`, Out: crashOut},
+		{Match: `shell cat .*pm path org\.example\.app .*/lib/\*/libarm32on64-settings\.so$`,
+			Out: "# app: Example App\n# packer: 0.1.0\n# runtime: 0.1.0\n# engine: native\nhud=on\n"},
+		{Match: `shell cat .*libarm32on64-settings\.so$`, Err: "cat: No such file or directory", Code: 1},
 		{Match: `shell dumpsys package org\.example\.plain$`, Out: "Packages:\n    userId=10170\n    versionName=1.0\n"},
 	}, deviceRules(appSettingsOut)...)
 }
@@ -67,8 +70,10 @@ func TestSilentAppListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(apps) != 2 || apps[0].Package != "org.example.native" || apps[0].Problem != "" ||
-		apps[1].Package != "org.example.app" || apps[1].VersionName != "2.1" || !strings.Contains(apps[1].Problem, "stops when it starts") {
+	if len(apps) != 2 || apps[1].Package != "org.example.native" || apps[1].Problem != "" ||
+		apps[0].Package != "org.example.app" || apps[0].VersionName != "2.1" || !strings.Contains(apps[0].Problem, "stops when it starts") ||
+		// What packing wrote beside its libraries says what it is.
+		apps[0].Label != "Example App" || apps[0].RuntimeVersion != "0.1.0" || apps[0].Engine != "native" {
 		t.Fatalf("%+v", apps)
 	}
 	// A device that goes away in the middle has no list: half of one would pass for all.
@@ -89,7 +94,7 @@ func TestSilentAppReport(t *testing.T) {
 	}
 	files := reportFiles(t, out)
 	if sum := files["summary.txt"]; !strings.Contains(sum, "settings: not read, as the app does not answer") ||
-		!strings.Contains(sum, "app: org.example.app 2.1") || strings.Contains(sum, "has not run") {
+		!strings.Contains(sum, "app: org.example.app 2.1, packed by 0.1.0, runtime 0.1.0") || strings.Contains(sum, "has not run") {
 		t.Errorf("summary %q", sum)
 	}
 	// Both ways Android writes a user ID, and the app's in a work profile.

@@ -245,8 +245,8 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	}
 	logcat := appLog(ctx, c, serial, st.uid)
 	facts := st.facts
-	// Only the app itself says what packed it.
-	if silent != "" {
+	// Neither the app nor its library folder said what packed it.
+	if silent != "" && facts.Packer == "" {
 		facts = pack.Facts{Packer: "unknown", Runtime: "unknown", Engine: "unknown"}
 	}
 	// The time in this computer's zone, as the person making the report reads their

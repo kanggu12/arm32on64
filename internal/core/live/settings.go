@@ -116,6 +116,11 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 	// last: what was read before it still stands when the app does not answer.
 	rows, err := providerRows(ctx, c, serial, settingsURI(pkg), "name", "value", "source")
 	if errors.Is(err, adb.ErrNoProvider) {
+		// What it is and what packed it is in its library folder too, which the shell can
+		// read. One that was not packed has no such file: nothing more is known then.
+		if file, err := c.Shell(ctx, serial, "cat \"$(dirname \"$(pm path "+pkg+" | head -n 1 | cut -d : -f 2)\")\"/lib/*/"+pack.SettingsLib); err == nil {
+			st.facts, _ = pack.ParseSettingsFile([]byte(file))
+		}
 		return st, silentApp(pkg)
 	} else if err != nil {
 		return st, fmt.Errorf("reading the settings of %s: %w", pkg, err)
