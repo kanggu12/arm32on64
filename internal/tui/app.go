@@ -290,6 +290,8 @@ func (m model) appBody() ([]string, []hit) {
 		title += "  " + fg(t.brand).Render(plural(n, "change", "changes")+" to apply")
 	}
 	left := []string{title, ""}
+	// What the chosen setting does, under the tiles.
+	var words []string
 	top := len(left)
 	if p.app.Native {
 		list = nil
@@ -299,15 +301,16 @@ func (m model) appBody() ([]string, []hit) {
 	} else {
 		left = append(left, t.tiles(list, p.settings, p.app.Settings, p.app.Sources, p.tile, tw, surface{t: t})...)
 		c := list[min(p.tile, len(list)-1)]
-		left = append(left, "")
 		about := c.about
 		// A property wins over what Apply saves: say so where it matters.
 		if p.app.Sources[c.key] == core.SourceProperty {
 			about += " " + propertyWords
 		}
+		words = append(words, "")
 		for _, l := range wrap(about, tw) {
-			left = append(left, fg(t.muted).Render(l))
+			words = append(words, fg(t.muted).Render(l))
 		}
+		left = append(left, words...)
 	}
 	g := gridFor(len(list), tw)
 	var hits []hit
@@ -327,9 +330,17 @@ func (m model) appBody() ([]string, []hit) {
 		parts = append(parts, "packed with arm32on64 "+p.app.RuntimeVersion)
 		about := fg(t.muted).Render(fit(strings.Join(parts, " "+sep()+" "), m.width-4))
 		out := []string{"  " + about, ""}
+		// On a short screen that line gives way to the last row of tiles.
+		if tiles := len(left) - len(words); len(out)+tiles > h {
+			out = nil
+		}
+		for i := range hits {
+			hits[i].y += len(out)
+		}
 		for _, l := range left {
 			out = append(out, "  "+l)
 		}
+		out = cutLines(out, h, m.width-2)
 		// Where it is and its report, where there is room under the tiles.
 		facts := m.facts(m.width-4, [2]string{"Device", fmt.Sprintf("%s %s Android %s %s %s", deviceName(d), sep(), d.Android, sep(), d.Serial)},
 			[2]string{"Report", m.reportWords()})
@@ -338,9 +349,6 @@ func (m model) appBody() ([]string, []hit) {
 			for _, l := range facts {
 				out = append(out, "  "+l)
 			}
-		}
-		for i := range hits {
-			hits[i].y += 2
 		}
 		return out, hits
 	}

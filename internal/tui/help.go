@@ -20,9 +20,9 @@ var helpSections = []helpSection{
 	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"ctrl+u", "Clear the field"}, {"esc", "Cancel"}}},
 }
 
-// helpView lists every key, a section a screen, in two columns where
-// they fit.
-func (m model) helpView() string {
+// helpColumns are the sections laid out, each whole: in one column, or in two
+// where they fit side by side, as even as they go.
+func (m model) helpColumns() [][]string {
 	t := m.th
 	cols := 1
 	if m.width >= 76 {
@@ -35,45 +35,74 @@ func (m model) helpView() string {
 			keyW = max(keyW, lipgloss.Width(words(k[0]))+2)
 		}
 	}
-	section := func(s helpSection) []string {
-		out := []string{bold(t.ink).Render(s.title)}
-		for _, k := range s.keys {
-			// The keys in a column of their own, bold: caps stacked row on
-			// row would run into one bar.
-			out = append(out, "  "+bold(t.ink).Render(padCells(words(k[0]), keyW))+fg(t.muted).Render(fit(k[1], colW-keyW-2)))
+	// column is some of the sections, a blank row between them, every row
+	// the column's width.
+	column := func(secs []helpSection) []string {
+		var out []string
+		for i, s := range secs {
+			if i > 0 {
+				out = append(out, fit("", colW))
+			}
+			out = append(out, fit(bold(t.ink).Render(s.title), colW))
+			for _, k := range s.keys {
+				// The keys in a column of their own, bold: caps stacked row on
+				// row would run into one bar.
+				out = append(out, fit("  "+bold(t.ink).Render(padCells(words(k[0]), keyW))+fg(t.muted).Render(fit(k[1], colW-keyW-2)), colW))
+			}
 		}
 		return out
 	}
-	// The sections fill the first column, then the second, each whole.
-	var columns [][]string
-	h := m.bodyHeight()
-	cur := []string{}
-	for _, s := range helpSections {
-		sec := section(s)
-		if len(cur) > 0 && len(cur)+1+len(sec) > h-1 && len(columns) < cols-1 {
-			columns = append(columns, cur)
-			cur = nil
-		}
-		if len(cur) > 0 {
-			cur = append(cur, "")
-		}
-		cur = append(cur, sec...)
+	all := column(helpSections)
+	if cols == 1 {
+		return [][]string{all}
 	}
-	columns = append(columns, cur)
+	best := [][]string{all, nil}
+	for i := range helpSections {
+		if l, r := column(helpSections[:i]), column(helpSections[i:]); max(len(l), len(r)) < max(len(best[0]), len(best[1])) {
+			best = [][]string{l, r}
+		}
+	}
+	return best
+}
+
+// helpRows are the rows of help the screen has room for.
+func (m model) helpRows() int { return m.bodyHeight() - 1 }
+
+// helpMore is how far help scrolls: the rows it has beyond the screen's.
+func (m model) helpMore() int {
+	n := 0
+	for _, c := range m.helpColumns() {
+		n = max(n, len(c))
+	}
+	return max(0, n-m.helpRows())
+}
+
+// helpView lists every key, a section a screen. On a short screen it
+// scrolls, and a … under it says there is more.
+func (m model) helpView() string {
+	more := m.helpMore()
+	at := min(m.helpAt, more)
 	body := []string{""}
-	for i := 0; i < h-1; i++ {
-		line := ""
-		for c, col := range columns {
-			l := ""
-			if i < len(col) {
-				l = col[i]
-			}
+	for i := at; i < at+m.helpRows(); i++ {
+		line := "  "
+		for c, col := range m.helpColumns() {
 			if c > 0 {
 				line += "    "
 			}
-			line += fit(l, colW)
+			if i < len(col) {
+				line += col[i]
+			} else if len(col) > 0 {
+				line += fit("", lipgloss.Width(col[0]))
+			}
 		}
-		body = append(body, "  "+line)
+		body = append(body, line)
 	}
-	return m.page(m.header("Help"), body, "", m.keyBar([][2]string{{"esc", "Back"}}))
+	keys, status := [][2]string{{"esc", "Back"}}, ""
+	if more > 0 {
+		keys = [][2]string{{"↑↓", "Scroll"}, {"esc", "Back"}}
+	}
+	if at < more {
+		status = "  " + fg(m.th.muted).Render("…")
+	}
+	return m.page(m.header("Help"), body, status, m.keyBar(keys))
 }

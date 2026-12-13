@@ -52,6 +52,7 @@ type model struct {
 
 	screen   screen
 	helpFrom screen // the screen help returns to
+	helpAt   int    // how far help is scrolled
 
 	// The devices, as last read.
 	loaded  bool
@@ -477,6 +478,14 @@ func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch keyName(k) {
 		case "esc", "?", "q", "enter", "backspace":
 			m.screen = m.helpFrom
+		case "up":
+			m.helpAt = max(0, min(m.helpAt, m.helpMore())-1)
+		case "down":
+			m.helpAt = min(m.helpAt+1, m.helpMore())
+		case "pgup":
+			m.helpAt = max(0, min(m.helpAt, m.helpMore())-m.helpRows())
+		case "pgdown":
+			m.helpAt = min(m.helpAt+m.helpRows(), m.helpMore())
 		}
 		return m, nil
 	case scrWizard:
@@ -491,7 +500,7 @@ func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 // help opens the list of keys, to return to this screen.
 func (m model) help() (tea.Model, tea.Cmd) {
-	m.helpFrom, m.screen = m.screen, scrHelp
+	m.helpFrom, m.screen, m.helpAt = m.screen, scrHelp, 0
 	return m, nil
 }
 

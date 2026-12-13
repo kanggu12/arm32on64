@@ -1188,7 +1188,8 @@ func (m model) appPage(w, h int) []string {
 	if len(page) > h && len(icon) > 0 {
 		page = append(m.appTitle(w, nil, cat, verdict), rest...)
 	}
-	return page
+	// What is left out then are the last of the changes.
+	return cutLines(page, h, w)
 }
 
 // appTitle is the app's name, package, version and verdict, beside its icon

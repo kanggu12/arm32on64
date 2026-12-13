@@ -184,6 +184,47 @@ func TestTheDonePageKeepsItsChoices(t *testing.T) {
 	}
 }
 
+// TestShortScreensSayWhatIsLeftOut holds the pages with more to say than a
+// short screen has rows: every key in the help is reached by scrolling, an
+// app's last changes end in …, and every tile of an app's settings is on
+// its page.
+func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
+	for _, sz := range [][2]int{{60, 18}, {80, 18}, {80, 20}, {80, 22}} {
+		at := itoa(sz[0]) + "x" + itoa(sz[1])
+		m := press(start(newTestService(), sz[0], sz[1]), "?")
+		seen := ansi.Strip(m.render())
+		if !strings.Contains(seen, "…") || !strings.Contains(seen, "Scroll") {
+			t.Errorf("%s: help does not say there is more:\n%s", at, seen)
+		}
+		for range 40 {
+			m = press(m, "down")
+			seen += ansi.Strip(m.render())
+		}
+		for _, s := range helpSections {
+			for _, k := range s.keys {
+				if !strings.Contains(seen, k[1]) {
+					t.Errorf("%s: help never shows %q", at, k[1])
+				}
+			}
+		}
+		// The end is the end: one row up from it shows at once.
+		if end := m.helpAt; press(m, "up").helpAt != end-1 {
+			t.Errorf("%s: scrolled past the end of the help", at)
+		}
+		app := ansi.Strip(press(start(newTestService(), sz[0], sz[1]), "p", "enter").render())
+		if !strings.Contains(app, "Signed with the key") && !strings.Contains(app, "…") {
+			t.Errorf("%s: the app's page is cut without a word:\n%s", at, app)
+		}
+		// Marble Run, a Unity app, has one setting more than the others.
+		page := ansi.Strip(press(start(newTestService(), sz[0], sz[1]), "tab", "down", "enter").render())
+		for _, c := range shownSettings(false, "unity-il2cpp") {
+			if !strings.Contains(page, c.name) {
+				t.Errorf("%s: no %q on the app's page:\n%s", at, c.name, page)
+			}
+		}
+	}
+}
+
 // TestTablesLineUp holds the home screen's columns: each header word over
 // the values under it, and the two tables' second columns under each other.
 func TestTablesLineUp(t *testing.T) {
