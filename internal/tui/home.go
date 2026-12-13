@@ -22,9 +22,9 @@ type hit struct {
 // where adb does not know the model yet.
 func deviceName(d core.Device) string {
 	if d.Model != "" {
-		return d.Model
+		return clean(d.Model)
 	}
-	return d.Serial
+	return clean(d.Serial)
 }
 
 // deviceVerdict is what a device means for 32-bit apps: its category, the
@@ -39,7 +39,7 @@ func deviceVerdict(d core.Device) (category, string, string) {
 	case "unauthorized":
 		return catWarn, "allow debugging", "Not ready yet"
 	}
-	return catOff, d.State, "Not ready yet"
+	return catOff, clean(d.State), "Not ready yet"
 }
 
 // testBuild reports whether install packs a test build for the device, as
@@ -77,7 +77,7 @@ func brief(c setting, v string) string {
 	case core.KeyUnityFPS:
 		return "Unity " + strings.TrimSuffix(c.valueWords(v), " fps")
 	case core.KeyAccuracy:
-		return v + " CPU"
+		return clean(v) + " CPU"
 	case core.KeyHUD:
 		return "HUD"
 	case core.KeyStats:
@@ -85,7 +85,7 @@ func brief(c setting, v string) string {
 	case core.KeyTrace:
 		return "trace"
 	}
-	return c.name + " " + v
+	return c.name + " " + clean(v)
 }
 
 // settingsBrief says an app's settings that are not the default, in few
@@ -272,7 +272,7 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	case !ready(d):
 		lines = append(lines, "    "+fg(t.faint).Render("None to read until the device is ready"))
 	case m.appsErr[d.Serial] != nil:
-		lines = append(lines, "    "+fg(t.cat[catFail]).Render(fit("✗ "+sentence(m.appsErr[d.Serial]), w-6)))
+		lines = append(lines, "    "+fg(t.cat[catFail]).Render(fit("✗ "+clean(sentence(m.appsErr[d.Serial])), w-6)))
 	case len(apps) == 0:
 		lines = append(lines, "    "+fg(t.faint).Render("Nothing packed on this device yet"))
 	}
@@ -356,7 +356,7 @@ func (m model) facts(w int, pairs ...[2]string) []string {
 	}
 	var out []string
 	for _, p := range pairs {
-		out = append(out, fg(m.th.muted).Render(padCells(p[0], lw+2))+fg(m.th.ink).Render(fit(p[1], w-lw-2)))
+		out = append(out, fg(m.th.muted).Render(padCells(p[0], lw+2))+fg(m.th.ink).Render(fit(clean(p[1]), w-lw-2)))
 	}
 	return out
 }
@@ -384,7 +384,7 @@ func (m model) deviceDetails(w int) [][]string {
 	has := map[string]bool{}
 	for _, a := range d.ABIs {
 		has[a] = true
-		code = append(code, fg(t.cat[catNative]).Render("✓")+" "+fg(t.ink).Render(padCells(a, 14))+fg(t.muted).Render(abiBits(a)))
+		code = append(code, fg(t.cat[catNative]).Render("✓")+" "+fg(t.ink).Render(padCells(clean(a), 14))+fg(t.muted).Render(abiBits(a)))
 	}
 	for _, a := range []string{"arm64-v8a", "armeabi-v7a", "armeabi"} {
 		if !has[a] {
@@ -398,7 +398,7 @@ func (m model) deviceDetails(w int) [][]string {
 	packed := []string{bold(t.ink).Render("Packed apps")}
 	switch {
 	case m.appsErr[d.Serial] != nil:
-		packed = append(packed, fg(t.cat[catFail]).Render(fit("✗ "+sentence(m.appsErr[d.Serial]), w)))
+		packed = append(packed, fg(t.cat[catFail]).Render(fit("✗ "+clean(sentence(m.appsErr[d.Serial])), w)))
 	case len(apps) == 0:
 		packed = append(packed, fg(t.muted).Render("None"))
 	default:

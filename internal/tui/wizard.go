@@ -332,6 +332,9 @@ func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
 		return m.tell(errorBox("Could not read "+m.fs.paths().base(msg.path), msg.err)), nil
 	}
 	m.wiz.info = msg.info
+	// As for an app on a device: its own words, made plain.
+	info := &m.wiz.info
+	info.Label, info.Package, info.VersionName = clean(info.Label), clean(info.Package), clean(info.VersionName)
 	m.wiz.tile, m.wiz.planFor = 0, ""
 	return m.replan()
 }
@@ -716,7 +719,7 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 	switch act {
 	case "Start the app":
 		info := w.res.Pack.Info
-		return m.startApp(w.run.serial, core.InstalledApp{Label: info.Label, Package: info.Package})
+		return m.startApp(w.run.serial, core.InstalledApp{Label: clean(info.Label), Package: info.Package})
 	case "Show the packed file":
 		out := w.res.Pack.Output
 		open, dir := m.open, m.fs.paths().dir
@@ -1073,7 +1076,7 @@ func (m model) filePage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 	// a file's size stays near its name.
 	longest := 20
 	for _, e := range wz.entries {
-		longest = max(longest, lipgloss.Width(e.name)+1)
+		longest = max(longest, lipgloss.Width(clean(e.name))+1)
 	}
 	nameW := min(room, longest+4)
 	head := "  " + fit("NAME", nameW) + "  " + fit("KIND", kindW) + "  " + fitRight("SIZE", sizeW)
@@ -1091,9 +1094,9 @@ func (m model) filePage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		case e.name == "..":
 			row = fg(t.muted).Render("↑ ") + fg(t.muted).Render(fit("..", nameW))
 		case e.dir:
-			row = fg(t.muted).Render("▸ ") + fg(t.ink).Render(fit(e.name+"/", nameW))
+			row = fg(t.muted).Render("▸ ") + fg(t.ink).Render(fit(clean(e.name)+"/", nameW))
 		default:
-			row = fg(t.brand).Render(block+" ") + fg(t.ink).Render(fit(e.name, nameW)) + "  " +
+			row = fg(t.brand).Render(block+" ") + fg(t.ink).Render(fit(clean(e.name), nameW)) + "  " +
 				fg(t.muted).Render(fit(appKind(e.name), kindW)) + "  " + fg(t.ink).Render(fitRight(humanSize(e.size), sizeW))
 			if showDate {
 				row += "  " + fg(t.muted).Render(fit(m.when(e.mod), dateW))
@@ -1172,7 +1175,7 @@ func androidOf(sdk int) string {
 func (m model) appPage(w, h int) []string {
 	t := m.th
 	if m.wiz.inspecting {
-		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+m.fs.paths().base(m.wiz.path)))
+		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+clean(m.fs.paths().base(m.wiz.path))))
 	}
 	info := m.wiz.info
 	cat, verdict, packable := appVerdict(info)

@@ -110,7 +110,8 @@ func (c setting) valueWords(v string) string {
 	if info, _ := core.Setting(c.key); info.Rate && strings.Trim(v, "0123456789") == "" {
 		return v + " fps"
 	}
-	return v
+	// One set from outside may hold anything.
+	return clean(v)
 }
 
 // index is the place of a value among the choices, or the default's for

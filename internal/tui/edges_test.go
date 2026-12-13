@@ -1,13 +1,18 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"image/color"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/kanggu12/arm32on64/internal/core"
 )
 
 // cell is one cell of a drawn frame: its character and its background, ""
@@ -224,6 +229,102 @@ func TestDockedSheetsMeetTheEdge(t *testing.T) {
 			t.Errorf("%s: the sheet runs into the keys' row", name)
 		}
 	})
+}
+
+// hostile is a name with everything in it a terminal would act on: colours,
+// a window title, a cleared screen, a return, breaks, a tab, the eight-bit
+// form of an escape, and characters that turn the writing direction.
+const hostile = "\x1b[41mBad\x1b]0;title\a\x1b[2J\rna\nme\t\u009b5m\u202eemag\x00\x7f"
+
+// hostileService gives every name and every sentence that comes from
+// elsewhere in that form.
+type hostileService struct{ *testService }
+
+// Devices lists a phone with such a name.
+func (h hostileService) Devices(ctx context.Context) ([]core.Device, error) {
+	if err := h.testService.Fail["Devices"]; err != "" {
+		return nil, errors.New(err)
+	}
+	return []core.Device{{Serial: "SERIAL1", State: "device", Model: hostile, Android: hostile, ABIs: []string{hostile}, PackABI: "arm64-v8a"},
+		{Serial: hostile, State: hostile}}, nil
+}
+
+// List lists an app with such a name.
+func (h hostileService) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
+	if err := h.testService.Fail["List"]; err != "" {
+		return nil, errors.New(err)
+	}
+	return []core.InstalledApp{{Package: "org.example.bad", Label: hostile, VersionName: hostile, RuntimeVersion: hostile,
+		Engine: hostile, Settings: core.Settings{core.KeyFrameRate: hostile, core.KeyAccuracy: hostile}, Sources: map[string]string{core.KeyFrameRate: hostile}}}, nil
+}
+
+// Inspect describes an app with such a name.
+func (h hostileService) Inspect(ctx context.Context, path string) (core.ApkInfo, error) {
+	info, err := h.testService.Inspect(ctx, path)
+	info.Label, info.Package, info.VersionName, info.ABIs = hostile, hostile, hostile, []string{hostile}
+	return info, err
+}
+
+// Plan says such changes.
+func (h hostileService) Plan(ctx context.Context, opts core.PackOptions) (core.PackPlan, error) {
+	return core.PackPlan{Changes: []string{hostile, hostile}}, nil
+}
+
+// Install installs such an app.
+func (h hostileService) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	progress(core.Step{Name: hostile, Done: 1, Total: 2})
+	if err := h.testService.Fail["Install"]; err != "" {
+		return core.InstallResult{}, errors.New(err)
+	}
+	return core.InstallResult{Serial: serial, Pack: core.PackResult{Output: "/" + hostile, NewKey: "/" + hostile, Changes: []string{hostile},
+		Info: core.ApkInfo{Label: hostile}}}, nil
+}
+
+// Report saves a report under such a name.
+func (h hostileService) Report(ctx context.Context, serial, pkg, outDir string) (string, error) {
+	return outDir + "/" + hostile, nil
+}
+
+// TestNamesOnlyEverSayThemselves holds every screen that shows a name or an
+// error from elsewhere: whatever is in it, a frame has no character a
+// terminal acts on but the interface's own colours, and its lines are the
+// screen's width.
+func TestNamesOnlyEverSayThemselves(t *testing.T) {
+	own := regexp.MustCompile("\x1b\\[[0-9;:]*m")
+	for _, c := range []struct{ keys, fail string }{
+		{"", ""}, {"down", ""}, {"tab", ""}, {"tab s", ""}, {"tab enter", ""}, {"tab enter enter down down enter a", ""}, {"tab enter r", ""}, {"tab enter r enter", ""},
+		{"", "Devices"}, {"", "List"}, {"tab s", "Start"}, {"tab enter r", "Report"}, {"k", "KeyInfo"}, {"p", ""}, {"p down down", ""}, {"p type:/" + hostile, ""},
+		{"p enter", ""}, {"p enter", "Inspect"}, {"p enter enter", ""}, {"p enter enter enter p", ""}, {"p enter enter enter p", "Install"},
+	} {
+		for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+			s := newTestService()
+			if c.fail != "" {
+				s.Fail[c.fail] = hostile + "\r\n" + hostile
+			}
+			fs := newMemFS()
+			fs.entries["/home/user/Downloads/"+hostile+".apk"] = fileEntry{name: hostile + ".apk", size: 1}
+			m := press(snapshot(hostileService{s}, fs, sz[0], sz[1], true, nil), strings.Split(c.keys, " ")...)
+			if c.keys == "" {
+				m = snapshot(hostileService{s}, fs, sz[0], sz[1], true, nil)
+			}
+			name := c.keys + " " + c.fail + " " + itoa(sz[0])
+			lines := strings.Split(m.render(), "\n")
+			if len(lines) != sz[1] {
+				t.Errorf("%s: %d lines", name, len(lines))
+			}
+			for i, l := range lines {
+				for _, r := range own.ReplaceAllString(l, "") {
+					if unicode.IsControl(r) || r == '\u202e' {
+						t.Errorf("%s: line %d has %q: %.60q", name, i, r, l)
+						break
+					}
+				}
+				if strings.Contains(l, "\x1b[41m") || lipgloss.Width(l) != sz[0] {
+					t.Errorf("%s: line %d is %d cells, or takes a colour from outside", name, i, lipgloss.Width(l))
+				}
+			}
+		}
+	}
 }
 
 // TestPathLinesCountCells holds a path's lines to their width in cells: a

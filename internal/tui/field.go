@@ -71,7 +71,7 @@ func (f *field) paste(s string) {
 // view draws the field in w cells: its label above, then the sunken line
 // it is typed on, with the cursor when it has it.
 func (f field) view(t theme, w int, focused bool) []string {
-	shown := f.text()
+	shown := clean(f.text())
 	if f.mask {
 		// One dot a character: how many were typed, not what.
 		shown = strings.Repeat("•", len(f.value))

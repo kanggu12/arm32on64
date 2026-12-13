@@ -384,6 +384,17 @@ func (m model) gotDevices(msg devicesMsg) model {
 		return m
 	}
 	m.devices, m.apps, m.appsErr = msg.devs, msg.apps, msg.appsErr
+	// What a device and an app say of themselves, their makers' words, is
+	// drawn in many places: made plain once, here.
+	for i := range m.devices {
+		m.devices[i].Android = clean(m.devices[i].Android)
+	}
+	for _, apps := range m.apps {
+		for i := range apps {
+			a := &apps[i]
+			a.Label, a.VersionName, a.RuntimeVersion = clean(a.Label), clean(a.VersionName), clean(a.RuntimeVersion)
+		}
+	}
 	// An app that is gone leaves the one now in its place selected; a device
 	// that is gone, the first device and its first app.
 	m.dev = 0

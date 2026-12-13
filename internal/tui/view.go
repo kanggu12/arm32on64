@@ -211,7 +211,7 @@ func (m model) status(idle string) string {
 	switch {
 	case m.toast != nil:
 		mark := map[category]string{catNative: "✓", catFail: "✗", catWarn: "!", catNeeds: block, catOff: block}[m.toast.cat]
-		return " " + fg(t.cat[m.toast.cat]).Render(mark+" "+m.toast.text)
+		return " " + fg(t.cat[m.toast.cat]).Render(mark+" "+clean(m.toast.text))
 	case idle != "":
 		return " " + fg(t.muted).Render(idle)
 	}
@@ -346,7 +346,7 @@ func (m model) boxLines(d dialog, withText, airy bool) []string {
 	w := m.boxWidth()
 	inner := w - 6
 	c := t.cat[d.cat]
-	lines := []string{"", bold(c).Render(d.mark+" ") + bold(t.ink).Render(d.title)}
+	lines := []string{"", bold(c).Render(d.mark+" ") + bold(t.ink).Render(trunc(clean(d.title), inner-2))}
 	text := d.text
 	if !withText {
 		text = nil
@@ -458,7 +458,7 @@ func (m model) dialogKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // second half of a line, so whole names stay together, or else anywhere.
 func pathLines(path string, w int) []string {
 	var out []string
-	for p := []rune(path); len(p) > 0; {
+	for p := []rune(clean(path)); len(p) > 0; {
 		// As many characters as the cells hold: some names' take two.
 		n, cells := 0, 0
 		for n < len(p) && cells+lipgloss.Width(string(p[n])) <= w {
@@ -498,6 +498,10 @@ func sentence(err error) string {
 	if s == "" {
 		return s
 	}
+	// adb's own words may come in several lines, with a return before each
+	// break: the empty ones go.
+	lines := strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' })
+	s = strings.Join(lines, "\n")
 	// A command's name keeps its case: "adb was not found".
 	first, _, _ := strings.Cut(s, " ")
 	if !lowercaseNames[first] {
