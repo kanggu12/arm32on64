@@ -87,6 +87,7 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `opensl_bridge.cpp`, `aaudio_bridge.cpp` | the phone's sound |
 | `native_activity.cpp` | apps built around `NativeActivity` |
 | `pacing.cpp`, `follow.cpp`, `window_rate.cpp`, `unity.cpp` | frame pacing, following the display, the Unity cap |
+| `qt.cpp` | reads Android's nine-patch tables for Qt, whose 32-bit code cannot hold their addresses |
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |
 | `hud.cpp`, `hud_layout.cpp` | the overlay |
 | `settings.cpp`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |

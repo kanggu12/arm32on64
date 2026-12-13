@@ -2,6 +2,7 @@
 // references and IDs, every JNI function, and native methods registered by guest code.
 #include "jni_bridge.h"
 
+#include "qt.h"
 #include "unity.h"
 
 #include <algorithm>
@@ -1011,6 +1012,11 @@ jint register_guest_natives(JNIEnv* e, jclass cls, const std::vector<GuestNative
         std::vector<std::size_t> fresh;
         for (std::size_t k = 0; k < list.size(); ++k) {
             const GuestNative& g = list[k];
+            // One the runtime does in the app's place is bound as it is, without a stub.
+            if (void* host = qt_host_native(g.name, g.sig)) {
+                table[k] = JNINativeMethod{g.name.c_str(), g.sig.c_str(), host};
+                continue;
+            }
             auto it = g_native_stubs.find(std::make_tuple(g.fn, g.name, g.sig));
             if (it != g_native_stubs.end()) table[k] = JNINativeMethod{g.name.c_str(), g.sig.c_str(), it->second};
             else fresh.push_back(k);

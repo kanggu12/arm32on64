@@ -175,6 +175,12 @@ JNIEXPORT jint JNICALL Java_Arm32JniTest_over__Ljava_lang_String_2(JNIEnv* e, jc
     return (*e)->GetStringUTFLength(e, s);
 }
 
+// Qt's reader of a picture's table by its address, which the runtime does in the app's place: this one is never called.
+JNIEXPORT jintArray JNICALL Java_Arm32JniTest_extractNativeChunkInfo20(JNIEnv* e, jclass c, jlong address) {
+    (void)e, (void)c, (void)address;
+    return NULL;
+}
+
 // Names that begin with '_', which JNI writes as "_1", one of them overloaded: "__1over__I" is a separator, "_1", "over",
 // and then the arguments. An array's argument begins with "_3".
 JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1plain(JNIEnv* e, jclass c, jint v) {

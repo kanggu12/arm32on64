@@ -29,6 +29,31 @@ public class Arm32JniTest {
         if (!ok) failures++;
     }
 
+    // The table of a nine-patch as Android keeps it, with 2 columns, 2 rows and a colour, at an address of this process.
+    static int[] ninePatch() {
+        try {
+            return readNinePatch();
+        } catch (ReflectiveOperationException e) {
+            // No Unsafe here: the check says so.
+            System.out.println(e);
+            return null;
+        }
+    }
+
+    static int[] readNinePatch() throws ReflectiveOperationException {
+        Class<?> c = Class.forName("sun.misc.Unsafe");
+        java.lang.reflect.Field f = c.getDeclaredField("theUnsafe");
+        f.setAccessible(true);
+        Object unsafe = f.get(null);
+        java.lang.reflect.Method putInt = c.getMethod("putInt", long.class, int.class);
+        long at = (Long) c.getMethod("allocateMemory", long.class).invoke(unsafe, 64L);
+        // The head: the counts in its second to fourth bytes, and nothing else that is read.
+        putInt.invoke(unsafe, at, 2 << 8 | 2 << 16 | 1 << 24);
+        int[] lists = {10, 20, 30, 40, -2};
+        for (int i = 0; i < lists.length; i++) putInt.invoke(unsafe, at + 32 + 4 * i, lists[i]);
+        return extractNativeChunkInfo20(at);
+    }
+
     // Implemented in the 32-bit library.
     static native int add(int a, int b);
     static native long mix(int a, long b, int c, double d, float e, long f, byte g, short h, char i, boolean j);
@@ -69,6 +94,7 @@ public class Arm32JniTest {
     static native int heapInUse();
     // Not registered: the VM finds these by their Java_ names.
     static native int byName(int v);
+    static native int[] extractNativeChunkInfo20(long address);
     static native int over(int v);
     static native int over(String s);
 
@@ -323,6 +349,7 @@ public class Arm32JniTest {
         check("native methods found by name, overloads included", byName(41) == 42 && over(21) == 42 && over("abc") == 3);
         check("native methods found by name beside one with a class this Android lacks",
               Arm32JniTestNewer._plain(40) == 43 && Arm32JniTestNewer._over(21) == 63 && Arm32JniTestNewer._over(new int[5]) == 5);
+        check("a nine-patch table read by its 64-bit address, as Qt does", Arrays.equals(ninePatch(), new int[] {2, 2, 1, 10, 20, 30, 40, -2}));
         prepareSignal();
         final int myTid = android.os.Process.myTid();
         final int[] result = new int[1];
