@@ -479,7 +479,11 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 			}
 		}
 	}
-	if info.TargetSDK < MinTargetSDK && s[core.KeyRaiseTarget] != "off" {
+	raise := info.TargetSDK < MinTargetSDK && s[core.KeyRaiseTarget] != "off"
+	if !raise && target > info.TargetSDK {
+		p.changes = append(p.changes, fmt.Sprintf("target SDK %d raised to %d with it, as it may not be lower", info.TargetSDK, target))
+	}
+	if raise {
 		if err := d.SetTargetSDK(MinTargetSDK); err != nil {
 			return 0, err
 		}

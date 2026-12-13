@@ -432,6 +432,10 @@ func TestRaiseTargetOff(t *testing.T) {
 	if res.Info.TargetSDK != 21 {
 		t.Fatalf("target %d", res.Info.TargetSDK)
 	}
+	// Off, and changed all the same: that is for the person to know.
+	if !slices.Contains(res.Changes, "target SDK 19 raised to 21 with it, as it may not be lower") {
+		t.Fatalf("changes %q", res.Changes)
+	}
 	es := entries(t, res.Output)
 	info, _ := axml.ReadInfo(content(t, es["AndroidManifest.xml"]))
 	if _, ok := info.MetaData[apk.TargetKey]; ok {
