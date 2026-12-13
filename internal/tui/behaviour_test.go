@@ -379,6 +379,33 @@ func underWay(t *testing.T, ctx context.Context, s *slowToStop) model {
 	return m
 }
 
+// breakingService is a service with a fault in it.
+type breakingService struct{ *testService }
+
+// Install runs into the fault.
+func (b breakingService) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	progress(core.Step{Name: "Reading", Done: 3, Total: 10})
+	panic("index out of range [3]")
+}
+
+// TestAFaultInThePackEndsThePackAlone holds that a fault in the work beside
+// the screen's loop ends as any failure does, on the page.
+func TestAFaultInThePackEndsThePackAlone(t *testing.T) {
+	m := press(start(breakingService{newTestService()}, 80, 24), strings.Fields(toSettings)...)
+	m.still = false
+	next, _ := m.Update(snapshotKey("p"))
+	m = next.(model)
+	// Its step, or its end at once; then its end.
+	for i := 0; i < 2 && m.wiz.step == wPacking; i++ {
+		next, _ = m.Update(m.wiz.run.wait()())
+		m = next.(model)
+	}
+	page := ansi.Strip(m.render())
+	if m.wiz.step != wDone || !strings.Contains(page, "Packing failed") || !strings.Contains(page, "index out of range [3]") {
+		t.Errorf("step %d:\n%s", m.wiz.step, page)
+	}
+}
+
 // TestQuittingWaitsForTheCleanUp holds quitting while a pack runs: the
 // screen says it is stopping, nothing can be started, and the program ends
 // only once the pack has deleted its files, or when that takes too long.

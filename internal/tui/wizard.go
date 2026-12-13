@@ -392,8 +392,16 @@ func (m model) startRun() (model, tea.Cmd) {
 		opts = core.PackOptions{Input: w.path, AsIs: true}
 	}
 	svc := m.svc
-	work := func() runDoneMsg {
+	work := func() (d runDoneMsg) {
 		defer close(r.over)
+		// The screen's own loop gives the terminal back when something in
+		// it breaks; the work runs beside it, where a break would end the
+		// program with the terminal left as it is. It ends the work alone.
+		defer func() {
+			if p := recover(); p != nil {
+				d = runDoneMsg{run: r, err: fmt.Errorf("arm32on64 itself went wrong here, not the app: %v", p)}
+			}
+		}()
 		if r.serial == "" {
 			res, err := svc.Pack(ctx, opts, r.record)
 			return runDoneMsg{run: r, res: core.InstallResult{Pack: res}, err: err}
