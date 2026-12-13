@@ -248,7 +248,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		return m, m.tickCmd()
 	case devicesMsg:
-		return m.gotDevices(msg), nil
+		return m.gotDevices(msg).retarget()
 	case folderMsg:
 		return m.gotFolder(msg), nil
 	case inspectMsg:

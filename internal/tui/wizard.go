@@ -63,6 +63,21 @@ func (m model) at() int {
 	return 0
 }
 
+// target is where the app goes: a device or only a file, or neither while
+// nothing is chosen. It holds the device itself, not its place in the
+// list: the list is read again while the wizard is open, and another
+// device may stand in that place then.
+type target struct {
+	dev  core.Device // the device, as last read
+	file bool        // only a file, for no device
+	// chosen is set once the person has chosen it. Until then it is a
+	// suggestion, and the devices read next may make a better one.
+	chosen bool
+}
+
+// none reports whether nothing is chosen or suggested yet.
+func (t target) none() bool { return !t.file && t.dev.Serial == "" }
+
 // wizard is the pack wizard's state.
 type wizard struct {
 	step wizStep
@@ -84,9 +99,8 @@ type wizard struct {
 	plan       core.PackPlan
 	planErr    error
 
-	// The device page: an index into the devices, or len(devices) to only
-	// pack.
-	pick int
+	// The device page: where the app goes.
+	to target
 
 	// The settings page.
 	settings core.Settings
@@ -114,38 +128,122 @@ func (m model) openWizard() (tea.Model, tea.Cmd) {
 	if dir == "" {
 		dir = m.fs.start()
 	}
-	m.wiz = wizard{step: wFile, dir: dir, settings: defaults(), pick: m.defaultPick()}
+	m.wiz = wizard{step: wFile, dir: dir, settings: defaults(), to: m.suggest()}
 	m.screen = scrWizard
 	return m, m.readFolder(dir, "")
 }
 
-// defaultPick is the device a new pack goes to: the one selected on the
-// home screen when it is ready, else the first that needs arm32on64, else
-// the first ready one, else only a file.
-func (m model) defaultPick() int {
-	if d, ok := m.device(); ok && ready(d) {
-		return m.dev
+// suggest is where a new pack goes unless the person chooses: the device
+// selected on the home screen when it is ready, else the first that needs
+// arm32on64, else the first ready one, else only a file. Before the devices
+// are read there is nothing to go by, and so no suggestion.
+func (m model) suggest() target {
+	if d, ok := m.device(); ok && m.canGo(target{dev: d}) {
+		return target{dev: d}
 	}
 	for _, ok := range []func(core.Device) bool{
-		func(d core.Device) bool { return ready(d) && !d.Supports32 },
-		ready,
+		func(d core.Device) bool { return !d.Supports32 },
+		func(core.Device) bool { return true },
 	} {
-		for i, d := range m.devices {
-			if ok(d) {
-				return i
+		for _, d := range m.targets() {
+			if d.dev.Serial != "" && ok(d.dev) && m.canGo(d) {
+				return d
 			}
 		}
 	}
-	return len(m.devices)
+	if f := (target{file: true}); m.loaded && m.canGo(f) {
+		return f
+	}
+	return target{}
 }
 
-// pickable reports whether the device page's choice i can be chosen: a
-// ready device, or only packing, where there is something to pack.
-func (m model) pickable(i int) bool {
-	if i == len(m.devices) {
+// targets are the device page's rows: each device, then only a file, which
+// is no choice for an app installed as it is.
+func (m model) targets() []target {
+	var out []target
+	for _, d := range m.devices {
+		out = append(out, target{dev: d})
+	}
+	if !m.asIs() {
+		out = append(out, target{file: true})
+	}
+	return out
+}
+
+// chosenRow is the device page's row of what is chosen, or -1.
+func (m model) chosenRow() int {
+	for i, t := range m.targets() {
+		if !m.wiz.to.none() && t.file == m.wiz.to.file && t.dev.Serial == m.wiz.to.dev.Serial {
+			return i
+		}
+	}
+	return -1
+}
+
+// canGo reports whether the app can go there now: a device that is
+// connected and ready, or only a file, where there is something to pack.
+func (m model) canGo(t target) bool {
+	if t.file {
 		return !m.asIs()
 	}
-	return i >= 0 && i < len(m.devices) && ready(m.devices[i])
+	d, ok := m.deviceBySerial(t.dev.Serial)
+	return ok && ready(d)
+}
+
+// moveChoice chooses the next row of the device page that can be chosen,
+// down or up from the chosen one.
+func (m model) moveChoice(by int) model {
+	rows, i := m.targets(), m.chosenRow()
+	if i < 0 && by < 0 {
+		// Nothing is chosen: up starts from the last row, as down does from
+		// the first.
+		i = len(rows)
+	}
+	for i += by; i >= 0 && i < len(rows); i += by {
+		if m.canGo(rows[i]) {
+			return m.choose(rows[i])
+		}
+	}
+	return m
+}
+
+// choose chooses where the app goes.
+func (m model) choose(t target) model {
+	m.wiz.to = t
+	m.wiz.to.chosen = true
+	return m
+}
+
+// retarget holds where the app goes to the devices just read. What was only
+// suggested is suggested anew; a chosen device that is gone or not ready any
+// more leaves nothing chosen, and the wizard on the device page, rather than
+// the app on another device.
+func (m model) retarget() (model, tea.Cmd) {
+	w := &m.wiz
+	open := m.screen == scrWizard || (m.screen == scrHelp && m.helpFrom == scrWizard)
+	// A pack under way and one that has ended keep the device they had.
+	if !open || w.step >= wPacking {
+		return m, nil
+	}
+	switch d, there := m.deviceBySerial(w.to.dev.Serial); {
+	case w.to.file && w.to.chosen:
+	case !w.to.chosen || w.step < wDevice && !ready(d):
+		w.to = m.suggest()
+	case ready(d):
+		w.to.dev = d
+	default:
+		why := " is not connected any more"
+		if there {
+			why = " is not ready any more"
+		}
+		m.toast = &toast{cat: catWarn, text: deviceName(w.to.dev) + why}
+		w.to, w.step, w.sheet = target{}, wDevice, nil
+	}
+	if w.step == wApp && !w.inspecting {
+		// The app page says what packing does for that device.
+		return m.replan()
+	}
+	return m, nil
 }
 
 // readFolder lists a folder; sel names the row to select once read.
@@ -224,8 +322,8 @@ func (m model) packOptions() core.PackOptions {
 	}
 	opts := core.PackOptions{Input: w.path, Settings: set}
 	// Only packing makes the phones' build, the service's own choice.
-	if w.pick < len(m.devices) {
-		opts.HostABI = m.devices[w.pick].PackABI
+	if !w.to.file {
+		opts.HostABI = w.to.dev.PackABI
 	}
 	return opts
 }
@@ -278,8 +376,8 @@ func (m model) startRun() (model, tea.Cmd) {
 	w := &m.wiz
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := &runState{cancel: cancel, started: m.now, wake: make(chan struct{}, 1), done: make(chan runDoneMsg, 1)}
-	if w.pick < len(m.devices) {
-		r.serial, r.device = m.devices[w.pick].Serial, deviceName(m.devices[w.pick])
+	if !w.to.file {
+		r.serial, r.device = w.to.dev.Serial, deviceName(w.to.dev)
 	}
 	// Every setting the page shows, so the packed app holds what was seen;
 	// a file installed as it is takes none.
@@ -402,41 +500,29 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			w.step = wDevice
-			// Only packing is no choice for a file installed as it is:
-			// the first ready device, if there is one.
-			for i := 0; !m.pickable(w.pick) && i < len(m.devices); i++ {
-				if m.pickable(i) {
-					w.pick = i
-				}
+			// Only a file is no choice for an app installed as it is.
+			if !m.canGo(w.to) {
+				w.to = m.suggest()
 			}
 		case "backspace", "left", "shift+tab":
 			w.step = wFile
 		}
 	case wDevice:
-		n := len(m.devices) + 1
 		switch key {
 		case "up":
-			for i := w.pick - 1; i >= 0; i-- {
-				if m.pickable(i) {
-					w.pick = i
-					break
-				}
-			}
+			return m.moveChoice(-1), nil
 		case "down":
-			for i := w.pick + 1; i < n; i++ {
-				if m.pickable(i) {
-					w.pick = i
-					break
-				}
-			}
+			return m.moveChoice(1), nil
 		case "enter":
-			switch {
-			case !m.pickable(w.pick):
-			case m.asIs():
-				return m.startRun()
-			default:
-				w.step = wSettings
+			if !m.canGo(w.to) {
+				return m, nil
 			}
+			// Going on chooses what was suggested.
+			m = m.choose(w.to)
+			if m.asIs() {
+				return m.startRun()
+			}
+			m.wiz.step = wSettings
 		case "backspace", "left", "shift+tab":
 			// The device chosen may change what packing does: ask again.
 			w.step = wApp
@@ -876,14 +962,14 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		}
 		keys := [][2]string{{"⏎", next}, {"↑↓", "Choose"}, back, closeKey}
 		// Nothing to go on with until a device is ready.
-		if !m.pickable(m.wiz.pick) {
+		if !m.canGo(m.wiz.to) {
 			keys = keys[2:]
 		}
 		return lines, keys, hits
 	case wSettings:
 		lines, hits := m.settingsPage(w, panel)
 		do := "Pack and install"
-		if m.wiz.pick >= len(m.devices) {
+		if m.wiz.to.file {
 			do = "Pack"
 		}
 		return lines, [][2]string{{"p", do}, {"⏎", "Change"}, {"←→↑↓", "Choose"}, back, closeKey}, hits
@@ -1145,10 +1231,10 @@ func (m model) devicePage(w int) ([]string, []hit) {
 			note = "  " + fg(t.muted).Render("Android "+d.Android)
 		}
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
-		lines = append(lines, fit(m.option(m.wiz.pick == i, ready(d), fit(deviceName(d), nameW), note, nameW), w))
+		lines = append(lines, fit(m.option(m.chosenRow() == i, ready(d), fit(deviceName(d), nameW), note, nameW), w))
 	}
 	if asIs {
-		if !m.pickable(m.wiz.pick) {
+		if !m.canGo(m.wiz.to) {
 			say := "Connect a device, then press r on the home screen"
 			if len(m.devices) > 0 {
 				lines = append(lines, "")
@@ -1162,7 +1248,7 @@ func (m model) devicePage(w int) ([]string, []hit) {
 		lines = append(lines, "")
 	}
 	hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: len(m.devices)})
-	lines = append(lines, fit(m.option(m.wiz.pick == len(m.devices), true, "Only pack it", "  "+fg(t.muted).Render("a file to install later"), nameW), w))
+	lines = append(lines, fit(m.option(m.wiz.to.file, true, "Only pack it", "  "+fg(t.muted).Render("a file to install later"), nameW), w))
 	return lines, hits
 }
 

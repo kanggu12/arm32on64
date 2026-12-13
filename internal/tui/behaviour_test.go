@@ -103,6 +103,87 @@ func TestOnlyPackingInstallsNothing(t *testing.T) {
 	}
 }
 
+// phones are ready phones that need arm32on64, by the names given.
+func phones(names ...string) []core.Device {
+	var out []core.Device
+	for _, n := range names {
+		out = append(out, core.Device{Serial: strings.ToUpper(n), State: "device", Model: n, Android: "17", SDK: 37,
+			ABIs: []string{"arm64-v8a"}, PackABI: "arm64-v8a"})
+	}
+	return out
+}
+
+// readsLater is a wizard taken as far as keys on the devices before, the
+// answer of a reading that began earlier coming only then, with the
+// devices after.
+func readsLater(s *testService, before, after []core.Device, keys ...string) model {
+	s.devices = before
+	m := start(s, 80, 24)
+	next, _ := m.Update(snapshotKey("r"))
+	m = press(next.(model), keys...)
+	s.devices = after
+	next, cmd := m.Update(m.loadDevices()())
+	return next.(model).settle(cmd)
+}
+
+// TestTheAppGoesWhereItWasSentTo holds the wizard to the device chosen while
+// the devices are read again under it: to that device wherever it stands in
+// the list, to a file when that was chosen, and nowhere else when the device
+// is gone, which the device page says.
+func TestTheAppGoesWhereItWasSentTo(t *testing.T) {
+	toSettings := []string{"p", "enter", "enter", "enter"}
+	// The second phone, then another is plugged in before it.
+	s := newTestService()
+	m := readsLater(s, phones("Alpha", "Beta"), phones("Aardvark", "Alpha", "Beta"), "p", "enter", "enter", "down", "enter")
+	if m = press(m, "p"); s.installedOn != "BETA" {
+		t.Errorf("Beta chosen, installed on %q", s.installedOn)
+	}
+	// Only a file, with more devices than before.
+	s = newTestService()
+	m = readsLater(s, phones("Alpha"), phones("Alpha", "Beta"), "p", "enter", "enter", "down", "enter")
+	if m = press(m, "p"); s.installedOn != "" || m.wiz.step != wDone || m.wiz.res.Pack.Output == "" {
+		t.Errorf("only a file chosen: installed on %q, step %d, file %q", s.installedOn, m.wiz.step, m.wiz.res.Pack.Output)
+	}
+	// The chosen phone is unplugged, or waits for debugging to be allowed
+	// again: back on the device page, nothing chosen until the person does.
+	locked := phones("Alpha", "Beta")
+	locked[0].State = "unauthorized"
+	for _, c := range []struct {
+		after []core.Device
+		say   string
+	}{{phones("Beta"), "Alpha is not connected any more"}, {locked, "Alpha is not ready any more"}} {
+		s = newTestService()
+		m = readsLater(s, phones("Alpha", "Beta"), c.after, toSettings...)
+		if page := ansi.Strip(m.render()); m.wiz.step != wDevice || !m.wiz.to.none() || !strings.Contains(page, c.say) || strings.Contains(page, "●") {
+			t.Errorf("%s: step %d, going to %+v:\n%s", c.say, m.wiz.step, m.wiz.to, page)
+		}
+		if m = press(m, "enter", "p"); s.installedOn != "" || m.wiz.step != wDevice {
+			t.Errorf("%s: then installed on %q, step %d", c.say, s.installedOn, m.wiz.step)
+		}
+		if m = press(m, "down", "enter", "p"); s.installedOn != "BETA" {
+			t.Errorf("%s: Beta chosen, installed on %q", c.say, s.installedOn)
+		}
+	}
+}
+
+// TestTheWizardWaitsForTheDevices holds a wizard opened before the devices
+// are read: nothing is suggested until they are, then the phone that needs
+// the app packed, and the plan is for that phone.
+func TestTheWizardWaitsForTheDevices(t *testing.T) {
+	s := newTestService()
+	withEmulator(s)
+	m := newModel(context.Background(), s, newMemFS(), true)
+	m.width, m.height, m.still, m.now = 80, 24, true, snapshotNow
+	m = press(m, "p", "enter")
+	if early := press(m, "enter", "enter", "p"); early.wiz.step != wDevice || s.packed.Input != "" {
+		t.Fatalf("before the devices are read ⏎ went to step %d, packed %q", early.wiz.step, s.packed.Input)
+	}
+	m = m.settle(m.loadDevices())
+	if m.wiz.to.dev.Serial != "emulator-5590" || !strings.Contains(ansi.Strip(m.render()), "a test build for x86_64") {
+		t.Errorf("after the devices are read, going to %+v:\n%s", m.wiz.to, ansi.Strip(m.render()))
+	}
+}
+
 // TestAnInstallShowsOnTheHomeScreen holds that after an install the home
 // screen lists the new app on its device.
 func TestAnInstallShowsOnTheHomeScreen(t *testing.T) {

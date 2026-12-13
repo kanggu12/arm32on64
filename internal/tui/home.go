@@ -602,11 +602,11 @@ func (m model) clicked(h hit) (tea.Model, tea.Cmd) {
 		}
 		m.wiz.sel = h.i
 	case "pick":
-		if m.wiz.pick == h.i {
+		if m.chosenRow() == h.i {
 			return m.wizardKey(enter)
 		}
-		if m.pickable(h.i) {
-			m.wiz.pick = h.i
+		if t := m.targets()[h.i]; m.canGo(t) {
+			return m.choose(t), nil
 		}
 	case "action":
 		if m.wiz.action == h.i {
