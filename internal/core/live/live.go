@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/apk"
+	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/pack"
@@ -276,6 +278,13 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: updated}
+	// An update leaves the permissions as the person has set them since.
+	if !updated {
+		if base, err := apk.OpenPart(res.APKs[0]); err == nil {
+			out.Storage = grantStorage(ctx, c, serial, base.Base().Info)
+			base.Close()
+		}
+	}
 	// After the install: the provider that takes them is part of the new app.
 	obbs, err := s.pushOBBs(ctx, c, serial, pkg, opts.Input, work, progress)
 	// The ones copied before a failure are still reported.
@@ -315,8 +324,33 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial, input 
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: core.PackResult{Info: info, Changes: []string{"installed as it is, without packing"}},
 		Serial: serial, Updated: updated}
+	if !updated {
+		out.Storage = grantStorage(ctx, c, serial, in.Base().Info)
+	}
 	out.OBBs, err = s.pushOBBs(ctx, c, serial, info.Package, input, work, progress)
 	return out, err
+}
+
+// grantStorage gives a packed app from before Android 6 the shared storage it asks for, and
+// reports whether it has it. Android gave it with the install, and such an app may unpack
+// its data there before anyone can answer a question. The bootstrap asks for the rest on
+// the app's first screen, and for this too where the device does not let adb give it.
+func grantStorage(ctx context.Context, c *adb.Client, serial string, info axml.Info) bool {
+	// Only an app whose target was raised from below 23 lost its permissions by it.
+	if made, err := strconv.Atoi(info.MetaData[apk.TargetKey]); err != nil || made >= 23 {
+		return false
+	}
+	const read, write = "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"
+	writes := slices.Contains(info.Permissions, write)
+	if !writes && !slices.Contains(info.Permissions, read) {
+		return false
+	}
+	// Android counts an app that writes there as one that reads there too.
+	given := c.Grant(ctx, serial, info.Package, read)
+	if writes {
+		given = c.Grant(ctx, serial, info.Package, write) && given
+	}
+	return given
 }
 
 // step reports progress when someone listens.

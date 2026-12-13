@@ -192,6 +192,9 @@ the file unchanged, for an app that needs no packing.`,
 			for _, ch := range res.Pack.Changes {
 				fmt.Fprintf(w, "  %s\n", ch)
 			}
+			if res.Storage {
+				fmt.Fprintf(w, "  %s\n", core.StorageGiven)
+			}
 			for _, o := range res.OBBs {
 				fmt.Fprintf(w, "  copied %s\n", o)
 			}

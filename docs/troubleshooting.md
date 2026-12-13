@@ -80,9 +80,12 @@ Messages say what happened and what to do next; this page has the longer story, 
    | `gl: ... is not available on this device` | the phone's GPU driver lacks that function |
    | `guest killed by signal` | the app's own code crashed; the lines before it say where |
 
-3. An app that checks its own signature closes by itself, often with a message of its own:
+3. An app made before Android 6 may close by itself when it has no storage access. `install` gives it, unless the phone
+   keeps that from adb, and a packed file installed in another way starts without. Allow it in the phone's settings,
+   under the app's permissions, and start the app again.
+4. An app that checks its own signature closes by itself, often with a message of its own:
    [signatures](compatibility.md#signatures).
-4. An app that hangs: `arm32on64 set com.example.game stats=on`, start it again, let it hang for half a minute, and
+5. An app that hangs: `arm32on64 set com.example.game stats=on`, start it again, let it hang for half a minute, and
    take the report. Its log then says where every thread stands.
 
 ## Motion is uneven, or the frame rate is low

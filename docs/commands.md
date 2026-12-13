@@ -159,7 +159,8 @@ $ arm32on64 inspect game.xapk --json
 
 `pack --json` gives the output file, the list of changes, what the packed file is, and whether a signing key was made
 for it; `pack --dry-run --json` gives the changes and the SDK levels; `install --json` adds the device, whether the app
-was updated and which expansion files were copied, and its `output` is empty unless `-o` kept a file.
+was updated, whether it was given the shared storage and which expansion files were copied, and its `output` is empty
+unless `-o` kept a file.
 
 `list`, `set`, `start`, `install` and `report` take the device as `-s` (`--serial`) `SERIAL`, else from
 `$ANDROID_SERIAL`, else the only one connected. Every command also takes `--runtime DIR`, a [runtime

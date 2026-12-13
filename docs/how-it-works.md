@@ -36,7 +36,8 @@ The app's Java code, resources and libraries are copied byte for byte; nothing i
 - **The manifest** gets the provider and the library flags, a minimum SDK of at least 21 (Android 5.0) and a target SDK
   of at least 24 ([why](settings.md#target-sdk)). A higher target changes how Android treats an old app. Where it was
   raised, the bootstrap makes `file://` links to other apps work again, and asks once, on the first screen, for the
-  permissions the app used to get at install.
+  permissions the app used to get at install. `install` gives a newly installed app the shared storage before that: an
+  old app may unpack its data there as it starts, ahead of any answer.
 
 A bundle keeps its splits. The base APK gets the manifest and the bootstrap, and the runtime goes into the first APK
 that has 32-bit libraries. Then every APK is signed again, with the v1, v2 and v3 schemes.

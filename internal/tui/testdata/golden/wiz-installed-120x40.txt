@@ -9,6 +9,7 @@
   ✓ Done          ✓ Minimum SDK 15 raised to 21 (the runtime needs Android 5)                                           
                   ✓ Target SDK 22 raised to 24, so that new Android installs it                                         
                   ✓ Signed with the key 1f3a5c7e9b2d4f60                                                                
+                  ✓ Storage access given, as Android gave an app this old with its install                              
                                                                                                                         
                   Files                                                                                                 
                   1 expansion file copied to the device                                                                 
@@ -16,7 +17,6 @@
                   ▌ ● Start the app                                                                                     
                     ○ Pack another app                                                                                  
                     ○ Back to devices                                                                                   
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

@@ -1,6 +1,8 @@
 package org.arm32on64.test.jni;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -45,6 +47,9 @@ public class MainActivity extends Activity {
         line(out, "obb: " + readObb());
         // What apps look at before they load 32-bit code of their own.
         line(out, "names armeabi-v7a: " + Arrays.asList(Build.SUPPORTED_ABIS).contains("armeabi-v7a"));
+        // Whether it has at its first start what it was given at install before Android 6.
+        line(out, "storage: " + (checkCallingOrSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED));
         line(out, "runs: " + countRun());
         TextView view = new TextView(this);
         view.setText(out);

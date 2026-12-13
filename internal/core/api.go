@@ -139,12 +139,18 @@ type PackPlan struct {
 	Changes   []string `json:"changes"`    // what Pack will do, a line for each of its Changes (Planned)
 }
 
+// StorageGiven is how an InstallResult with Storage says so to a person.
+const StorageGiven = "storage access given, as Android gave an app this old with its install"
+
 // InstallResult describes an install on a device.
 type InstallResult struct {
 	Pack    PackResult `json:"pack"`           // what was packed and installed
 	Serial  string     `json:"serial"`         // the device it went to
 	Updated bool       `json:"updated"`        // true when an earlier install was updated and its data kept
 	OBBs    []string   `json:"obbs,omitempty"` // expansion files copied to the device
+	// Storage is true when the app was given the shared storage with the install, as an app
+	// made before Android 6 expects to have it when it starts.
+	Storage bool `json:"storage"`
 }
 
 // InstalledApp is a packed app found on a device.

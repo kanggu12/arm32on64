@@ -284,7 +284,8 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 			RuntimeVersion: "0.1.0", Engine: pack.Info.Engine, Settings: core.Settings{}, Sources: map[string]string{},
 		})
 	}
-	return core.InstallResult{Pack: pack, Serial: serial, Updated: updated, OBBs: pack.Info.OBBs}, nil
+	// The sample apps that get packed are from before Android 6.
+	return core.InstallResult{Pack: pack, Serial: serial, Updated: updated, OBBs: pack.Info.OBBs, Storage: !updated && !opts.AsIs}, nil
 }
 
 // List returns the packed apps on a device, by label.

@@ -172,6 +172,7 @@ out=$("$bin" install "$apps/jni-test.apk" --set hud=on 2>&1)
 last=$out
 check "install jni-test" has "$out" "installed JNI Test 1.0 on $serial"
 check "install copies the expansion file" has "$out" "copied main.1.$jni.obb"
+check "install gives an old app its storage access" has "$out" "storage access given"
 
 # The app runs its 32-bit library through the runtime, and reads the expansion file.
 run_app $jni
@@ -180,7 +181,8 @@ check "jni-test's library is ARMv7" has "$log" "library: armv7-a"
 check "jni-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
 check "the runtime reads the packed setting" has "$log" "hud=on (file)"
 check "jni-test finds its ABI among the phone's" has "$log" "names armeabi-v7a: true"
-check "the packed app asks for the permission it had at install" has "$asked" "permissioncontroller"
+check "jni-test has its storage access at the first start" has "$log" "storage: true"
+check "the packed app asks for the other permission it had at install" has "$asked" "permissioncontroller"
 
 # set: kept in the app's data, read by the runtime at the next start, shown by list.
 out=$("$bin" set $jni framerate=30 stats=on 2>&1)

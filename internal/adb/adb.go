@@ -391,6 +391,18 @@ func (c *Client) Install(ctx context.Context, serial string, apks []string) erro
 	return nil
 }
 
+// Grant gives an installed app one permission, and reports whether the device did. Some
+// makers' Android keeps that from the shell, short of a setting of its own.
+func (c *Client) Grant(ctx context.Context, serial, pkg, permission string) bool {
+	// Both become part of a command line in the device's shell.
+	if CheckPackage(pkg) != nil || CheckPackage(permission) != nil {
+		return false
+	}
+	out, err := c.Shell(ctx, serial, "pm grant "+pkg+" "+permission)
+	// pm says nothing when it is done; old Android ends with 0 after an exception too.
+	return err == nil && strings.TrimSpace(out) == ""
+}
+
 // installFailures are the install errors a person can act on, and what to do.
 var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_UPDATE_INCOMPATIBLE", "the app is installed already, signed with another key: uninstall it first " +

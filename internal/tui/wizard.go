@@ -1510,7 +1510,11 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 			word = "Installed on " + wz.run.device
 		}
 		head = []string{bold(t.cat[catNative]).Render(fit("✓ "+word, w)), "", bold(t.ink).Render("What changed")}
-		for _, c := range wz.res.Pack.Changes {
+		changes := wz.res.Pack.Changes
+		if wz.res.Storage {
+			changes = append(slices.Clone(changes), core.StorageGiven)
+		}
+		for _, c := range changes {
 			for i, l := range wrap(capital(c), w-2) {
 				mark := fg(t.cat[catNative]).Render("✓") + " "
 				if i > 0 {
