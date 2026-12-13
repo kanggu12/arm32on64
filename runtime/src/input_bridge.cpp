@@ -189,8 +189,9 @@ std::uint64_t a_AInputQueue_preDispatchEvent(Thread& t) {
     Words w{t};
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
     const std::uint32_t h = w.u32();
-    const int r = AInputQueue_preDispatchEvent(queue, static_cast<AInputEvent*>(H(kInputEvent, h)));
+    const int r = AInputQueue_preDispatchEvent(queue, static_cast<AInputEvent*>(handles().part(HandleKind::kInputEvent, h)));
     if (r) handles().drop(HandleKind::kInputEvent, h);
+    else handles().join(HandleKind::kInputEvent, h);
     return static_cast<std::uint32_t>(r);
 }
 std::uint64_t a_AInputQueue_finishEvent(Thread& t) {
@@ -198,7 +199,7 @@ std::uint64_t a_AInputQueue_finishEvent(Thread& t) {
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
     const std::uint32_t h = w.u32();
     const auto handled = static_cast<int>(w.u32());
-    AInputQueue_finishEvent(queue, static_cast<AInputEvent*>(H(kInputEvent, h)), handled);
+    AInputQueue_finishEvent(queue, static_cast<AInputEvent*>(handles().part(HandleKind::kInputEvent, h)), handled);
     handles().drop(HandleKind::kInputEvent, h);
     return 0;
 }

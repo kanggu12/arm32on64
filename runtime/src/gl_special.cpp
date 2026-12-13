@@ -54,53 +54,6 @@ gaddr arena_strdup(const char* s) {
     return g;
 }
 
-std::uint32_t HandleTable::put(HandleKind kind, const void* p) {
-    if (!p) return 0;
-    std::lock_guard<std::mutex> l(lock_);
-    auto& ids = ids_[static_cast<std::size_t>(kind)];
-    auto it = ids.find(p);
-    if (it != ids.end()) return 0x70000000 | it->second;
-    std::uint32_t i;
-    if (!free_.empty()) {
-        i = free_.back();
-        free_.pop_back();
-        entries_[i] = Entry{p, kind};
-    } else {
-        i = static_cast<std::uint32_t>(entries_.size());
-        entries_.push_back(Entry{p, kind});
-    }
-    ids[p] = i;
-    return 0x70000000 | i;
-}
-
-void* HandleTable::get(HandleKind kind, std::uint32_t h) {
-    if (!h) return nullptr;
-    std::lock_guard<std::mutex> l(lock_);
-    std::uint32_t i = h & 0x0fffffff;
-    if ((h & 0xf0000000) != 0x70000000 || i >= entries_.size() || !entries_[i].p ||
-        (kind != HandleKind::kAny && entries_[i].kind != kind)) {
-        log("arm32: bad handle %#x", h);
-        return nullptr;
-    }
-    return const_cast<void*>(entries_[i].p);
-}
-
-void HandleTable::drop(HandleKind kind, std::uint32_t h) {
-    std::lock_guard<std::mutex> l(lock_);
-    std::uint32_t i = h & 0x0fffffff;
-    // Only a live handle of this kind: a stale or foreign one (a fence call handed the display)
-    // leaves the table alone.
-    if ((h & 0xf0000000) != 0x70000000 || i >= entries_.size() || !entries_[i].p || entries_[i].kind != kind) return;
-    ids_[static_cast<std::size_t>(kind)].erase(entries_[i].p);
-    entries_[i] = Entry{nullptr, HandleKind::kAny};
-    free_.push_back(i);
-}
-
-HandleTable& handles() {
-    static HandleTable table;
-    return table;
-}
-
 void* gl_proc(const char* name) {
     static void* gles = dlopen(kHostGles, RTLD_NOW | RTLD_LOCAL);
     static void* egl = dlopen(kHostEgl, RTLD_NOW | RTLD_LOCAL);
@@ -551,7 +504,7 @@ std::uint64_t gl_special_glDeleteSync(Thread& t) {
     Words w{t};
     std::uint32_t h = w.u32();
     // A handle of another kind (or a stale one) reaches neither the driver nor the table.
-    void* sync = handles().get(HandleKind::kGlSync, h);
+    void* sync = handles().part(HandleKind::kGlSync, h);
     if (fn && sync) fn(static_cast<GLsync>(sync));
     handles().drop(HandleKind::kGlSync, h);
     return 0;

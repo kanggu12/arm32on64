@@ -111,13 +111,13 @@ std::uint64_t a_AAssetDir_rewind(Thread& t) {
     AAssetDir_rewind(static_cast<AAssetDir*>(H(kAssetDir, w.u32())));
     return 0;
 }
-// The host's directory first, while the handle still finds it; then its name buffer, then the
-// handle. The copy goes before the handle: a dropped handle's number may be given to the next
-// object, which must not find this one's copy.
+// The host's directory, then its name buffer, then the handle (handles.h). The copy goes before the
+// handle: a dropped handle's number may be given to the next object, which must not find this
+// one's copy.
 std::uint64_t a_AAssetDir_close(Thread& t) {
     Words w{t};
     std::uint32_t h = w.u32();
-    AAssetDir_close(static_cast<AAssetDir*>(H(kAssetDir, h)));
+    AAssetDir_close(static_cast<AAssetDir*>(handles().part(HandleKind::kAssetDir, h)));
     forget_copy(h);
     handles().drop(HandleKind::kAssetDir, h);
     return 0;
@@ -126,7 +126,7 @@ std::uint64_t a_AAssetDir_close(Thread& t) {
 std::uint64_t a_AAsset_close(Thread& t) {
     Words w{t};
     std::uint32_t h = w.u32();
-    AAsset_close(static_cast<AAsset*>(H(kAsset, h)));
+    AAsset_close(static_cast<AAsset*>(handles().part(HandleKind::kAsset, h)));
     forget_copy(h);
     handles().drop(HandleKind::kAsset, h);
     return 0;
@@ -217,9 +217,7 @@ std::uint64_t a_AConfiguration_new(Thread&) { return PUT(kConfiguration, AConfig
 std::uint64_t a_AConfiguration_delete(Thread& t) {
     Words w{t};
     std::uint32_t h = w.u32();
-    // The host object first, while the handle still finds it; then the handle, free for the next
-    // object.
-    AConfiguration_delete(static_cast<AConfiguration*>(H(kConfiguration, h)));
+    AConfiguration_delete(static_cast<AConfiguration*>(handles().part(HandleKind::kConfiguration, h)));
     handles().drop(HandleKind::kConfiguration, h);
     return 0;
 }
@@ -435,7 +433,7 @@ std::uint64_t a_ASensorManager_destroyEventQueue(Thread& t) {
     auto* m = static_cast<ASensorManager*>(H(kSensorManager, w.u32()));
     std::uint32_t q = w.u32();
     // The handle goes whatever the host answers.
-    int r = ASensorManager_destroyEventQueue(m, static_cast<ASensorEventQueue*>(H(kSensorQueue, q)));
+    int r = ASensorManager_destroyEventQueue(m, static_cast<ASensorEventQueue*>(handles().part(HandleKind::kSensorQueue, q)));
     handles().drop(HandleKind::kSensorQueue, q);
     return static_cast<std::uint32_t>(r);
 }

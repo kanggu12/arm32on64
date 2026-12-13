@@ -39,6 +39,12 @@ void* srf(std::uint32_t h) { return handles().get(HandleKind::kEglSurface, h); }
 void* img(std::uint32_t h) { return handles().get(HandleKind::kEglImage, h); }
 void* syn(std::uint32_t h) { return handles().get(HandleKind::kEglSync, h); }
 std::uint32_t put(HandleKind kind, const void* p) { return handles().put(kind, p); }
+// After a call that destroys the object a handle was parted from (handles.h): the handle goes, unless the host refused.
+EGLBoolean freed(HandleKind kind, std::uint32_t h, EGLBoolean ok) {
+    if (ok) handles().drop(kind, h);
+    else handles().join(kind, h);
+    return ok;
+}
 
 // The host's EGL error, for tracing (the guest's own eglGetError comes through the bridge).
 EGLint host_error() {
@@ -187,14 +193,10 @@ std::uint64_t egl_DestroySurface(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     std::uint32_t s = w.u32();
-    void* surface = srf(s);
-    EGLBoolean ok = fn ? fn(d, surface) : EGL_FALSE;
-    if (ok) {
-        // A new surface at the same address starts its pacing over.
-        pacing_surface_destroyed(surface);
-        handles().drop(HandleKind::kEglSurface, s);
-    }
-    return ok;
+    void* surface = handles().part(HandleKind::kEglSurface, s);
+    // A new surface at the same address starts its pacing over, and there may be one as soon as this one is gone.
+    pacing_surface_destroyed(surface);
+    return freed(HandleKind::kEglSurface, s, fn ? fn(d, surface) : EGL_FALSE);
 }
 
 std::uint64_t egl_QuerySurface(Thread& t) {
@@ -265,9 +267,8 @@ std::uint64_t egl_DestroyContext(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     std::uint32_t c = w.u32();
-    EGLBoolean ok = fn ? fn(d, ctx(c)) : EGL_FALSE;
-    if (ok) handles().drop(HandleKind::kEglContext, c);
-    return ok;
+    void* context = handles().part(HandleKind::kEglContext, c);
+    return freed(HandleKind::kEglContext, c, fn ? fn(d, context) : EGL_FALSE);
 }
 
 std::uint64_t egl_MakeCurrent(Thread& t) {
@@ -394,9 +395,8 @@ std::uint64_t egl_DestroyImageKHR(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     std::uint32_t i = w.u32();
-    EGLBoolean ok = fn ? fn(d, img(i)) : EGL_FALSE;
-    if (ok) handles().drop(HandleKind::kEglImage, i);
-    return ok;
+    void* image = handles().part(HandleKind::kEglImage, i);
+    return freed(HandleKind::kEglImage, i, fn ? fn(d, image) : EGL_FALSE);
 }
 
 std::uint64_t egl_CreateSyncKHR(Thread& t) {
@@ -412,9 +412,8 @@ std::uint64_t egl_DestroySyncKHR(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     std::uint32_t s = w.u32();
-    EGLBoolean ok = fn ? fn(d, syn(s)) : EGL_FALSE;
-    if (ok) handles().drop(HandleKind::kEglSync, s);
-    return ok;
+    void* sync = handles().part(HandleKind::kEglSync, s);
+    return freed(HandleKind::kEglSync, s, fn ? fn(d, sync) : EGL_FALSE);
 }
 
 std::uint64_t egl_ClientWaitSyncKHR(Thread& t) {

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "guest.h"
+#include "handles.h"
 
 #include <array>
 #include <cstring>
@@ -48,39 +49,6 @@ gaddr guest_addr(const void* host);
 // Long-lived guest memory owned by the bridges: strings and tables handed to the guest.
 gaddr arena_alloc(std::size_t size);
 gaddr arena_strdup(const char* s);
-
-// The kinds of host object a guest handle can stand for. Each kind has handles of its own:
-// drivers hand out small integers for some objects (Android's EGL display is 1, and so is the
-// first fence of a driver that numbers its fences), and with one table keyed by value a fence
-// and the display shared a handle, so deleting the fence lost the display.
-enum class HandleKind : std::uint8_t {
-    kAny,  // get() only: whatever the handle stands for
-    kEglDisplay, kEglConfig, kEglContext, kEglSurface, kEglImage, kEglSync, kGlSync,
-    kWindow, kAssetManager, kAsset, kAssetDir, kConfiguration, kInputEvent, kInputQueue, kLooper,
-    kSensorManager, kSensor, kSensorQueue, kChoreographer, kAudioBuilder, kAudioStream,
-    kCount
-};
-
-// 32-bit handles for host pointers. The same pointer of a kind always gets the same handle; 0
-// stands for null. get() and drop() check the handle's kind: a handle of another kind is null to
-// get() and left alone by drop().
-class HandleTable {
-public:
-    std::uint32_t put(HandleKind kind, const void* p);
-    void* get(HandleKind kind, std::uint32_t h);
-    void drop(HandleKind kind, std::uint32_t h);
-
-private:
-    struct Entry {
-        const void* p;
-        HandleKind kind;
-    };
-    std::mutex lock_;
-    std::array<std::unordered_map<const void*, std::uint32_t>, static_cast<std::size_t>(HandleKind::kCount)> ids_;
-    std::vector<Entry> entries_{Entry{nullptr, HandleKind::kAny}};
-    std::vector<std::uint32_t> free_;
-};
-HandleTable& handles();
 
 // Host GL entry point by name; null if the host does not have it.
 void* gl_proc(const char* name);

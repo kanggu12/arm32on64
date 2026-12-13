@@ -243,8 +243,10 @@ std::uint64_t u_AAudioStreamBuilder_delete(Thread& t) {
         std::lock_guard<std::mutex> l(g_lock);
         g_builders.erase(b);
     }
+    handles().part(HandleKind::kAudioBuilder, h);
+    const aaudio_result_t r = fn(b);
     handles().drop(HandleKind::kAudioBuilder, h);
-    return static_cast<std::uint32_t>(fn(b));
+    return static_cast<std::uint32_t>(r);
 }
 
 // openStream(builder, AAudioStream**): the host opens it with callbacks of the runtime's, where the guest set any.
@@ -298,9 +300,9 @@ std::uint64_t u_AAudioStream_close(Thread& t) {
     FN(aaudio_result_t (*)(AAudioStream*), AAudioStream_close);
     Words w{t};
     std::uint32_t h = w.u32();
-    AAudioStream* stream = stream_of(h);
+    auto* stream = static_cast<AAudioStream*>(handles().part(HandleKind::kAudioStream, h));
     if (!fn || !stream) return static_cast<std::uint32_t>(AAUDIO_ERROR_NULL);
-    // Out of the table first: once it is closed, a stream another thread opens may get the same address.
+    // Out of this table first too: once it is closed, a stream another thread opens may get the same address.
     std::uintptr_t id = 0;
     {
         std::lock_guard<std::mutex> l(g_lock);
@@ -310,15 +312,15 @@ std::uint64_t u_AAudioStream_close(Thread& t) {
             g_stream_ids.erase(it);
         }
     }
-    handles().drop(HandleKind::kAudioStream, h);
     aaudio_result_t r = fn(stream);
     std::lock_guard<std::mutex> l(g_lock);
     if (r == AAUDIO_OK) {
+        handles().drop(HandleKind::kAudioStream, h);
         g_streams.erase(id);
     } else {
         // Refused, which happens to a close from the stream's own callback: it stays open, for the guest to close from
-        // another thread. The handle just dropped is the next one given out, so the guest's stays right.
-        handles().put(HandleKind::kAudioStream, stream);
+        // another thread.
+        handles().join(HandleKind::kAudioStream, h);
         if (id) g_stream_ids[stream] = id;
     }
     return static_cast<std::uint32_t>(r);

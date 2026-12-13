@@ -272,18 +272,24 @@ std::uint64_t obj_Destroy(Thread& t) {
     gaddr p = w.u32();
     auto self = host_of<SLObjectItf>(p);
     if (!self) return 0;
-    (*self)->Destroy(self);
-    // The object's proxy goes, and so do those of its interfaces (with their callback contexts):
-    // the memory they point into is free now, and may hold another object's interfaces soon.
-    std::lock_guard<std::mutex> l(g_proxies_lock);
-    for (auto it = g_proxies.begin(); it != g_proxies.end();) {
-        if (it->first == p || it->second.parent == self) {
-            for (Callback* cb : it->second.callbacks) delete cb;
-            g_proxy_of.erase(it->second.host);
-            it = g_proxies.erase(it);
-        } else {
-            ++it;
+    // The object's proxy goes, and so do those of its interfaces: once it is destroyed, the memory they point into may
+    // hold an object another thread makes, whose interfaces need proxies of their own. Those of this one still find it
+    // until then, for a callback that is running.
+    std::vector<gaddr> gone;
+    {
+        std::lock_guard<std::mutex> l(g_proxies_lock);
+        for (const auto& [proxy, about] : g_proxies) {
+            if (proxy != p && about.parent != self) continue;
+            gone.push_back(proxy);
+            g_proxy_of.erase(about.host);
         }
+    }
+    // Returns when no callback of its runs any more: their contexts can go.
+    (*self)->Destroy(self);
+    std::lock_guard<std::mutex> l(g_proxies_lock);
+    for (const gaddr proxy : gone) {
+        for (Callback* cb : g_proxies[proxy].callbacks) delete cb;
+        g_proxies.erase(proxy);
     }
     return 0;
 }
