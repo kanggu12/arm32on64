@@ -59,9 +59,13 @@ type model struct {
 	devices []core.Device
 	apps    map[string][]core.InstalledApp // packed apps, by serial
 	appsErr map[string]error               // a device's apps could not be read
-	dev     int                            // the selected device
-	app     int                            // the selected app on it
-	focus   int                            // 0: the devices; 1: their apps
+	// read numbers the readings of the devices. Two can be under way at once,
+	// and the one begun first may answer last: only the latest counts.
+	read int
+
+	dev   int // the selected device
+	app   int // the selected app on it
+	focus int // 0: the devices; 1: their apps
 	// was is the serial of the device selected before a reading that failed,
 	// to select it again once one works.
 	was string
@@ -92,6 +96,7 @@ var errStillRunning = errors.New("still running")
 type (
 	tickMsg    struct{}
 	devicesMsg struct {
+		read    int // which reading this answers
 		devs    []core.Device
 		apps    map[string][]core.InstalledApp
 		appsErr map[string]error
@@ -201,13 +206,13 @@ func (m model) animate() (model, tea.Cmd) {
 // loadDevices reads the devices and the packed apps on each that can be
 // read.
 func (m model) loadDevices() tea.Cmd {
-	ctx, svc := m.ctx, m.svc
+	ctx, svc, n := m.ctx, m.svc, m.read
 	return func() tea.Msg {
 		devs, err := svc.Devices(ctx)
 		if err != nil {
-			return devicesMsg{err: err}
+			return devicesMsg{read: n, err: err}
 		}
-		msg := devicesMsg{devs: devs, apps: map[string][]core.InstalledApp{}, appsErr: map[string]error{}}
+		msg := devicesMsg{read: n, devs: devs, apps: map[string][]core.InstalledApp{}, appsErr: map[string]error{}}
 		for _, d := range devs {
 			// Only a device adb may talk to has apps to list.
 			if d.State != "device" {
@@ -227,6 +232,7 @@ func (m model) loadDevices() tea.Cmd {
 // reload reads the devices again.
 func (m model) reload() (model, tea.Cmd) {
 	m.loading = true
+	m.read++
 	m, tick := m.animate()
 	return m, tea.Batch(m.loadDevices(), tick)
 }
@@ -255,6 +261,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		return m, m.tickCmd()
 	case devicesMsg:
+		if msg.read != m.read {
+			return m, nil
+		}
 		return m.gotDevices(msg).retarget()
 	case folderMsg:
 		return m.gotFolder(msg), nil

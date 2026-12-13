@@ -192,6 +192,27 @@ func TestTryingAgainNeedsTheDevice(t *testing.T) {
 	}
 }
 
+// TestTheLatestReadingOfTheDevicesCounts holds two readings under way at
+// once: what the one begun first answers is left out, whichever answers
+// last.
+func TestTheLatestReadingOfTheDevicesCounts(t *testing.T) {
+	s := newTestService()
+	s.devices = phones("Alpha")
+	m := start(s, 80, 24)
+	first := m.loadDevices()()
+	s.devices = phones("Alpha", "Beta")
+	next, _ := m.Update(snapshotKey("r"))
+	m = next.(model)
+	second := m.loadDevices()()
+	for _, msg := range []tea.Msg{first, second, first} {
+		next, _ = m.Update(msg)
+		m = next.(model)
+	}
+	if len(m.devices) != 2 || m.loading {
+		t.Errorf("after both answered: devices %+v, reading %v", m.devices, m.loading)
+	}
+}
+
 // TestTheWizardWaitsForTheDevices holds a wizard opened before the devices
 // are read: nothing is suggested until they are, then the phone that needs
 // the app packed, and the plan is for that phone.
