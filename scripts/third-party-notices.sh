@@ -1,6 +1,7 @@
 #!/bin/sh
-# Write docs/THIRD_PARTY_NOTICES.md: the license of every Go module compiled into the
-# arm32on64 command and of Go itself. The release archives carry it next to the
+# Write docs/THIRD_PARTY_NOTICES.md: every Go module compiled into the arm32on64 command
+# and Go itself, the parts of the runtime packing adds to apps, and the font of the logo
+# and the figures, with their licenses. The release archives carry it next to the
 # executable, with the runtime's own notices. Run it after changing dependencies:
 #
 #   make notices
@@ -50,15 +51,35 @@ kind() {
 # same wherever it is generated.
 gover=$(awk '$1 == "go" { print $2 }' go.mod)
 
+# The runtime's parts are C++ that CMake and the runtime's container fetch, so no tool here
+# can list them: the table below is written by hand, for this Dynarmic, system image and
+# NDK. When runtime/build.sh or ndk.sh takes another, the table has to be read again.
+built_for() {
+  grep -q "^$2=.*$3" "$1" || {
+    echo "$1 has another $2 than $3: check the runtime's table in $0 against it" >&2
+    exit 1
+  }
+}
+built_for runtime/build.sh dynarmic_commit a46601580d5512d324104f985b5f0209dc980ddc
+built_for runtime/build.sh image_url armeabi-v7a-23_r06.zip
+built_for runtime/ndk.sh ndk_url android-ndk-r25c-linux.zip
+
+# The lettering of the logo and the figures, with the font's license kept next to them.
+font_license=docs/assets/IBMPlexMono-OFL.txt
+
 out="$tmp/notices.md"
 {
   echo "# Third-party notices"
   echo
-  echo "arm32on64's own code is under the MIT License ([LICENSE](../LICENSE)). The arm32on64 command is built from the"
-  echo "Go modules and the Go standard library below; their licenses follow. The runtime built into the command, which"
-  echo "packing adds to an app, carries the licenses of its own parts: they go into every packed app as"
-  echo "\`assets/arm32on64/NOTICES.txt\`, and the release archives hold them in \`runtime-notices/\`."
-  echo "\`scripts/third-party-notices.sh\` writes this file from what the command is built from (\`make notices\`)."
+  echo "arm32on64's own code is under the MIT License ([LICENSE](../LICENSE)). A release also carries the work of others:"
+  echo
+  echo "- [the command](#the-command): the Go modules and the Go standard library it is built from"
+  echo "- [the runtime](#the-runtime): what it is built from, and the Android libraries it brings, which packing adds to apps"
+  echo "- [the logo and the figures](#the-logo-and-the-figures): the font they are drawn from"
+  echo
+  echo "\`scripts/third-party-notices.sh\` writes this file (\`make notices\`)."
+  echo
+  echo "## The command"
   echo
   echo "| Component | Version | License | Source |"
   echo "|:---|:---:|:---:|:---|"
@@ -69,18 +90,54 @@ out="$tmp/notices.md"
     echo "| \`$mod\` | $ver | $(kind "$file") | https://pkg.go.dev/$mod |"
   done <"$tmp/deps"
   echo "| Go standard library | $gover | $(kind "$(go env GOROOT)/LICENSE") | https://go.dev |"
+  echo
+  echo "Their licenses are at the end of this file."
+  echo
+  echo "## The runtime"
+  echo
+  echo "The texts of these licenses travel with the runtime: in \`runtime-notices/\` in a release's archives, and in"
+  echo "\`assets/arm32on64/\` in every packed app. Boost's and the NDK's libc++'s ask for no notice in a built program."
+  echo
+  # Printed as it stands: the versions are those of the commit and the files checked above.
+  cat <<'TABLE'
+| Component | Version | License | Source |
+|:---|:---:|:---:|:---|
+| Dynarmic, the translator, with the changes in `runtime/patches/dynarmic` | a466015 | 0BSD | https://github.com/azahar-emu/dynarmic |
+| fmt | 11.1.4 | MIT | https://github.com/fmtlib/fmt |
+| mcl | 0.1.14 | MIT | https://github.com/azahar-emu/mcl |
+| robin-map | 1.3.0 | MIT | https://github.com/Tessil/robin-map |
+| oaknut, in the runtime for phones | 2.0.2 | MIT | https://github.com/merryhime/oaknut |
+| xbyak, in the runtime for x86_64 emulators | 7.33.2 | BSD-3-Clause | https://github.com/herumi/xbyak |
+| zydis, the same | 4.0.0 | MIT | https://github.com/zyantific/zydis |
+| zycore, the same | 1.5.2 | MIT | https://github.com/zyantific/zycore-c |
+| Boost, headers only | 1.74 | BSL-1.0 | https://www.boost.org |
+| the NDK's libc++, linked into the runtime | r25c | Apache-2.0 WITH LLVM-exception | https://developer.android.com/ndk |
+| Android's 32-bit linker, libc, libm, libdl, libstdc++, libz and liblog, unchanged | 6.0 (API 23, r06) | Apache-2.0, BSD, MIT, ISC, Zlib | https://android.googlesource.com |
+| Android's 32-bit libc++, unchanged | 6.0 (API 23, r06) | NCSA or MIT | https://android.googlesource.com/platform/external/libcxx |
+TABLE
+  echo
+  echo "## The logo and the figures"
+  echo
+  echo "Their lettering is IBM Plex Mono 2.3 (OFL-1.1, https://github.com/IBM/plex), drawn as outlines: no file here"
+  echo "holds the font itself."
+  echo
+  echo '```text'
+  cat "$font_license"
+  echo '```'
+  echo
+  echo "## Licenses of the command's parts"
   while read -r mod ver; do
     dir=$(go list -m -f '{{.Dir}}' "$mod")
     file=$(license_file "$dir")
     echo
-    echo "## $mod $ver"
+    echo "### $mod $ver"
     echo
     echo '```text'
     cat "$file"
     echo '```'
   done <"$tmp/deps"
   echo
-  echo "## Go standard library"
+  echo "### Go standard library"
   echo
   echo '```text'
   cat "$(go env GOROOT)/LICENSE"

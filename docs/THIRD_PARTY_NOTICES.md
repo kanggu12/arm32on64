@@ -1,10 +1,14 @@
 # Third-party notices
 
-arm32on64's own code is under the MIT License ([LICENSE](../LICENSE)). The arm32on64 command is built from the
-Go modules and the Go standard library below; their licenses follow. The runtime built into the command, which
-packing adds to an app, carries the licenses of its own parts: they go into every packed app as
-`assets/arm32on64/NOTICES.txt`, and the release archives hold them in `runtime-notices/`.
-`scripts/third-party-notices.sh` writes this file from what the command is built from (`make notices`).
+arm32on64's own code is under the MIT License ([LICENSE](../LICENSE)). A release also carries the work of others:
+
+- [the command](#the-command): the Go modules and the Go standard library it is built from
+- [the runtime](#the-runtime): what it is built from, and the Android libraries it brings, which packing adds to apps
+- [the logo and the figures](#the-logo-and-the-figures): the font they are drawn from
+
+`scripts/third-party-notices.sh` writes this file (`make notices`).
+
+## The command
 
 | Component | Version | License | Source |
 |:---|:---:|:---:|:---|
@@ -32,7 +36,132 @@ packing adds to an app, carries the licenses of its own parts: they go into ever
 | `golang.org/x/term` | v0.49.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/term |
 | Go standard library | 1.26.12 | BSD-3-Clause | https://go.dev |
 
-## charm.land/bubbletea/v2 v2.1.1
+Their licenses are at the end of this file.
+
+## The runtime
+
+The texts of these licenses travel with the runtime: in `runtime-notices/` in a release's archives, and in
+`assets/arm32on64/` in every packed app. Boost's and the NDK's libc++'s ask for no notice in a built program.
+
+| Component | Version | License | Source |
+|:---|:---:|:---:|:---|
+| Dynarmic, the translator, with the changes in `runtime/patches/dynarmic` | a466015 | 0BSD | https://github.com/azahar-emu/dynarmic |
+| fmt | 11.1.4 | MIT | https://github.com/fmtlib/fmt |
+| mcl | 0.1.14 | MIT | https://github.com/azahar-emu/mcl |
+| robin-map | 1.3.0 | MIT | https://github.com/Tessil/robin-map |
+| oaknut, in the runtime for phones | 2.0.2 | MIT | https://github.com/merryhime/oaknut |
+| xbyak, in the runtime for x86_64 emulators | 7.33.2 | BSD-3-Clause | https://github.com/herumi/xbyak |
+| zydis, the same | 4.0.0 | MIT | https://github.com/zyantific/zydis |
+| zycore, the same | 1.5.2 | MIT | https://github.com/zyantific/zycore-c |
+| Boost, headers only | 1.74 | BSL-1.0 | https://www.boost.org |
+| the NDK's libc++, linked into the runtime | r25c | Apache-2.0 WITH LLVM-exception | https://developer.android.com/ndk |
+| Android's 32-bit linker, libc, libm, libdl, libstdc++, libz and liblog, unchanged | 6.0 (API 23, r06) | Apache-2.0, BSD, MIT, ISC, Zlib | https://android.googlesource.com |
+| Android's 32-bit libc++, unchanged | 6.0 (API 23, r06) | NCSA or MIT | https://android.googlesource.com/platform/external/libcxx |
+
+## The logo and the figures
+
+Their lettering is IBM Plex Mono 2.3 (OFL-1.1, https://github.com/IBM/plex), drawn as outlines: no file here
+holds the font itself.
+
+```text
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+## Licenses of the command's parts
+
+### charm.land/bubbletea/v2 v2.1.1
 
 ```text
 MIT License
@@ -58,7 +187,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## charm.land/lipgloss/v2 v2.0.6
+### charm.land/lipgloss/v2 v2.0.6
 
 ```text
 MIT License
@@ -84,7 +213,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/charmbracelet/colorprofile v0.4.3
+### github.com/charmbracelet/colorprofile v0.4.3
 
 ```text
 MIT License
@@ -110,7 +239,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
+### github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
 
 ```text
 MIT License
@@ -136,7 +265,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/charmbracelet/x/ansi v0.11.9
+### github.com/charmbracelet/x/ansi v0.11.9
 
 ```text
 MIT License
@@ -162,7 +291,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/charmbracelet/x/term v0.2.2
+### github.com/charmbracelet/x/term v0.2.2
 
 ```text
 MIT License
@@ -188,7 +317,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/charmbracelet/x/termios v0.1.1
+### github.com/charmbracelet/x/termios v0.1.1
 
 ```text
 MIT License
@@ -214,7 +343,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/charmbracelet/x/windows v0.2.2
+### github.com/charmbracelet/x/windows v0.2.2
 
 ```text
 MIT License
@@ -240,7 +369,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/clipperhouse/displaywidth v0.11.0
+### github.com/clipperhouse/displaywidth v0.11.0
 
 ```text
 MIT License
@@ -266,7 +395,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/clipperhouse/uax29/v2 v2.7.0
+### github.com/clipperhouse/uax29/v2 v2.7.0
 
 ```text
 MIT License
@@ -292,7 +421,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/inconshreveable/mousetrap v1.1.0
+### github.com/inconshreveable/mousetrap v1.1.0
 
 ```text
                                  Apache License
@@ -498,7 +627,7 @@ SOFTWARE.
    limitations under the License.
 ```
 
-## github.com/lucasb-eyer/go-colorful v1.4.1
+### github.com/lucasb-eyer/go-colorful v1.4.1
 
 ```text
 Copyright (c) 2013 Lucas Beyer
@@ -510,7 +639,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## github.com/mattn/go-runewidth v0.0.30
+### github.com/mattn/go-runewidth v0.0.30
 
 ```text
 The MIT License (MIT)
@@ -536,7 +665,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/muesli/cancelreader v0.2.2
+### github.com/muesli/cancelreader v0.2.2
 
 ```text
 MIT License
@@ -562,7 +691,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/rivo/uniseg v0.4.7
+### github.com/rivo/uniseg v0.4.7
 
 ```text
 MIT License
@@ -588,7 +717,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## github.com/spf13/cobra v1.10.2
+### github.com/spf13/cobra v1.10.2
 
 ```text
                                 Apache License
@@ -767,7 +896,7 @@ SOFTWARE.
       of your accepting any such warranty or additional liability.
 ```
 
-## github.com/spf13/pflag v1.0.9
+### github.com/spf13/pflag v1.0.9
 
 ```text
 Copyright (c) 2012 Alex Ogier. All rights reserved.
@@ -800,7 +929,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## github.com/xo/terminfo v1.0.0
+### github.com/xo/terminfo v1.0.0
 
 ```text
 The MIT License (MIT)
@@ -826,7 +955,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## golang.org/x/image v0.49.0
+### golang.org/x/image v0.49.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -858,7 +987,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## golang.org/x/sync v0.22.0
+### golang.org/x/sync v0.22.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -890,7 +1019,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## golang.org/x/sys v0.51.0
+### golang.org/x/sys v0.51.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -922,7 +1051,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## golang.org/x/term v0.49.0
+### golang.org/x/term v0.49.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -954,7 +1083,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Go standard library
+### Go standard library
 
 ```text
 Copyright 2009 The Go Authors.
