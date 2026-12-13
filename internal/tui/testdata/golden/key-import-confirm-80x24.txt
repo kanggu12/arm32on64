@@ -11,7 +11,7 @@
         │  ? Replace the signing key?                                  │        
         │                                                              │        
         │    The key 3f9a … a1e3 is replaced by the one in             │        
-        │    arm32on64-signing-key.json.                               │        
+        │    arm32on64-signing-key.json and kept beside it.            │        
         │                                                              │        
         └──────────────────────────────────────────────────────────────┘        
                                                                                 

@@ -805,6 +805,21 @@ func firstMsg(cmd tea.Cmd) tea.Msg {
 	return msg
 }
 
+// TestImportAsksOverAKeyThatCannotBeRead holds that a key file that is there
+// but cannot be read is not replaced without a question, as a good one is
+// not.
+func TestImportAsksOverAKeyThatCannotBeRead(t *testing.T) {
+	s := newTestService()
+	s.Fail["KeyInfo"] = "the key's file is damaged"
+	m := press(start(s, 80, 24), "k", "i", "type:~/arm32on64-signing-key.json", "tab", "type:secret-words", "enter")
+	if s.imported || m.dlg == nil || m.dlg.title != "Replace the signing key?" || !strings.Contains(m.dlg.text[0], "cannot be read") {
+		t.Fatalf("imported: %v, box %+v", s.imported, m.dlg)
+	}
+	if press(m, "enter"); !s.imported {
+		t.Error("Replace did not import the key")
+	}
+}
+
 // TestFailuresNameTheirPart holds that the done page says which part of the
 // work failed: the pack, the install, or the expansion files after it.
 func TestFailuresNameTheirPart(t *testing.T) {

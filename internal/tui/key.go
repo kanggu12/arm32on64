@@ -117,12 +117,18 @@ func (m model) importBox() *dialog {
 					return keyDoneMsg{path: path, err: kk.ImportKey(ctx, path, pass)}
 				}, tick)
 			}
-			if !m.key.info.Exists {
+			old := "The key " + shortPrint(m.key.info.Fingerprint)
+			switch {
+			case m.key.err != nil:
+				// Something is there, if only a damaged file: no less to ask
+				// about, and it may be possible to mend.
+				old = "The key there is now, which cannot be read,"
+			case !m.key.info.Exists:
 				return doImport(m)
 			}
 			// A key is there: say which is replaced by which, and ask.
 			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Replace the signing key?",
-				text: []string{"The key " + shortPrint(m.key.info.Fingerprint) + " is replaced by the one in " + paths.base(path) + "."},
+				text: []string{old + " is replaced by the one in " + paths.base(path) + " and kept beside it."},
 				yes:  "Replace", ok: doImport}
 			return m, nil
 		}}
