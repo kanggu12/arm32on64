@@ -277,6 +277,10 @@ struct Process {
     // mapping, name_hook turns a host file name back into the one the guest knows.
     std::function<std::string(const std::string&)> path_hook;
     std::function<std::string(const std::string&)> name_hook;
+    // The host file whose contents the guest gets when it reads or looks at the one host_path gives: another where a file
+    // only stands for a 32-bit one (content_hook; a symbolic link itself with follow false).
+    std::string host_contents(const std::string& guest_path, bool follow = true) const;
+    std::function<std::string(const std::string&, bool follow)> content_hook;
     std::string guest_name(const std::string& host) const { return name_hook ? name_hook(host) : host; }
 
     // Sends signal sig to guest thread tid (or, with tid 0, to any thread that does not block

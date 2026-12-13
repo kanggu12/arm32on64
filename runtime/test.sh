@@ -167,6 +167,9 @@ if [ "$mode" = adb ]; then
     $adb push -q "$out/guest/libarm32g-libjnitest.so" "$app/"
     $adb push -q "$out/guest/libplugin.so" "$app/libarm32g-libplugin.so"
     $adb push -q "$out/guest/jnitest.dex" "$app/test.dex"
+    # A proxy as the packer writes it, with its library's name at the end.
+    $adb push -q "$out/guest/libplugin.so" "$app/libarm32g-libcopied.so"
+    $adb shell "{ cat $app/libjnitest.so; printf '\narm32on64 proxy for libcopied.so'; } > $app/libcopied.so"
     # A settings file as a packer writes one, with a comment and spaces around a value.
     $adb shell "printf 'stats=on\n# a comment\n unityfps = auto \n' > $app/libarm32on64-settings.so"
     # Android 11 and later keep the shell user out of other apps' data folders: there the report folder can be made

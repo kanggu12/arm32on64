@@ -10,8 +10,8 @@ struct ANativeActivity;
 extern "C" jint arm32_proxy_onload(JavaVM* vm, const char* self_path);
 extern "C" void arm32_proxy_native_activity(ANativeActivity* activity, void* saved, std::size_t saved_size, const char* self_path);
 
-// The path this copy of the proxy was loaded from: each 32-bit library has a copy under its own name, and the name says
-// which 32-bit library to load.
+// The path this copy of the proxy was loaded from: each 32-bit library has a copy under its own name, which the packer
+// also writes at its end, and that says which 32-bit library to load.
 static const char* self_path(const void* symbol) {
     Dl_info info{};
     dladdr(symbol, &info);

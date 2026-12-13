@@ -1,6 +1,7 @@
 // The 32-bit side of Arm32JniTest: native methods registered from JNI_OnLoad, and a few the
 // VM finds by name.
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <malloc.h>
 #include <math.h>
@@ -13,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -282,6 +284,34 @@ static jint local_symbols(JNIEnv* e, jclass c, jstring plugin) {
     return bound() ? 0 : 1;
 }
 
+// What a library's file is to 32-bit code, at `path`: 1 when reading it finds a 32-bit library, with the size that stat
+// tells, 0 when it finds a 64-bit one, -1 on any error. With `remove` the file is deleted after.
+static jint library_file(JNIEnv* e, jclass c, jstring where, jboolean remove_it) {
+    (void)c;
+    const char* path = (*e)->GetStringUTFChars(e, where, NULL);
+    unsigned char ident[5] = "";
+    struct stat by_name, opened;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    jint r = -1;
+    if (fd >= 0 && read(fd, ident, sizeof ident) == sizeof ident && memcmp(ident, "\177ELF", 4) == 0 && fstat(fd, &opened) == 0 &&
+        stat(path, &by_name) == 0 && by_name.st_size == opened.st_size && access(path, R_OK) == 0) r = ident[4] == 1;
+    if (fd >= 0) close(fd);
+    if (remove_it && unlink(path) != 0) r = -1;
+    (*e)->ReleaseStringUTFChars(e, where, path);
+    return r;
+}
+
+// Whether `path` is a symbolic link to 32-bit code too: lstat and readlink look at the link itself.
+static jboolean is_link(JNIEnv* e, jclass c, jstring where) {
+    (void)c;
+    const char* path = (*e)->GetStringUTFChars(e, where, NULL);
+    struct stat st;
+    char target[512];
+    jboolean r = lstat(path, &st) == 0 && S_ISLNK(st.st_mode) && readlink(path, target, sizeof target) > 0;
+    (*e)->ReleaseStringUTFChars(e, where, path);
+    return r;
+}
+
 // The value of a new local reference (it grows with the number the thread holds), then a local
 // frame pushed and left open.
 static jint frame_probe(JNIEnv* e, jclass c) {
@@ -401,6 +431,8 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"signalPrepared", "(I)I", (void*)signal_prepared},
         {"stackCheck", "()I", (void*)stack_check},
         {"localSymbols", "(Ljava/lang/String;)I", (void*)local_symbols},
+        {"libraryFile", "(Ljava/lang/String;Z)I", (void*)library_file},
+        {"isLink", "(Ljava/lang/String;)Z", (void*)is_link},
         {"frameProbe", "()I", (void*)frame_probe},
         {"fillFloats", "(Ljava/nio/FloatBuffer;F)V", (void*)fill_floats},
         {"keepBuffer", "(ILjava/nio/ByteBuffer;)V", (void*)keep_buffer},

@@ -1073,6 +1073,12 @@ std::string Process::host_path(const std::string& given) const {
     return path;
 }
 
+std::string Process::host_contents(const std::string& given, bool follow) const {
+    const std::string host = host_path(given);
+    // Only by its full name: one that counts from a folder is looked up there by the host.
+    return content_hook && !host.empty() && host[0] == '/' ? content_hook(host, follow) : host;
+}
+
 // The address a guest Unix socket binds or connects to, with its file name where host_path puts the guest's files (the
 // sysroot's own sockets this way); other addresses, abstract names and names
 // host_path leaves alone come back as they are. `len` is the address length, changed with the name.
@@ -1137,6 +1143,13 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         std::string s;
         if (!guest_str(p, g, s)) return false;
         host = p.host_path(s);
+        return true;
+    };
+    // The same for a call that only looks at the file or reads it, not one that makes, changes, moves or removes it.
+    auto contents_arg = [&](gaddr g, std::string& host, bool follow = true) -> bool {
+        std::string s;
+        if (!guest_str(p, g, s)) return false;
+        host = p.host_contents(s, follow);
         return true;
     };
     auto dirfd = [](std::uint32_t fd) { return static_cast<int>(fd); };
@@ -1227,7 +1240,9 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         }
         // The time zones, in the format of the guest's time.
         if (single_slashes(guest) == kGuestTzdata && !made_tzdata(p).empty()) return res(text_fd(made_tzdata(p), hflags));
-        return res(openat(dfd, p.host_path(guest).c_str(), hflags, mode));
+        const bool reads = (hflags & (O_ACCMODE | O_CREAT | O_TRUNC)) == O_RDONLY;
+        const std::string host = reads ? p.host_contents(guest, !(hflags & O_NOFOLLOW)) : p.host_path(guest);
+        return res(openat(dfd, host.c_str(), hflags, mode));
     }
     case 6:  // close
         return res(close(static_cast<int>(a0)));
@@ -1271,7 +1286,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 195:    // stat64: struct stat64
     case 196: {  // lstat64
         std::string hp;
-        if (!path_arg(a0, hp)) return err(EFAULT);
+        if (!contents_arg(a0, hp, nr == 106 || nr == 195)) return err(EFAULT);
         struct stat st {};
         int rc = (nr == 107 || nr == 196) ? lstat(hp.c_str(), &st) : stat(hp.c_str(), &st);
         if (rc < 0) return err(errno);
@@ -1292,7 +1307,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     }
     case 327: {  // fstatat64
         std::string hp;
-        if (!path_arg(a1, hp)) return err(EFAULT);
+        if (!contents_arg(a1, hp, !(a3 & AT_SYMLINK_NOFOLLOW))) return err(EFAULT);
         struct stat st {};
         if (fstatat(dirfd(a0), hp.c_str(), &st, static_cast<int>(a3)) < 0) return err(errno);
         property_owner(st);
@@ -1319,7 +1334,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 33:     // access
     case 334: {  // faccessat
         std::string hp;
-        if (!path_arg(nr == 33 ? a0 : a1, hp)) return err(EFAULT);
+        if (!contents_arg(nr == 33 ? a0 : a1, hp)) return err(EFAULT);
         return nr == 33 ? res(access(hp.c_str(), static_cast<int>(a1)))
                         : res(faccessat(dirfd(a0), hp.c_str(), static_cast<int>(a2), 0));
     }
@@ -1335,8 +1350,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             target = p.exe_path;
         } else {
             char tmp[PATH_MAX];
-            ssize_t n = nr == 85 ? readlink(p.host_path(guest).c_str(), tmp, sizeof tmp)
-                                 : readlinkat(dirfd(a0), p.host_path(guest).c_str(), tmp, sizeof tmp);
+            const std::string host = p.host_contents(guest, false);
+            ssize_t n = nr == 85 ? readlink(host.c_str(), tmp, sizeof tmp) : readlinkat(dirfd(a0), host.c_str(), tmp, sizeof tmp);
             if (n < 0) return err(errno);
             target.assign(tmp, static_cast<std::size_t>(n));
             // A sysroot file reads as its /system path, as the guest named it.

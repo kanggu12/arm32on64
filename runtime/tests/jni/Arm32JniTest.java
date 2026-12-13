@@ -57,6 +57,8 @@ public class Arm32JniTest {
     static native int signalPrepared(int tid);
     static native int stackCheck();
     static native int localSymbols(String plugin);
+    static native int libraryFile(String path, boolean remove);
+    static native boolean isLink(String path);
     static native int frameProbe();
     static native void fillFloats(FloatBuffer b, float v);
     static native float swapAtPosition(FloatBuffer b, float v);
@@ -215,7 +217,7 @@ public class Arm32JniTest {
         return got[0];
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws java.io.IOException {
         System.load(args[0] + "/libarm32.so");
         System.load(args[0] + "/libjnitest.so");
         if (args.length > 1 && args[1].equals("hud")) {
@@ -297,6 +299,22 @@ public class Arm32JniTest {
         // System.loadLibrary's libraries out of other libraries' symbol lookups).
         int l = localSymbols(args[0] + "/libplugin.so");
         check("a later library does not bind to this library's symbols (" + l + ")", l == 1);
+        // A library that the app copies to a folder of its own under another name, as Qt does with its plugins: Java loads
+        // the copy, and to 32-bit code it is the 32-bit library, until it is deleted.
+        String folder = args[0] + "/plugins-" + android.os.Process.myPid();
+        java.nio.file.Path own = java.nio.file.Paths.get(folder, "libown.so"), link = java.nio.file.Paths.get(folder, "liblink.so");
+        java.nio.file.Files.createDirectories(own.getParent());
+        java.nio.file.Files.copy(java.nio.file.Paths.get(args[0], "libcopied.so"), own);
+        java.nio.file.Files.createSymbolicLink(link, java.nio.file.Paths.get(args[0], "libcopied.so"));
+        System.load(own.toString());
+        check("a copied library is the 32-bit one to 32-bit code", localSymbols(own.toString()) == 1
+                && libraryFile(own.toString(), false) == 1 && !isLink(own.toString()));
+        check("so is one behind a link", isLink(link.toString()) && localSymbols(link.toString()) == 1
+                && libraryFile(link.toString(), true) == 1);
+        check("deleting a copy deletes the copy", libraryFile(own.toString(), true) == 1
+                && !java.nio.file.Files.exists(own) && new java.io.File(args[0], "libarm32g-libcopied.so").exists()
+                && new java.io.File(args[0], "libcopied.so").exists());
+        java.nio.file.Files.delete(own.getParent());
         // A native method that returns with a local frame still pushed: the VM ends the frame
         // with the call, and the next call starts with the same local references as the first.
         int f1 = frameProbe(), f2 = frameProbe(), f3 = frameProbe();

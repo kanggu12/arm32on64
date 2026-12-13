@@ -7,7 +7,7 @@
 // matches lib/arm64-v8a, which packing fills with:
 //
 //	libarm32.so                    the runtime
-//	<name>                         for each 32-bit library: a proxy that loads it in the runtime
+//	<name>                         for each 32-bit library: a proxy that loads it in the runtime, with the name at its end
 //	libarm32g-<name>               the 32-bit library itself
 //	libarm32s-<name>               the 32-bit guest system: linker, C library, agent
 //	libarm32on64-settings.so       the runtime's settings for this app
@@ -52,6 +52,12 @@ const (
 	guestPrefix  = "libarm32g-" // a 32-bit library of the app
 	systemPrefix = "libarm32s-" // a file of the 32-bit guest system
 )
+
+// proxyMark comes after the proxy's own bytes, where no linker looks, and before the name of
+// the library it stands for. An app may copy its libraries to another folder under other
+// names, as Qt's do with their plugins: the runtime reads here which one a copy is
+// (runtime/src/app.cpp has the same words).
+const proxyMark = "\narm32on64 proxy for "
 
 // Options says what to pack and how.
 type Options struct {
@@ -597,7 +603,7 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 			continue
 		}
 		libs++
-		if err := w.Add(hostDir+lib, files.proxy, zipx.Deflate); err != nil {
+		if err := w.Add(hostDir+lib, slices.Concat(files.proxy, []byte(proxyMark+lib)), zipx.Deflate); err != nil {
 			return 0, err
 		}
 		if err := w.Copy(g, hostDir+guestPrefix+lib); err != nil {

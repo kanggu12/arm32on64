@@ -6,8 +6,10 @@
 // In their place under their own names are proxy libraries: Java loads a proxy, whose
 // JNI_OnLoad starts the guest once, loads the 32-bit library of the same name in it and runs
 // that library's JNI_OnLoad; Android's NativeActivity opens one and calls its
-// ANativeActivity_onCreate, which does the same with the 32-bit library's. The settings the app
-// was packed with are libarm32on64-settings.so beside them (settings.h).
+// ANativeActivity_onCreate, which does the same with the 32-bit library's. Each proxy ends in the
+// name of the library it stands for, so that a copy under another name or in another folder, as
+// Qt's apps make of their plugins, still stands for it. The settings the app was packed with are
+// libarm32on64-settings.so beside them (settings.h).
 #include "gl_bridge.h"
 #include "hud.h"
 #include "jni_bridge.h"
@@ -15,9 +17,14 @@
 #include "settings.h"
 #include "unity.h"
 
+#include <algorithm>
 #include <android/native_activity.h>
+#include <climits>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <mutex>
+#include <string_view>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace arm32 {
@@ -47,6 +54,41 @@ std::string app_path(const std::string& path) {
     return path;
 }
 
+// What a proxy ends in, before the name: after the library itself, where no linker looks. The packer writes it
+// (internal/pack).
+constexpr std::string_view kProxyMark = "\narm32on64 proxy for ";
+
+// The name of the 32-bit library that the file at `path` stands for; empty when it is no proxy, or one without a name.
+// A symbolic link is followed only with follow.
+std::string stands_for(const std::string& path, bool follow) {
+    // Not waiting, should the name be a pipe's.
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | (follow ? 0 : O_NOFOLLOW));
+    if (fd < 0) return "";
+    // The mark and the longest name a file can have.
+    char end[kProxyMark.size() + NAME_MAX];
+    struct stat st {};
+    ssize_t n = 0;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) n = pread(fd, end, sizeof end, std::max<off_t>(0, st.st_size - static_cast<off_t>(sizeof end)));
+    close(fd);
+    if (n <= 0) return "";
+    const std::string_view text(end, static_cast<std::size_t>(n));
+    const std::size_t at = text.rfind(kProxyMark);
+    if (at == std::string_view::npos) return "";
+    const std::string_view name = text.substr(at + kProxyMark.size());
+    return name.find('/') == std::string_view::npos ? std::string(name) : "";
+}
+
+// The 32-bit library instead of a proxy for it, wherever that is: in a folder of the app's, or in the library folder by
+// its other name (/data/data/<package>/lib). Other files are themselves.
+std::string app_contents(const std::string& host, bool follow) {
+    // Only what is named as a library, so that every other file is opened but once; the runtime's own are known.
+    if (host.find(".so", host.rfind('/') + 1) == std::string::npos || host.rfind(g_dir + "/libarm32", 0) == 0) return host;
+    const std::string name = stands_for(host, follow);
+    if (name.empty()) return host;
+    const std::string guest = g_dir + "/libarm32g-" + name;
+    return exists(guest) ? guest : host;
+}
+
 // The names those files have for the guest (in /proc/self/maps and readlink).
 std::string app_name(const std::string& host) {
     std::string g = g_dir + "/libarm32g-", s = g_dir + "/libarm32s-";
@@ -55,10 +97,13 @@ std::string app_name(const std::string& host) {
     return host;
 }
 
-// Starts the runtime once, from the first proxy called (`self` its path): settings, the guest, the bridges. True when
-// the guest runs.
-bool start(JavaVM* vm, const std::string& self) {
+// Starts the runtime once, from the first proxy called: settings, the guest, the bridges. True when the guest runs.
+bool start(JavaVM* vm) {
     std::call_once(g_start_once, [&] {
+        // The runtime is always in the app's library folder; the proxy may be a copy somewhere else.
+        Dl_info here{};
+        dladdr(reinterpret_cast<const void*>(&app_path), &here);
+        const std::string self = here.dli_fname ? here.dli_fname : "";
         g_dir = self.substr(0, self.rfind('/'));
         // The session's file in the app's report folder first, so that it holds every line from here on, then the
         // settings, which the rest of the start reads.
@@ -67,6 +112,7 @@ bool start(JavaVM* vm, const std::string& self) {
         Guest& g = Guest::get();
         g.proc.path_hook = app_path;
         g.proc.name_hook = app_name;
+        g.proc.content_hook = app_contents;
         // accuracy=exact turns every speed-up off that trades exactness for speed: what to try first when an app
         // behaves differently here than on a 32-bit phone.
         const bool exact = setting("accuracy") == "exact";
@@ -128,8 +174,12 @@ gaddr load(const std::string& name) {
     return h;
 }
 
-// The file name in a path.
-std::string file_name(const std::string& path) { return path.substr(path.rfind('/') + 1); }
+// The 32-bit library that the proxy at `self` stands for: the one it names, or else the one of the file's own name.
+std::string library_of(const char* self) {
+    const std::string path = self ? self : "";
+    const std::string name = stands_for(path, true);
+    return name.empty() ? path.substr(path.rfind('/') + 1) : name;
+}
 
 }  // namespace
 
@@ -138,9 +188,8 @@ std::string file_name(const std::string& path) { return path.substr(path.rfind('
 // Called by every proxy's JNI_OnLoad with the proxy's own path.
 extern "C" __attribute__((visibility("default"))) jint arm32_proxy_onload(JavaVM* vm, const char* self_path) {
     using namespace arm32;
-    const std::string self = self_path ? self_path : "";
-    const std::string name = file_name(self);
-    if (!start(vm, self)) return JNI_ERR;
+    const std::string name = library_of(self_path);
+    if (!start(vm)) return JNI_ERR;
     Guest& g = Guest::get();
     gaddr h = load(name);
     if (!h) return JNI_ERR;
@@ -159,9 +208,8 @@ extern "C" __attribute__((visibility("default"))) jint arm32_proxy_onload(JavaVM
 extern "C" __attribute__((visibility("default"))) void arm32_proxy_native_activity(ANativeActivity* activity, void* saved,
                                                                                 std::size_t saved_size, const char* self_path) {
     using namespace arm32;
-    const std::string self = self_path ? self_path : "";
-    const std::string name = file_name(self);
-    gaddr h = start(activity->vm, self) ? load(name) : 0;
+    const std::string name = library_of(self_path);
+    gaddr h = start(activity->vm) ? load(name) : 0;
     gaddr on_create = h ? Guest::get().dlsym(h, "ANativeActivity_onCreate") : 0;
     if (h && !on_create) log("arm32: the 32-bit %s has no ANativeActivity_onCreate", name.c_str());
     if (h) unity_library_loaded(name, h);

@@ -172,7 +172,8 @@ func TestPackPlain(t *testing.T) {
 		t.Fatal("runtime")
 	}
 	for _, lib := range []string{"libmain.so", "libgame.so"} {
-		if string(content(t, es["lib/arm64-v8a/"+lib])) != "proxy-a64" {
+		// Each says at its end which library it stands for.
+		if string(content(t, es["lib/arm64-v8a/"+lib])) != "proxy-a64\narm32on64 proxy for "+lib {
 			t.Fatalf("proxy for %s", lib)
 		}
 	}
