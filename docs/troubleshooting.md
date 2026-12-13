@@ -35,6 +35,8 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"has no 32-bit ARM code"**: the app has native code for other CPUs only.
 - **"starts in a native function of its own"**: the app does not start the way the runtime can
   ([which apps](compatibility.md#apps)).
+- **"is one part of an app that comes as several APKs"**: the app was split for one kind of phone, and the file is one
+  of the pieces. Give them all as one `.apks`, `.xapk` or `.apkm` file.
 - **"is cut short or damaged"** or **"is not an app file"**: the download is not whole, or not an app.
   `arm32on64 inspect` reads a good one.
 
@@ -64,8 +66,9 @@ Messages say what happened and what to do next; this page has the longer story, 
    arm32on64 start com.example.game
    ```
 
-2. Look at what the runtime wrote: `arm32on64 report com.example.game`, then `logs/session-*.log` in the zip. These
-   lines name the usual causes:
+2. Look at what the runtime wrote: `arm32on64 report com.example.game`, then `logs/session-*.log` in the zip. An app
+   that `list` calls "not read: it stops when it starts" may have ended before that log began; then `logcat.txt` has
+   what Android said as it crashed. These lines name the usual causes:
 
    | In the log | What it means |
    |:---|:---|

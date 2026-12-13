@@ -24,6 +24,8 @@ wide; an app that has only a vector icon has none to save.
 
 **`arm32on64 list`** finds the packed apps on a device, with the version that packed each and the settings each runs
 with. On a device that runs 32-bit code itself no setting applies, and the column says so (`"native": true` in JSON).
+An app that stops when it starts cannot say its settings: it is listed as `not read`, with the reason (`"problem"` in
+JSON), and `report` collects what its log says.
 
 **`arm32on64 settings`** lists every [setting](settings.md), its default and the values it takes.
 
@@ -33,7 +35,8 @@ with. On a device that runs 32-bit code itself no setting applies, and the colum
 
 **`arm32on64 pack FILE`** writes a packed copy of an app and leaves `FILE` as it was. `FILE` is a plain `.apk` or a
 bundle: `.apks`, `.xapk` or `.apkm`. A bundle gives an `.apks` file, with its expansion files inside. An expansion
-file that lies beside a plain APK under its own name (`main.12.com.example.game.obb`) counts as part of the app.
+file that lies beside a plain APK under its own name (`main.12.com.example.game.obb`) counts as part of the app. An app
+that comes as several APKs goes in as one bundle, and a zip of them named `.apks` is one.
 
 | Flag | What it does |
 |:---|:---|
@@ -77,11 +80,11 @@ arm32on64 set com.example.game hud=
 | In the zip | What it is |
 |:---|:---|
 | `summary.txt` | the device, the app, the version that packed it and its settings |
-| `logcat.txt` | the runtime's and the bootstrap's lines in Android's log |
+| `logcat.txt` | the app's lines in Android's log: the runtime's, the bootstrap's, and what Android says when the app crashes |
 | `logs/session-*.log` | the runtime's own logs of the app's last three runs |
 
-E-mail addresses and the device's serial are left out. [Settings](settings.md#logs) says what `stats` and `trace` add
-to the logs.
+E-mail addresses, the device's serial and other apps' lines are left out. [Settings](settings.md#logs) says what
+`stats` and `trace` add to the logs.
 
 ## The signing key
 
@@ -90,8 +93,8 @@ to the logs.
 **`arm32on64 key export FILE`** writes the key to a file, encrypted with a password of at least 8 characters. It never
 writes over an existing file.
 
-**`arm32on64 key import FILE`** makes an exported key this computer's key. The key it replaces stays beside it, ending
-in `.old`.
+**`arm32on64 key import FILE`** makes an exported key this computer's key. The keys it replaces stay beside it, ending
+in `.old`, `.old-2` and so on.
 
 Both ask for the password in the terminal. In a script it comes from the first line of `--password-file FILE`, or from
 `$ARM32ON64_KEY_PASSWORD`. [Setup](setup.md#the-signing-key) says what the key is for.
@@ -114,9 +117,10 @@ that fit. An app that needs no packing, or was packed before, is installed as it
 | Where | Keys |
 |:---|:---|
 | Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
-| Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
+| Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
 | App settings | the arrow keys choose, <kbd>enter</kbd> change, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>esc</kbd> back |
 | Signing key | <kbd>e</kbd> export, <kbd>i</kbd> import, <kbd>esc</kbd> back |
+| Boxes | <kbd>enter</kbd> do it, <kbd>tab</kbd> next field, <kbd>ctrl</kbd>+<kbd>u</kbd> clear the field, <kbd>esc</kbd> cancel |
 
 ## In scripts
 

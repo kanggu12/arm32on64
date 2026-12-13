@@ -24,7 +24,8 @@ The app's Java code, resources and libraries are copied byte for byte; nothing i
 
 - **`lib/arm64-v8a/`** is new. For each of the app's libraries it holds a proxy under the library's own name and the
   library itself under `libarm32g-`. Beside them are the runtime, the 32-bit system files under `libarm32s-` and the
-  packed settings. The names start with `lib` and end in `.so` because Android extracts only those when it installs.
+  packed settings. The names start with `lib` and end in `.so` because Android extracts only those when it installs. A
+  data file that an app names that way for the same reason goes in under its own name.
 - **`lib/armeabi-v7a/`** (or `lib/armeabi/`) stays. The manifest asks Android for the 32-bit code where the phone has
   a choice, so on Android 7 and later a phone that runs 32-bit code starts the packed app as a 32-bit process with the
   app's own libraries, and nothing of the runtime is loaded.
