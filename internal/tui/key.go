@@ -134,11 +134,9 @@ func (m model) gotKeyDone(msg keyDoneMsg) (tea.Model, tea.Cmd) {
 	where := m.tilde(msg.path)
 	switch {
 	case msg.err != nil && msg.export:
-		m.dlg = errorBox("Could not export the key", msg.err)
-		return m, nil
+		return m.tell(errorBox("Could not export the key", msg.err)), nil
 	case msg.err != nil:
-		m.dlg = errorBox("Could not import the key", msg.err)
-		return m, nil
+		return m.tell(errorBox("Could not import the key", msg.err)), nil
 	case msg.export:
 		m.toast = &toast{cat: catNative, text: "Exported the key to " + where}
 		return m, nil

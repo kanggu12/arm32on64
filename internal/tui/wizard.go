@@ -265,8 +265,7 @@ func (m model) readFolder(dir, sel string) tea.Cmd {
 // selected or the one named.
 func (m model) gotFolder(msg folderMsg) model {
 	if msg.err != nil {
-		m.dlg = errorBox("Could not open "+m.tilde(msg.dir), msg.err)
-		return m
+		return m.tell(errorBox("Could not open "+m.tilde(msg.dir), msg.err))
 	}
 	shown, hidden := listing(msg.entries)
 	if parent := m.fs.paths().dir(msg.dir); parent != msg.dir {
@@ -310,8 +309,7 @@ func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
 	m.wiz.inspecting = false
 	if msg.err != nil {
 		m.wiz.step = wFile
-		m.dlg = errorBox("Could not read "+m.fs.paths().base(msg.path), msg.err)
-		return m, nil
+		return m.tell(errorBox("Could not read "+m.fs.paths().base(msg.path), msg.err)), nil
 	}
 	m.wiz.info = msg.info
 	m.wiz.tile, m.wiz.planFor = 0, ""
@@ -725,9 +723,9 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 // gotOpened says whether the folder opened.
 func (m model) gotOpened(msg openedMsg) model {
 	if msg.err != nil {
-		m.dlg = errorBox("Could not open the folder", msg.err)
-		m.dlg.path = msg.path
-		return m
+		d := errorBox("Could not open the folder", msg.err)
+		d.path = msg.path
+		return m.tell(d)
 	}
 	m.toast = &toast{cat: catNative, text: "Opened " + m.tilde(m.fs.paths().dir(msg.path))}
 	return m

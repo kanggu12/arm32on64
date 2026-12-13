@@ -552,8 +552,7 @@ func (m model) startApp(serial string, a core.InstalledApp) (tea.Model, tea.Cmd)
 func (m model) gotStart(msg startMsg) model {
 	if msg.err != nil {
 		m.toast = nil
-		m.dlg = errorBox("Could not start "+msg.label, msg.err)
-		return m
+		return m.tell(errorBox("Could not start "+msg.label, msg.err))
 	}
 	m.toast = &toast{cat: catNative, text: "Started " + msg.label}
 	return m

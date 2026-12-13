@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -74,8 +75,11 @@ type model struct {
 	// ends: no key or click starts anything else then.
 	quitting bool
 
-	dlg   *dialog // a box over the screen, if one is open
-	toast *toast  // the status line's last word
+	dlg *dialog // a box over the screen, if one is open
+	// next are boxes that wait for the open one to close: what late work
+	// says never takes the place of a form being filled in or a question.
+	next  []*dialog
+	toast *toast // the status line's last word
 
 	wiz wizard  // the pack wizard
 	ap  appPage // the open app
@@ -240,8 +244,25 @@ func (m model) reload() (model, tea.Cmd) {
 	return m, tea.Batch(m.loadDevices(), tick)
 }
 
+// tell shows a box about work that ended, or keeps it until the box open now
+// is closed.
+func (m model) tell(d *dialog) model {
+	m.next = append(slices.Clone(m.next), d)
+	return m
+}
+
 // Update takes a message and returns the state after it.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	m = next.(model)
+	if m.dlg == nil && len(m.next) > 0 && !m.quitting {
+		m.dlg, m.next = m.next[0], m.next[1:]
+	}
+	return m, cmd
+}
+
+// update is Update before the boxes that wait are looked at.
+func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

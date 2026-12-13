@@ -108,6 +108,25 @@ func TestLateAnswersGoToTheirOwnApp(t *testing.T) {
 	}
 }
 
+// TestALateErrorWaitsForTheOpenBox holds what an app that does not start
+// says while a form is being filled in: nothing until the form is closed, so
+// what was typed stays.
+func TestALateErrorWaitsForTheOpenBox(t *testing.T) {
+	s := newTestService()
+	s.Fail["Start"] = "the app has no screen to open"
+	m, starting := later(press(start(s, 80, 24), "tab"), "s")
+	m = press(m, "p", "/", "x").settle(starting)
+	if m.dlg == nil || len(m.dlg.fields) != 1 || !strings.HasSuffix(m.dlg.fields[0].text(), "x") {
+		t.Fatalf("the form gave way to %+v", m.dlg)
+	}
+	if m = press(m, "esc"); m.dlg == nil || !strings.HasPrefix(m.dlg.title, "Could not start") {
+		t.Errorf("after the form the box is %+v", m.dlg)
+	}
+	if m = press(m, "enter"); m.dlg != nil {
+		t.Errorf("the error comes again: %+v", m.dlg)
+	}
+}
+
 // TestSettingBackToItsDefaultClearsIt holds that a setting changed back to
 // the default is sent as no value, so the app follows the default again.
 func TestSettingBackToItsDefaultClearsIt(t *testing.T) {

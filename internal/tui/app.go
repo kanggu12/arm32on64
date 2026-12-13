@@ -152,8 +152,7 @@ func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 		p.working = false
 	}
 	if msg.err != nil {
-		m.dlg = errorBox("Could not apply the settings to "+msg.from.app.Label, msg.err)
-		return m, nil
+		return m.tell(errorBox("Could not apply the settings to "+msg.from.app.Label, msg.err)), nil
 	}
 	if p.same(msg.from) {
 		applied, shown := maps.Clone(p.app.Settings), maps.Clone(p.settings)
@@ -198,8 +197,7 @@ func (m model) gotReport(msg reportMsg) model {
 		m.ap.working = false
 	}
 	if msg.err != nil {
-		m.dlg = errorBox("Could not save the report of "+msg.from.app.Label, msg.err)
-		return m
+		return m.tell(errorBox("Could not save the report of "+msg.from.app.Label, msg.err))
 	}
 	if m.ap.same(msg.from) {
 		m.ap.report = msg.path
@@ -212,8 +210,7 @@ func (m model) gotReport(msg reportMsg) model {
 			return m, func() tea.Msg { return openedMsg{path: msg.path, err: open(dir(msg.path))} }
 		}}}
 	}
-	m.dlg = d
-	return m
+	return m.tell(d)
 }
 
 // appTilesWidth is the width the page's tiles are laid out in.
