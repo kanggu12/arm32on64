@@ -25,6 +25,13 @@
   <a href="#contributing">Contributing</a>
 </p>
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.gif">
+    <img alt="arm32on64's interface packing a test app for a device that only runs 64-bit code, from start to end: the device and what it runs, the file picked from a folder, the app found to be 32-bit only and what packing will change, the device to install on, the settings with the performance HUD turned on, the bars of packing and installing, the list of what changed, the app started, and the device again with the packed app in its list." src="docs/assets/demo-light.gif">
+  </picture>
+</p>
+
 Many new phones have dropped 32-bit support, and with it every app whose native code was only ever built for 32-bit ARM:
 Android refuses to install it. arm32on64 repacks such an app with a 64-bit runtime that translates its ARM code as it
 runs. The packed app keeps its name, icon and package, runs in its own process, and needs no root and no helper app.
