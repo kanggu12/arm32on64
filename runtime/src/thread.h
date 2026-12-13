@@ -127,6 +127,13 @@ public:
     // Runs the handler of one pending, unblocked signal: builds the signal frame on the guest
     // stack and points the registers at the handler. False when nothing was delivered.
     bool deliver_signal();
+    // The signal of an instruction that cannot run (SIGILL, SIGTRAP, SIGSEGV for a jump to nowhere), `code` being its
+    // si_code: enters the program's handler for it. False, with nothing changed, when there is none to enter. Called from
+    // ExceptionRaised, where every guest register is in its place; a load or store that faults is in the middle of a
+    // translated block, whose registers are not, and ends the process instead.
+    bool raise_exception(int sig, int code, gaddr pc);
+    // Builds the signal frame and points the registers at the handler; info3 and info4 are the words after si_code.
+    void enter_handler(int sig, const Process::SigAction& act, int code, std::uint32_t info3, std::uint32_t info4);
     // rt_sigreturn / sigreturn: restores the context saved in the frame at sp; returns r0.
     std::uint32_t sigreturn();
 

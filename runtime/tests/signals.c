@@ -1,10 +1,11 @@
 // Guest signals: a handler on the same thread, a handler on another thread blocked in a futex,
 // floats surviving a handler, a thread ID that names no thread, a thread of another thread group,
-// and the suspend/resume handshake Boehm GC uses to stop threads.
+// the suspend/resume handshake Boehm GC uses to stop threads, and the signals of instructions that cannot run.
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
@@ -41,6 +42,32 @@ static volatile unsigned exclusive_word = 5;
 static void on_alarm(int sig) {
     (void)sig;
     exclusive_word = 5;
+}
+
+// How a program finds out whether the processor has an instruction: it runs it, with a handler that jumps out. VMULL.P64
+// (a carry-less multiply) is one of the cryptography instructions, which the runtime does not have or claim to.
+static sigjmp_buf escape;
+static volatile int fault_signal = 0;
+static void* volatile fault_at = NULL;
+static void on_fault(int sig, siginfo_t* info, void* uc) {
+    (void)uc;
+    fault_signal = sig;
+    fault_at = info->si_addr;
+    siglongjmp(escape, 1);
+}
+__attribute__((noinline, target("arm"))) static void no_such_instruction(void) {
+    __asm__ volatile(".inst 0xf2a00e00" ::: "d0", "d1");  // vmull.p64 q0, d0, d0
+}
+// The other way on: the handler moves the saved pc past the instruction, and returns.
+__attribute__((target("thumb"))) static int count_past_undefined(void) {
+    int n = 1;
+    __asm__ volatile("udf #7\n add %0, %0, #1" : "+l"(n) :: "cc");
+    return n;
+}
+static void on_skip(int sig, siginfo_t* info, void* uc) {
+    (void)info;
+    fault_signal = sig;
+    ((ucontext_t*)uc)->uc_mcontext.arm_pc += 2;
 }
 
 static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
@@ -130,6 +157,32 @@ int main(void) {
     syscall(__NR_tgkill, pid, tid, SIGALRM);  // the handler runs on the way out of the call
     __asm__ volatile("strex %0, %2, [%1]" : "=&r"(status) : "r"(&exclusive_word), "r"(seen + 1) : "memory");
     CHECK("store-exclusive fails after a signal handler", seen == 5 && status == 1 && exclusive_word == 5);
+
+    struct sigaction fault_action, ill_before, segv_before;
+    memset(&fault_action, 0, sizeof fault_action);
+    fault_action.sa_sigaction = on_fault;
+    fault_action.sa_flags = SA_SIGINFO;
+    sigaction(SIGILL, &fault_action, &ill_before);
+    sigaction(SIGSEGV, &fault_action, &segv_before);
+    int escaped = 0;
+    // Twice: siglongjmp puts the signal mask back, so the signal is not blocked the second time.
+    for (int i = 0; i < 2; i++) {
+        if (sigsetjmp(escape, 1)) escaped++;
+        else no_such_instruction();
+    }
+    CHECK("an instruction the processor lacks raises SIGILL", escaped == 2 && fault_signal == SIGILL && fault_at == (void*)&no_such_instruction);
+    void (*volatile nowhere)(void) = (void (*)(void))0x10;
+    fault_signal = escaped = 0;
+    if (sigsetjmp(escape, 1)) escaped = 1;
+    else nowhere();
+    CHECK("a call to nowhere raises SIGSEGV", escaped && fault_signal == SIGSEGV && fault_at == (void*)0x10);
+    fault_action.sa_sigaction = on_skip;
+    sigaction(SIGILL, &fault_action, NULL);
+    fault_signal = 0;
+    int counted = count_past_undefined();
+    CHECK("a SIGILL handler goes on after the instruction", counted == 2 && fault_signal == SIGILL);
+    sigaction(SIGILL, &ill_before, NULL);
+    sigaction(SIGSEGV, &segv_before, NULL);
 
     pthread_t t;
     pthread_create(&t, NULL, worker, NULL);

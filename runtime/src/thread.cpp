@@ -577,6 +577,32 @@ bool Thread::deliver_signal() {
         log("arm32: guest killed by signal %d", sig);
         exit_now(128 + sig);
     }
+    // Sent by a thread of this process: SI_TKILL, with the sender's pid and uid.
+    enter_handler(sig, act, -6, static_cast<std::uint32_t>(getpid()), getuid());
+    return true;
+}
+
+bool Thread::raise_exception(int sig, int code, gaddr pc) {
+    Process::SigAction act;
+    {
+        std::lock_guard<std::mutex> g(proc.sig_lock);
+        act = proc.sigactions[sig];
+        // No handler, ignored, or blocked: Linux ends the process on a signal of the running instruction, whatever the
+        // program asked for. The caller does that, with the message that names the instruction.
+        if (act.handler <= 1 || (sigmask & (1ull << (sig - 1)))) return false;
+        if (act.flags & kSaResethand) proc.sigactions[sig].handler = 0;
+    }
+    // The handler sees the pc of the instruction itself, and its return runs that instruction again: a handler that
+    // wants to go on changes the saved pc, or jumps out with siglongjmp.
+    jit_->Regs()[15] = pc;
+    if (g_trace) log("trace: %d raises %d at pc %#x", tid, sig, pc);
+    enter_handler(sig, act, code, pc, 0);
+    // The translated block this came from ends here; the next run starts at the handler.
+    halt();
+    return true;
+}
+
+void Thread::enter_handler(int sig, const Process::SigAction& act, int code, std::uint32_t info3, std::uint32_t info4) {
     auto& r = jit_->Regs();
     gaddr sp = r[13];
     // SA_ONSTACK runs the handler on the alternate stack, unless already on it.
@@ -588,11 +614,11 @@ bool Thread::deliver_signal() {
     if (!proc.mem.readable(frame, kFrameSize)) fatal("no stack room for a signal frame", frame);
     std::memset(proc.mem.host(frame), 0, kFrameSize);
     auto put = [&](gaddr at, std::uint32_t v) { std::memcpy(proc.mem.host(at), &v, 4); };
-    // siginfo: signo, errno, code (SI_TKILL), sender pid and uid.
+    // siginfo: signo, errno, code, then the fields of that code (the sender's pid and uid, or the address).
     put(frame + 0, static_cast<std::uint32_t>(sig));
-    put(frame + 8, static_cast<std::uint32_t>(-6));
-    put(frame + 12, static_cast<std::uint32_t>(getpid()));
-    put(frame + 16, getuid());
+    put(frame + 8, static_cast<std::uint32_t>(code));
+    put(frame + 12, info3);
+    put(frame + 16, info4);
     gaddr uc = frame + kUcOffset;
     put(uc + kUcStack + 0, altstack_sp);
     put(uc + kUcStack + 4, altstack_flags);
@@ -625,7 +651,6 @@ bool Thread::deliver_signal() {
     // store-exclusive done as a compare-and-swap against the value LDREX saw, a STREX after the
     // handler would succeed whenever the word holds that value again.
     jit_->ClearExclusiveState();
-    return true;
 }
 
 std::uint32_t Thread::sigreturn() {
@@ -866,12 +891,19 @@ void Thread::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception exceptio
         sched_yield();
         return;
     case E::NoExecuteFault:
+        // A jump to nowhere: SEGV_MAPERR for a handler, if the program has one.
+        if (raise_exception(SIGSEGV, 1, pc)) return;
         fault("instruction fetch fault", pc);
         break;
     case E::Breakpoint:
+        // TRAP_BRKPT.
+        if (raise_exception(SIGTRAP, 1, pc)) return;
         fatal("breakpoint", pc);
         break;
     default: {
+        // ILL_ILLOPC. Programs find out what the processor can do by running an instruction with a handler for this
+        // signal in place: the cryptography instructions this processor does not have, for one.
+        if (raise_exception(SIGILL, 1, pc)) return;
         // Show the instruction bytes, so missing JIT support is easy to identify.
         std::uint32_t word = proc.mem.readable(pc, 4) ? *proc.mem.ptr<std::uint32_t>(pc) : 0;
         log("arm32: undefined instruction %08x (thumb %d)", word, (jit_->Cpsr() >> 5) & 1);
