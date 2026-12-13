@@ -56,7 +56,8 @@ device.
 | `--set`, `--host-abi` | as for `pack`; the host ABI is the device's own unless given |
 | `--as-is` | install the file unchanged: an app that needs no packing, or one that was packed before |
 
-**`arm32on64 start PACKAGE`** opens an app, as tapping its icon does.
+**`arm32on64 start PACKAGE`** opens an app, as tapping its icon does, and fails when the app crashes or ends within its
+first two or three seconds.
 
 ```sh
 arm32on64 install game.xapk --set unityfps=auto
@@ -94,7 +95,7 @@ E-mail addresses, the device's serial and other apps' lines are left out. [Setti
 writes over an existing file.
 
 **`arm32on64 key import FILE`** makes an exported key this computer's key. The keys it replaces stay beside it, ending
-in `.old`, `.old-2` and so on.
+in `.old`, `.old-2` and so on, and it says which.
 
 Both ask for the password in the terminal. In a script it comes from the first line of `--password-file FILE`, or from
 `$ARM32ON64_KEY_PASSWORD`. [Setup](setup.md#the-signing-key) says what the key is for.
