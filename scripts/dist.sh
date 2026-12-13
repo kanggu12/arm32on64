@@ -75,8 +75,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
     -o "$stage/$exe" ./cmd/arm32on64
   # What a person looks for next to a program: its license, what changed, how to use it,
   # and the licenses of everything built in.
-  cp LICENSE CHANGELOG.md "$stage/"
-  [ -f README.md ] && cp README.md "$stage/"
+  cp LICENSE CHANGELOG.md README.md "$stage/"
   cp docs/THIRD_PARTY_NOTICES.md "$stage/"
   cp internal/runtime/embedded/notices/* "$stage/runtime-notices/"
   # Read for all, written by the owner; the executable runs for all.
