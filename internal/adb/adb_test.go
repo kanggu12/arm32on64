@@ -72,7 +72,12 @@ func TestInstallFailures(t *testing.T) {
 			"signatures do not match previously installed version; ignoring!]": "arm32on64 key import",
 		"adb: failed to install app.apk: Failure [-26: Package org.example.app new target SDK 22 doesn't support " +
 			"runtime permissions but the old target SDK 24 does.]": "uninstall it first",
-		"adb: failed to install app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "INSTALL_FAILED_SOMETHING_NEW: what it was",
+		// One without advice of its own comes in Android's words, without the temporary file's name.
+		"adb: failed to install /tmp/a b/app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "install failed: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]",
+		// A cable pulled out half way: adb stops in the middle of its sentence, or names the device.
+		"adb: failed to install /tmp/app.apk:":                  "the connection to the device was lost",
+		"adb: device 'emulator-5554' not found":                 "the connection to the device was lost",
+		"adb: failed to install app.apk: Failure [x not found]": "Failure [x not found]",
 	} {
 		c, _ := client(t, adbtest.Rule{Match: `install`, Out: "Performing Streamed Install\n", Err: out, Code: 1})
 		err := c.Install(context.Background(), "emulator-5554", []string{"app.apk"})

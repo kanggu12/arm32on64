@@ -419,6 +419,10 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		}
 		viaProvider = fmt.Errorf("the app did not take it: %s", strings.TrimSpace(out))
 	}
+	// The app is installed, and only this is missing: installing again keeps its data.
+	if adb.Lost(viaProvider) {
+		return fmt.Errorf("the connection to the device was lost while copying %s: connect it again, then install again", o.Name)
+	}
 	// Android 10 and older: the shell may write the folder itself.
 	dir := "/sdcard/Android/obb/" + pkg
 	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {

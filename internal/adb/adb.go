@@ -394,6 +394,27 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_INVALID_APK", "the device found the APK broken"},
 }
 
+// lostWords are how adb words a device or a server that went away while it worked.
+var lostWords = regexp.MustCompile(`error: closed|device offline|device '[^']*' not found|no devices/emulators found|protocol fault|` +
+	`[Cc]onnection reset|Broken pipe|cannot connect to daemon|couldn't read from device|failed to read response`)
+
+// Lost reports whether err is adb losing the device, or its own server, part way.
+func Lost(err error) bool {
+	var ae *Error
+	if !errors.As(err, &ae) {
+		return false
+	}
+	// An install cut off ends in the middle of adb's sentence: "adb: failed to install FILE:".
+	if msg := strings.TrimSpace(ae.Msg); strings.Contains(msg, "failed to install") && strings.HasSuffix(msg, ":") {
+		return true
+	}
+	return lostWords.MatchString(ae.Msg)
+}
+
+// installFile is how adb starts an install's error: with the file, which for a packed app
+// is a temporary one.
+var installFile = regexp.MustCompile(`^adb: failed to install .*?\.apk: `)
+
 // explainInstall turns an install error into a sentence with what to do.
 func explainInstall(err error) error {
 	var ae *Error
@@ -405,7 +426,10 @@ func explainInstall(err error) error {
 			return fmt.Errorf("install failed: %s (%s)", f.say, f.code)
 		}
 	}
-	return fmt.Errorf("install failed: %s", firstLines(ae.Msg, 3))
+	if Lost(err) {
+		return errors.New("install failed: the connection to the device was lost: connect it again, then install again")
+	}
+	return fmt.Errorf("install failed: %s", firstLines(installFile.ReplaceAllString(ae.Msg, ""), 3))
 }
 
 // ExecIn runs a command on the device with stdin fed from r, raw: no terminal, no line
