@@ -82,11 +82,27 @@ run_frames() {
         i=$((i + 1))
     done
     last=$log
+    # Android 17 asks by itself whether an older app may notify, at the app's first start.
+    answer_question
     "$adb" shell am force-stop "$1" >/dev/null 2>&1
 }
 
 # on_top: the activity in front, as the activity manager names it: mResumedActivity, and ResumedActivity since Android 13.
 on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*ResumedActivity[:=] *ActivityRecord{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -n 1; }
+
+# answer_question: says no to a permission question on the screen. One left there would come up in place of its app at the
+# app's next start, and the app would not run.
+answer_question() {
+    question=$(on_top)
+    case "$question" in
+        *permissioncontroller*)
+            "$adb" shell input keyevent KEYCODE_BACK
+            sleep 1
+            # Newer Android keeps the question up until it is answered: its app is ended instead.
+            case "$(on_top)" in *permissioncontroller*) "$adb" shell am force-stop "${question%%/*}" ;; esac
+            ;;
+    esac
+}
 
 # run_app PACKAGE: starts the app afresh, waits for its last line ("runs: N") for up to 60 seconds, and sets log to its
 # lines and the runtime's. The packed app asks once, on its first screen, for the permissions it was given at install
@@ -109,14 +125,7 @@ run_app() {
     # The question comes up just after the app's screen.
     sleep 2
     asked=$(on_top)
-    case "$asked" in
-        *permissioncontroller*)
-            "$adb" shell input keyevent KEYCODE_BACK
-            sleep 1
-            # Newer Android keeps the question up until it is answered: its app is ended instead.
-            case "$(on_top)" in *permissioncontroller*) "$adb" shell am force-stop "${asked%%/*}" ;; esac
-            ;;
-    esac
+    answer_question
 }
 
 # settings_of PACKAGE [FIELD]: what list --json gives for the app, as k=v words in key order: its settings, or
