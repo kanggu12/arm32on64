@@ -4,11 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
+	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
@@ -104,5 +107,26 @@ func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 		if st.Name != "Copying expansion files" || !st.Bytes || st.Total != size || (i > 0 && st.Done < steps[i-1].Done) {
 			t.Fatalf("step %d of %v", i, steps)
 		}
+	}
+}
+
+// TestOBBDeviceGone holds that a device that goes away during the copy is named as that,
+// not as an app that refused the file: exec-in ends quietly, and the next question finds
+// no device.
+func TestOBBDeviceGone(t *testing.T) {
+	adbtest.New(t,
+		adbtest.Rule{Match: `exec-in content write`},
+		adbtest.Rule{Match: `shell content query`, Err: "adb: device 'emulator-5554' not found", Code: 1},
+	)
+	c, err := New(Options{}).client(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	obb := apk.OBB{Name: "main.7.org.example.sample.obb", Size: 4, Open: func() (io.ReadCloser, error) {
+		return io.NopCloser(strings.NewReader("data")), nil
+	}}
+	err = pushOBB(context.Background(), c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {})
+	if err == nil || !strings.Contains(err.Error(), "the connection to the device was lost while copying main.7.org.example.sample.obb") {
+		t.Errorf("the device went away: %v", err)
 	}
 }

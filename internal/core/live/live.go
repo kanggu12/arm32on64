@@ -414,6 +414,10 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 			if err == nil && files[o.Name] == o.Size {
 				return nil
 			}
+			// exec-in ends without a word when the device goes: this is where it shows.
+			if adb.Lost(err) {
+				return lostCopying(o.Name)
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -422,9 +426,8 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		}
 		viaProvider = fmt.Errorf("the app did not take it: %s", strings.TrimSpace(out))
 	}
-	// The app is installed, and only this is missing: installing again keeps its data.
 	if adb.Lost(viaProvider) {
-		return fmt.Errorf("the connection to the device was lost while copying %s: connect it again, then install again", o.Name)
+		return lostCopying(o.Name)
 	}
 	// Android 10 and older: the shell may write the folder itself.
 	dir := "/sdcard/Android/obb/" + pkg
@@ -445,6 +448,12 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		return fmt.Errorf("copying %s: %w", o.Name, err)
 	}
 	return nil
+}
+
+// lostCopying says the device went away during an expansion file's copy. The app is
+// installed by then: installing it again keeps its data, and copies what is missing.
+func lostCopying(name string) error {
+	return fmt.Errorf("the connection to the device was lost while copying %s: connect it again, then install again", name)
 }
 
 // providerFiles lists files through the bootstrap provider's query: name to size.
