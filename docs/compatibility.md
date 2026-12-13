@@ -91,11 +91,12 @@ checks its own signature refuses to run. arm32on64 changes nothing about either.
 
 ## What the tests run
 
-The end-to-end test packs the repository's own test apps, installs them on an Android 11 emulator and runs them: a
-Java app with a JNI library for ARMv7 and for ARMv6, the same app as a bundle with an expansion file, and a native app
-that draws with OpenGL ES. Beside those, twelve open-source 32-bit apps, made with Godot, SDL, Qt, Flutter, libGDX, Go,
-Rust, C and NativeActivity, were packed and used by hand on the emulator for this release. All twelve ran, two of them
-without two OpenGL ES 1 calls that crash the emulator itself.
+The end-to-end test packs the repository's own test apps, installs them on an emulator and runs them, once with
+Android 11 and once with Android 15 and 16 KB memory pages: a Java app with a JNI library for ARMv7 and for ARMv6, the
+same app as a bundle with an expansion file, and a native app that draws with OpenGL ES. Beside those, twelve open-
+source 32-bit apps, made with Godot, SDL, Qt, Flutter, libGDX, Go, Rust, C and NativeActivity, were packed and used by
+hand on the emulator for this release. All twelve ran, two of them without two OpenGL ES 1 calls that crash the
+emulator itself.
 
 Reports from phones are welcome, the ones that work and the ones that do not: the phone, its Android version and the
 kind of app.

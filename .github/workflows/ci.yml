@@ -266,10 +266,21 @@ jobs:
           exit 0
 
   emulator:
-    name: end to end on an Android 11 emulator
+    name: end to end on ${{ matrix.device }}
     needs: runtime
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      # One device's failure says nothing about the other.
+      fail-fast: false
+      matrix:
+        include:
+          # An older Android that still runs 32-bit x86 code, and one as new phones have it: 64-bit only, with memory
+          # pages of 16 KB.
+          - device: an Android 11 emulator
+            image: system-images;android-30;google_apis;x86_64
+          - device: an Android 15 emulator with 16 KB pages
+            image: system-images;android-35;google_apis_ps16k;x86_64
     env:
       ANDROID_SERIAL: emulator-5554
       # An adb server of the job's own, which tests/emulator.sh starts to see the emulator alone.
@@ -285,10 +296,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: SDK parts, the emulator and an Android 11 image
+      - name: SDK parts, the emulator and its image
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" \
-            "build-tools;34.0.0" platform-tools emulator "system-images;android-30;google_apis;x86_64" >/dev/null
+            "build-tools;34.0.0" platform-tools emulator "$IMAGE" >/dev/null
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
           echo "$ANDROID_HOME/platform-tools" >>"$GITHUB_PATH"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -297,9 +310,11 @@ jobs:
           path: build/runtime/bundle
       - name: the command with the runtime, and the test apps
         run: make build && tests/apps/build.sh
-      - name: an Android 11 emulator, started
+      - name: the emulator, started
+        env:
+          IMAGE: ${{ matrix.image }}
         run: |
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n e2e -k "system-images;android-30;google_apis;x86_64"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n e2e -k "$IMAGE"
           tests/emulator.sh start e2e 5554
       # The command against the emulator: install, settings, restart, update, report.
       - name: end to end
