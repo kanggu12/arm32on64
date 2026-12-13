@@ -1643,18 +1643,18 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             if (name.rfind(lib, 0) == 0) name = "/system/lib/" + name.substr(lib.size());
             name = p.guest_name(name);
         }
-        // A file mapping is copied in below; with no access at all its host pages could be closed
-        // (Memory::host_guards), so it is made readable for the copy and closed after.
         bool file = !(flags & MAP_ANONYMOUS);
         int prot = static_cast<int>(a2);
-        // Shared with the file: its own pages, where the host can place them so.
-        if (file && (flags & MAP_TYPE) == MAP_SHARED) {
-            const std::int64_t shared = m.map_shared(a0, a1, prot, fixed, name, offset, static_cast<int>(a4));
-            if (shared != -ENOTSUP) return static_cast<std::uint32_t>(shared);
+        // The file's own pages, where the host can place them so.
+        if (file) {
+            const std::int64_t own = m.map_file(a0, a1, prot, fixed, (flags & MAP_TYPE) == MAP_SHARED, name, offset, static_cast<int>(a4));
+            if (own != -ENOTSUP) return static_cast<std::uint32_t>(own);
         }
+        // Otherwise it is copied in below; with no access at all its host pages could be closed (Memory::host_guards), so it
+        // is made readable for the copy and closed after.
         std::int64_t at = m.map(a0, a1, file && prot == 0 ? kProtRead : prot, fixed, name, offset);
         if (at < 0) return static_cast<std::uint32_t>(at);
-        // File contents are copied in: the host page size may not match the guest's 4 KB.
+        // The file's contents, where its pages cannot be had: on a host with larger pages than the guest's 4 KB, for one.
         if (file) {
             std::uint8_t* dst = m.host(static_cast<gaddr>(at));
             std::size_t want = a1, done = 0;

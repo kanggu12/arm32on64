@@ -112,6 +112,48 @@ static void shared_files(void) {
     unlink(name);
 }
 
+// A file mapped MAP_PRIVATE, as apps map their packed data: its pages come in as they are read, what is written stays in
+// memory, and a part of it can be replaced.
+static void private_files(void) {
+    char name[] = "private-XXXXXX", buf[8] = "";
+    const size_t size = 64 << 20;
+    int fd = mkstemp(name);
+    // Real pages rather than a hole, at places all over it.
+    ftruncate(fd, (off_t)size);
+    for (size_t at = 0; at < size; at += 1 << 20) pwrite(fd, "page", 5, (off_t)(at + 4 * kPage));
+    const long before = resident();
+    char* m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, open(name, O_RDONLY), 0);
+    int right = m != MAP_FAILED;
+    for (size_t at = 0; right && at < size; at += 1 << 20) right = !strcmp(m + at + 4 * kPage, "page") && m[at] == 0;
+    const long after = resident();
+    printf("     64 MB of a file mapped: %ld KB more resident\n", (after - before) >> 10);
+    CHECK("a private mapping has the file's contents", right);
+    CHECK("and takes memory only for what was read", after - before < (long)(size / 4));
+    if (!right) return;
+    strcpy(m + 4 * kPage, "mine");
+    CHECK("what is written to it is not in the file", pread(fd, buf, 5, 4 * kPage) == 5 && !strcmp(buf, "page") && !strcmp(m + 4 * kPage, "mine"));
+    mprotect(m, 8 * kPage, PROT_NONE);
+    mprotect(m, 8 * kPage, PROT_READ);
+    CHECK("still there after PROT_NONE and back", !strcmp(m + 4 * kPage, "mine") && m[5 * kPage] == 0);
+
+    // As the linker lays out a library: the whole range first, then parts of the file at their places in it.
+    char* part = mmap(m + (1 << 20) + kPage, 2 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd, 4 * kPage);
+    char* zero = mmap(m + (1 << 20) + 6 * kPage, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    CHECK("another part of the file in the middle of it", part == m + (1 << 20) + kPage && !strcmp(part, "page") && part[kPage] == 0);
+    CHECK("the rest as it was", zero && zero[0] == 0 && !strcmp(m + (1 << 20) + 4 * kPage, "page"));
+    munmap(m + (2 << 20) + 5 * kPage, kPage);
+    char* fill = mmap(m + (2 << 20) + 5 * kPage, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    CHECK("memory in the place of a page of it is empty", fill == m + (2 << 20) + 5 * kPage && fill[0] == 0 && !strcmp(fill - kPage, "page"));
+    CHECK("the mapping is listed", listed((uintptr_t)m + (3 << 20), size - (3 << 20)));
+    munmap(m, size);
+    // From a place in the file that is no multiple of 16 KB.
+    char* odd = mmap(NULL, 100, PROT_READ, MAP_PRIVATE, fd, (1 << 20) + 4 * kPage - kPage);
+    CHECK("from an offset", odd != MAP_FAILED && odd[0] == 0);
+    munmap(odd, 100);
+    close(fd);
+    unlink(name);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
 
@@ -179,6 +221,7 @@ int main(void) {
           past == MAP_FAILED && past_errno == ENOMEM && last != MAP_FAILED && last[0] == 'L');
 
     shared_files();
+    private_files();
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;

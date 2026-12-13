@@ -50,7 +50,7 @@ struct Vma {
     int prot = 0;             // kProt* bits
     std::string name;         // file path or [stack]-style label, empty for anonymous memory
     std::uint64_t offset = 0; // file offset of the first byte
-    // A mapping of the file itself (map_shared), rather than memory or file contents copied into memory.
+    // A mapping shared with the file (map_file), rather than memory or the file's contents in memory of the guest's own.
     bool file = false;
     // The bytes at the end nobody asked for: a file is mapped by whole host pages, which may be larger than the guest's.
     std::uint32_t padding = 0;
@@ -81,10 +81,11 @@ public:
     // near hint when possible. Returns the guest address, or a negative errno.
     std::int64_t map(gaddr hint, std::uint32_t length, int prot, bool fixed, const std::string& name,
                      std::uint64_t offset = 0);
-    // mmap with MAP_SHARED of a file: the file's own pages, so that what the guest writes reaches the file, and what is
-    // written to the file any other way shows in the mapping. -ENOTSUP where the host cannot (an offset or a fixed address
-    // off its page size, a file that cannot be mapped): the caller then copies the contents instead.
-    std::int64_t map_shared(gaddr hint, std::uint32_t length, int prot, bool fixed, const std::string& name, std::uint64_t offset, int fd);
+    // mmap of a file: the file's own pages, which take memory only as they are read. With MAP_SHARED what the guest writes
+    // reaches the file, and what is written to the file any other way shows in the mapping; with MAP_PRIVATE a page the
+    // guest writes to becomes its own. -ENOTSUP where the host cannot (an offset or a fixed address off its page size, a
+    // file that cannot be mapped): the caller then copies the contents instead.
+    std::int64_t map_file(gaddr hint, std::uint32_t length, int prot, bool fixed, bool shared, const std::string& name, std::uint64_t offset, int fd);
     // Shows the guest `size` bytes of the host's own memory, with the pages they lie in, at an address of its own: both
     // see what the other writes, as it is the same memory. It may be taken back with unmap, and has to stay where it is
     // until then, or at least until the guest no longer uses it. The guest address of `at`, or a negative errno.
@@ -149,8 +150,8 @@ private:
     bool host_page_in_use(std::size_t hp) const;
     // Puts `whole` bytes of a file that the host has mapped at `pages` into the guest's memory instead, `asked` of them
     // asked for. They are unmapped where they were, also when it fails. The guest address, or a negative errno.
-    std::int64_t place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, const std::string& name,
-                            std::uint64_t offset);
+    std::int64_t place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
+                            const std::string& name, std::uint64_t offset);
     // Makes a host page of a file an ordinary one with the same contents.
     void detach(std::size_t hp);
     // Where a range that ends with a file mapping's last byte asked for really ends: after its padding.
@@ -166,8 +167,8 @@ private:
     // and write) or closed (no access, contents kept: every guest page in it is PROT_NONE).
     enum : std::uint8_t { kHostReleased = 0, kHostOpen = 1, kHostClosed = 2 };
     std::vector<std::uint8_t> committed_;
-    // Whether a host page is a file's (map_shared): it is never cleared or given back as memory is, which would change
-    // the file or leave it mapped.
+    // Whether a host page is a file's (map_file): it is never cleared or given back as memory is, which would change the
+    // file or leave it mapped.
     std::vector<bool> from_file_;
     // The host pages of committed_ that are not released, kept as set_host changes them (the stats read it any time).
     std::atomic<std::uint64_t> held_pages_{0};

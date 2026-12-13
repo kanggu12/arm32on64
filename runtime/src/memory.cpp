@@ -312,12 +312,18 @@ std::uint64_t Memory::with_padding(std::uint64_t end) const {
     return v.padding && end < v.end && v.end - end <= v.padding ? v.end : end;
 }
 
-std::int64_t Memory::map_shared(gaddr hint, std::uint32_t length, int prot, bool fixed, const std::string& name, std::uint64_t offset, int fd) {
+std::int64_t Memory::map_file(gaddr hint, std::uint32_t length, int prot, bool fixed, bool shared, const std::string& name, std::uint64_t offset,
+                              int fd) {
     const std::uint64_t asked = page_up(length), whole = (asked + host_page_ - 1) / host_page_ * host_page_;
     if (asked == 0 || whole > 0xffffffffull) return -EINVAL;
     if (offset % host_page_ || (fixed && hint % host_page_)) return -ENOTSUP;
-    // Mapped somewhere else first: a file that cannot be must leave the guest's range as it was. One not open for writing
-    // is mapped for reading, which shows what others write to it.
+    // Mapped somewhere else first: a file that cannot be must leave the guest's range as it was. Of a private mapping every
+    // page can be written, whatever the file was opened for.
+    if (!shared) {
+        void* pages = mmap(nullptr, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, static_cast<off_t>(offset));
+        return pages == MAP_FAILED ? -ENOTSUP : place_file(pages, hint, asked, whole, prot, fixed, shared, name, offset);
+    }
+    // A file not open for writing is mapped for reading, which shows what others write to it.
     const bool writes = (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDWR;
     if ((prot & kProtWrite) && !writes) return -EACCES;
     void* pages = mmap(nullptr, whole, writes ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, fd, static_cast<off_t>(offset));
@@ -328,11 +334,11 @@ std::int64_t Memory::map_shared(gaddr hint, std::uint32_t length, int prot, bool
         pages = mmap(nullptr, whole, PROT_READ, MAP_SHARED, fd, static_cast<off_t>(offset));
     }
     if (pages == MAP_FAILED) return -ENOTSUP;
-    return place_file(pages, hint, asked, whole, prot, fixed, name, offset);
+    return place_file(pages, hint, asked, whole, prot, fixed, shared, name, offset);
 }
 
-std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, const std::string& name,
-                                std::uint64_t offset) {
+std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
+                                const std::string& name, std::uint64_t offset) {
     std::lock_guard<std::recursive_mutex> g(lock_);
     std::int64_t at = hint;
     if (!fixed) {
@@ -356,7 +362,7 @@ std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, st
     const auto first = from_file_.begin() + static_cast<std::ptrdiff_t>(static_cast<std::uint64_t>(at) / host_page_);
     std::fill(first, first + static_cast<std::ptrdiff_t>(whole / host_page_), true);
     Vma& v = vmas_[static_cast<gaddr>(at)];
-    v.file = true;
+    v.file = shared;
     v.padding = static_cast<std::uint32_t>(whole - asked);
     return at;
 }
@@ -487,7 +493,7 @@ std::int64_t Memory::remap(gaddr old_addr, std::uint32_t old_len, std::uint32_t 
         if (nlen < olen) unmap(static_cast<gaddr>(old_addr + nlen), static_cast<std::uint32_t>(olen - nlen));
         return old_addr;
     }
-    // A file's own pages: mapped again at the new length, as the pages that come in are the file's too. What the old ones
+    // Pages shared with a file: mapped again at the new length, as the pages that come in are the file's too. What the old ones
     // hold is in the file, and so needs no copying.
     if (v.file) {
         if (!may_move || old_addr % host_page_) return -ENOMEM;
@@ -495,7 +501,7 @@ std::int64_t Memory::remap(gaddr old_addr, std::uint32_t old_len, std::uint32_t 
         // From no bytes of a shared mapping the host makes a second one of the same file at the same place.
         void* pages = mremap(base_ + old_addr, 0, whole, MREMAP_MAYMOVE);
         if (pages == MAP_FAILED) return -errno;
-        const std::int64_t at = place_file(pages, 0, nlen, whole, v.prot, false, v.name, v.offset + (old_addr - vstart));
+        const std::int64_t at = place_file(pages, 0, nlen, whole, v.prot, false, true, v.name, v.offset + (old_addr - vstart));
         if (at >= 0) unmap(old_addr, static_cast<std::uint32_t>(olen));
         return at;
     }
