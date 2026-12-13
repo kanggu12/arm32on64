@@ -497,6 +497,22 @@ func TestAnAppWith64BitCodeIsInstalledAsItIs(t *testing.T) {
 	}
 }
 
+// TestAFailedInstallTellsOfTheNewKey holds that an install that fails after
+// its pack made the signing key says where the key is and offers a copy: no
+// later pack says it again.
+func TestAFailedInstallTellsOfTheNewKey(t *testing.T) {
+	s := newTestService()
+	s.noKey = true
+	s.Fail["Install"] = "the device is out of storage"
+	m := press(start(s, 80, 24), strings.Fields(toPacked)...)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "New signing key") || !strings.Contains(page, "out of storage") {
+		t.Errorf("the page does not tell of the key made:\n%s", page)
+	}
+	if m = press(m, "down", "down", "enter"); m.screen != scrKey || m.dlg == nil || !strings.Contains(m.dlg.title, "Export") {
+		t.Errorf("a copy of the key leads to screen %d, box %+v", m.screen, m.dlg)
+	}
+}
+
 // TestTheNewKeyIsOfferedOnce holds that the pack that made the signing key
 // says where it is and opens the box that keeps a copy, and the next pack
 // says nothing of it.

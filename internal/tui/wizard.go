@@ -465,13 +465,22 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 // doneActions are what the done page offers next.
 func (m model) doneActions() []string {
 	w := m.wiz
-	if w.runErr != nil {
-		if m.asIs() {
-			return []string{"Try again", "Back to devices"}
-		}
-		return []string{"Try again", "Change settings", "Back to devices"}
-	}
 	var out []string
+	// Offered the one time the key was made, when nothing holds a copy yet:
+	// also when the pack or the install it was made for failed.
+	keep := func() {
+		if w.res.Pack.NewKey != "" {
+			out = append(out, "Keep a copy of the key")
+		}
+	}
+	if w.runErr != nil {
+		out = append(out, "Try again")
+		if !m.asIs() {
+			out = append(out, "Change settings")
+		}
+		keep()
+		return append(out, "Back to devices")
+	}
 	if w.run != nil && w.run.serial != "" {
 		out = append(out, "Start the app")
 	}
@@ -479,10 +488,7 @@ func (m model) doneActions() []string {
 	if m.open != nil && w.res.Pack.Output != "" {
 		out = append(out, "Show the packed file")
 	}
-	// Offered the one time the key was made, when nothing holds a copy yet.
-	if w.res.Pack.NewKey != "" {
-		out = append(out, "Keep a copy of the key")
-	}
+	keep()
 	return append(out, "Pack another app", "Back to devices")
 }
 
@@ -1470,13 +1476,13 @@ func (m model) donePage(w int) ([]string, []hit) {
 		if len(files) > 0 {
 			lines = append(append(lines, "", bold(t.ink).Render("Files")), files...)
 		}
-		// Said the one time it was made: whoever loses it can no longer
-		// update the apps it signed.
-		if key := wz.res.Pack.NewKey; key != "" {
-			lines = append(lines, "", bold(t.ink).Render("New signing key"), fg(t.ink).Render(middle(m.tilde(key), w)))
-			for _, l := range wrap("Updates of the apps it signs need the same key.", w) {
-				lines = append(lines, fg(t.muted).Render(l))
-			}
+	}
+	// Said the one time it was made, however the pack ended: whoever loses
+	// it can no longer update the apps it signed.
+	if key := wz.res.Pack.NewKey; key != "" {
+		lines = append(lines, "", bold(t.ink).Render("New signing key"), fg(t.ink).Render(middle(m.tilde(key), w)))
+		for _, l := range wrap("Updates of the apps it signs need the same key.", w) {
+			lines = append(lines, fg(t.muted).Render(l))
 		}
 	}
 	lines = append(lines, "")

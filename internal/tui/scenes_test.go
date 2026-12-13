@@ -87,6 +87,11 @@ var scenes = []scene{
 	{name: "wiz-install-failed", keys: toPacked, setup: func(s *testService) {
 		s.Fail["Install"] = "install failed: the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)"
 	}},
+	// The same on a computer's first pack: the key it made stays.
+	{name: "wiz-install-failed-key", keys: toPacked, setup: func(s *testService) {
+		s.noKey = true
+		s.Fail["Install"] = "install failed: the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)"
+	}},
 	{name: "wiz-packed", keys: "p enter enter down down enter p"},
 	{name: "wiz-failed", keys: toPacked, setup: func(s *testService) {
 		s.Fail["Pack"] = "could not sign the app: the signing key's file cannot be read"
