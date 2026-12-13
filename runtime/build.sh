@@ -21,6 +21,8 @@ out=$repo/build/runtime
 image=arm32on64-runtime-dev:local
 . "$here/ndk.sh"
 sdk=${ANDROID_HOME:-$HOME/android-sdk}
+# The runtime is released with the command and has its version, which is written in one place.
+version=$(sed -n 's/^const Release = "\([^"]*\)".*/\1/p' "$repo/internal/version/version.go")
 dynarmic_url=https://github.com/azahar-emu/dynarmic
 dynarmic_commit=a46601580d5512d324104f985b5f0209dc980ddc
 image_url=https://dl.google.com/android/repository/sys-img/android/armeabi-v7a-23_r06.zip
@@ -97,7 +99,7 @@ run gen "
 if [ "$abi" = linux ]; then
     # The runner for this machine, with the container's own compiler: the guest tests then run here (test.sh linux).
     run cmake-linux "
-      cmake -S runtime -B build/runtime/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DDYNARMIC_DIR=/r/build/cache/dynarmic \
+      cmake -S runtime -B build/runtime/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version -DDYNARMIC_DIR=/r/build/cache/dynarmic \
         -DBoost_INCLUDE_DIR=/opt/boost/include >/dev/null
       ninja -C build/runtime/linux arm32run > build/runtime/ninja-linux.log || { tail -n 40 build/runtime/ninja-linux.log >&2; exit 1; }"
 else
@@ -106,7 +108,7 @@ else
     # app's own libraries. Newer platform functions are looked up at run time.
     run "cmake-$abi" "
       cmake -S runtime -B build/runtime/$abi -G Ninja -DCMAKE_TOOLCHAIN_FILE=/ndk/build/cmake/android.toolchain.cmake \
-        -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-21 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
+        -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-21 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version \
         -DDYNARMIC_DIR=/r/build/cache/dynarmic -DARM32_GEN_DIR=/r/build/runtime/gen -DBoost_INCLUDE_DIR=/opt/boost/include \
         -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH >/dev/null
       ninja -C build/runtime/$abi arm32run arm32 arm32proxy > build/runtime/ninja-$abi.log || { tail -n 40 build/runtime/ninja-$abi.log >&2; exit 1; }"

@@ -9,8 +9,8 @@ project(arm32on64_runtime CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# The runtime's version, which the bundle records (bundle.json) and each session's report file starts with.
-set(ARM32ON64_VERSION "0.1.0" CACHE STRING "Runtime version")
+# The runtime's version, which each session's report file starts with. build.sh gives the one of this source.
+set(ARM32ON64_VERSION "dev" CACHE STRING "Runtime version")
 
 # Dynarmic, with only the 32-bit ARM front end.
 set(DYNARMIC_DIR "" CACHE PATH "Dynarmic source tree")

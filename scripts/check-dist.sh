@@ -104,6 +104,13 @@ if [ -n "$here" ]; then
     if said=$(ARM32ON64_KEY=$tmp/key.pem "$bin" pack "$apk" -o "$tmp/packed.apk" 2>&1) &&
       "$bin" inspect "$tmp/packed.apk" | grep -q 'needs packing  *no: packed already'; then
       ok "$here packs it with the runtime built in"
+      # The runtime has the source's version: one built before the version changed shows here.
+      release=$(sed -n 's/^const Release = "\([^"]*\)".*/\1/p' internal/version/version.go)
+      if printf '%s\n' "$said" | grep -Eq "runtime $(echo "$release" | sed 's/\./\\./g')( |\$)"; then
+        ok "the runtime built in is $release"
+      else
+        bad "the runtime built in is not $release: $(printf '%s\n' "$said" | grep 'runtime' | head -n 1)"
+      fi
     else
       bad "$here pack: $(printf '%s' "$said" | tail -n 1)"
     fi

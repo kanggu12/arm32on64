@@ -22,9 +22,9 @@ for abi in $abis; do
 done
 find_ndk
 
-# What the manifest records: the runtime's version as CMakeLists.txt sets it, the Dynarmic commit built, and this
-# source's commit (with -dirty when it has changes not committed).
-version=$(sed -n 's/^set(ARM32ON64_VERSION "\([^"]*\)".*/\1/p' "$here/CMakeLists.txt")
+# What the manifest records: the version build.sh gave the runtime, from the one place it is written, the Dynarmic
+# commit built, and this source's commit (with -dirty when it has changes not committed).
+version=$(sed -n 's/^const Release = "\([^"]*\)".*/\1/p' "$repo/internal/version/version.go")
 dynarmic=$(git -C "$cache/dynarmic" rev-parse HEAD)
 source=$(git -C "$repo" describe --always --dirty 2>/dev/null || echo unknown)
 
