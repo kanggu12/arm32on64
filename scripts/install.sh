@@ -48,6 +48,11 @@ case "$(uname -m)" in
 esac
 command -v curl >/dev/null 2>&1 || fail "curl is needed"
 command -v tar >/dev/null 2>&1 || fail "tar is needed"
+# What computes the download's checksum: sha256sum on Linux, shasum on a Mac.
+if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"
+elif command -v shasum >/dev/null 2>&1; then sha="shasum -a 256"
+else fail "sha256sum or shasum is needed"
+fi
 
 # The release asked for, else the one this script came with, else the latest: where
 # github.com/<repo>/releases/latest redirects.
@@ -79,11 +84,15 @@ name="arm32on64-${version#v}-$os-$arch"
 archive="$name.tar.gz"
 sums="arm32on64-${version#v}-checksums.txt"
 tmp=$(mktemp -d)
-# The download goes away however the script ends. A signal also stops the install there,
-# with the status a shell gives for it, instead of going on with the step it interrupted.
-trap 'rm -rf "$tmp"' EXIT
-trap 'rm -rf "$tmp"; exit 130' INT
-trap 'rm -rf "$tmp"; exit 143' TERM
+# The new copy, beside its place until it is known to run.
+new=$bin_dir/.arm32on64.new
+# The download and an unfinished copy go away however the script ends. A signal, or the
+# terminal closing, also stops the install there, with the status a shell gives for it,
+# instead of going on with the step it interrupted.
+trap 'rm -rf "$tmp" "$new"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 say "downloading $archive"
 # shellcheck disable=SC2086 # the options are words of their own
@@ -94,24 +103,20 @@ curl $from -fsSL "$base/$version/$sums" -o "$tmp/$sums" || fail "could not downl
 # Refuse a download whose checksum does not match the release's list.
 want=$(grep " $archive\$" "$tmp/$sums" | cut -d' ' -f1)
 [ -n "$want" ] || fail "$archive is not in $sums"
-# sha256sum on Linux, shasum on a Mac.
-if command -v sha256sum >/dev/null 2>&1; then
-  got=$(sha256sum "$tmp/$archive" | cut -d' ' -f1)
-else
-  got=$(shasum -a 256 "$tmp/$archive" | cut -d' ' -f1)
-fi
+got=$($sha "$tmp/$archive" | cut -d' ' -f1)
 [ "$got" = "$want" ] || fail "checksum mismatch for $archive: the download is not the release's file"
 
 # Only the executable, out of the archive's folder.
 tar -xzf "$tmp/$archive" -C "$tmp" "$name/arm32on64" || fail "$archive holds no $name/arm32on64"
 mkdir -p "$bin_dir"
-# Copied next to its place and renamed over it: one step, so a copy that is running, or
-# an install cut short, never leaves half a file under the name.
-cp "$tmp/$name/arm32on64" "$bin_dir/.arm32on64.new"
-chmod 0755 "$bin_dir/.arm32on64.new"
-mv -f "$bin_dir/.arm32on64.new" "$bin_dir/arm32on64"
+# Copied next to its place, run there, and renamed over it: one step, so a copy that is
+# running, or an install cut short, never leaves half a file under the name, and one that
+# does not run in that folder leaves the program that was there.
+cp "$tmp/$name/arm32on64" "$new" || fail "could not write to $bin_dir"
+chmod 0755 "$new"
 # It runs here, and says which release it is.
-installed=$("$bin_dir/arm32on64" --version) || fail "$bin_dir/arm32on64 does not run on this system"
+installed=$("$new" --version) || fail "the program does not run in $bin_dir on this system"
+mv -f "$new" "$bin_dir/arm32on64"
 say "installed $installed in $bin_dir"
 
 # Tell people when the folder is not on their PATH yet.
