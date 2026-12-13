@@ -673,6 +673,8 @@ func writeOutput(ctx context.Context, in *apk.Input, signed []string, output str
 	defer f.Close()
 	// Stored: an APK is compressed inside already, and stored splits are read in place.
 	w := zipx.NewWriter(stopio.Writer(ctx, f), flate.NoCompression)
+	// Expansion files alone can pass 4 GiB, and this archive is no APK.
+	w.Zip64 = true
 	for _, s := range signed {
 		if err := w.AddFile(filepath.Base(s), s); err != nil {
 			return err

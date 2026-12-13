@@ -81,6 +81,38 @@ type Writer struct {
 	buf    bytes.Buffer      // reused buffer for compressed data
 	crcTab *crc32.Table      // the IEEE table, as zip uses
 	cache  map[string][]byte // compressed bytes of data seen before, by content, for repeated files
+	// Zip64 lets the archive pass 4 GiB and 65535 entries, for a bundle of APKs with its
+	// expansion files. Android reads no APK that does: without it, one is refused.
+	Zip64 bool
+}
+
+// What the zip format's 32-bit and 16-bit fields hold when the zip64 ones say the number.
+const (
+	max32 = 0xFFFFFFFF
+	max16 = 0xFFFF
+)
+
+// zip64Extra is the extra field with the numbers that do not fit their own: the ones given,
+// in the order the format asks, or no field for none.
+func zip64Extra(numbers ...uint64) []byte {
+	if len(numbers) == 0 {
+		return nil
+	}
+	b := binary.LittleEndian.AppendUint16(nil, 1)
+	b = binary.LittleEndian.AppendUint16(b, uint16(8*len(numbers)))
+	for _, n := range numbers {
+		b = binary.LittleEndian.AppendUint64(b, n)
+	}
+	return b
+}
+
+// version is the version of the format needed to read an entry with that zip64 field: 4.5
+// with one, 2.0 without, as Android's tools write it.
+func version(zip64 []byte) uint16 {
+	if len(zip64) > 0 {
+		return 45
+	}
+	return 20
 }
 
 // NewWriter returns a writer that compresses new entries at the given flate level
@@ -205,9 +237,9 @@ func (w *Writer) write(e entry, data io.Reader) error {
 	if w.names[e.name] {
 		return fmt.Errorf("the archive has %s twice", e.name)
 	}
-	// Sizes and offsets past 4 GiB need zip64, which no APK needs.
-	if e.compressed >= 0xFFFFFFFF || e.uncompressed >= 0xFFFFFFFF || w.off >= 0xFFFFFFFF {
-		return fmt.Errorf("%s: the archive would pass 4 GiB", e.name)
+	// Sizes and offsets past 4 GiB need zip64, which Android does not read in an APK.
+	if !w.Zip64 && (e.compressed >= max32 || e.uncompressed >= max32 || w.off >= max32) {
+		return fmt.Errorf("%s: the app would pass 4 GiB, which Android does not install", e.name)
 	}
 	// Names that are not plain ASCII are marked as UTF-8, as the zip spec asks.
 	if !isASCII(e.name) {
@@ -217,28 +249,36 @@ func (w *Writer) write(e entry, data io.Reader) error {
 		e.flags |= 1 << 11
 	}
 	e.offset = w.off
+	// Both sizes go into the zip64 field when one does not fit: the format asks for the pair.
+	var zip64 []byte
+	compressed, uncompressed := uint32(e.compressed), uint32(e.uncompressed)
+	if e.compressed >= max32 || e.uncompressed >= max32 {
+		zip64 = zip64Extra(e.uncompressed, e.compressed)
+		compressed, uncompressed = max32, max32
+	}
 	// The padding that makes the data start at a multiple of the alignment.
 	var extra []byte
 	if a := Align(e.name, e.method); a > 0 {
 		// Where the data would start with a bare alignment field (6 bytes: id, size, alignment).
-		start := w.off + 30 + uint64(len(e.name)) + 6
+		start := w.off + 30 + uint64(len(e.name)) + uint64(len(zip64)) + 6
 		pad := (uint64(a) - start%uint64(a)) % uint64(a)
 		extra = make([]byte, 6+pad)
 		binary.LittleEndian.PutUint16(extra[0:], alignmentExtraID)
 		binary.LittleEndian.PutUint16(extra[2:], uint16(2+pad))
 		binary.LittleEndian.PutUint16(extra[4:], uint16(a))
 	}
-	// The local file header, version 2.0 as Android's tools write it.
+	extra = append(zip64, extra...)
+	// The local file header.
 	var h [30]byte
 	binary.LittleEndian.PutUint32(h[0:], 0x04034b50)
-	binary.LittleEndian.PutUint16(h[4:], 20)
+	binary.LittleEndian.PutUint16(h[4:], version(zip64))
 	binary.LittleEndian.PutUint16(h[6:], e.flags)
 	binary.LittleEndian.PutUint16(h[8:], e.method)
 	binary.LittleEndian.PutUint16(h[10:], e.modTime)
 	binary.LittleEndian.PutUint16(h[12:], e.modDate)
 	binary.LittleEndian.PutUint32(h[14:], e.crc)
-	binary.LittleEndian.PutUint32(h[18:], uint32(e.compressed))
-	binary.LittleEndian.PutUint32(h[22:], uint32(e.uncompressed))
+	binary.LittleEndian.PutUint32(h[18:], compressed)
+	binary.LittleEndian.PutUint32(h[22:], uncompressed)
 	binary.LittleEndian.PutUint16(h[26:], uint16(len(e.name)))
 	binary.LittleEndian.PutUint16(h[28:], uint16(len(extra)))
 	if err := w.put(h[:]); err != nil {
@@ -272,40 +312,87 @@ func (w *Writer) Close() error {
 	w.closed = true
 	start := w.off
 	for _, e := range w.dir {
-		// The central directory header: made by and needed are both 2.0.
+		// Only the numbers that do not fit go into the zip64 field here.
+		var big []uint64
+		fit := func(n uint64) uint32 {
+			if n >= max32 {
+				big = append(big, n)
+				return max32
+			}
+			return uint32(n)
+		}
+		// In the order the field lists them.
+		uncompressed, compressed, offset := fit(e.uncompressed), fit(e.compressed), fit(e.offset)
+		zip64 := zip64Extra(big...)
+		// The central directory header: made by and needed are the same version.
 		var h [46]byte
 		binary.LittleEndian.PutUint32(h[0:], 0x02014b50)
-		binary.LittleEndian.PutUint16(h[4:], 20)
-		binary.LittleEndian.PutUint16(h[6:], 20)
+		binary.LittleEndian.PutUint16(h[4:], version(zip64))
+		binary.LittleEndian.PutUint16(h[6:], version(zip64))
 		binary.LittleEndian.PutUint16(h[8:], e.flags)
 		binary.LittleEndian.PutUint16(h[10:], e.method)
 		binary.LittleEndian.PutUint16(h[12:], e.modTime)
 		binary.LittleEndian.PutUint16(h[14:], e.modDate)
 		binary.LittleEndian.PutUint32(h[16:], e.crc)
-		binary.LittleEndian.PutUint32(h[20:], uint32(e.compressed))
-		binary.LittleEndian.PutUint32(h[24:], uint32(e.uncompressed))
+		binary.LittleEndian.PutUint32(h[20:], compressed)
+		binary.LittleEndian.PutUint32(h[24:], uncompressed)
 		binary.LittleEndian.PutUint16(h[28:], uint16(len(e.name)))
-		// No extra field, comment, disk number or attributes in the directory.
-		binary.LittleEndian.PutUint32(h[42:], uint32(e.offset))
+		binary.LittleEndian.PutUint16(h[30:], uint16(len(zip64)))
+		// No comment, disk number or attributes in the directory.
+		binary.LittleEndian.PutUint32(h[42:], offset)
 		if err := w.put(h[:]); err != nil {
 			return err
 		}
 		if err := w.put([]byte(e.name)); err != nil {
 			return err
 		}
+		if err := w.put(zip64); err != nil {
+			return err
+		}
 	}
 	size := w.off - start
+	count := uint64(len(w.dir))
 	// The directory itself must also stay under 4 GiB and 65535 entries without zip64.
-	if len(w.dir) > 0xFFFF || w.off >= 0xFFFFFFFF {
-		return errors.New("the archive needs zip64, which no APK needs")
+	if count >= max16 || w.off >= max32 {
+		if !w.Zip64 {
+			return errors.New("the app has more than 65534 files or passes 4 GiB, which Android does not install")
+		}
+		if err := w.zip64End(count, size, start); err != nil {
+			return err
+		}
 	}
 	var end [22]byte
 	binary.LittleEndian.PutUint32(end[0:], 0x06054b50)
-	binary.LittleEndian.PutUint16(end[8:], uint16(len(w.dir)))
-	binary.LittleEndian.PutUint16(end[10:], uint16(len(w.dir)))
-	binary.LittleEndian.PutUint32(end[12:], uint32(size))
-	binary.LittleEndian.PutUint32(end[16:], uint32(start))
+	binary.LittleEndian.PutUint16(end[8:], uint16(min(count, max16)))
+	binary.LittleEndian.PutUint16(end[10:], uint16(min(count, max16)))
+	binary.LittleEndian.PutUint32(end[12:], uint32(min(size, max32)))
+	binary.LittleEndian.PutUint32(end[16:], uint32(min(start, max32)))
 	return w.put(end[:])
+}
+
+// zip64End writes the zip64 end record, with the directory's entries, size and start in
+// full, and the locator that says where that record is.
+func (w *Writer) zip64End(count, size, start uint64) error {
+	at := w.off
+	var end [56]byte
+	binary.LittleEndian.PutUint32(end[0:], 0x06064b50)
+	// The size of what follows this field.
+	binary.LittleEndian.PutUint64(end[4:], uint64(len(end)-12))
+	binary.LittleEndian.PutUint16(end[12:], 45)
+	binary.LittleEndian.PutUint16(end[14:], 45)
+	binary.LittleEndian.PutUint64(end[24:], count)
+	binary.LittleEndian.PutUint64(end[32:], count)
+	binary.LittleEndian.PutUint64(end[40:], size)
+	binary.LittleEndian.PutUint64(end[48:], start)
+	if err := w.put(end[:]); err != nil {
+		return err
+	}
+	var loc [20]byte
+	binary.LittleEndian.PutUint32(loc[0:], 0x07064b50)
+	binary.LittleEndian.PutUint64(loc[8:], at)
+	// One disk in all.
+	binary.LittleEndian.PutUint32(loc[16:], 1)
+	return w.put(loc[:])
 }
 
 // put writes b and counts it.
