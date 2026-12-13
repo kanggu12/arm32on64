@@ -37,7 +37,7 @@ if [ "$listed" = "$others" ]; then ok "the checksums list every other file"; els
 if (cd "$dist" && sha256sum -c --quiet "$p-checksums.txt"); then ok "every file matches its checksum"; else bad "a checksum does not match"; fi
 
 # What each archive holds: one folder of its own name with the executable and the papers.
-papers="CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md runtime-notices/NOTICES.txt runtime-notices/android-NOTICE.html.gz"
+papers="CHANGELOG.md LICENSE THIRD_PARTY_NOTICES.md runtime-notices/NOTICES.txt runtime-notices/android-NOTICE.html.gz runtime-notices/ndk-NOTICE.gz"
 [ -f README.md ] && papers="$papers README.md"
 for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-arm64; do
   name=$p-$target

@@ -146,9 +146,9 @@ reason, since a desktop Linux often raises `pid_max` to 4194304.
 | Path | What |
 | --- | --- |
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
-| `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio |
+| `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
 | `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
-| `tools/` | generators of the GL bridge and the stubs, the tool that adds a needed library to the guest's libc, and the bundle's manifest |
+| `tools/` | generators of the GL bridge and the stubs, the two that change the guest's libc and linker (`add_needed.py`, `move_errno.py`), and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
 
 ## License
