@@ -310,6 +310,8 @@ type dialog struct {
 	// yes is the ⏎ key's word; with no ok, ⏎ only closes the box.
 	yes string
 	ok  func(m model) (model, tea.Cmd)
+	// run is the pack a question is about: the question goes with its end.
+	run *runState
 	// more are other keys the box answers, such as o to open a folder.
 	more []dialogKey
 }

@@ -313,6 +313,27 @@ func TestTheStopBoxSaysWhatStays(t *testing.T) {
 	}
 }
 
+// TestTheStopBoxGoesWithThePack holds the questions before a stop to a pack
+// that goes on under them: their words follow its steps, and they are gone
+// once it has ended by itself.
+func TestTheStopBoxGoesWithThePack(t *testing.T) {
+	for _, leave := range []string{"esc", "q"} {
+		s := newTestService()
+		s.holdAfter = 25
+		m := press(start(s, 80, 24), "p", "down", "enter", "enter", "enter", "p", leave)
+		r := m.wiz.run
+		next, _ := m.Update(progressMsg{run: r, steps: []core.Step{{Name: "Copying expansion files", Done: 1, Total: 2}}})
+		m = next.(model)
+		if page := ansi.Strip(m.render()); m.dlg == nil || !strings.Contains(page, "The app stays") {
+			t.Errorf("%s: the box does not follow the steps:\n%s", leave, page)
+		}
+		next, _ = m.Update(progressMsg{run: r, steps: r.steps, then: &runDoneMsg{run: r}})
+		if m = next.(model); m.dlg != nil || m.wiz.step != wDone {
+			t.Errorf("%s: after the pack ended the box is %+v, step %d", leave, m.dlg, m.wiz.step)
+		}
+	}
+}
+
 // TestAnInstallShowsOnTheHomeScreen holds that after an install the home
 // screen lists the new app on its device.
 func TestAnInstallShowsOnTheHomeScreen(t *testing.T) {

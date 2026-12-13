@@ -425,6 +425,14 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	r.steps = msg.steps
+	if m.dlg != nil && m.dlg.run == r {
+		// An open question whether to stop: what stopping leaves changes
+		// with the step, and there is nothing to stop once it has ended.
+		m.dlg.text = []string{m.stopWords()}
+		if msg.then != nil {
+			m.dlg = nil
+		}
+	}
 	if msg.then == nil {
 		if m.still {
 			return m, nil
@@ -485,7 +493,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		if r := w.run; r != nil && !r.ended {
 			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Stop " + m.doing() + "?",
-				text: []string{m.stopWords()}, yes: "Stop",
+				text: []string{m.stopWords()}, run: r, yes: "Stop",
 				ok: func(m model) (model, tea.Cmd) { r.cancel(); m.dlg = nil; return m, nil }}
 			return m, nil
 		}

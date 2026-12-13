@@ -405,8 +405,8 @@ func (m model) quit() (tea.Model, tea.Cmd) {
 	if r := m.wiz.run; r != nil && !r.ended {
 		m.dlg = &dialog{
 			cat: catWarn, mark: "?", title: "Stop " + m.doing() + " and quit?",
-			text: []string{m.stopWords()},
-			yes:  "Stop and quit",
+			text: []string{m.stopWords()}, run: r,
+			yes: "Stop and quit",
 			ok: func(m model) (model, tea.Cmd) {
 				r.cancel()
 				m.dlg = nil
