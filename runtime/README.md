@@ -19,7 +19,9 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
 - **Guest process.** Guest memory is one 4 GB block of host address space. The guest's own dynamic linker and C
   library (from the AOSP Android 6.0 ARM image) load the app's libraries, so they see the 32-bit Android they were
   built for. A small guest program, the agent (`guest/agent.c`), serves the runtime's requests: load a library, look
-  up a symbol, give a host thread a guest thread.
+  up a symbol, give a host thread a guest thread. What later versions up to Android 11 added to the C library
+  (`guest/compat.map` lists it) is in a library of its own, `libarm32compat.so`, which the guest's libc names as needed:
+  an app built for a newer Android finds those functions after libc's.
 - **CPU.** Dynarmic translates A32, T32 and NEON code to the host's (`src/thread.cpp`), with fast memory access straight
   to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
 - **System calls and signals** (`src/syscalls.cpp`): every ARM EABI call is converted to the host's layout and run by
@@ -129,9 +131,9 @@ reason, since a desktop Linux often raises `pid_max` to 4194304.
 | Path | What |
 | --- | --- |
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
-| `guest/` | the agent and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio |
+| `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio |
 | `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
-| `tools/` | generators of the GL bridge and the stubs, and the bundle's manifest |
+| `tools/` | generators of the GL bridge and the stubs, the tool that adds a needed library to the guest's libc, and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
 
 ## License

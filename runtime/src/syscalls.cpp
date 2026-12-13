@@ -20,6 +20,8 @@
 #include <fcntl.h>
 #include <linux/futex.h>
 #include <linux/random.h>
+#include <linux/sockios.h>
+#include <net/if.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sched.h>
@@ -71,6 +73,10 @@ struct Timeval32 {
     std::int32_t tv_sec;
     std::int32_t tv_usec;
 };
+// struct ifreq: a name and 16 bytes of whatever was asked. The host's has room for wider pointers after them.
+constexpr std::uint32_t kIfreqArm = 32;
+static_assert(offsetof(ifreq, ifr_ifru) == 16 && sizeof(ifreq) >= kIfreqArm);
+
 struct Iovec32 {
     std::uint32_t base;
     std::uint32_t len;
@@ -963,6 +969,20 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (!get_iovecs(p, a1, a2, v)) return err(EFAULT);
         return res(blocking(t, kRestart, nr == 145 ? __NR_readv : __NR_writev, sint(a0), reinterpret_cast<std::intptr_t>(v.data()), static_cast<long>(v.size())));
     }
+    case 361:    // preadv(fd, iov, count, off_lo, off_hi)
+    case 362: {  // pwritev
+        std::vector<iovec> v;
+        if (!get_iovecs(p, a1, a2, v)) return err(EFAULT);
+        // A 64-bit kernel takes the whole offset in the first of the two arguments.
+        const auto at = static_cast<std::intptr_t>((std::uint64_t{a4} << 32) | a3);
+        return res(blocking(t, kRestart, nr == 361 ? __NR_preadv : __NR_pwritev, sint(a0), reinterpret_cast<std::intptr_t>(v.data()),
+                            static_cast<long>(v.size()), at, 0));
+    }
+    case 385: {  // memfd_create(name, flags)
+        std::string name;
+        if (!guest_str(p, a0, name)) return err(EFAULT);
+        return res(syscall(__NR_memfd_create, name.c_str(), a1));
+    }
     case 106:    // stat: the old 64-byte struct stat
     case 107:    // lstat
     case 195:    // stat64: struct stat64
@@ -1088,6 +1108,9 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return res(ftruncate(static_cast<int>(a0), static_cast<std::int32_t>(a1)));
     case 194:  // ftruncate64(fd, pad, lo, hi)
         return res(ftruncate(static_cast<int>(a0), static_cast<off_t>((std::uint64_t{a3} << 32) | a2)));
+    case 36:  // sync
+        sync();
+        return 0;
     case 118:  // fsync
         return res(fsync(static_cast<int>(a0)));
     case 148:  // fdatasync
@@ -1128,7 +1151,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             ts[1] = to_host(g[1]);
             tp = ts;
         }
-        return res(utimensat(dirfd(a0), a1 ? hp.c_str() : nullptr, tp, static_cast<int>(a3)));
+        // The call itself: no path means the descriptor, which a C library's utimensat may refuse.
+        return res(syscall(__NR_utimensat, dirfd(a0), a1 ? hp.c_str() : nullptr, tp, static_cast<int>(a3)));
     }
     case 41:  // dup
         return res(dup(static_cast<int>(a0)));
@@ -1260,6 +1284,43 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             if (!S_ISCHR(st.st_mode) || major(st.st_rdev) != 1 || (minor(st.st_rdev) != 8 && minor(st.st_rdev) != 9)) return err(ENOTTY);
             if (!mem_ok(a2, 4)) return err(EFAULT);
             *m.ptr<std::int32_t>(a2) = 256;
+            return 0;
+        }
+        case SIOCGIFNAME:
+        case SIOCGIFINDEX:
+        case SIOCGIFFLAGS:
+        case SIOCGIFADDR:
+        case SIOCGIFDSTADDR:
+        case SIOCGIFBRDADDR:
+        case SIOCGIFNETMASK:
+        case SIOCGIFMTU:
+        case SIOCGIFMETRIC:
+        case SIOCGIFHWADDR: {
+            // What a network interface is: the guest's struct ifreq has the host's first 32 bytes, which hold all of these.
+            if (!mem_ok(a2, kIfreqArm)) return err(EFAULT);
+            ifreq q{};
+            std::memcpy(&q, m.host(a2), kIfreqArm);
+            if (ioctl(fd, a1, &q) < 0) return err(errno);
+            std::memcpy(m.host(a2), &q, kIfreqArm);
+            return 0;
+        }
+        case SIOCGIFCONF: {
+            // The list of interfaces with an address: { int bytes; struct ifreq* list }, the length alone when list is null.
+            if (!mem_ok(a2, 8)) return err(EFAULT);
+            std::uint32_t conf[2];
+            std::memcpy(conf, m.host(a2), sizeof conf);
+            const std::uint32_t room = conf[1] ? conf[0] / kIfreqArm : 0;
+            // More than any phone has interfaces is a wrong length.
+            if (room > 4096) return err(EINVAL);
+            if (room && !mem_ok(conf[1], room * kIfreqArm)) return err(EFAULT);
+            std::vector<ifreq> list(room);
+            ifconf c{};
+            c.ifc_len = static_cast<int>(room * sizeof(ifreq));
+            c.ifc_req = conf[1] ? list.data() : nullptr;
+            if (ioctl(fd, SIOCGIFCONF, &c) < 0) return err(errno);
+            const std::uint32_t n = static_cast<std::uint32_t>(c.ifc_len) / sizeof(ifreq);
+            for (std::uint32_t i = 0; i < n && i < room; ++i) std::memcpy(m.host(conf[1] + i * kIfreqArm), &list[i], kIfreqArm);
+            *m.ptr<std::uint32_t>(a2) = n * kIfreqArm;
             return 0;
         }
         default:

@@ -73,6 +73,9 @@ done
     done
 } > "$o/notices/NOTICES.txt"
 cp "$b/sysroot/NOTICE.html.gz" "$o/notices/android-NOTICE.html.gz"
+# The NDK'"'"'s own, for the parts of libarm32compat that are its C library'"'"'s. No time of packing inside (-n): the same
+# bundle each time.
+gzip -9nc /ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/NOTICE > "$o/notices/ndk-NOTICE.gz"
 python3 /r/runtime/tools/bundle_manifest.py "$o" '"$version"' '"$dynarmic"' '"$source"'
 '
 rm -rf "${out:?}"

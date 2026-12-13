@@ -17,6 +17,7 @@ build/runtime/bundle/
   arm32-agent                  the guest program that serves the runtime's requests
   notices/NOTICES.txt          the licenses of all of the above
   notices/android-NOTICE.html.gz
+  notices/ndk-NOTICE.gz
 ```
 
 The guest files (`sysroot/`, `arm32-agent`) are 32-bit ARM and the same for every host ABI.

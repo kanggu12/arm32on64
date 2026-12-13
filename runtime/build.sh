@@ -108,7 +108,25 @@ run gen "
   \$cc -shared -nostdlib -Wl,-soname,libandroid.so -o \$lib/libandroid.so \$gen/android.S
   \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S
   \$cc -shared -nostdlib -Wl,-soname,libjnigraphics.so -o \$lib/libjnigraphics.so \$gen/jnigraphics.S
-  \$cc -shared -nostdlib -Wl,-soname,libaaudio.so -o \$lib/libaaudio.so \$gen/aaudio.S"
+  \$cc -shared -nostdlib -Wl,-soname,libaaudio.so -o \$lib/libaaudio.so \$gen/aaudio.S
+  # What the C library of newer Androids has and the guest's lacks (guest/compat.c), with the parts that stand on their
+  # own taken from the NDK's static C library. It links to the guest's own libraries with every symbol found, so a part
+  # that began to need more of its library than the guest has fails here.
+  rm -rf \$gen/compat && mkdir -p \$gen/compat
+  bin=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin
+  for part in getsubopt glob hcreate hcreate_r hsearch_r hdestroy_r iconv ifaddrs net_if bionic_netlink langinfo mblen \
+    nl_types scandir spawn; do
+    \$bin/llvm-ar p /ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/libc.a \$part.o > \$gen/compat/\$part.o
+  done
+  \$bin/armv7a-linux-androideabi30-clang -O2 -fPIC -Wall -Wextra -Werror -c -o \$gen/compat/compat.o runtime/guest/compat.c
+  \$cc -shared -nostdlib -Wl,-soname,libarm32compat.so -Wl,--no-undefined -Wl,--version-script,runtime/guest/compat.map \
+    -o \$lib/libarm32compat.so \$gen/compat/*.o \$lib/libc.so \$lib/libm.so \$lib/libdl.so
+  # Each function of the list is there.
+  \$bin/llvm-nm -D --defined-only \$lib/libarm32compat.so | awk '{ print \$3 }' | sort > \$gen/compat/exported
+  grep -o '[A-Za-z0-9_][A-Za-z0-9_]*;' runtime/guest/compat.map | tr -d ';' | sort | comm -23 - \$gen/compat/exported > \$gen/compat/missing
+  [ ! -s \$gen/compat/missing ] || { echo 'not in libarm32compat.so:' >&2; cat \$gen/compat/missing >&2; exit 1; }
+  # The guest's libc brings it along.
+  python3 runtime/tools/add_needed.py \$lib/libc.so libarm32compat.so"
 
 if [ "$abi" = linux ]; then
     # The runner for this machine, with the container's own compiler: the guest tests then run here (test.sh linux).
@@ -152,6 +170,9 @@ run guest "
   \$cc -O2 -o \$out/calls \$t/calls.c
   \$cc -O2 -o \$out/descriptors \$t/descriptors.c
   \$cc -O2 -o \$out/zones \$t/zones.c
+  # As an app for Android 11 is built: its imports name the versions of the newer C library.
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fno-builtin -Wno-deprecated-declarations -o \$out/newer \$t/newer.c -lm -ldl
+  \$cc -O2 -shared -fPIC -fno-builtin -o \$out/libnewer.so \$t/newer_own.c
   \$cc -O2 -o \$out/guard \$t/guard.c
   \${cc}++ -O2 -static-libstdc++ -o \$out/cxx \$t/cxx.cpp
   \$cc -O2 -mfpu=neon -o \$out/neon \$t/neon.c -lm

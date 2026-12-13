@@ -94,7 +94,7 @@ i=0
 while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
 tests="$tests interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
-for test in $tests "dl $dir/libplugin.so"; do
+for test in $tests "dl $dir/libplugin.so" "newer $dir/libnewer.so"; do
     text=$(on "$runner --sysroot $sysroot $dir/$test")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result $code "${test%% *}" "$text"
