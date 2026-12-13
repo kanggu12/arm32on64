@@ -136,7 +136,7 @@ type PackPlan struct {
 	HostABI   string   `json:"host_abi"`   // what it is packed for: arm64-v8a, or x86_64 for an emulator's test build
 	MinSDK    int      `json:"min_sdk"`    // the packed app's minimum SDK
 	TargetSDK int      `json:"target_sdk"` // the packed app's target SDK
-	Changes   []string `json:"changes"`    // the lines Pack prints once it has packed, in the same words
+	Changes   []string `json:"changes"`    // what Pack will do, a line for each of its Changes (Planned)
 }
 
 // InstallResult describes an install on a device.

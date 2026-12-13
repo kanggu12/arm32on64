@@ -168,7 +168,7 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, steps []strin
 	if err := s.failed("Pack"); err != nil {
 		return core.PackResult{}, err
 	}
-	// The same lines Plan showed before, as the real packer prints them.
+	// The changes Plan showed before, now made, as the real packer prints them.
 	plan, err := planFor(info, opts)
 	if err != nil {
 		return core.PackResult{}, err
@@ -188,10 +188,12 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	if err := s.failed("Plan"); err != nil {
 		return core.PackPlan{}, err
 	}
-	return planFor(info, opts)
+	plan, err := planFor(info, opts)
+	plan.Changes = core.Planned(plan.Changes)
+	return plan, err
 }
 
-// planFor is what packing the app with these options does.
+// planFor is what packing the app with these options does, its changes as made.
 func planFor(info core.ApkInfo, opts core.PackOptions) (core.PackPlan, error) {
 	abi := opts.HostABI
 	if abi == "" {
@@ -204,7 +206,7 @@ func planFor(info core.ApkInfo, opts core.PackOptions) (core.PackPlan, error) {
 	plan := core.PackPlan{HostABI: abi, MinSDK: info.MinSDK, TargetSDK: info.TargetSDK,
 		Changes: []string{"added the runtime 0.1.0 for " + abi + ", to run 2 libraries of 32-bit code"}}
 	if plan.MinSDK < bootstrap.MinSDK {
-		plan.Changes = append(plan.Changes, fmt.Sprintf("minimum SDK %d raised to %d (the bootstrap needs Android 5)", plan.MinSDK, bootstrap.MinSDK))
+		plan.Changes = append(plan.Changes, fmt.Sprintf("minimum SDK %d raised to %d (the runtime needs Android 5)", plan.MinSDK, bootstrap.MinSDK))
 		plan.MinSDK = bootstrap.MinSDK
 		plan.TargetSDK = max(plan.TargetSDK, plan.MinSDK)
 	}

@@ -130,9 +130,9 @@ func TestListSilentApp(t *testing.T) {
 // TestPackDryRun prints the plan in the packer's words, and refuses what pack refuses.
 func TestPackDryRun(t *testing.T) {
 	code, out, errOut := run(t, "pack", "marble-run.apk", "--dry-run", "--host-abi", "x86_64")
-	if code != 0 || !strings.Contains(out, "for x86_64 would make these changes (nothing was written)") ||
-		!strings.Contains(out, "  target SDK 22 raised to 24, so that new Android installs it") ||
-		!strings.Contains(out, "  left the 32-bit library folders out (a test build for x86_64)") {
+	if code != 0 || !strings.Contains(out, "packing marble-run.apk for x86_64 (a dry run: nothing was written)") ||
+		!strings.Contains(out, "  raises the target SDK from 22 to 24, so that new Android installs it") ||
+		!strings.Contains(out, "  leaves the 32-bit library folders out (a test build for x86_64)") {
 		t.Errorf("dry run: %d %q %q", code, out, errOut)
 	}
 	if code, _, errOut := run(t, "pack", "game64.apk", "--dry-run"); code != 1 || !strings.Contains(errOut, "already has arm64-v8a code") {

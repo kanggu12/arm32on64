@@ -381,7 +381,7 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 		return core.PackPlan{}, err
 	}
 	return core.PackPlan{HostABI: o.HostABI, MinSDK: minSDK, TargetSDK: edited.TargetSDK,
-		Changes: p.summary(o, libs)}, nil
+		Changes: core.Planned(p.summary(o, libs))}, nil
 }
 
 // guestCount is how many 32-bit libraries packing carries: each library named lib*.so
@@ -468,14 +468,14 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 	// An app of native code only says it has no code; the bootstrap is code.
 	if !info.HasCode {
 		d.SetBool(app, axml.AttrHasCode, true)
-		p.changes = append(p.changes, "marked the app as having code, for the bootstrap")
+		p.changes = append(p.changes, "marked the app as having code, as the runtime adds some")
 	}
 	minSDK, target := info.MinSDK, info.TargetSDK
 	if minSDK < bootstrap.MinSDK {
 		if err := d.SetMinSDK(bootstrap.MinSDK); err != nil {
 			return 0, err
 		}
-		p.changes = append(p.changes, fmt.Sprintf("minimum SDK %d raised to %d (the bootstrap needs Android 5)", minSDK, bootstrap.MinSDK))
+		p.changes = append(p.changes, fmt.Sprintf("minimum SDK %d raised to %d (the runtime needs Android 5)", minSDK, bootstrap.MinSDK))
 		minSDK = bootstrap.MinSDK
 		// A target below the new minimum would change with it unnoticed: say it.
 		if target < minSDK {

@@ -36,7 +36,7 @@ func TestPreviewSaysWhatPackDoes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(plan.Changes, res.Changes) {
+		if !reflect.DeepEqual(plan.Changes, core.Planned(res.Changes)) {
 			t.Errorf("%q %v: the plan says\n%s\nand Pack\n%s", c.host, c.settings, strings.Join(plan.Changes, "\n"), strings.Join(res.Changes, "\n"))
 		}
 		want := c.host
@@ -59,7 +59,7 @@ func TestPreviewRefusesWhatPackRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if last := plan.Changes[len(plan.Changes)-1]; last != "signed with this computer's key, made on the first pack" {
+	if last := plan.Changes[len(plan.Changes)-1]; last != "signs it with this computer's key, made on the first pack" {
 		t.Errorf("without a key: %q", last)
 	}
 	o = options(t, sampleAPK(t, dir))

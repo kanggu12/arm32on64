@@ -170,7 +170,7 @@ nothing.`,
 			if err != nil {
 				return err
 			}
-			// The plan, in the words pack prints once it has packed: what the interface shows.
+			// The plan, a line for each that pack prints once it has packed: what the interface shows.
 			if dryRun {
 				plan, err := newService(g).Plan(cmd.Context(), opts)
 				if err != nil {
@@ -180,7 +180,7 @@ nothing.`,
 					return printJSON(cmd.OutOrStdout(), plan)
 				}
 				w := cmd.OutOrStdout()
-				fmt.Fprintf(w, "packing %s for %s would make these changes (nothing was written):\n", args[0], plan.HostABI)
+				fmt.Fprintf(w, "packing %s for %s (a dry run: nothing was written):\n", args[0], plan.HostABI)
 				for _, ch := range plan.Changes {
 					fmt.Fprintf(w, "  %s\n", ch)
 				}
