@@ -127,6 +127,8 @@ run gen "
   [ ! -s \$gen/compat/missing ] || { echo 'not in libarm32compat.so:' >&2; cat \$gen/compat/missing >&2; exit 1; }
   # The guest's libc brings it along.
   python3 runtime/tools/add_needed.py \$lib/libc.so libarm32compat.so
+  # With it, the guest has all that an app's NDK lets it link to, in the versions asked for.
+  python3 runtime/tools/check_symbols.py /ndk/toolchains/llvm/prebuilt/linux-x86_64 \$lib
   # The word of each thread's storage that newer Androids leave to the app is free for it.
   python3 runtime/tools/move_errno.py \$lib/libc.so build/runtime/sysroot/bin/linker"
 

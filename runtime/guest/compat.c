@@ -119,6 +119,41 @@ int close_range(unsigned int first, unsigned int last, int flags) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Functions the Android 6 library has for itself alone. Android 7 gave them to everyone, under the version LIBC_N, so a
+// library built for it or later asks for that version, and the linker here finds none of that name with it.
+
+// The ARM compiler's names for memcpy and the like: it calls them for copies in the code's own sight, so nearly every
+// library built for Android 7 has one. In assembly, as the compiler would make a call of one of them out of C. Each jumps
+// to the C library's function with the arguments where that has them; the endings 4 and 8 only promise an alignment.
+#define AEABI(name, arguments, function) \
+    __asm__(".pushsection .text\n.syntax unified\n.arm\n.balign 4\n" \
+            ".globl " name "\n.type " name ", %function\n" \
+            ".globl " name "4\n.type " name "4, %function\n" \
+            ".globl " name "8\n.type " name "8, %function\n" \
+            name ":\n" name "4:\n" name "8:\n" arguments "b " function "\n.popsection\n")
+AEABI("__aeabi_memcpy", "", "memcpy");
+AEABI("__aeabi_memmove", "", "memmove");
+// The length second and the byte third, where memset has them the other way round.
+AEABI("__aeabi_memset", "mov r3, r1\nmov r1, r2\nmov r2, r3\n", "memset");
+AEABI("__aeabi_memclr", "mov r2, r1\nmov r1, #0\n", "memset");
+
+// A C++ object's destructor for the end of the program or of its library, the object named first.
+int __cxa_atexit(void (*destroy)(void*), void* object, void* library);
+int __aeabi_atexit(void* object, void (*destroy)(void*), void* library) { return __cxa_atexit(destroy, object, library); }
+
+// Where the tables are that an exception finds its way by, for the code at an address.
+uintptr_t dl_unwind_find_exidx(uintptr_t pc, int* count);
+uintptr_t __gnu_Unwind_Find_exidx(uintptr_t pc, int* count) { return dl_unwind_find_exidx(pc, count); }
+
+// The Android version the app says it is made for, by which the linker keeps to older ways: this one knows only Android 6's.
+int android_get_application_target_sdk_version(void) { return 23; }
+
+// Android 8 moved these two to LIBC_O. The first is signal by its old name.
+#undef bsd_signal
+sighandler_t bsd_signal(int sig, sighandler_t handler) { return signal(sig, handler); }
+void endpwent(void) {}
+
+// ---------------------------------------------------------------------------------------------------------------------
 // Checked versions the compiler calls in place of the plain ones when it knows a buffer's size (_FORTIFY_SOURCE).
 
 // A call that would pass its buffer's end ends the program, with the reason where a crash report shows it.

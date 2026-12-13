@@ -20,6 +20,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <pwd.h>
 #include <search.h>
 #include <semaphore.h>
 #include <signal.h>
@@ -53,6 +54,17 @@ static int failures = 0;
 size_t __fread_chk(void*, size_t, size_t, FILE*, size_t);
 size_t __fwrite_chk(const void*, size_t, size_t, FILE*, size_t);
 ssize_t __write_chk(int, const void*, size_t, size_t);
+
+// What the ARM compiler calls for copies in the code's own sight, and for a destructor at the end of the program.
+void __aeabi_memcpy(void*, const void*, size_t), __aeabi_memcpy4(void*, const void*, size_t), __aeabi_memcpy8(void*, const void*, size_t);
+void __aeabi_memmove(void*, const void*, size_t), __aeabi_memmove4(void*, const void*, size_t), __aeabi_memmove8(void*, const void*, size_t);
+void __aeabi_memset(void*, size_t, int), __aeabi_memset4(void*, size_t, int), __aeabi_memset8(void*, size_t, int);
+void __aeabi_memclr(void*, size_t), __aeabi_memclr4(void*, size_t), __aeabi_memclr8(void*, size_t);
+int __aeabi_atexit(void*, void (*)(void*), void*);
+uintptr_t __gnu_Unwind_Find_exidx(uintptr_t, int*);
+int android_get_application_target_sdk_version(void);
+// Gone from the headers with Android 8, but not from the library.
+sighandler_t bsd_signal(int, sighandler_t);
 
 static char dir[256];
 // A path in the test's own folder.
@@ -531,11 +543,47 @@ static void maths(void) {
     CHECK("cpow", near(cpow(CMPLX(0, 1), 2), -1) && near(cpow(M_E, CMPLX(0, M_PI)), -1) && cpow(0, 2) == 0 && cpow(0, 0) == 1);
 }
 
+// Ends the test instead of main: the last line is printed only when the destructor runs, with its object.
+static void at_the_end(void* failed) { printf("%s\n", *(int*)failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED"); }
+
+// Functions the Android 6 library has under a version of its own, so that the name alone does not find them.
+static void compiler(void) {
+    static void (*const copies[])(void*, const void*, size_t) = {__aeabi_memcpy, __aeabi_memcpy4, __aeabi_memcpy8, __aeabi_memmove, __aeabi_memmove4, __aeabi_memmove8};
+    static void (*const sets[])(void*, size_t, int) = {__aeabi_memset, __aeabi_memset4, __aeabi_memset8};
+    static void (*const clears[])(void*, size_t) = {__aeabi_memclr, __aeabi_memclr4, __aeabi_memclr8};
+    _Alignas(8) char from[40], to[40];
+    for (int i = 0; i < 40; ++i) from[i] = (char)(i + 1);
+    int right = 1;
+    for (int i = 0; i < 6; ++i) {
+        memset(to, 0, sizeof to);
+        copies[i](to, from, 33);
+        right &= memcmp(to, from, 33) == 0 && to[33] == 0;
+    }
+    CHECK("__aeabi_memcpy and __aeabi_memmove", right);
+    memcpy(to, from, sizeof to);
+    __aeabi_memmove(to + 1, to, 30);
+    CHECK("__aeabi_memmove within itself", memcmp(to + 1, from, 30) == 0 && to[31] == 32);
+    for (int i = 0; i < 3; ++i) {
+        memset(to, 1, sizeof to);
+        sets[i](to, 33, 7);
+        right &= to[0] == 7 && to[32] == 7 && to[33] == 1;
+        clears[i](to, 32);
+        right &= to[0] == 0 && to[31] == 0 && to[32] == 7;
+    }
+    CHECK("__aeabi_memset and __aeabi_memclr", right);
+    int count = 0;
+    CHECK("__gnu_Unwind_Find_exidx", __gnu_Unwind_Find_exidx((uintptr_t)&compiler, &count) != 0 && count > 0);
+    CHECK("android_get_application_target_sdk_version", android_get_application_target_sdk_version() >= 23);
+    CHECK("bsd_signal", bsd_signal(SIGUSR2, SIG_IGN) == SIG_DFL && bsd_signal(SIGUSR2, SIG_DFL) == SIG_IGN);
+    endpwent();
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);  // what was reached shows even if the program ends early
     // A folder of its own in the one given, or in the current one.
     snprintf(dir, sizeof dir, "%s/newer-XXXXXX", argc > 2 ? argv[2] : ".");
     if (!mkdtemp(dir)) { printf("FAIL no folder to work in (%s)\n", strerror(errno)); return 1; }
+    compiler();
     files();
     text();
     machine();
@@ -553,6 +601,6 @@ int main(int argc, char** argv) {
     char* (*call)(void) = own ? (char* (*)(void))dlsym(own, "own_strchrnul") : NULL;
     CHECK("a library's own function comes first", call && !strcmp(call(), "own"));
     rmdir(dir);
-    printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
+    if (__aeabi_atexit(&failures, at_the_end, NULL) != 0) printf("FAIL __aeabi_atexit\n");
     return failures ? 1 : 0;
 }

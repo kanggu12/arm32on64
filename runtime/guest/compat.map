@@ -1,10 +1,14 @@
 /* The functions libarm32compat.so offers the guest: what the C, maths and dynamic linker libraries of the NDK have up to
-   API level 30 and Android 6's do not, by the Android version they came with. Left out: the malloc hooks, which only a
-   debugging allocator calls, and the thread-local storage of newer linkers, which Android 6's does not set up. An app made
-   only for later versions than 30 is none of 32-bit ARM's. Everything else in the library stays inside it. */
+   API level 30 and Android 6's do not, or have only for themselves, by the Android version they came with. Left out: the
+   malloc hooks, which only a debugging allocator calls, and the thread-local storage of newer linkers, which Android 6's
+   does not set up. An app made only for later versions than 30 is none of 32-bit ARM's. Everything else in the library
+   stays inside it. tools/check_symbols.py compares with the NDK. */
 {
     global:
     /* Android 7.0 (API 24) */
+    __aeabi_atexit; __aeabi_memclr; __aeabi_memclr4; __aeabi_memclr8; __aeabi_memcpy; __aeabi_memcpy4; __aeabi_memcpy8;
+    __aeabi_memmove; __aeabi_memmove4; __aeabi_memmove8; __aeabi_memset; __aeabi_memset4; __aeabi_memset8;
+    __gnu_Unwind_Find_exidx; android_get_application_target_sdk_version;
     __fread_chk; __fwrite_chk; __getcwd_chk; __pwrite64_chk; __pwrite_chk; __write_chk; adjtimex; clock_adjtime;
     dlvsym; fgetpos64; fileno_unlocked; fopen64; freeifaddrs; freopen64; fseeko64; fsetpos64; ftello64; funopen64;
     getgrgid_r; getgrnam_r; getifaddrs; if_freenameindex; if_nameindex; in6addr_any; in6addr_loopback; lockf;
@@ -13,9 +17,9 @@
     pthread_barrierattr_setpshared; pthread_spin_destroy; pthread_spin_init; pthread_spin_lock;
     pthread_spin_trylock; pthread_spin_unlock; pwritev; pwritev64; scandirat; scandirat64; strchrnul; tmpfile64;
     /* Android 8.0 (API 26) */
-    __sendto_chk; __system_property_read_callback; __system_property_wait; cacoshl; cacosl; casinhl; casinl;
+    __sendto_chk; __system_property_read_callback; __system_property_wait; bsd_signal; cacoshl; cacosl; casinhl; casinl;
     catanhl; catanl; catclose; catgets; catopen; ccoshl; ccosl; cexpl; clog; clogf; clogl; cpow; cpowf; cpowl;
-    csinhl; csinl; ctanhl; ctanl; ctermid; endgrent; futimes; futimesat; getdomainname; getgrent; getpwent;
+    csinhl; csinl; ctanhl; ctanl; ctermid; endgrent; endpwent; futimes; futimesat; getdomainname; getgrent; getpwent;
     getsubopt; hasmntopt; lutimes; mallopt; mblen; msgctl; msgget; msgrcv; msgsnd; nl_langinfo; nl_langinfo_l;
     pthread_getname_np; quotactl; semctl; semget; semop; semtimedop; setdomainname; setgrent; setpwent; shmat;
     shmctl; shmdt; shmget; sighold; sigignore; sigpause; sigrelse; sigset; strtod_l; strtof_l; strtol_l; strtoul_l;
