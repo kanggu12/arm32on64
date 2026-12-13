@@ -70,6 +70,9 @@ var scenes = []scene{
 	{name: "wiz-quit", keys: toPacked + " q", setup: func(s *testService) { s.holdAfter = 25 }},
 	{name: "wiz-updated", keys: toPacked},
 	{name: "wiz-installed", keys: "p down down down enter enter enter p"},
+	// A packed app on a phone that runs 32-bit code itself: nothing to set there.
+	{name: "home-app-native", keys: "down tab", setup: packedOnOldPhone},
+	{name: "app-native", keys: "down tab enter", setup: packedOnOldPhone},
 	// A computer's first pack, which made its signing key.
 	{name: "wiz-installed-key", keys: "p down down down enter enter enter p", setup: func(s *testService) { s.noKey = true }},
 	// An app with 64-bit code goes on as it is, without the settings page.
@@ -102,6 +105,16 @@ var scenes = []scene{
 	{name: "key-import-confirm", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter"},
 	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter enter"},
 	{name: "help", keys: "?"},
+}
+
+// packedOnOldPhone puts a packed app on the phone that runs 32-bit code itself.
+func packedOnOldPhone(s *testService) {
+	devices, _ := s.Service.Devices(context.Background())
+	for _, d := range devices {
+		if d.Supports32 {
+			s.Service.Install(context.Background(), d.Serial, core.PackOptions{Input: "/home/user/Downloads/marble-run.apk"}, func(core.Step) {})
+		}
+	}
 }
 
 // waiting is a lone phone on which USB debugging has not been allowed yet.

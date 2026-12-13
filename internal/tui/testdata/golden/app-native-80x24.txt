@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Marble Run                       ▪ sdk_gphone64_arm64 
+ ────────────────────────────────────────────────────────────────────────────── 
+  org.example.marblerun · 1.0.4 · Unity (IL2CPP) · packed with arm32on64 0.1.0  
+                                                                                
+  Settings                                                                      
+                                                                                
+  This device runs the app's 32-bit code itself, without the runtime, so there  
+  is nothing to set here.                                                       
+                                                                                
+  Device  sdk_gphone64_arm64 · Android 13 · emulator-5554                       
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  r  Report   s  Start   esc  Back   ?  Help                                    

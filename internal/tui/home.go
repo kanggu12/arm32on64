@@ -277,6 +277,9 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 		if set == "" {
 			set, setStyle = "defaults", fg(t.faint)
 		}
+		if a.Native {
+			set = "runs natively"
+		}
 		row := t.dot(catNeeds) + " " + fg(t.ink).Render(fit(a.Label, appW)) + "  " + fg(t.muted).Render(fit(a.VersionName, verW)) +
 			"  " + fg(t.muted).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fit(set, setW))
 		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "app", i: i})
@@ -416,6 +419,12 @@ func (m model) appDetails(w int) [][]string {
 	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit("Packed with arm32on64 "+a.RuntimeVersion, w))}
 	app := append([]string{bold(t.ink).Render("App")}, m.facts(w, append(appFacts(a), [2]string{"Device", deviceName(d)})...)...)
 	set := []string{bold(t.ink).Render("Settings")}
+	if a.Native {
+		for _, l := range wrap(nativeWords, w) {
+			set = append(set, fg(t.muted).Render(l))
+		}
+		return [][]string{title, app, set}
+	}
 	nameW := 0
 	for _, c := range catalogue {
 		nameW = max(nameW, lipgloss.Width(c.name))

@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,6 +34,10 @@ func appSettings(a core.InstalledApp) []setting {
 	}
 	return shownSettings(false, engine)
 }
+
+// nativeWords say why an app has no settings to change where the device runs
+// its 32-bit code itself.
+const nativeWords = "This device runs the app's 32-bit code itself, without the runtime, so there is nothing to set here."
 
 // openApp opens the selected app's page.
 func (m model) openApp() (tea.Model, tea.Cmd) {
@@ -73,6 +78,10 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	list := appSettings(p.app)
 	tw := m.appTilesWidth()
+	// Without settings to change, only the keys that are not about them.
+	if p.app.Native && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, k.String()) {
+		return m, nil
+	}
 	switch k.String() {
 	case "q":
 		return m.quit()
@@ -204,11 +213,17 @@ func (m model) appView() string {
 	head := m.header(p.app.Label, t.dot(catNeeds)+" "+fg(t.muted).Render(deviceName(d)))
 	body, _ := m.appBody()
 	keys := [][2]string{{"⏎", "Change"}}
+	if p.app.Native {
+		keys = nil
+	}
 	if len(p.pending()) > 0 {
 		keys = append(keys, [2]string{"a", "Apply"}, [2]string{"u", "Undo changes"})
 	}
 	keys = append(keys, [2]string{"r", "Report"}, [2]string{"s", "Start"})
-	keys = append(keys, [2]string{"←→↑↓", "Choose"}, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
+	if !p.app.Native {
+		keys = append(keys, [2]string{"←→↑↓", "Choose"})
+	}
+	keys = append(keys, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
 	if p.sheet != nil {
 		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
 	}
@@ -239,8 +254,14 @@ func (m model) appBody() ([]string, []hit) {
 	}
 	left := []string{title, ""}
 	top := len(left)
-	left = append(left, t.tiles(list, p.settings, p.app.Settings, p.app.Sources, p.tile, tw, surface{t: t})...)
-	if c := list[min(p.tile, len(list)-1)]; true {
+	if p.app.Native {
+		list = nil
+		for _, l := range wrap(nativeWords, tw) {
+			left = append(left, fg(t.muted).Render(l))
+		}
+	} else {
+		left = append(left, t.tiles(list, p.settings, p.app.Settings, p.app.Sources, p.tile, tw, surface{t: t})...)
+		c := list[min(p.tile, len(list)-1)]
 		left = append(left, "")
 		about := c.about
 		// A property wins over what Apply saves: say so where it matters.
