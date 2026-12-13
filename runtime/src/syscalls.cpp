@@ -19,6 +19,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/futex.h>
+#include <linux/random.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sched.h>
@@ -39,6 +40,7 @@
 #include <sys/statfs.h>
 #include <sys/syscall.h>
 #include <sys/sysinfo.h>
+#include <sys/sysmacros.h>
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
@@ -1249,6 +1251,17 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         case FIOCLEX:
         case FIONCLEX:
             return res(ioctl(fd, a1));
+        case RNDGETENTCNT: {
+            // The C library asks /dev/urandom this to make sure of what it opened, before the first arc4random, and ends
+            // the process when that fails. Answered here: a phone may not let an app ask, and the pool is full anyway.
+            struct stat st {};
+            if (fstat(fd, &st) < 0) return err(errno);
+            // Device 1:8 is random, 1:9 urandom.
+            if (!S_ISCHR(st.st_mode) || major(st.st_rdev) != 1 || (minor(st.st_rdev) != 8 && minor(st.st_rdev) != 9)) return err(ENOTTY);
+            if (!mem_ok(a2, 4)) return err(EFAULT);
+            *m.ptr<std::int32_t>(a2) = 256;
+            return 0;
+        }
         default:
             log("arm32: unhandled ioctl %#x on fd %d", a1, fd);
             return err(ENOTTY);

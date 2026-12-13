@@ -8,6 +8,7 @@
 #include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/select.h>
 #include <sys/syscall.h>
@@ -105,6 +106,10 @@ int main(void) {
     errno = 0;
     c = syscall(__NR_clock_gettime, CLOCK_MONOTONIC, NULL);
     CHECK("clock_gettime into NULL fails with EFAULT", c == -1 && errno == EFAULT);
+
+    // The C library checks the random device it opens before the first of these, and ends the process if it fails.
+    const unsigned random[3] = {arc4random(), arc4random(), arc4random()};
+    CHECK("arc4random", random[0] != random[1] || random[1] != random[2]);
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;
