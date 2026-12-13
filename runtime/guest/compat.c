@@ -748,28 +748,34 @@ sighandler_t sigset(int sig, sighandler_t handler) {
 // The same moment by another clock: `until` on clock `from`, as a time on clock `to`.
 static struct timespec by_clock(const struct timespec* until, clockid_t from, clockid_t to) {
     if (from == to) return *until;
-    struct timespec now_from, now_to, at;
+    struct timespec now_from, now_to;
     clock_gettime(from, &now_from);
     clock_gettime(to, &now_to);
-    at.tv_sec = until->tv_sec - now_from.tv_sec + now_to.tv_sec;
-    at.tv_nsec = until->tv_nsec - now_from.tv_nsec + now_to.tv_nsec;
+    // In 64 bits: a moment far off by one clock can lie past the last second that time_t has by the other.
+    int64_t sec = (int64_t)until->tv_sec - now_from.tv_sec + now_to.tv_sec;
+    long nsec = until->tv_nsec - now_from.tv_nsec + now_to.tv_nsec;
     // The nanoseconds came to between -1 and 2 seconds.
-    while (at.tv_nsec < 0) at.tv_nsec += 1000000000, at.tv_sec--;
-    while (at.tv_nsec >= 1000000000) at.tv_nsec -= 1000000000, at.tv_sec++;
-    // A moment long past is still past, but negative it would be refused.
-    if (at.tv_sec < 0) at = (struct timespec){0, 0};
-    return at;
+    if (nsec < 0) nsec += 1000000000, sec--;
+    if (nsec >= 1000000000) nsec -= 1000000000, sec++;
+    // A moment long past is still past, but negative it would be refused. One too far off is the last there is.
+    if (sec < 0) return (struct timespec){0, 0};
+    return (struct timespec){sec > INT32_MAX ? INT32_MAX : (time_t)sec, nsec};
 }
 static bool bad_clock(clockid_t clock) { return clock != CLOCK_MONOTONIC && clock != CLOCK_REALTIME; }
+// A time that is none. The Android 6 library does not look: newer ones have no wait end by it, but what can be had at once
+// is had.
+static bool bad_time(const struct timespec* until) { return until->tv_nsec < 0 || until->tv_nsec >= 1000000000; }
+static int unless_busy(int error) { return error == EBUSY ? EINVAL : error; }
 
 int pthread_cond_clockwait(pthread_cond_t* cond, pthread_mutex_t* mutex, clockid_t clock, const struct timespec* until) {
-    if (bad_clock(clock)) return EINVAL;
+    if (bad_clock(clock) || bad_time(until)) return EINVAL;
     const struct timespec at = by_clock(until, clock, CLOCK_MONOTONIC);
     return pthread_cond_timedwait_monotonic_np(cond, mutex, &at);
 }
 // Locks and semaphores wait by the real time in the Android 6 library.
 int pthread_mutex_clocklock(pthread_mutex_t* mutex, clockid_t clock, const struct timespec* until) {
     if (bad_clock(clock)) return EINVAL;
+    if (bad_time(until)) return unless_busy(pthread_mutex_trylock(mutex));
     const struct timespec at = by_clock(until, clock, CLOCK_REALTIME);
     return pthread_mutex_timedlock(mutex, &at);
 }
@@ -778,11 +784,13 @@ int pthread_mutex_timedlock_monotonic_np(pthread_mutex_t* mutex, const struct ti
 }
 int pthread_rwlock_clockrdlock(pthread_rwlock_t* lock, clockid_t clock, const struct timespec* until) {
     if (bad_clock(clock)) return EINVAL;
+    if (bad_time(until)) return unless_busy(pthread_rwlock_tryrdlock(lock));
     const struct timespec at = by_clock(until, clock, CLOCK_REALTIME);
     return pthread_rwlock_timedrdlock(lock, &at);
 }
 int pthread_rwlock_clockwrlock(pthread_rwlock_t* lock, clockid_t clock, const struct timespec* until) {
     if (bad_clock(clock)) return EINVAL;
+    if (bad_time(until)) return unless_busy(pthread_rwlock_trywrlock(lock));
     const struct timespec at = by_clock(until, clock, CLOCK_REALTIME);
     return pthread_rwlock_timedwrlock(lock, &at);
 }
@@ -794,6 +802,7 @@ int pthread_rwlock_timedwrlock_monotonic_np(pthread_rwlock_t* lock, const struct
 }
 int sem_clockwait(sem_t* sem, clockid_t clock, const struct timespec* until) {
     if (bad_clock(clock)) return fail(EINVAL);
+    if (bad_time(until)) return sem_trywait(sem) == 0 ? 0 : fail(EINVAL);
     const struct timespec at = by_clock(until, clock, CLOCK_REALTIME);
     return sem_timedwait(sem, &at);
 }

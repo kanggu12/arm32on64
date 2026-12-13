@@ -394,6 +394,115 @@ static void threads(void) {
     CHECK("a lock with that attribute", pthread_mutex_init(&with, &mutex_attr) == 0 && pthread_mutex_lock(&with) == 0 && pthread_mutex_unlock(&with) == 0);
 }
 
+// What each wait below is for. Another thread has all of it for a while and then lets go.
+static pthread_mutex_t held_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_rwlock_t held_lock = PTHREAD_RWLOCK_INITIALIZER;
+static sem_t held_sem;
+static atomic_int holding, changed;
+static void* hold(void* signal_to) {
+    pthread_mutex_lock(&held_mutex);
+    pthread_rwlock_wrlock(&held_lock);
+    holding = 1;
+    usleep(100000);
+    pthread_mutex_unlock(&held_mutex);
+    pthread_rwlock_unlock(&held_lock);
+    sem_post(&held_sem);
+    // Whoever waits on it holds the lock until then.
+    pthread_mutex_lock(&held_mutex);
+    changed = 1;
+    pthread_cond_signal(signal_to);
+    pthread_mutex_unlock(&held_mutex);
+    return NULL;
+}
+static int cond_wait_until(clockid_t clock, const struct timespec* until) {
+    static pthread_cond_t cond;
+    pthread_cond_init(&cond, NULL);
+    changed = 0;
+    pthread_t t;
+    int error = 0;
+    pthread_mutex_lock(&held_mutex);
+    pthread_create(&t, NULL, hold, &cond);
+    while (!changed && !error) error = pthread_cond_clockwait(&cond, &held_mutex, clock, until);
+    pthread_mutex_unlock(&held_mutex);
+    pthread_join(t, NULL);
+    while (sem_trywait(&held_sem) == 0) {}
+    return error;
+}
+static int mutex_wait_until(clockid_t clock, const struct timespec* until) {
+    const int error = pthread_mutex_clocklock(&held_mutex, clock, until);
+    if (!error) pthread_mutex_unlock(&held_mutex);
+    return error;
+}
+static int read_wait_until(clockid_t clock, const struct timespec* until) {
+    const int error = pthread_rwlock_clockrdlock(&held_lock, clock, until);
+    if (!error) pthread_rwlock_unlock(&held_lock);
+    return error;
+}
+static int write_wait_until(clockid_t clock, const struct timespec* until) {
+    const int error = pthread_rwlock_clockwrlock(&held_lock, clock, until);
+    if (!error) pthread_rwlock_unlock(&held_lock);
+    return error;
+}
+static int sem_wait_until(clockid_t clock, const struct timespec* until) { return sem_clockwait(&held_sem, clock, until) ? errno : 0; }
+// The same without a clock to choose.
+static int mutex_np(clockid_t clock, const struct timespec* until) {
+    (void)clock;
+    const int error = pthread_mutex_timedlock_monotonic_np(&held_mutex, until);
+    if (!error) pthread_mutex_unlock(&held_mutex);
+    return error;
+}
+static int read_np(clockid_t clock, const struct timespec* until) {
+    (void)clock;
+    const int error = pthread_rwlock_timedrdlock_monotonic_np(&held_lock, until);
+    if (!error) pthread_rwlock_unlock(&held_lock);
+    return error;
+}
+static int write_np(clockid_t clock, const struct timespec* until) {
+    (void)clock;
+    const int error = pthread_rwlock_timedwrlock_monotonic_np(&held_lock, until);
+    if (!error) pthread_rwlock_unlock(&held_lock);
+    return error;
+}
+static int sem_np(clockid_t clock, const struct timespec* until) {
+    (void)clock;
+    return sem_timedwait_monotonic_np(&held_sem, until) ? errno : 0;
+}
+// A program that means to wait for ever names a moment as far off as it can: the wait ends when the thing is there, by
+// either clock, and not at once. One that names none (a nanosecond past the second) is told so.
+static void distant(void) {
+    static const struct {
+        const char* name;
+        int (*wait)(clockid_t clock, const struct timespec* until);
+    } all[] = {
+        {"pthread_mutex_clocklock", mutex_wait_until}, {"pthread_rwlock_clockrdlock", read_wait_until}, {"pthread_rwlock_clockwrlock", write_wait_until},
+        {"sem_clockwait", sem_wait_until}, {"pthread_mutex_timedlock_monotonic_np", mutex_np}, {"pthread_rwlock_timedrdlock_monotonic_np", read_np},
+        {"pthread_rwlock_timedwrlock_monotonic_np", write_np}, {"sem_timedwait_monotonic_np", sem_np},
+    };
+    static const time_t ends[] = {INT32_MAX, INT32_MAX - 1000000000, 400000000};
+    sem_init(&held_sem, 0, 0);
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) {
+        int error = 0, refused = 0;
+        for (size_t k = 0; k < sizeof ends / sizeof *ends && !error; k++) {
+            pthread_cond_t nobody = PTHREAD_COND_INITIALIZER;
+            pthread_t t;
+            holding = 0;
+            pthread_create(&t, NULL, hold, &nobody);
+            while (!holding) usleep(1000);
+            const struct timespec until = {ends[k], 999999999}, none = {ends[k], 1000000000};
+            refused = all[i].wait(CLOCK_MONOTONIC, &none);
+            error = all[i].wait(CLOCK_MONOTONIC, &until);
+            pthread_join(t, NULL);
+            while (sem_trywait(&held_sem) == 0) {}
+            if (error) printf("     until %ld s: %s\n", (long)ends[k], strerror(error));
+        }
+        char name[80];
+        snprintf(name, sizeof name, "%s to a distant moment", all[i].name);
+        CHECK(name, error == 0 && refused == EINVAL);
+    }
+    const struct timespec last = {INT32_MAX, 999999999};
+    CHECK("pthread_cond_clockwait to a distant moment", cond_wait_until(CLOCK_MONOTONIC, &last) == 0 && cond_wait_until(CLOCK_REALTIME, &last) == 0);
+}
+
 // The word of its storage that a thread has for itself since Android 10 (TLS_SLOT_APP): language runtimes keep their
 // state there, through every call of the C library.
 static void* own_word(void* unused) {
@@ -433,6 +542,7 @@ int main(int argc, char** argv) {
     network();
     signals();
     threads();
+    distant();
     maths();
     storage();
     // Found by name too, as libraries look for functions they can do without; and what nobody has stays missing.
