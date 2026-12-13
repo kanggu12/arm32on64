@@ -137,7 +137,7 @@ wait_boot() {
     i=0
     while [ $i -lt 180 ]; do
         [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
-            "$adb" shell ls /sdcard/Android/data >/dev/null 2>&1 && return 0
+            "$adb" shell '[ -d /sdcard/Android/data ]' && return 0
         sleep 1
         i=$((i + 1))
     done
@@ -182,8 +182,12 @@ check "set refuses a packing-only setting" refuses_packing_only
 
 # A restart of the device keeps what set changed: it is in the app's data, not in a property.
 if [ "${E2E_REBOOT:-1}" = 1 ]; then
-    "$adb" reboot
-    "$adb" wait-for-device
+    # The emulator is stopped and started: some of its versions crash now and then when Android restarts inside them.
+    # sync first, as it stops as if its power were cut.
+    avd=$("$adb" emu avd name | head -n 1 | tr -d '\r')
+    "$adb" shell sync
+    "$here/emulator.sh" stop "${serial#emulator-}" >/dev/null
+    "$here/emulator.sh" start "$avd" "${serial#emulator-}" >/dev/null
     check "the device starts again" wait_boot
     check "set survives a restart" [ "$(settings_of $jni)" = "framerate=30 hud=on stats=on" ]
 fi
