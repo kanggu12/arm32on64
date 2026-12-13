@@ -702,6 +702,51 @@ func TestHomeSelectsTheInstalledApp(t *testing.T) {
 	}
 }
 
+// TestReadingAgainKeepsTheSelection holds the selected app by what it is when
+// the devices are read again, not by its row: another app installed before
+// it in the list, and the app just installed whose reading ends only once
+// the home screen is back.
+func TestReadingAgainKeepsTheSelection(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 80, 24), "tab", "down")
+	if a := m.appsOn()[m.app]; a.Label != "Marble Run" {
+		t.Fatalf("selected %s", a.Label)
+	}
+	// Another computer, or the command line, installs an app meanwhile.
+	if _, err := s.Service.Install(context.Background(), "R5CX10ABCDE", core.PackOptions{Input: "aurora.apk"}, func(core.Step) {}); err != nil {
+		t.Fatal(err)
+	}
+	m = press(m, "r")
+	if apps := m.appsOn(); len(apps) != 4 || apps[m.app].Label != "Marble Run" || m.focus != 1 {
+		t.Errorf("after another app came: row %d of %+v", m.app, apps)
+	}
+	// Survey Kit, installed and left before the device is read again.
+	m = press(start(newTestService(), 80, 24), "p", "down", "down", "down", "enter", "enter", "enter")
+	m, packing := later(m, "p")
+	next, reading := m.Update(firstMsg(packing))
+	m = press(next.(model), "esc").settle(reading)
+	if apps := m.appsOn(); m.screen != scrHome || m.focus != 1 || apps[m.app].Package != m.wiz.info.Package {
+		t.Errorf("left before the reading: table %d, row %d of %+v", m.focus, m.app, apps)
+	}
+	// Whoever moved on meanwhile stays where they went.
+	m = press(start(newTestService(), 80, 24), "p", "down", "down", "down", "enter", "enter", "enter")
+	m, packing = later(m, "p")
+	next, reading = m.Update(firstMsg(packing))
+	m = press(next.(model), "esc", "tab").settle(reading)
+	if m = press(m, "r"); m.appsOn()[m.app].Package == m.wiz.info.Package {
+		t.Errorf("moved on, then back on the app installed, row %d", m.app)
+	}
+}
+
+// firstMsg is the answer of one piece of work, or of the first in a batch.
+func firstMsg(cmd tea.Cmd) tea.Msg {
+	msg := cmd()
+	if b, ok := msg.(tea.BatchMsg); ok {
+		return firstMsg(b[0])
+	}
+	return msg
+}
+
 // TestFailuresNameTheirPart holds that the done page says which part of the
 // work failed: the pack, the install, or the expansion files after it.
 func TestFailuresNameTheirPart(t *testing.T) {

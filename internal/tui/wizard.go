@@ -698,12 +698,14 @@ func (m model) selectInstalled() model {
 	if w.step != wDone || w.run == nil {
 		return m
 	}
-	for i, d := range m.devices {
-		for j, a := range m.apps[d.Serial] {
-			if d.Serial == w.run.serial && a.Package == w.info.Package {
-				m.dev, m.app, m.focus = i, j, 1
-			}
-		}
+	p := place{serial: w.run.serial, pkg: w.info.Package}
+	if next, ok := m.sel(p); ok {
+		m = next
+		m.focus = 1
+	}
+	if m.loading {
+		// The device is being read for it now.
+		m.land = p
 	}
 	return m
 }

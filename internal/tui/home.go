@@ -500,6 +500,8 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if !m.loaded || len(m.devices) == 0 {
 		return m, nil
 	}
+	// Whoever moves on is not taken back to the app just installed.
+	m.land = place{}
 	switch keyName(k) {
 	case "up":
 		if m.focus == 1 {
@@ -589,6 +591,7 @@ func (m model) click(at tea.Mouse) (tea.Model, tea.Cmd) {
 // clicked acts on the row clicked.
 func (m model) clicked(h hit) (tea.Model, tea.Cmd) {
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m.land = place{}
 	switch h.kind {
 	case "device":
 		if m.focus == 0 && m.dev == h.i {

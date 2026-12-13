@@ -67,9 +67,11 @@ type model struct {
 	dev   int // the selected device
 	app   int // the selected app on it
 	focus int // 0: the devices; 1: their apps
-	// was is the serial of the device selected before a reading that failed,
-	// to select it again once one works.
-	was string
+	// was is what was selected before the devices were read, to select it
+	// again wherever it stands in the lists then. It outlives a reading that
+	// fails. land, when set, is an app just installed, which the reading
+	// under way finds and selects.
+	was, land place
 
 	// quitting is set while a stopped pack cleans up before the program
 	// ends: no key or click starts anything else then.
@@ -84,6 +86,37 @@ type model struct {
 	wiz wizard  // the pack wizard
 	ap  appPage // the open app
 	key keyPage // the signing key
+}
+
+// place is an app on a device, or the device alone.
+type place struct{ serial, pkg string }
+
+// selected is the selected device and app.
+func (m model) selected() place {
+	d, _ := m.device()
+	p := place{serial: d.Serial}
+	if apps := m.appsOn(); m.app < len(apps) {
+		p.pkg = apps[m.app].Package
+	}
+	return p
+}
+
+// sel selects a place where the lists have it, and reports whether they have
+// its app. Without the app its device is selected.
+func (m model) sel(p place) (model, bool) {
+	for i, d := range m.devices {
+		if d.Serial != p.serial {
+			continue
+		}
+		m.dev = i
+		for j, a := range m.apps[d.Serial] {
+			if a.Package == p.pkg {
+				m.app = j
+				return m, true
+			}
+		}
+	}
+	return m, false
 }
 
 // toast is a short word on the status line after something is done.
@@ -336,8 +369,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // is still there.
 func (m model) gotDevices(msg devicesMsg) model {
 	m.loading, m.loaded, m.err = false, true, msg.err
-	if d, ok := m.device(); ok {
-		m.was = d.Serial
+	if _, ok := m.device(); ok {
+		m.was = m.selected()
 	}
 	if msg.err != nil {
 		// The screens show the error in the devices' place: none of those
@@ -346,12 +379,18 @@ func (m model) gotDevices(msg devicesMsg) model {
 		return m
 	}
 	m.devices, m.apps, m.appsErr = msg.devs, msg.apps, msg.appsErr
+	// An app that is gone leaves the one now in its place selected; a device
+	// that is gone, the first device and its first app.
 	m.dev = 0
-	for i, d := range m.devices {
-		if d.Serial == m.was {
-			m.dev = i
-		}
+	m, _ = m.sel(m.was)
+	if d, _ := m.device(); d.Serial != m.was.serial {
+		m.app = 0
 	}
+	if next, ok := m.sel(m.land); ok {
+		m = next
+		m.focus = 1
+	}
+	m.land = place{}
 	m.app = min(m.app, max(0, len(m.appsOn())-1))
 	if len(m.appsOn()) == 0 {
 		m.focus = 0
