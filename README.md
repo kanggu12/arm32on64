@@ -133,3 +133,5 @@ to find the cause. [CONTRIBUTING.md](.github/CONTRIBUTING.md) says how to build,
 
 MIT ([LICENSE](LICENSE)). Dynarmic, the Android 6.0 libraries and everything else a release carries are listed with
 their licenses in [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
+
+Android is a trademark of Google LLC. arm32on64 is not affiliated with or endorsed by Google.

@@ -40,7 +40,9 @@ before the command (`$env:ARM32ON64_BIN_DIR = 'D:\tools'`):
 
 To install by hand, take the archive for your system from the
 [releases page](https://github.com/kanggu12/arm32on64/releases), unpack it and put the executable on your `PATH`.
-`x64` is what `uname -m` calls `x86_64`.
+`x64` is what `uname -m` calls `x86_64`. macOS may refuse a program that a browser downloaded, as this one is not
+notarized by Apple: `xattr -d com.apple.quarantine arm32on64` lets it run. The install script's download is not marked
+that way.
 
 | File | What it is |
 |:---|:---|
@@ -153,5 +155,5 @@ Running a newer release's installer replaces the executable. The signing key and
 are; packing an app again gives it the new runtime, and installs over the old one with its data kept.
 
 To remove arm32on64, delete the executable (`~/.local/bin/arm32on64`, or the `arm32on64` folder under
-`%LOCALAPPDATA%\Programs`) and the folder of the signing key. Packed apps go on working without it, and are
-uninstalled on the phone like any other app.
+`%LOCALAPPDATA%\Programs`, with the entry for it in your `PATH`) and the folder of the signing key. Packed apps go on
+working without it, and are uninstalled on the phone like any other app.
