@@ -19,7 +19,7 @@ if [ "${1:-}" = host ]; then
     status=0
     # Each test, a colon, and the source file it checks beside its own, if what it checks is not a header alone.
     for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp \
-        thread_id_test:; do
+        thread_id_test: tzdata_test:src/tzdata.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src

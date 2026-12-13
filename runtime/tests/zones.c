@@ -1,7 +1,8 @@
 // Time zones as the guest's C library reads them: from the file where Android 6.0 kept them, which the runtime finds
-// wherever the host keeps them (a phone's time zone module, or the sysroot), and the zone from TZ or else from
-// the persist.sys.timezone property, as on a phone. Fixed instants in zones whose rules held for years, and in one whose
-// rules changed (Sao Paulo has had no daylight saving time since 2019): a file from before then gets that one wrong.
+// wherever the host keeps them (a phone's time zone module, or the sysroot) and whichever times it has for a zone (Android
+// 15's has none in 32 bits), and the zone from TZ or else from the persist.sys.timezone property, as on a phone. Fixed
+// instants in zones whose rules held for years, and in one whose rules changed (Sao Paulo has had no daylight saving time
+// since 2019): a file from before then gets that one wrong.
 // Prints one line per check.
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,14 @@ int main(void) {
     offset_at("America/New_York", kSummer, -4 * 3600, "EDT");
     // In a southern summer, when Sao Paulo had daylight saving time until 2019.
     offset_at("America/Sao_Paulo", kWinter, -3 * 3600, "-03");
+    // Half an hour of daylight saving time, in the southern summer, and a zone some files say has it in winter.
+    offset_at("Australia/Lord_Howe", kWinter, 11 * 3600, "+11");
+    offset_at("Australia/Lord_Howe", kSummer, 10 * 3600 + 1800, "+1030");
+    offset_at("Europe/Dublin", kWinter, 0, "GMT");
+    offset_at("Europe/Dublin", kSummer, 3600, "IST");
+    // The last summer and winter that the guest's 32 bits of time reach: 2037-07-15 and 2038-01-15.
+    offset_at("America/New_York", 2131228800, -4 * 3600, "EDT");
+    offset_at("America/New_York", 2147126400, -5 * 3600, "EST");
     // An old name, which the file keeps as a link to the current zone.
     offset_at("Asia/Calcutta", kWinter, 5 * 3600 + 1800, "IST");
 

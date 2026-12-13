@@ -5,6 +5,7 @@
 // host's are converted field by field. Paths under /system/lib and /system/bin/linker lead to
 // the guest's sysroot, and a few /proc files are generated for the guest's point of view.
 #include "thread.h"
+#include "tzdata.h"
 
 #include <algorithm>
 #include <atomic>
@@ -451,7 +452,7 @@ long guest_message(Thread& t, std::uint32_t nr, int fd, gaddr at, int flags) {
     return n;
 }
 
-// A file descriptor reading `text` from the start, for generated /proc files.
+// A file descriptor reading `text` from the start, for generated files.
 int text_fd(const std::string& text, int flags) {
     int fd = static_cast<int>(syscall(__NR_memfd_create, "arm32-proc", (flags & O_CLOEXEC) ? 1u : 0u));
     if (fd < 0) return -1;
@@ -998,18 +999,44 @@ static std::string tzdata_file(const Process& p) {
 #endif
 }
 
-std::string Process::host_path(const std::string& given) const {
-    // Repeated slashes are one, as the kernel reads them, so that every mapping below sees each spelling of a name: the
-    // guest's C library asks for the time zones as "/system//usr/share/zoneinfo/tzdata" ($ANDROID_ROOT, "/", then its
-    // own "/usr/...").
+// The host's file with the 32-bit times its zones may lack (tzdata.h); empty when the guest can read it as it is. Made
+// once, for the first thread that asks for a time zone, in a few milliseconds.
+static const std::string& made_tzdata(const Process& p) {
+    static const std::string made = [&] {
+        std::string file;
+        const int fd = open(tzdata_file(p).c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return file;
+        struct stat st;
+        // A few hundred kilobytes; one far larger is something else.
+        if (fstat(fd, &st) == 0 && st.st_size > 0 && st.st_size < (16 << 20)) {
+            file.resize(static_cast<std::size_t>(st.st_size));
+            std::size_t have = 0;
+            while (have < file.size()) {
+                const ssize_t n = pread(fd, file.data() + have, file.size() - have, static_cast<off_t>(have));
+                if (n <= 0) break;
+                have += static_cast<std::size_t>(n);
+            }
+            file.resize(have);
+        }
+        close(fd);
+        return with_short_times(file);
+    }();
+    return made;
+}
+
+// Repeated slashes are one, as the kernel reads them, so that every name is known in each spelling: the guest's C library
+// asks for the time zones as "/system//usr/share/zoneinfo/tzdata" ($ANDROID_ROOT, "/", then its own "/usr/...").
+static std::string single_slashes(const std::string& given) {
+    if (given.find("//") == std::string::npos) return given;
     std::string path;
-    if (given.find("//") == std::string::npos) {
-        path = given;
-    } else {
-        path.reserve(given.size());
-        for (char c : given)
-            if (c != '/' || path.empty() || path.back() != '/') path += c;
-    }
+    path.reserve(given.size());
+    for (char c : given)
+        if (c != '/' || path.empty() || path.back() != '/') path += c;
+    return path;
+}
+
+std::string Process::host_path(const std::string& given) const {
+    const std::string path = single_slashes(given);
     // The time zones from where this host keeps them, before any other mapping: every host has them somewhere else.
     if (path == kGuestTzdata) return tzdata_file(*this);
     if (path_hook) return path_hook(path);
@@ -1172,6 +1199,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (guest == "/dev/__properties__" && properties().fd >= 0) {
             return res(fcntl(properties().fd, (hflags & O_CLOEXEC) ? F_DUPFD_CLOEXEC : F_DUPFD, 0));
         }
+        // The time zones, in the format of the guest's time.
+        if (single_slashes(guest) == kGuestTzdata && !made_tzdata(p).empty()) return res(text_fd(made_tzdata(p), hflags));
         return res(openat(dfd, p.host_path(guest).c_str(), hflags, mode));
     }
     case 6:  // close
