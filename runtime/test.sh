@@ -18,7 +18,7 @@ if [ "${1:-}" = host ]; then
     mkdir -p "$out/host"
     status=0
     # Each test, a colon, and the source file it checks beside its own.
-    for t in follow_test:src/follow.cpp handles_test:src/handles.cpp hud_test:src/hud_layout.cpp; do
+    for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src

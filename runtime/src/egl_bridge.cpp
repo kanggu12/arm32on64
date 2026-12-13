@@ -2,6 +2,7 @@
 // are host pointers, so the guest holds 32-bit handles; strings are copied into guest memory.
 #include "egl_numbers.h"
 #include "gl_bridge.h"
+#include "gl_extensions.h"
 #include "hud.h"
 #include "pacing.h"
 #include "unity.h"
@@ -471,7 +472,7 @@ std::uint64_t egl_GetProcAddress(Thread& t) {
     auto* name = static_cast<const char*>(gl_ptr(name_ptr));
     if (!name) return 0;
     bool is_egl = std::strncmp(name, "egl", 3) == 0;
-    if (is_egl ? !egl_proc(name) : !gl_proc(name)) return 0;
+    if (is_egl ? !egl_proc(name) : gl_withheld_function(name) || !gl_proc(name)) return 0;
     static gaddr gles = 0, gles1 = 0, egl = 0;
     Guest& g = Guest::get();
     if (!gles) gles = g.dlopen("libGLESv3.so", RTLD_NOW);

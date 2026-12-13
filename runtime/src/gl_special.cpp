@@ -2,6 +2,7 @@
 // argument conversion: strings returned to the guest, mapped buffers, sync objects, arrays of
 // string pointers, debug callbacks and EGL images.
 #include "gl_bridge.h"
+#include "gl_extensions.h"
 #include "hud.h"
 
 #include <algorithm>
@@ -97,7 +98,10 @@ gaddr gl_string(const GLubyte* s) { return arena_string(reinterpret_cast<const c
 std::uint64_t gl_special_glGetString(Thread& t) {
     ARM32_FN(const GLubyte* (*)(GLenum), glGetString);
     Words w{t};
-    return fn ? gl_string(fn(static_cast<GLenum>(w.u32()))) : 0;
+    auto name = static_cast<GLenum>(w.u32());
+    const GLubyte* text = fn ? fn(name) : nullptr;
+    if (!text || name != GL_EXTENSIONS) return gl_string(text);
+    return arena_string(gl_offered_extensions(reinterpret_cast<const char*>(text)).c_str());
 }
 
 std::uint64_t gl_special_glGetStringi(Thread& t) {
@@ -105,7 +109,11 @@ std::uint64_t gl_special_glGetStringi(Thread& t) {
     Words w{t};
     auto name = static_cast<GLenum>(w.u32());
     auto index = static_cast<GLuint>(w.u32());
-    return fn ? gl_string(fn(name, index)) : 0;
+    const GLubyte* text = fn ? fn(name, index) : nullptr;
+    // The count (GL_NUM_EXTENSIONS) stays the driver's: in place of an extension the guest is not told of it gets the name
+    // of another one, which it then finds twice.
+    if (text && name == GL_EXTENSIONS && gl_withheld_extension(reinterpret_cast<const char*>(text))) text = fn(name, index ? 0 : 1);
+    return gl_string(text);
 }
 
 // ---------------------------------------------------------------------------------------------
