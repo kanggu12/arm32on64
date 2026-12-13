@@ -88,6 +88,13 @@ static void rest(int ms) {
     struct timespec t = {ms / 1000, (ms % 1000) * 1000000L};
     while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
 }
+static double ms_now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
+}
+// How often a timer of 10 ms can have expired since then: a machine with other work may let a rest go on for longer.
+static int most_since(double ms) { return (int)((ms_now() - ms) / 10) + 1; }
 static void timers(void) {
     struct sigaction sa, usr2_before, alarm_before;
     memset(&sa, 0, sizeof sa);
@@ -102,17 +109,27 @@ static void timers(void) {
     timer_t timer;
     int made = timer_create(CLOCK_MONOTONIC, &ev, &timer);
     // After 20 ms, then every 10.
-    struct itimerspec every = {{0, 10000000}, {0, 20000000}}, now, off = {{0, 0}, {0, 0}};
+    struct itimerspec every = {{0, 10000000}, {0, 20000000}}, now;
+    double since = ms_now();
     int set = timer_settime(timer, 0, &every, NULL);
     rest(200);
-    int got = timer_gettime(timer, &now);
-    CHECK("a timer sends its signal again and again", made == 0 && set == 0 && timer_hits >= 5 && timer_hits <= 20 && timer_told);
-    CHECK("a timer tells its interval and the time left", got == 0 && now.it_interval.tv_nsec == 10000000 && now.it_value.tv_nsec > 0 && now.it_value.tv_nsec <= 10000000);
-    timer_settime(timer, 0, &off, NULL);
+    int hits = timer_hits, most = most_since(since);
+    CHECK("a timer sends its signal again and again", made == 0 && set == 0 && hits >= 5 && hits <= most && timer_told);
+    // Asked often enough to hit the moment it expires at: none left would say that it is stopped.
+    int told = 0;
+    const double until = ms_now() + 100;
+    for (told = 1; told && ms_now() < until;)
+        told = timer_gettime(timer, &now) == 0 && now.it_interval.tv_nsec == 10000000 && now.it_value.tv_nsec > 0 && now.it_value.tv_nsec <= 10000000;
+    if (!told) printf("     interval %ld ns, left %ld ns\n", (long)now.it_interval.tv_nsec, (long)now.it_value.tv_nsec);
+    CHECK("a timer tells its interval and the time left", told);
+    struct itimerspec still = {{0, 10000000}, {0, 0}};  // an interval, and no time: that stops it as well
+    timer_settime(timer, 0, &still, NULL);
+    timer_gettime(timer, &now);
+    const int is_off = now.it_interval.tv_nsec == 0 && now.it_value.tv_nsec == 0;
     rest(30);
     int stopped = timer_hits;
     rest(50);
-    CHECK("a timer that is stopped sends no more", timer_hits == stopped && timer_delete(timer) == 0);
+    CHECK("a timer that is stopped sends no more", timer_hits == stopped && is_off && timer_delete(timer) == 0);
     sigaction(SIGUSR2, &usr2_before, NULL);
 
     memset(&ev, 0, sizeof ev);
@@ -120,21 +137,23 @@ static void timers(void) {
     ev.sigev_notify_function = on_call;
     ev.sigev_value.sival_ptr = (void*)&calls_made;
     made = timer_create(CLOCK_REALTIME, &ev, &timer);
+    since = ms_now();
     set = timer_settime(timer, 0, &every, NULL);
     rest(200);
     int calls = calls_made;
+    most = most_since(since);
     int gone = timer_delete(timer);
     rest(30);
     int after = calls_made;
     rest(50);
-    CHECK("a timer calls its function until it is deleted", made == 0 && set == 0 && calls >= 5 && calls <= 20 && gone == 0 && calls_made == after);
+    CHECK("a timer calls its function until it is deleted", made == 0 && set == 0 && calls >= 5 && calls <= most && gone == 0 && calls_made == after);
 
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_interval;
     sigaction(SIGALRM, &sa, &alarm_before);
     struct itimerval in = {{0, 0}, {0, 30000}}, left;
     set = setitimer(ITIMER_REAL, &in, NULL);
-    got = getitimer(ITIMER_REAL, &left);
+    int got = getitimer(ITIMER_REAL, &left);
     rest(100);
     CHECK("the interval timer sends SIGALRM once", set == 0 && got == 0 && left.it_value.tv_usec > 0 && left.it_value.tv_usec <= 30000 && alarms == 1);
     sigaction(SIGALRM, &alarm_before, NULL);

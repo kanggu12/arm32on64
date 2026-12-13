@@ -76,6 +76,19 @@ void wait_for_timers(Process* p, int epoll) {
     }
 }
 
+// Sets a descriptor (when now is given) and tells what it was set to before, as the kernel's own timers answer.
+int set_or_tell(int fd, int flags, const itimerspec* now, itimerspec& before) {
+    itimerspec next{};
+    if (now) next = *now;
+    // Stopped, a timer has no interval either; the descriptor would keep it.
+    if (next.it_value.tv_sec == 0 && next.it_value.tv_nsec == 0) next.it_interval = {};
+    if ((now ? timerfd_settime(fd, flags, &next, &before) : timerfd_gettime(fd, &before)) < 0) return -errno;
+    // One that runs again and again and has just expired has a moment left, not none, which would say that it is stopped.
+    const bool repeats = before.it_interval.tv_sec != 0 || before.it_interval.tv_nsec != 0;
+    if (repeats && before.it_value.tv_sec == 0 && before.it_value.tv_nsec == 0) before.it_value.tv_nsec = 1000;  // seen in microseconds too
+    return 0;
+}
+
 // Makes the descriptor of a timer and has it waited for. Called with the lock held; 0 or a negative errno.
 int add_timer(Process& p, int id, int clock, GuestTimer timer) {
     Timers& all = timers();
@@ -130,7 +143,7 @@ int guest_timer_set(int id, int flags, const itimerspec& now, itimerspec& before
     auto it = all.by_id.find(id);
     if (it == all.by_id.end()) return -EINVAL;
     // TIMER_ABSTIME and TFD_TIMER_ABSTIME are the same 1.
-    return timerfd_settime(it->second.fd, flags & TFD_TIMER_ABSTIME, &now, &before) < 0 ? -errno : 0;
+    return set_or_tell(it->second.fd, flags & TFD_TIMER_ABSTIME, &now, before);
 }
 
 int guest_timer_get(int id, itimerspec& now) {
@@ -138,7 +151,7 @@ int guest_timer_get(int id, itimerspec& now) {
     std::lock_guard<std::mutex> l(all.lock);
     auto it = all.by_id.find(id);
     if (it == all.by_id.end()) return -EINVAL;
-    return timerfd_gettime(it->second.fd, &now) < 0 ? -errno : 0;
+    return set_or_tell(it->second.fd, 0, nullptr, now);
 }
 
 int guest_timer_overrun(int id) {
@@ -179,8 +192,7 @@ int guest_interval_timer(Process& p, const itimerspec* now, itimerspec& before) 
         const int r = add_timer(p, kIntervalTimer, CLOCK_MONOTONIC, timer);
         if (r < 0) return r;
     }
-    const int fd = all.by_id[kIntervalTimer].fd;
-    return (now ? timerfd_settime(fd, 0, now, &before) : timerfd_gettime(fd, &before)) < 0 ? -errno : 0;
+    return set_or_tell(all.by_id[kIntervalTimer].fd, 0, now, before);
 }
 
 }  // namespace arm32
