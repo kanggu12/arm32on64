@@ -62,6 +62,11 @@ for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-ar
   esac
   wanted=$(for f in $exe $papers; do echo "$name/$f"; done | LC_ALL=C sort)
   if [ "$listing" = "$wanted" ]; then ok "$name holds $name/ with the executable and the papers"; else bad "$name holds: $(echo "$listing" | tr '\n' ' ')"; fi
+  # None of the papers is empty, and everyone may read them once unpacked.
+  poor=$(for f in $papers; do
+    [ -s "$tmp/$target/$name/$f" ] && [ -n "$(find "$tmp/$target/$name/$f" -perm -444)" ] || printf '%s ' "$f"
+  done)
+  if [ -z "$poor" ]; then ok "$name: the papers say something"; else bad "$name: empty, or not for everyone to read: $poor"; fi
   # Built for the system and processor the name says.
   case "$target" in
     linux-x64) pattern='ELF 64-bit LSB executable, x86-64, .*statically linked' ;;
