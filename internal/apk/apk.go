@@ -14,6 +14,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -237,26 +239,61 @@ func readEntry(e *zip.File, limit int64) ([]byte, error) {
 	return data, nil
 }
 
+// entryPath is an entry's name with forward slashes: some Windows tools write the folders
+// of a zip with backslashes.
+func entryPath(name string) string { return strings.ReplaceAll(name, `\`, "/") }
+
+// fileName is the last part of an entry's name, as a name any system takes for a file: a
+// bundle comes from anywhere, and its names become files here.
+func fileName(entry string) string {
+	return strings.Map(func(r rune) rune {
+		// What Windows keeps for itself, and what would not show or would move a cursor.
+		if r < 0x20 || r == 0x7f || strings.ContainsRune(`:*?"<>|`, r) {
+			return '_'
+		}
+		return r
+	}, path.Base(entryPath(entry)))
+}
+
+// obbName is what an expansion file in a bundle may be called: its name goes into commands
+// on the device, where other characters would mean something else.
+var obbName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*\.(obb|OBB)$`)
+
+// leftover reports whether an entry is what macOS adds to a zip for its own use: a twin of
+// each file, with the file's name and none of its contents.
+func leftover(name string) bool {
+	return strings.HasPrefix(name, "__MACOSX/") || strings.HasPrefix(path.Base(name), "._")
+}
+
 // openBundle reads the split APKs and expansion files of a bundle.
 func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 	in.Bundle = true
 	var names []*zip.File
 	hasSplits := false
 	for _, e := range z.File {
-		if strings.HasPrefix(e.Name, "splits/") && strings.HasSuffix(e.Name, ".apk") {
+		if strings.HasPrefix(entryPath(e.Name), "splits/") && strings.HasSuffix(e.Name, ".apk") {
 			hasSplits = true
 		}
 	}
 	for _, e := range z.File {
-		lower := strings.ToLower(e.Name)
+		name := entryPath(e.Name)
+		lower := strings.ToLower(name)
 		switch {
+		case leftover(name):
+			continue
 		case strings.HasSuffix(lower, ".obb"):
 			e := e
-			in.OBBs = append(in.OBBs, OBB{Name: path.Base(e.Name), Size: int64(e.UncompressedSize64), Open: e.Open, Entry: e})
+			obb := path.Base(name)
+			if !obbName.MatchString(obb) {
+				return fmt.Errorf("%s holds an expansion file named %q, which Android would not take: rename it to main.<version>.<package>.obb and make the bundle again",
+					filepath.Base(in.Path), obb)
+			}
+			in.OBBs = append(in.OBBs, OBB{Name: obb, Size: int64(e.UncompressedSize64), Open: e.Open, Entry: e})
 		case strings.HasSuffix(lower, ".apk"):
 			// bundletool's .apks also carries whole APKs for old Android beside the
-			// splits: the splits are what an install takes.
-			if hasSplits && !strings.HasPrefix(e.Name, "splits/") {
+			// splits: the splits are what an install takes, with the app's asset packs,
+			// which are splits of their own.
+			if hasSplits && !strings.HasPrefix(name, "splits/") && !strings.HasPrefix(name, "asset-slices/") {
 				continue
 			}
 			names = append(names, e)
@@ -278,13 +315,20 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		if err != nil {
 			return fmt.Errorf("%s inside %s is not an APK: %w", e.Name, filepath.Base(in.Path), err)
 		}
-		a, err := readAPK(path.Base(e.Name), iz, size)
+		a, err := readAPK(fileName(e.Name), iz, size)
 		if err != nil {
 			return err
 		}
 		a.src = r
 		in.APKs = append(in.APKs, a)
 	}
+	// bundletool writes its splits once per range of Android versions: base-master.apk for
+	// the oldest, base-master_2.apk for a later one. Every device takes the oldest's, whose
+	// names are the shortest.
+	if hasSplits {
+		in.APKs = oneEach(in.APKs)
+	}
+	in.nameApart()
 	// The base first, then the splits by name, as an install lists them.
 	sort.SliceStable(in.APKs, func(i, j int) bool {
 		bi, bj := in.APKs[i].Info.Split == "", in.APKs[j].Info.Split == ""
@@ -307,6 +351,32 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		}
 	}
 	return nil
+}
+
+// oneEach keeps one APK for each split name, the one with the shortest file name.
+func oneEach(apks []*APK) []*APK {
+	best := map[string]*APK{}
+	for _, a := range apks {
+		if b := best[a.Info.Split]; b == nil || len(a.Name) < len(b.Name) {
+			best[a.Info.Split] = a
+		}
+	}
+	// In the order they were in.
+	return slices.DeleteFunc(apks, func(a *APK) bool { return best[a.Info.Split] != a })
+}
+
+// nameApart gives every APK a name of its own: two folders of a bundle may each hold a
+// split of one name, and they end up in one folder here, where Windows and macOS do not
+// tell upper case from lower.
+func (in *Input) nameApart() {
+	seen := map[string]bool{}
+	for _, a := range in.APKs {
+		stem := strings.TrimSuffix(a.Name, filepath.Ext(a.Name))
+		for n := 2; seen[strings.ToLower(a.Name)]; n++ {
+			a.Name = fmt.Sprintf("%s-%d.apk", stem, n)
+		}
+		seen[strings.ToLower(a.Name)] = true
+	}
 }
 
 // innerReader gives the bytes of an APK inside a bundle: straight from the bundle when
@@ -346,13 +416,14 @@ func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error
 // APKFiles gives the app's APKs as files, base first, as an install takes them: a plain
 // APK is its own file, and a bundle's are written to dir.
 func (in *Input) APKFiles(dir string) ([]string, error) {
-	if !in.Bundle {
+	// adb installs only files that end in .apk: an APK under another name gets a copy.
+	if !in.Bundle && strings.EqualFold(filepath.Ext(in.Path), ".apk") {
 		return []string{in.Path}, nil
 	}
 	var out []string
 	for i, a := range in.APKs {
-		// Numbered, so two splits with one name in different folders stay two files.
-		p := filepath.Join(dir, fmt.Sprintf("%02d-%s", i, a.Name))
+		// Numbered, as an install lists them, and named for adb, whatever the name was.
+		p := filepath.Join(dir, fmt.Sprintf("%02d-%s.apk", i, strings.TrimSuffix(a.Name, filepath.Ext(a.Name))))
 		f, err := os.Create(p)
 		if err != nil {
 			return nil, err
@@ -375,18 +446,24 @@ func obbsBeside(apk, pkg string) []OBB {
 	if pkg == "" {
 		return nil
 	}
+	name := regexp.MustCompile(`^(main|patch)\.[0-9]+\.` + regexp.QuoteMeta(pkg) + `\.obb$`)
+	dir := filepath.Dir(apk)
+	// The folder's list, by name, so main comes before patch. A folder that cannot be listed
+	// has none to offer.
+	files, _ := os.ReadDir(dir)
 	var out []OBB
-	for _, kind := range []string{"main", "patch"} {
-		matches, _ := filepath.Glob(filepath.Join(filepath.Dir(apk), kind+".*."+pkg+".obb"))
-		for _, m := range matches {
-			st, err := os.Stat(m)
-			if err != nil || !st.Mode().IsRegular() {
-				continue
-			}
-			m := m
-			out = append(out, OBB{Name: filepath.Base(m), Size: st.Size(), Path: m,
-				Open: func() (io.ReadCloser, error) { return os.Open(m) }})
+	for _, f := range files {
+		if !name.MatchString(f.Name()) {
+			continue
 		}
+		p := filepath.Join(dir, f.Name())
+		// Through a link too, as the app file itself may be one.
+		st, err := os.Stat(p)
+		if err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		out = append(out, OBB{Name: f.Name(), Size: st.Size(), Path: p,
+			Open: func() (io.ReadCloser, error) { return os.Open(p) }})
 	}
 	return out
 }
