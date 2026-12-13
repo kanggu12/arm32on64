@@ -48,7 +48,11 @@ jint aaudio_play(JNIEnv* e, jclass c, jint want, jboolean record) {
     if (opened != AAUDIO_OK || !s) return -2;
     playing = s;
     if (AAudioStream_getChannelCount(s) != 2 || AAudioStream_getFormat(s) != AAUDIO_FORMAT_PCM_FLOAT || AAudioStream_getSampleRate(s) < 8000) return -3;
-    if (AAudioStream_requestStart(s) != AAUDIO_OK) return -4;
+    if (AAudioStream_requestStart(s) != AAUDIO_OK) {
+        AAudioStream_close(s);
+        // Android may refuse to record as late as here: the first time after a start of Android 11, for the shell.
+        return record ? -2 : -4;
+    }
     for (int i = 0; i < 300 && atomic_load(&data_calls) < want; i++) usleep(10000);
     if (AAudioStream_requestStop(s) != AAUDIO_OK) return -5;
     if (AAudioStream_close(s) != AAUDIO_OK) return -6;
