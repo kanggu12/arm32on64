@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"image/color"
 	"math"
 	"regexp"
@@ -71,53 +72,86 @@ func TestNothingTouchesTheScreensEdges(t *testing.T) {
 // TestBoxesStandClear holds that a box over the screen has a cleared row
 // above and below it, a blank row inside its border at its top and its
 // foot, and two cells of room inside each side: nothing touches its border.
-func TestBoxesStandClear(t *testing.T) {
-	eachFrame(t, func(t *testing.T, name string, w, h int, frame string) {
-		lines := strings.Split(ansi.Strip(frame), "\n")
-		top, foot := -1, -1
-		for i, l := range lines {
-			if strings.Contains(l, "┌") {
-				top = i
+func TestBoxesStandClear(t *testing.T) { eachFrame(t, boxStandsClear) }
+
+// TestALongBoxIsCut holds a box whose words or path are longer than the
+// screen: it stands clear as any other, and says as much as there is room
+// for, from its start.
+func TestALongBoxIsCut(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("the device answered something else ", 60))
+	path := "/home/user" + strings.Repeat("/a-folder-in-a-folder", 60) + "/app.apk"
+	for name, d := range map[string]*dialog{
+		"error": errorBox("Could not start "+long, errors.New(long)),
+		"path":  {cat: catNative, mark: "✓", title: "Saved the report", path: path},
+		"both":  {cat: catFail, mark: "✗", title: "Could not open the folder", text: []string{long}, path: path},
+		"form":  {cat: catNeeds, mark: block, title: "Go to a folder", fields: []field{{label: "Path"}}, err: "Nothing is at " + path + ".", yes: "Go"},
+	} {
+		for _, sz := range measureSizes {
+			m := start(newTestService(), sz[0], sz[1])
+			m.dlg = d
+			frame, at := m.render(), name+" "+itoa(sz[0])+"x"+itoa(sz[1])
+			boxStandsClear(t, at, sz[0], sz[1], frame)
+			page := ansi.Strip(frame)
+			// A path alone has the whole of a tall screen.
+			if !strings.Contains(page, "…") && (name != "path" || sz[1] < 40) {
+				t.Errorf("%s: nothing says it was cut", at)
 			}
-			if strings.Contains(l, "└") {
-				foot = i
-			}
-		}
-		if top < 0 && foot < 0 {
-			return
-		}
-		if top < 1 || foot < 0 || foot >= len(lines)-1 {
-			t.Errorf("%s: the box does not fit the screen (rows %d to %d)", name, top, foot)
-			return
-		}
-		left := strings.Index(lines[top], "┌")
-		right := left + len([]rune(strings.TrimSpace(lines[top]))) - 1
-		at := func(i, col int) rune { return []rune(lines[i])[col] }
-		for _, i := range []int{top - 1, foot + 1} {
-			if strings.TrimSpace(lines[i]) != "" {
-				t.Errorf("%s: the row by the box, %d, is not clear: %q", name, i, lines[i])
-			}
-		}
-		for _, i := range []int{top + 1, foot - 1} {
-			inner := string([]rune(lines[i])[utf8.RuneCountInString(lines[i][:left])+1 : right])
-			if strings.TrimSpace(inner) != "" {
-				t.Errorf("%s: the box's row %d inside its border is not blank: %q", name, i, inner)
-			}
-		}
-		col := utf8.RuneCountInString(lines[top][:left])
-		for i := top + 1; i < foot; i++ {
-			if at(i, col) != '│' || at(i, col+right-left) != '│' {
-				t.Errorf("%s: the box's border is broken at row %d: %q", name, i, lines[i])
-				continue
-			}
-			for _, c := range []int{col + 1, col + 2, col + right - left - 2, col + right - left - 1} {
-				if at(i, c) != ' ' {
-					t.Errorf("%s: text touches the box's border at row %d: %q", name, i, lines[i])
-					break
+			for _, want := range map[string][]string{"error": {"The device answered something"}, "path": {"/home/user/a-folder", "/app.apk"},
+				"both": {"the device answered something", "/home/user/a-folder", "/app.apk"}, "form": {"Nothing is at", "Path"}}[name] {
+				if !strings.Contains(page, want) {
+					t.Errorf("%s: no %q:\n%s", at, want, page)
 				}
 			}
 		}
-	})
+	}
+}
+
+// boxStandsClear checks one frame's box, if it has one.
+func boxStandsClear(t *testing.T, name string, w, h int, frame string) {
+	lines := strings.Split(ansi.Strip(frame), "\n")
+	top, foot := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "┌") {
+			top = i
+		}
+		if strings.Contains(l, "└") {
+			foot = i
+		}
+	}
+	if top < 0 && foot < 0 {
+		return
+	}
+	if top < 1 || foot < 0 || foot >= len(lines)-1 {
+		t.Errorf("%s: the box does not fit the screen (rows %d to %d)", name, top, foot)
+		return
+	}
+	left := strings.Index(lines[top], "┌")
+	right := left + len([]rune(strings.TrimSpace(lines[top]))) - 1
+	at := func(i, col int) rune { return []rune(lines[i])[col] }
+	for _, i := range []int{top - 1, foot + 1} {
+		if strings.TrimSpace(lines[i]) != "" {
+			t.Errorf("%s: the row by the box, %d, is not clear: %q", name, i, lines[i])
+		}
+	}
+	for _, i := range []int{top + 1, foot - 1} {
+		inner := string([]rune(lines[i])[utf8.RuneCountInString(lines[i][:left])+1 : right])
+		if strings.TrimSpace(inner) != "" {
+			t.Errorf("%s: the box's row %d inside its border is not blank: %q", name, i, inner)
+		}
+	}
+	col := utf8.RuneCountInString(lines[top][:left])
+	for i := top + 1; i < foot; i++ {
+		if at(i, col) != '│' || at(i, col+right-left) != '│' {
+			t.Errorf("%s: the box's border is broken at row %d: %q", name, i, lines[i])
+			continue
+		}
+		for _, c := range []int{col + 1, col + 2, col + right - left - 2, col + right - left - 1} {
+			if at(i, c) != ' ' {
+				t.Errorf("%s: text touches the box's border at row %d: %q", name, i, lines[i])
+				break
+			}
+		}
+	}
 }
 
 // TestTablesLineUp holds the home screen's columns: each header word over

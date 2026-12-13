@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -327,41 +328,86 @@ func (m model) boxWidth() int { return min(64, m.width-4) }
 
 // box draws a dialog: an opaque panel with a border in its colour.
 func (m model) box(d dialog) string {
-	lines := m.boxLines(d, true, true)
-	// On a short screen the box gives up its words first, then the blank
+	inner := m.boxWidth() - 6
+	// Its rows inside the border, where two rows clear above it, the status
+	// line and the keys under it have their room.
+	room := m.height - 6
+	words, path := boxWords(d, inner-2), []string(nil)
+	if d.path != "" {
+		// What the title and the border leave it, or a third beside words.
+		rows := room - 5
+		if len(words) > 0 {
+			rows = room / 3
+		}
+		path = append([]string{""}, shortPath(d.path, inner-2, rows)...)
+	}
+	airy := true
+	over := func() int { return len(m.boxLines(d, words, path, airy)) - room }
+	// On a short screen a form gives up its words first, then the blank
 	// rows between its fields: the fields and the title always stay.
-	if len(lines)+2 > m.height-4 {
-		lines = m.boxLines(d, false, true)
+	if len(d.fields) > 0 && over() > 0 {
+		words = nil
+		airy = over() <= 0
 	}
-	if len(lines)+2 > m.height-4 {
-		lines = m.boxLines(d, false, false)
+	// Anything else loses the end of its words: an error says most at its
+	// start, and a long one is no reason for none.
+	if n := over(); n > 0 {
+		words = cutLines(words, len(words)-n, inner-2)
 	}
-	return lipgloss.NewStyle().BorderForeground(m.th.cat[d.cat]).Border(lipgloss.NormalBorder()).Padding(0, 2).Render(strings.Join(lines, "\n"))
+	return lipgloss.NewStyle().BorderForeground(m.th.cat[d.cat]).Border(lipgloss.NormalBorder()).Padding(0, 2).
+		Render(strings.Join(m.boxLines(d, words, path, airy), "\n"))
 }
 
-// boxLines are a box's lines inside its border, with its sentences or
-// without, with a blank row before each field or without.
-func (m model) boxLines(d dialog, withText, airy bool) []string {
+// shortPath is a path in at most rows lines of w cells, cut in its middle
+// where it is longer: its start says where it is, its end what.
+func shortPath(path string, w, rows int) []string {
+	lines := pathLines(path, w)
+	// A line breaks between two names, so how long a path fits is tried.
+	for cells := w * rows; len(lines) > rows && cells > 0; cells -= 4 {
+		lines = pathLines(strings.TrimRight(middle(path, cells), " "), w)
+	}
+	return lines
+}
+
+// boxWords are a box's sentences in lines of w cells, a blank one before
+// each.
+func boxWords(d dialog, w int) []string {
+	var out []string
+	for _, s := range d.text {
+		out = append(append(out, ""), wrap(s, w)...)
+	}
+	return out
+}
+
+// cutLines is the first n lines, the last one ending in "…" for those that
+// went; a blank line at their end goes too, and what is left then may be
+// nothing.
+func cutLines(lines []string, n, w int) []string {
+	if n >= len(lines) {
+		return lines
+	}
+	lines = slices.Clone(lines[:max(0, n)])
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if n := len(lines); n > 0 {
+		lines[n-1] = ansi.Truncate(lines[n-1], w-1, "") + "…"
+	}
+	return lines
+}
+
+// boxLines are a box's lines inside its border: its title, its words and
+// its path as they are laid out, and its fields, with a blank row before
+// each or only before the first.
+func (m model) boxLines(d dialog, words, path []string, airy bool) []string {
 	t := m.th
-	w := m.boxWidth()
-	inner := w - 6
-	c := t.cat[d.cat]
-	lines := []string{"", bold(c).Render(d.mark+" ") + bold(t.ink).Render(trunc(clean(d.title), inner-2))}
-	text := d.text
-	if !withText {
-		text = nil
+	inner := m.boxWidth() - 6
+	lines := []string{"", bold(t.cat[d.cat]).Render(d.mark+" ") + bold(t.ink).Render(trunc(clean(d.title), inner-2))}
+	for _, l := range words {
+		lines = append(lines, "  "+fg(t.ink).Render(l))
 	}
-	for _, s := range text {
-		lines = append(lines, "")
-		for _, l := range wrap(s, inner-2) {
-			lines = append(lines, "  "+fg(t.ink).Render(l))
-		}
-	}
-	if d.path != "" {
-		lines = append(lines, "")
-		for _, l := range pathLines(d.path, inner-2) {
-			lines = append(lines, "  "+bold(t.ink).Render(l))
-		}
+	for _, l := range path {
+		lines = append(lines, "  "+bold(t.ink).Render(l))
 	}
 	for i, f := range d.fields {
 		if airy || i == 0 {
@@ -372,7 +418,8 @@ func (m model) boxLines(d dialog, withText, airy bool) []string {
 	}
 	if d.err != "" {
 		lines = append(lines, "")
-		for i, l := range wrap(d.err, inner-4) {
+		// Three lines say why; a long path in it would push the fields out.
+		for i, l := range cutLines(wrap(d.err, inner-4), 3, inner-4) {
 			lead := "  " + fg(t.cat[catFail]).Render("✗ ")
 			if i > 0 {
 				lead = "    "
