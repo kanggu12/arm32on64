@@ -1851,6 +1851,7 @@ bool jni_unity_has_focus() { return g_unity_focus.load(std::memory_order_relaxed
 
 JNIEnv* jni_env() { return env(); }
 jobject jni_object(std::uint32_t handle) { return obj(handle); }
+std::uint32_t jni_local(jobject o) { return local(o); }
 gaddr jni_guest_vm() { return g_guest_vm; }
 gaddr jni_guest_env() { return g_guest_env; }
 

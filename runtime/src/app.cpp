@@ -99,6 +99,7 @@ bool start(JavaVM* vm, const std::string& self) {
         gl_register();
         egl_register();
         android_register();
+        android_newer_register();
         input_register();
         native_activity_register();
         opensl_register();

@@ -172,3 +172,22 @@ ASensor_isWakeUpSensor
 ATrace_beginSection
 ATrace_endSection
 ATrace_isEnabled
+# Functions newer than Android 6 (android_newer.cpp), by the version they came with: 7, 8, 8.1, 10 and 11.
+AChoreographer_getInstance
+AChoreographer_postFrameCallback
+AChoreographer_postFrameCallbackDelayed
+ANativeWindow_toSurface
+ASensorEventQueue_registerSensor
+ASensorManager_getInstanceForPackage
+ASharedMemory_create
+ASharedMemory_getSize
+ASharedMemory_setProt
+ASharedMemory_dupFromJava
+AChoreographer_postFrameCallback64
+AChoreographer_postFrameCallbackDelayed64
+ATrace_beginAsyncSection
+ATrace_endAsyncSection
+ATrace_setCounter
+AChoreographer_registerRefreshRateCallback
+AChoreographer_unregisterRefreshRateCallback
+AConfiguration_getScreenRound

@@ -51,6 +51,7 @@ public class Arm32JniTest {
     static native int bitmap(android.graphics.Bitmap b);
     static native int window(android.view.Surface s);
     static native int androidRest(android.content.res.AssetManager a);
+    static native int androidNewer(android.view.Surface s);
     static native void prepareSignal();
     static native int signalPrepared(int tid);
     static native int stackCheck();
@@ -96,8 +97,10 @@ public class Arm32JniTest {
             drawn = p.getInt(3 * row + 3 * 4) == 0xffffffff && p.getInt(3 * row + 4 * 4) == 0xffff0000 && p.getInt(31 * row + 63 * 4) == 0xffff0000;
             image.close();
         }
+        int newer = androidNewer(reader.getSurface());
         reader.close();
         check("a window drawn with the CPU by 32-bit code (" + w + "/63)", w == 63 && drawn);
+        check("shared memory, frame callbacks and the rest of newer Androids (" + newer + "/127)", newer == 127);
     }
 
     // The system's own assets, whose AssetManager every process has; the method is not in the SDK.

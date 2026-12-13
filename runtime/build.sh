@@ -179,11 +179,14 @@ run guest "
   \$cc -O2 -shared -fPIC -o \$out/libplugin.so \$t/plugin.c
   \$cc -O2 -o \$out/dl \$t/dl.c
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
-  # AAudio is newer than the rest: its test is compiled for Android 8 and linked with the guest's own library.
+  # AAudio is newer than the rest: its test is compiled for Android 8 and linked with the guest's own library. The same
+  # for the functions of libandroid that came after Android 6, the last of them with Android 11.
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang -O2 -fPIC -c -o \$out/aaudio.o \$t/jni/aaudio.c
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fPIC -c -o \$out/newer_android.o \$t/jni/newer.c
   \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \
-    \$out/aaudio.o -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES -landroid -ljnigraphics build/runtime/sysroot/lib/libaaudio.so
-  rm \$out/aaudio.o
+    \$out/aaudio.o \$out/newer_android.o -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
+    build/runtime/sysroot/lib/libaaudio.so
+  rm \$out/aaudio.o \$out/newer_android.o
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
   $native_cc -O2 -fno-vectorize -fno-slp-vectorize -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||

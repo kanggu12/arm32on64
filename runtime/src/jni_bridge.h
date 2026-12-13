@@ -51,8 +51,10 @@ bool jni_unity_has_focus();
 void focus_watch_start(JavaVM* vm, JNIEnv* env);
 
 // For other bridges that take JNI arguments (ANativeWindow_fromSurface, AAssetManager_fromJava):
-// the calling thread's host JNIEnv, and the host object behind a guest reference handle.
+// the calling thread's host JNIEnv, the host object behind a guest reference handle, and a handle for
+// a local reference such a function returns.
 JNIEnv* jni_env();
 jobject jni_object(std::uint32_t handle);
+std::uint32_t jni_local(jobject o);
 
 }  // namespace arm32

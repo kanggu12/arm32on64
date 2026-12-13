@@ -57,7 +57,7 @@ enum class HandleKind : std::uint8_t {
     kAny,  // get() only: whatever the handle stands for
     kEglDisplay, kEglConfig, kEglContext, kEglSurface, kEglImage, kEglSync, kGlSync,
     kWindow, kAssetManager, kAsset, kAssetDir, kConfiguration, kInputEvent, kInputQueue, kLooper,
-    kSensorManager, kSensor, kSensorQueue, kAudioBuilder, kAudioStream,
+    kSensorManager, kSensor, kSensorQueue, kChoreographer, kAudioBuilder, kAudioStream,
     kCount
 };
 
@@ -110,6 +110,7 @@ ARM32_GL_SPECIALS(ARM32_DECLARE)
 // Registration of the hand-written bridges.
 void egl_register();
 void android_register();
+void android_newer_register();
 void input_register();
 void native_activity_register();
 void opensl_register();
