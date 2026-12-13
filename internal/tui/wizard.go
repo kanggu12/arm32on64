@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,6 +190,9 @@ func (m model) canGo(t target) bool {
 	d, ok := m.deviceBySerial(t.dev.Serial)
 	return ok && ready(d)
 }
+
+// chooseAny reports whether the device page has a row that can be chosen.
+func (m model) chooseAny() bool { return slices.ContainsFunc(m.targets(), m.canGo) }
 
 // moveChoice chooses the next row of the device page that can be chosen,
 // down or up from the chosen one.
@@ -525,6 +529,8 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m.startRun()
 			}
 			m.wiz.step = wSettings
+		case "r":
+			return m.reload()
 		case "backspace", "left", "shift+tab":
 			// The device chosen may change what packing does: ask again.
 			w.step = wApp
@@ -962,9 +968,14 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		if m.asIs() {
 			next = "Install"
 		}
-		keys := [][2]string{{"⏎", next}, {"↑↓", "Choose"}, back, closeKey}
-		// Nothing to go on with until a device is ready.
-		if !m.canGo(m.wiz.to) {
+		keys := [][2]string{{"⏎", next}, {"↑↓", "Choose"}, {"r", "Reload"}, back, closeKey}
+		// Nothing to go on with until something is chosen, and nothing to
+		// choose until a device is ready.
+		switch {
+		case m.canGo(m.wiz.to):
+		case m.chooseAny():
+			keys = keys[1:]
+		default:
 			keys = keys[2:]
 		}
 		return lines, keys, hits
@@ -1207,6 +1218,10 @@ func (m model) planLines(w int) []string {
 	return lines
 }
 
+// connectWords say what makes a phone show up, for someone who has never
+// connected one.
+const connectWords = "Turn on USB debugging in the phone's developer options, plug it in and allow this computer on its screen. Then press r."
+
 // devicePage is where the app goes: each device with what it means for
 // 32-bit apps, or only a file. A file installed as it is needs a device,
 // and runs the same on each.
@@ -1219,8 +1234,49 @@ func (m model) devicePage(w int) ([]string, []hit) {
 		nameW = max(nameW, lipgloss.Width(deviceName(d)))
 	}
 	nameW = min(nameW, w/2)
+	// Under the devices, what there is to wait for or to do before one can
+	// be chosen.
+	var below []string
+	anyReady := false
+	for _, d := range m.devices {
+		anyReady = anyReady || ready(d)
+	}
+	switch {
+	case m.loading:
+		below = []string{m.spinner() + " " + fg(t.muted).Render("Reading devices")}
+	case m.err != nil:
+		for i, l := range wrap(sentence(m.err), w-2) {
+			lead := fg(t.cat[catFail]).Render("✗") + " "
+			if i > 0 {
+				lead = "  "
+			}
+			below = append(below, lead+fg(t.ink).Render(l))
+		}
+	case !anyReady:
+		say := connectWords
+		if len(m.devices) > 0 {
+			say = waitingFor(m.devices[0])
+		}
+		for _, l := range wrap(say, w) {
+			below = append(below, fg(t.muted).Render(l))
+		}
+	}
 	var hits []hit
-	for i, d := range m.devices {
+	for i, to := range m.targets() {
+		if to.file {
+			// A file is another kind of choice, apart from the devices.
+			if len(m.devices) > 0 {
+				lines = append(lines, "")
+			}
+			if len(below) > 0 {
+				lines = append(append(lines, below...), "")
+				below = nil
+			}
+			hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
+			lines = append(lines, fit(m.option(m.wiz.to.file, true, "Only pack it", "  "+fg(t.muted).Render("a file to install later"), nameW), w))
+			continue
+		}
+		d := to.dev
 		cat, word, _ := deviceVerdict(d)
 		// An x86_64 emulator gets a test build: say so where it is chosen.
 		if testBuild(d) {
@@ -1235,22 +1291,12 @@ func (m model) devicePage(w int) ([]string, []hit) {
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
 		lines = append(lines, fit(m.option(m.chosenRow() == i, ready(d), fit(deviceName(d), nameW), note, nameW), w))
 	}
-	if asIs {
-		if !m.canGo(m.wiz.to) {
-			say := "Connect a device, then press r on the home screen"
-			if len(m.devices) > 0 {
-				lines = append(lines, "")
-				say = "No device is ready: the home screen says what each one waits for"
-			}
-			lines = append(lines, fg(t.muted).Render(fit(say, w)))
+	if len(below) > 0 {
+		if len(m.devices) > 0 {
+			lines = append(lines, "")
 		}
-		return lines, hits
+		lines = append(lines, below...)
 	}
-	if len(m.devices) > 0 {
-		lines = append(lines, "")
-	}
-	hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: len(m.devices)})
-	lines = append(lines, fit(m.option(m.wiz.to.file, true, "Only pack it", "  "+fg(t.muted).Render("a file to install later"), nameW), w))
 	return lines, hits
 }
 

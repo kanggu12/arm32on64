@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                      step 3 of 6 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Install it on                                                                 
+                                                                                
+  Turn on USB debugging in the phone's developer options, plug it in and allow  
+  this computer on its screen. Then press r.                                    
+                                                                                
+  ▌ ● Only pack it  a file to install later                                     
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Next   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                       

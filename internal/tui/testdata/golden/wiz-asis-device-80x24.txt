@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Install   ↑↓  Choose   ⌫  Back   esc  Close                                
+  ⏎  Install   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                    

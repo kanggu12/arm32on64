@@ -184,6 +184,34 @@ func TestTheWizardWaitsForTheDevices(t *testing.T) {
 	}
 }
 
+// TestTheDevicePageReadsTheDevices holds the device page's reload: it says
+// what makes a phone show up, reads the devices on r, and suggests the phone
+// plugged in since; while they are read, and when that fails, it says so.
+func TestTheDevicePageReadsTheDevices(t *testing.T) {
+	s := newTestService()
+	s.none = true
+	m := press(start(s, 80, 24), "p", "enter", "enter")
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Turn on USB debugging") || !m.wiz.to.file {
+		t.Fatalf("with no device, going to %+v:\n%s", m.wiz.to, page)
+	}
+	s.none = false
+	next, cmd := m.Update(snapshotKey("r"))
+	m = next.(model)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Reading devices") {
+		t.Errorf("the page does not say the devices are being read:\n%s", page)
+	}
+	m = m.settle(cmd)
+	if page := ansi.Strip(m.render()); m.wiz.to.dev.Serial != "R5CX10ABCDE" || strings.Contains(page, "Reading devices") || strings.Contains(page, "Turn on USB") {
+		t.Errorf("after the phone was plugged in, going to %+v:\n%s", m.wiz.to, page)
+	}
+	// Reading fails: no phone is left to choose, only a file.
+	s.Fail["Devices"] = "adb was not found"
+	m = press(m, "down", "up", "r")
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "✗ Adb was not found") && !strings.Contains(page, "✗ adb was not found") || strings.Contains(page, "Example Phone X9") || !m.wiz.to.file {
+		t.Errorf("after the reading failed, going to %+v:\n%s", m.wiz.to, page)
+	}
+}
+
 // TestNoKeyActsOnWhatIsNotShown holds the home screen after a reading that
 // failed: it shows the error alone, no key works on the devices and apps
 // read before, and the next reading selects the same device again.

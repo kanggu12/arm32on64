@@ -57,6 +57,12 @@ func abiBits(abi string) string {
 // ready reports whether adb can talk to a device.
 func ready(d core.Device) bool { return d.State == "device" }
 
+// waitingFor is what makes a device that is not ready so, in the words the
+// command line has for it.
+func waitingFor(d core.Device) string {
+	return sentence(errors.New(core.NotReady(d))) + " Then press r."
+}
+
 // brief is a setting's value in the fewest words, for a table's cell; ""
 // for a value that is the default.
 func brief(c setting, v string) string {
@@ -171,8 +177,11 @@ func (m model) homeBody() ([]string, []hit) {
 		lines = append(lines, "", fg(t.muted).Render("r reads the devices again"))
 		return m.centered(h, lines...), nil
 	case len(m.devices) == 0:
-		return m.centered(h, append(t.logoBlock(), "", bold(t.ink).Render("No device is connected"),
-			fg(t.muted).Render("p packs an app file without one"))...), nil
+		lines := append(t.logoBlock(), "", bold(t.ink).Render("No device is connected"))
+		for _, l := range wrap(connectWords, min(60, m.width-8)) {
+			lines = append(lines, fg(t.muted).Render(l))
+		}
+		return m.centered(h, append(lines, "", fg(t.muted).Render("p packs an app file without a device"))...), nil
 	case m.width >= wide:
 		return m.homeWide(h)
 	}
@@ -360,8 +369,7 @@ func (m model) deviceDetails(w int) [][]string {
 	cat, _, verdict := deviceVerdict(d)
 	title := []string{bold(t.ink).Render(fit(deviceName(d), w)), bold(t.cat[cat]).Render(fit(verdict, w))}
 	if !ready(d) {
-		// What makes it ready, in the words the command line has for it.
-		for _, l := range wrap(sentence(errors.New(core.NotReady(d)))+" Then press r.", w) {
+		for _, l := range wrap(waitingFor(d), w) {
 			title = append(title, fg(t.muted).Render(l))
 		}
 		// Its serial is the title: adb knows nothing more of it yet.

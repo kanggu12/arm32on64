@@ -5,7 +5,8 @@
                                                                                 
     ○ 0B3F2C7A19DE  allow debugging                                             
                                                                                 
-  No device is ready: the home screen says what each one waits for              
+  0B3F2C7A19DE waits for USB debugging to be allowed: unlock it and confirm     
+  the prompt on its screen. Then press r.                                       
                                                                                 
                                                                                 
                                                                                 
@@ -20,5 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-  ⌫  Back   esc  Close                                                          
+  r  Reload   ⌫  Back   esc  Close                                              

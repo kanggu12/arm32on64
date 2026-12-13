@@ -13,16 +13,16 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
+                                  ▄▄▄▄                                                                                  
+                                  ▀▀▀▀                                                                                  
+                              ▄▄▄▄▄▄▄▄                                                                                  
+                              ▀▀▀▀▀▀▀▀                                                                                  
                                                                                                                         
-                                                ▄▄▄▄                                                                    
-                                                ▀▀▀▀                                                                    
-                                            ▄▄▄▄▄▄▄▄                                                                    
-                                            ▀▀▀▀▀▀▀▀                                                                    
+                              No device is connected                                                                    
+                              Turn on USB debugging in the phone's developer options, plug                              
+                              it in and allow this computer on its screen. Then press r.                                
                                                                                                                         
-                                            No device is connected                                                      
-                                            p packs an app file without one                                             
-                                                                                                                        
-                                                                                                                        
+                              p packs an app file without a device                                                      
                                                                                                                         
                                                                                                                         
                                                                                                                         

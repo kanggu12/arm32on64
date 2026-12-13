@@ -60,6 +60,8 @@ var scenes = []scene{
 	}},
 	{name: "wiz-device", keys: "p enter enter"},
 	{name: "wiz-device-only", keys: "p enter enter down down"},
+	{name: "wiz-device-none", keys: "p enter enter", setup: func(s *testService) { s.none = true }},
+	{name: "wiz-device-gone", keys: toSettings + " backspace r", setup: func(s *testService) { s.leaveAfter = 1 }},
 	{name: "wiz-settings", keys: toSettings},
 	{name: "wiz-settings-moved", keys: toSettings + " right down"},
 	{name: "wiz-settings-sheet", keys: toSettings + " enter"},

@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Next   ↑↓  Choose   ⌫  Back   esc  Close                                   
+  ⏎  Next   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                       

@@ -21,6 +21,9 @@ type testService struct {
 	none bool
 	// devices, when set, are listed instead of the made-up ones.
 	devices []core.Device
+	// leaveAfter is how many times the devices are listed before the first
+	// one goes away; 0 keeps it.
+	leaveAfter, listed int
 	// holdAfter is how many progress reports a pack makes before it is
 	// held there; 0 lets it run to its end.
 	holdAfter int
@@ -45,7 +48,11 @@ func (s *testService) Devices(ctx context.Context) ([]core.Device, error) {
 	if s.devices != nil {
 		return s.devices, nil
 	}
-	return s.Service.Devices(ctx)
+	devs, err := s.Service.Devices(ctx)
+	if s.listed++; s.leaveAfter > 0 && s.listed > s.leaveAfter && len(devs) > 0 {
+		devs = devs[1:]
+	}
+	return devs, err
 }
 
 // obbBytes is the made-up expansion file's size: the real service counts
