@@ -207,6 +207,11 @@ public final class Bootstrap extends ContentProvider {
             return new String[0];
         }
         for (String name : info.requestedPermissions) {
+            // Android 13 and later give every older app this one, which it does not know of,
+            // and ask for it themselves: a second question would lie on top of theirs.
+            if ("android.permission.POST_NOTIFICATIONS".equals(name)) {
+                continue;
+            }
             try {
                 PermissionInfo p = pm.getPermissionInfo(name, 0);
                 int base = p.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
