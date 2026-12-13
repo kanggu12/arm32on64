@@ -203,7 +203,7 @@ public class Arm32JniTest {
         int rest = androidRest(systemAssets());
         check("assets, configurations, sensors and tracing (" + rest + "/31)", rest == 31);
         int loopers = androidLoopers();
-        check("callbacks of loopers (" + loopers + "/1)", loopers == 1);
+        check("callbacks of loopers and of sensors (" + loopers + "/7)", loopers == 7);
         int a = audio(20);
         check("OpenSL ES buffer queue callbacks on the audio thread (" + a + ")", a >= 20);
         // A second engine and player after the first were destroyed: interfaces of destroyed

@@ -8,6 +8,7 @@
 #include "android_numbers.h"
 #include "gl_bridge.h"
 #include "jni_bridge.h"
+#include "looper_callbacks.h"
 #include "pacing.h"
 
 #include <android/asset_manager.h>
@@ -423,17 +424,24 @@ std::uint64_t a_ASensorManager_createEventQueue(Thread& t) {
     auto* m = static_cast<ASensorManager*>(H(kSensorManager, w.u32()));
     auto* looper = static_cast<ALooper*>(H(kLooper, w.u32()));
     auto ident = static_cast<int>(w.u32());
-    gaddr callback = w.u32();
-    // A callback would be guest code run by the looper; queues are polled instead.
-    if (callback) log("arm32: sensor queue callback ignored");
-    return PUT(kSensorQueue, ASensorManager_createEventQueue(m, looper, ident, nullptr, nullptr));
+    gaddr fn = w.u32();
+    gaddr data = w.u32();
+    // The looper calls the callback inside a poll, which is where guest code may run.
+    const LooperCallback cb = add_looper_callback(fn, data);
+    ASensorEventQueue* q = ASensorManager_createEventQueue(m, looper, ident, cb.fn, cb.data);
+    if (q) keep_looper_callback(cb, q, -1);
+    else drop_looper_callback(cb);
+    return PUT(kSensorQueue, q);
 }
 std::uint64_t a_ASensorManager_destroyEventQueue(Thread& t) {
     Words w{t};
     auto* m = static_cast<ASensorManager*>(H(kSensorManager, w.u32()));
     std::uint32_t q = w.u32();
     // The handle goes whatever the host answers.
-    int r = ASensorManager_destroyEventQueue(m, static_cast<ASensorEventQueue*>(handles().part(HandleKind::kSensorQueue, q)));
+    auto* queue = static_cast<ASensorEventQueue*>(handles().part(HandleKind::kSensorQueue, q));
+    // Before the queue is freed and another one may have its address.
+    drop_looper_callback(queue, -1);
+    int r = ASensorManager_destroyEventQueue(m, queue);
     handles().drop(HandleKind::kSensorQueue, q);
     return static_cast<std::uint32_t>(r);
 }

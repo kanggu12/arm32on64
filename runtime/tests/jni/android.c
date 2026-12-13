@@ -93,9 +93,19 @@ static int on_pipe(int fd, int events, void* data) {
     return 1;
 }
 
+static int sensor_calls, sensor_events;
+static int on_sensor(int fd, int events, void* data) {
+    (void)fd;
+    ASensorEventQueue* q = *(ASensorEventQueue**)data;
+    ASensorEvent ev;
+    sensor_calls++;
+    while (events & ALOOPER_EVENT_INPUT && ASensorEventQueue_getEvents(q, &ev, 1) > 0) sensor_events += ev.type == ASENSOR_TYPE_ACCELEROMETER;
+    return 1;
+}
+
 static void* loopers(void* arg) {
     int* ok = arg;
-    ALooper* looper = ALooper_prepare(0);
+    ALooper* looper = ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS);
     for (int i = 0; i < kPipes; i++) {
         pipe(pipes[i].fd);
         pipes[i].added = i < kPipes / 2;
@@ -113,10 +123,35 @@ static void* loopers(void* arg) {
         calls += pipes[i].calls;
     }
     if (calls >= 200 && !misdirected) *ok |= 1;
+
+    // A sensor queue with a callback: called by the poll, with the data it was made with; and one without, whose data the
+    // poll gives back.
+    ASensorManager* m = ASensorManager_getInstance();
+    const ASensor* s = ASensorManager_getDefaultSensor(m, ASENSOR_TYPE_ACCELEROMETER);
+    if (!s) {
+        *ok |= 2 | 4;
+        return NULL;
+    }
+    ASensorEventQueue* q = NULL;
+    q = ASensorManager_createEventQueue(m, looper, 0, on_sensor, &q);
+    ASensorEventQueue_enableSensor(q, s);
+    for (int i = 0; i < 50 && sensor_events < 3; i++) ALooper_pollOnce(100, NULL, NULL, NULL);
+    ASensorEventQueue_disableSensor(q, s);
+    ASensorManager_destroyEventQueue(m, q);
+    if (sensor_calls > 0 && sensor_events >= 3) *ok |= 2;
+    int mine = 0;
+    void* back = NULL;
+    q = ASensorManager_createEventQueue(m, looper, 7, NULL, &mine);
+    ASensorEventQueue_enableSensor(q, s);
+    int ident = 0;
+    for (int i = 0; i < 50 && ident != 7; i++) ident = ALooper_pollOnce(100, NULL, NULL, &back);
+    ASensorEventQueue_disableSensor(q, s);
+    ASensorManager_destroyEventQueue(m, q);
+    if (ident == 7 && back == &mine) *ok |= 4;
     return NULL;
 }
 
-// 1 when descriptors that come and go during a poll have their callbacks called right.
+// Bits: 1 callbacks of descriptors that come and go during a poll, 2 a sensor queue's callback, 4 its data without one.
 jint android_loopers(JNIEnv* e, jclass c) {
     (void)e, (void)c;
     int ok = 0;
