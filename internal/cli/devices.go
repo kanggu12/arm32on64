@@ -163,6 +163,7 @@ the file unchanged, for an app that needs no packing.`,
 			// Steps on stderr as they happen: packing a large app takes a while.
 			res, err := svc.Install(cmd.Context(), dev, opts, progress(cmd, g))
 			if err != nil {
+				newKey(cmd, res.Pack)
 				return err
 			}
 			if g.jsonOut {

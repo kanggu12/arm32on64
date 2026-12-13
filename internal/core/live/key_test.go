@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
 )
@@ -84,5 +85,33 @@ func TestNewKeyReportedOnce(t *testing.T) {
 	again, err := s.Pack(ctx, core.PackOptions{Input: app, HostABI: "arm64-v8a", Output: filepath.Join(dir, "again.apk")}, nil)
 	if err != nil || again.NewKey != "" {
 		t.Fatalf("the second pack: %q, %v", again.NewKey, err)
+	}
+}
+
+// TestNewKeyToldWithFailure says where the key made on the way is when the install after it
+// fails: no later pack makes one to tell about.
+func TestNewKeyToldWithFailure(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	app := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, app)
+	adbtest.New(t, append(adbtest.DeviceRules(),
+		adbtest.Rule{Match: `shell pm path`, Code: 1},
+		adbtest.Rule{Match: `^-s emulator-5554 install`, Err: "adb: failed to install x.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", Code: 1},
+	)...)
+	key := filepath.Join(dir, "signing-key.pem")
+	var steps []core.Step
+	res, err := New(Options{Version: "0.1.0", RuntimeDir: rt, KeyPath: key}).Install(context.Background(), "emulator-5554",
+		core.PackOptions{Input: app, HostABI: "arm64-v8a"}, func(s core.Step) { steps = append(steps, s) })
+	if err == nil || res.Pack.NewKey != key {
+		t.Fatalf("key %q, %v", res.Pack.NewKey, err)
+	}
+	if _, err := os.Stat(key); err != nil {
+		t.Fatal(err)
+	}
+	// adb does not say how far an install is: no share of it is claimed.
+	if last := steps[len(steps)-1]; last.Name != "Installing" || last.Total != 0 {
+		t.Errorf("the last step is %+v", last)
 	}
 }

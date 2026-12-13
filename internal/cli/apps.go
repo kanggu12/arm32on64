@@ -189,6 +189,7 @@ nothing.`,
 			// Steps on stderr as they happen, the result on stdout at the end.
 			res, err := newService(g).Pack(cmd.Context(), opts, progress(cmd, g))
 			if err != nil {
+				newKey(cmd, res)
 				return err
 			}
 			if g.jsonOut {
@@ -211,7 +212,7 @@ nothing.`,
 }
 
 // newKey says, the one time packing made the signing key, where it is and why to keep a
-// copy, on stderr beside the steps: the result on stdout stays the result.
+// copy, even when packing or the install failed after it, on stderr beside the steps: the result on stdout stays the result.
 func newKey(cmd *cobra.Command, res core.PackResult) {
 	if res.NewKey == "" {
 		return

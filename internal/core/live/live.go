@@ -253,19 +253,22 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	defer os.RemoveAll(work)
 	res, err := s.pack(ctx, opts, progress, work)
+	// A key made on the way is told with every failure below: no later pack tells it again.
+	failed := core.InstallResult{Pack: core.PackResult{NewKey: res.NewKey}}
 	if err != nil {
-		return core.InstallResult{}, err
+		return failed, err
 	}
 	pkg := res.Info.Package
 	// Asked before installing: afterwards the app is there either way.
 	updated, err := c.Installed(ctx, serial, pkg)
 	if err != nil {
-		return core.InstallResult{}, err
+		return failed, err
 	}
-	step(progress, "Installing", 0, 1)
+	// No total: adb does not say how far an install is.
+	step(progress, "Installing", 0, 0)
 	// One install-multiple for a bundle: Android takes its parts together or not at all.
 	if err := c.Install(ctx, serial, res.APKs); err != nil {
-		return core.InstallResult{}, err
+		return failed, err
 	}
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: updated}
@@ -301,7 +304,7 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial, input 
 	if err != nil {
 		return core.InstallResult{}, err
 	}
-	step(progress, "Installing", 0, 1)
+	step(progress, "Installing", 0, 0)
 	if err := c.Install(ctx, serial, apks); err != nil {
 		return core.InstallResult{}, err
 	}

@@ -185,7 +185,8 @@ type Service interface {
 	Devices(ctx context.Context) ([]Device, error)
 	// Inspect reads an app file and says what it is and whether it needs packing.
 	Inspect(ctx context.Context, path string) (ApkInfo, error)
-	// Pack writes a packed copy of an app file.
+	// Pack writes a packed copy of an app file. PackResult.NewKey is filled in with an error
+	// too, here and in Install: the key is made once, whatever happens after.
 	Pack(ctx context.Context, opts PackOptions, progress func(Step)) (PackResult, error)
 	// Plan says what Pack would do with the same options, and writes nothing. It refuses
 	// what Pack refuses; it makes no signing key.

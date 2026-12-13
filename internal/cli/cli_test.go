@@ -176,6 +176,10 @@ func TestNewKeyNotice(t *testing.T) {
 		!strings.Contains(errOut, "arm32on64 key export FILE") {
 		t.Errorf("%d %q %q", code, out, errOut)
 	}
+	// Told with a failure after it too: the key was made all the same.
+	if code, _, errOut := runWith(t, newKeyService{fake.New()}, "pack", "game64.apk"); code != 1 || !strings.Contains(errOut, "made this computer's signing key") {
+		t.Errorf("after a failure: %d %q", code, errOut)
+	}
 	// Without a new key, nothing about keys.
 	if _, _, errOut := run(t, "pack", "marble-run.apk"); strings.Contains(errOut, "signing key") {
 		t.Errorf("said %q", errOut)

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -128,5 +129,11 @@ func TestOBBDeviceGone(t *testing.T) {
 	err = pushOBB(context.Background(), c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {})
 	if err == nil || !strings.Contains(err.Error(), "the connection to the device was lost while copying main.7.org.example.sample.obb") {
 		t.Errorf("the device went away: %v", err)
+	}
+	// Stopped by the person: said as that, and no other way of copying is tried.
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if err := pushOBB(ctx, c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {}); !errors.Is(err, context.Canceled) {
+		t.Errorf("stopped: %v", err)
 	}
 }
