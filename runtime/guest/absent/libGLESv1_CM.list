@@ -1,0 +1,8 @@
+# The functions of libGLESv1_CM.so that also take how long the array is: they set the same array.
+alias glColorPointerBounds glColorPointer
+alias glMatrixIndexPointerOESBounds glMatrixIndexPointerOES
+alias glNormalPointerBounds glNormalPointer
+alias glPointSizePointerOESBounds glPointSizePointerOES
+alias glTexCoordPointerBounds glTexCoordPointer
+alias glVertexPointerBounds glVertexPointer
+alias glWeightPointerOESBounds glWeightPointerOES

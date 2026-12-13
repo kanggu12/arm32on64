@@ -49,7 +49,9 @@ the other.
 - **The 32-bit libraries are carried twice.** The folder for 32-bit phones stays as it was, and the runtime's folder
   has to be complete by itself, since Android extracts only one of the two.
 - **The proxy is one file under many names.** It asks the linker which file it was loaded from, and loads the 32-bit
-  library that belongs to that name. So the app's `System.loadLibrary` calls work as they are.
+  library that the file stands for. So the app's `System.loadLibrary` calls work as they are. Packing writes that
+  library's name after the proxy's own bytes: an app made with Qt 5 copies its plugins to other folders under other
+  names first, and a copy still stands for the same library, to Java and to the 32-bit code that opens it.
 - **The packed file appears whole.** APKs are written and signed in a work folder beside the output and renamed at the
   end; then the result is read back, as `inspect` reads it. An install without `-o` writes no packed file: the signed
   APKs go to adb from the temporary folder.
@@ -90,7 +92,10 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `settings.cpp`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |
 
 `tools/gen_gl.py` writes the OpenGL ES bridge from the headers, function by function, and `gl_special.cpp` has those
-that need more than converted arguments. `tools/gen_stubs.py` writes the 32-bit stand-ins from the lists in `guest/`.
+that need more than converted arguments. `tools/gen_stubs.py` writes the 32-bit stand-ins from the lists in `guest/`, and
+`tools/gen_absent.py` those of functions with nothing behind them, from the lists in `guest/absent/`. A library with one
+name that the linker does not find cannot be loaded at all, so the build compares the guest's libraries with all that
+the NDK lets an app link to (`tools/check_symbols.py`), and a test loads libraries that refer to every one of them.
 `guest/compat.c` is the library of what the C library gained after Android 6, and `guest/compat.map` lists it;
 `tools/add_needed.py` has the 32-bit libc bring it along.
 The bundle that packing reads is described in [BUNDLE.md](../runtime/BUNDLE.md).

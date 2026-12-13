@@ -95,7 +95,7 @@ i=0
 while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
 tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
-for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so"; do
+for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
     text=$(on "$runner --sysroot $sysroot $dir/$test")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result $code "${test%% *}" "$text"
@@ -105,7 +105,7 @@ echo "signals ran $runs times"
 # The guest's pages are 4 KB on hosts with larger ones too: all that maps memory, files and libraries again as on a phone
 # with 16 KB pages.
 for options in "--host-page 16384" "--host-page 16384 --fastmem"; do
-    for test in memory calls descriptors threads cxx "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so"; do
+    for test in memory calls descriptors threads cxx "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
         text=$(on "$runner --sysroot $sysroot $options $dir/$test")
         echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
         result $code "${test%% *} $options" "$text"

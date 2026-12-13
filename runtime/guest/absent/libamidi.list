@@ -1,0 +1,10 @@
+# libamidi.so for the guest: no MIDI device can be opened.
+
+= 0
+AMidiInputPort_close AMidiOutputPort_close AMidiDevice_release
+
+# AMEDIA_ERROR_UNSUPPORTED
+= -10002
+AMidiDevice_fromJava AMidiDevice_getNumInputPorts AMidiDevice_getNumOutputPorts AMidiDevice_getType
+AMidiInputPort_open AMidiInputPort_send AMidiInputPort_sendFlush AMidiInputPort_sendWithTimestamp
+AMidiOutputPort_open AMidiOutputPort_receive

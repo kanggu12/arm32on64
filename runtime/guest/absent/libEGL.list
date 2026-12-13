@@ -1,0 +1,13 @@
+# The functions of libEGL.so that do what another of its functions does. EGL 1.5 took these over from extensions: only
+# the attribute lists changed, from EGLint to pointer-sized numbers, which are the same to 32-bit code.
+alias eglCreateSync eglCreateSyncKHR
+alias eglDestroySync eglDestroySyncKHR
+alias eglClientWaitSync eglClientWaitSyncKHR
+alias eglWaitSync eglWaitSyncKHR
+alias eglGetSyncAttrib eglGetSyncAttribKHR
+alias eglCreateImage eglCreateImageKHR
+alias eglDestroyImage eglDestroyImageKHR
+alias eglCreatePlatformWindowSurface eglCreateWindowSurface
+alias eglCreatePlatformPixmapSurface eglCreatePixmapSurface
+# What changed since the last frame only saves the display work.
+alias eglSwapBuffersWithDamageKHR eglSwapBuffers

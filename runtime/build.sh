@@ -78,7 +78,7 @@ if [ ! -f "$out/sysroot/lib/libc.so" ] || [ ! -f "$out/sysroot/NOTICE.html.gz" ]
       unzip -o -q system-image.zip armeabi-v7a/system.img
       s=/r/build/runtime/sysroot
       mkdir -p \$s/lib \$s/bin
-      for f in libc.so libm.so libdl.so libstdc++.so libz.so liblog.so libc++.so; do
+      for f in libc.so libm.so libdl.so libstdc++.so liblog.so libc++.so; do
         debugfs -R \"dump /lib/\$f \$s/lib/\$f\" armeabi-v7a/system.img 2>/dev/null
       done
       debugfs -R \"dump /bin/linker \$s/bin/linker\" armeabi-v7a/system.img 2>/dev/null
@@ -101,14 +101,42 @@ run gen "
   python3 runtime/tools/gen_stubs.py runtime/guest/libaaudio.list 0x105000 0x201400 \$gen/aaudio.S \$gen/aaudio_numbers.h kAudio_
   cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang
   lib=build/runtime/sysroot/lib
-  \$cc -shared -nostdlib -Wl,-soname,libEGL.so -o \$lib/libEGL.so \$gen/egl.S
+  python3 runtime/tools/gen_absent.py runtime/guest/absent/libEGL.list \$gen/egl_more.S
+  python3 runtime/tools/gen_absent.py runtime/guest/absent/libGLESv1_CM.list \$gen/gl1_more.S
+  \$cc -shared -nostdlib -fPIC -O2 -Wl,-soname,libEGL.so -Wl,--no-undefined -o \$lib/libEGL.so \$gen/egl.S \$gen/egl_more.S runtime/guest/absent/egl.c
   \$cc -shared -nostdlib -Wl,-soname,libGLESv2.so -o \$lib/libGLESv2.so \$gen/gl_stubs.S
   \$cc -shared -nostdlib -Wl,-soname,libGLESv3.so -o \$lib/libGLESv3.so \$gen/gl_stubs.S
-  \$cc -shared -nostdlib -Wl,-soname,libGLESv1_CM.so -o \$lib/libGLESv1_CM.so \$gen/gl1_stubs.S
+  \$cc -shared -nostdlib -Wl,-soname,libGLESv1_CM.so -o \$lib/libGLESv1_CM.so \$gen/gl1_stubs.S \$gen/gl1_more.S
   \$cc -shared -nostdlib -Wl,-soname,libandroid.so -o \$lib/libandroid.so \$gen/android.S
   \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S
   \$cc -shared -nostdlib -Wl,-soname,libjnigraphics.so -o \$lib/libjnigraphics.so \$gen/jnigraphics.S
   \$cc -shared -nostdlib -Wl,-soname,libaaudio.so -o \$lib/libaaudio.so \$gen/aaudio.S
+  # What an app may link to and has nothing behind it here (guest/absent): libraries of their own, and for libandroid,
+  # libEGL and libaaudio one that libarm32compat brings along, where only the linker finds them and not dlsym.
+  newest=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang
+  for part in used camera storage; do
+    \$newest -O2 -fPIC -Wall -Wextra -Werror -c -o \$gen/absent_\$part.o runtime/guest/absent/\$part.c
+  done
+  absent() {
+    name=\$1
+    shift
+    python3 runtime/tools/gen_absent.py runtime/guest/absent/\$name.list \$gen/absent_\$name.S
+    \$cc -shared -nostdlib -Wl,-soname,\$name.so -Wl,--no-undefined -o \$lib/\$name.so \$gen/absent_\$name.S \$gen/absent_used.o \"\$@\" -ldl
+  }
+  absent libcamera2ndk \$gen/absent_camera.o
+  absent libmediandk
+  absent libOpenMAXAL
+  absent libamidi
+  absent libsync
+  absent libarm32absent \$gen/absent_storage.o
+  # The windows of libandroid under another name: it only brings libandroid along.
+  \$cc -shared -nostdlib -Wl,-soname,libnativewindow.so -Wl,--no-as-needed -o \$lib/libnativewindow.so \
+    -x c /dev/null -x none \$lib/libandroid.so
+  # The NDK's zlib, newer than Android 6's by its fixes and by the functions that came since.
+  \$newest -shared -nostdlib -Wl,-soname,libz.so -Wl,--no-undefined -o \$lib/libz.so -Wl,--whole-archive \
+    /ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/libz.a -Wl,--no-whole-archive \
+    \$(\$newest --print-libgcc-file-name) -lc
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \$lib/libz.so
   # What the C library of newer Androids has and the guest's lacks (guest/compat.c), with the parts that stand on their
   # own taken from the NDK's static C library. It links to the guest's own libraries with every symbol found, so a part
   # that began to need more of its library than the guest has fails here.
@@ -120,7 +148,8 @@ run gen "
   done
   \$bin/armv7a-linux-androideabi30-clang -O2 -fPIC -Wall -Wextra -Werror -c -o \$gen/compat/compat.o runtime/guest/compat.c
   \$cc -shared -nostdlib -Wl,-soname,libarm32compat.so -Wl,--no-undefined -Wl,--version-script,runtime/guest/compat.map \
-    -o \$lib/libarm32compat.so \$gen/compat/*.o \$lib/libc.so \$lib/libm.so \$lib/libdl.so
+    -o \$lib/libarm32compat.so \$gen/compat/*.o \$lib/libc.so \$lib/libm.so \$lib/libdl.so \
+    -Wl,--no-as-needed \$lib/libarm32absent.so
   # Each function of the list is there.
   \$bin/llvm-nm -D --defined-only \$lib/libarm32compat.so | awk '{ print \$3 }' | sort > \$gen/compat/exported
   grep -o '[A-Za-z0-9_][A-Za-z0-9_]*;' runtime/guest/compat.map | tr -d ';' | sort | comm -23 - \$gen/compat/exported > \$gen/compat/missing
@@ -179,6 +208,22 @@ run guest "
   # As an app for Android 11 is built: its imports name the versions of the newer C library.
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fno-builtin -Wno-deprecated-declarations -o \$out/newer \$t/newer.c -lm -ldl
   \$cc -O2 -shared -fPIC -fno-builtin -o \$out/libnewer.so \$t/newer_own.c
+  # Every function of Android an app may link to, at the levels that changed them: libraries that refer to all of them,
+  # linked to the NDK's own, and the test that loads them.
+  rm -rf \$out/linked && mkdir \$out/linked
+  for api in 21 24 26 28 29 30; do
+    python3 runtime/tools/check_symbols.py /ndk/toolchains/llvm/prebuilt/linux-x86_64 build/runtime/sysroot/lib \$api \$out/linked/all.S
+    more=
+    [ \$api -lt 24 ] || more=-lcamera2ndk
+    [ \$api -lt 26 ] || more=\"\$more -laaudio -lnativewindow -lsync\"
+    [ \$api -lt 29 ] || more=\"\$more -lamidi\"
+    /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi\$api-clang -shared -nostdlib -Wl,--no-undefined \
+      -Wl,-soname,liblinked\$api.so -o \$out/linked/liblinked\$api.so \$out/linked/all.S -lEGL -lGLESv1_CM -lGLESv2 -lGLESv3 \
+      -lOpenSLES -lOpenMAXAL -landroid -ljnigraphics -lmediandk \$more -llog -lz -lstdc++ -lm -ldl -lc
+  done
+  rm \$out/linked/all.S
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -o \$out/absent \$t/absent.c -lcamera2ndk -lmediandk \
+    -lOpenMAXAL -lnativewindow -landroid -lz -llog -ldl
   \$cc -O2 -o \$out/guard \$t/guard.c
   \${cc}++ -O2 -static-libstdc++ -o \$out/cxx \$t/cxx.cpp
   \$cc -O2 -mfpu=neon -o \$out/neon \$t/neon.c -lm
@@ -197,11 +242,11 @@ run guest "
   done
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
   # AAudio is newer than the rest: its test is compiled for Android 8 and linked with the guest's own library. The same
-  # for the functions of libandroid that came after Android 6, the last of them with Android 11.
+  # for the functions of libandroid and libEGL that came after Android 6, the last of them with Android 11.
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang -O2 -fPIC -c -o \$out/aaudio.o \$t/jni/aaudio.c
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fPIC -c -o \$out/newer_android.o \$t/jni/newer.c
   \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \
-    \$out/aaudio.o \$out/newer_android.o -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
+    \$out/aaudio.o \$out/newer_android.o build/runtime/sysroot/lib/libEGL.so -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
     build/runtime/sysroot/lib/libaaudio.so
   rm \$out/aaudio.o \$out/newer_android.o
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c

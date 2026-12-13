@@ -108,7 +108,7 @@ public class Arm32JniTest {
         int newer = androidNewer(reader.getSurface());
         reader.close();
         check("a window drawn with the CPU by 32-bit code (" + w + "/63)", w == 63 && drawn);
-        check("shared memory, frame callbacks and the rest of newer Androids (" + newer + "/127)", newer == 127);
+        check("shared memory, frame callbacks and the rest of newer Androids (" + newer + "/255)", newer == 255);
     }
 
     // The system's own assets, whose AssetManager every process has; the method is not in the SDK.

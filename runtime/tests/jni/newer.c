@@ -1,5 +1,8 @@
 // The 32-bit side of the check for what libandroid gained after Android 6: shared memory, the choreographer, a window's
-// Surface, and tracing. Compiled for Android 11, the last version with 32-bit apps' functions here.
+// Surface, and tracing; and the functions that EGL 1.5 took over from its extensions. Compiled for Android 11, the last version with 32-bit apps' functions here.
+#define EGL_EGLEXT_PROTOTYPES
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <android/choreographer.h>
 #include <android/configuration.h>
 #include <android/looper.h>
@@ -60,6 +63,34 @@ static void* choreographer_thread(void* arg) {
 // Bits: 1 shared memory of a size, seen through two mappings, 2 no longer writable once that is taken away, 4 frame
 // callbacks in order, each for one frame, 8 the older kind too, 16 the display's refresh rate (or an Android without it),
 // 32 a window's Surface leads back to the window, 64 the trace functions.
+// A fence waited for and asked about, and a frame shown with what changed in it, in a context of its own.
+static int newer_egl(void) {
+    EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_ANDROID_KHR, EGL_DEFAULT_DISPLAY, NULL);
+    if (d == EGL_NO_DISPLAY || d != eglGetDisplay(EGL_DEFAULT_DISPLAY) || !eglInitialize(d, NULL, NULL)) return 0;
+    const EGLint want[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_NONE};
+    const EGLint size[] = {EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE}, two[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+    EGLConfig config;
+    EGLint n = 0;
+    if (!eglChooseConfig(d, want, &config, 1, &n) || n < 1) return 0;
+    EGLSurface s = eglCreatePbufferSurface(d, config, size);
+    EGLContext own = eglCreateContext(d, config, EGL_NO_CONTEXT, two);
+    int ok = 0;
+    if (eglMakeCurrent(d, s, s, own)) {
+        EGLSync fence = eglCreateSync(d, EGL_SYNC_FENCE, NULL);
+        EGLAttrib state = 0;
+        ok = fence != EGL_NO_SYNC && eglClientWaitSync(d, fence, EGL_SYNC_FLUSH_COMMANDS_BIT, 1000000000) == EGL_CONDITION_SATISFIED &&
+             eglGetSyncAttrib(d, fence, EGL_SYNC_STATUS, &state) && state == EGL_SIGNALED && eglDestroySync(d, fence);
+        EGLint changed[] = {0, 0, 8, 8};
+        ok = ok && eglSetDamageRegionKHR(d, s, changed, 1) && eglSwapBuffersWithDamageKHR(d, s, changed, 1);
+        // There is no window to draw into: an error, not a surface.
+        ok = ok && eglCreatePlatformWindowSurface(d, config, NULL, NULL) == EGL_NO_SURFACE && eglGetError() != EGL_SUCCESS;
+    }
+    eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroyContext(d, own);
+    eglDestroySurface(d, s);
+    return ok;
+}
+
 jint android_newer(JNIEnv* e, jclass c, jobject surface) {
     (void)c;
     int ok = 0;
@@ -105,5 +136,6 @@ jint android_newer(JNIEnv* e, jclass c, jobject surface) {
     ATrace_setCounter("arm32 counter", 5000000000LL);
     ATrace_endAsyncSection("arm32 test", 7);
     ok |= 64;
+    if (newer_egl()) ok |= 128;
     return ok;
 }

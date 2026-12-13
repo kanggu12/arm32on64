@@ -56,6 +56,11 @@
     pthread_cond_clockwait; pthread_mutex_clocklock; pthread_rwlock_clockrdlock; pthread_rwlock_clockwrlock;
     renameat2; sem_clockwait; statx; thrd_create; thrd_current; thrd_detach; thrd_equal; thrd_exit; thrd_join;
     thrd_sleep; thrd_yield; tss_create; tss_delete; tss_get; tss_set;
+    /* The same of liblog */
+    __android_log_call_aborter; __android_log_default_aborter; __android_log_get_minimum_priority;
+    __android_log_is_loggable_len; __android_log_logd_logger; __android_log_set_aborter; __android_log_set_default_tag;
+    __android_log_set_logger; __android_log_set_minimum_priority; __android_log_stderr_logger;
+    __android_log_write_log_message;
     local:
         *;
 };

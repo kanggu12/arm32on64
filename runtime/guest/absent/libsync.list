@@ -1,0 +1,7 @@
+# libsync.so for the guest: fences of the graphics driver, which no bridge hands out, so a descriptor is none.
+
+= 0
+sync_file_info sync_file_info_free
+
+= -1
+sync_merge

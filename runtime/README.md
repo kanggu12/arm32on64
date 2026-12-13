@@ -39,7 +39,8 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   state and the rest) calls the guest's with guest handles for the window and the input queue.
 - **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv1_CM, libGLESv2/3,
   libandroid, libjnigraphics, libOpenSLES and libaaudio are stubs that trap into the runtime, which calls the phone's
-  own libraries with converted arguments. Sound callbacks run the app's code on the phone's audio thread. Pixels an app
+  own libraries with converted arguments. What else an app may link to is there without a bridge and answers as on a
+  phone without the part (`guest/absent/*.list`, `tools/gen_absent.py`). Sound callbacks run the app's code on the phone's audio thread. Pixels an app
   draws with the CPU, into a locked window or a Java bitmap, go through a copy in guest memory. JNI goes through
   `src/jni_bridge.cpp` in both directions.
 - **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
@@ -149,7 +150,7 @@ reason, since a desktop Linux often raises `pid_max` to 4194304. The log names t
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
 | `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
 | `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
-| `tools/` | generators of the GL bridge and the stubs, the two that change the guest's libc and linker (`add_needed.py`, `move_errno.py`), and the bundle's manifest |
+| `tools/` | generators of the GL bridge and the stubs, the two that change the guest's libc and linker (`add_needed.py`, `move_errno.py`), the check that an app finds all its NDK lets it link to (`check_symbols.py`), and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
 
 ## License

@@ -21,6 +21,8 @@
 #include <bits/swab.h>
 
 #include <android/fdsan.h>
+#include <android/log.h>
+#include <android/set_abort_message.h>
 #include <assert.h>
 #include <complex.h>
 #include <ctype.h>
@@ -41,6 +43,7 @@
 #include <sched.h>
 #include <semaphore.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -1091,3 +1094,83 @@ long double complex cacoshl(long double complex z) { return cacosh(z); }
 long double complex cacosl(long double complex z) { return cacos(z); }
 long double complex catanhl(long double complex z) { return catanh(z); }
 long double complex catanl(long double complex z) { return catan(z); }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The log's functions of Android 11, over those of the Android 6 library, which an app that calls these has loaded. What
+// is set here holds for the messages written and asked about through here, not for the older functions.
+
+// The Android 6 library's own, by name: this library brings no other along.
+static void* log_function(const char* name) {
+    void* log = dlopen("liblog.so", RTLD_NOW);
+    return log ? dlsym(log, name) : NULL;
+}
+
+static _Atomic(__android_logger_function) logger;
+static _Atomic(__android_aborter_function) aborter;
+static atomic_int least_priority = ANDROID_LOG_DEFAULT;
+static char default_tag[128];
+static pthread_mutex_t tag_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int32_t __android_log_set_minimum_priority(int32_t priority) { return atomic_exchange(&least_priority, priority); }
+int32_t __android_log_get_minimum_priority(void) { return atomic_load(&least_priority); }
+
+void __android_log_set_default_tag(const char* tag) {
+    pthread_mutex_lock(&tag_lock);
+    strlcpy(default_tag, tag ? tag : "", sizeof default_tag);
+    pthread_mutex_unlock(&tag_lock);
+}
+
+// The lower of what the property log.tag.<tag> and the program ask for, or else what the caller does.
+int __android_log_is_loggable_len(int priority, const char* tag, size_t length, int otherwise) {
+    char name[PROP_NAME_MAX], value[PROP_VALUE_MAX] = "";
+    int least = atomic_load(&least_priority);
+    // Android 6 has names of 31 letters, and none longer is set.
+    if (tag && length && snprintf(name, sizeof name, "log.tag.%.*s", (int)length, tag) < (int)sizeof name) __system_property_get(name, value);
+    static const char letters[] = "VDIWEFS";  // from ANDROID_LOG_VERBOSE, 2
+    const char* found = value[0] ? strchr(letters, toupper((unsigned char)value[0])) : NULL;
+    const int asked = found ? (int)(found - letters) + ANDROID_LOG_VERBOSE : ANDROID_LOG_DEFAULT;
+    if (least == ANDROID_LOG_DEFAULT || (asked != ANDROID_LOG_DEFAULT && asked < least)) least = asked;
+    return priority >= (least == ANDROID_LOG_DEFAULT ? otherwise : least);
+}
+
+// The message as the log has it: its place in the source before it, when it has one.
+static const char* log_text(const struct __android_log_message* m, char* out, size_t size) {
+    if (!m->file) return m->message;
+    snprintf(out, size, "%s:%u] %s", m->file, m->line, m->message);
+    return out;
+}
+void __android_log_logd_logger(const struct __android_log_message* m) {
+    int (*write_to)(int, int, const char*, const char*) = (int (*)(int, int, const char*, const char*))log_function("__android_log_buf_write");
+    char text[4096];
+    if (write_to) write_to(m->buffer_id == LOG_ID_DEFAULT ? LOG_ID_MAIN : m->buffer_id, m->priority, m->tag, log_text(m, text, sizeof text));
+}
+void __android_log_stderr_logger(const struct __android_log_message* m) {
+    static const char letters[] = "??VDIWEFS";
+    char text[4096];
+    fprintf(stderr, "%s %c %s\n", m->tag ? m->tag : "nullptr", m->priority >= 0 && m->priority < 9 ? letters[m->priority] : '?', log_text(m, text, sizeof text));
+}
+void __android_log_set_logger(__android_logger_function function) { atomic_store(&logger, function); }
+void __android_log_write_log_message(struct __android_log_message* m) {
+    char tag[sizeof default_tag];
+    if (!m->tag) {
+        pthread_mutex_lock(&tag_lock);
+        strlcpy(tag, default_tag[0] ? default_tag : getprogname(), sizeof tag);
+        pthread_mutex_unlock(&tag_lock);
+        m->tag = tag;
+    }
+    const __android_logger_function to = atomic_load(&logger);
+    (to ? to : __android_log_logd_logger)(m);
+    // The tag above goes with this call.
+    if (m->tag == tag) m->tag = NULL;
+}
+
+// android_set_abort_message puts the reason where a crash report shows it.
+void __android_log_default_aborter(const char* message) {
+    if (message) android_set_abort_message(message);
+    abort();
+}
+void __android_log_set_aborter(__android_aborter_function function) { atomic_store(&aborter, function); }
+void __android_log_call_aborter(const char* message) {
+    const __android_aborter_function to = atomic_load(&aborter);
+    (to ? to : __android_log_default_aborter)(message);
+}

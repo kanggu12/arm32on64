@@ -61,11 +61,12 @@ These are what the 32-bit side offers an app:
 
 | Library | Where its calls go |
 |:---|:---|
-| `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `libz`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0, and beside them the C library functions that came up to Android 11 |
+| `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0, and beside them the functions that came up to Android 11 |
+| `libz` | stays there too: zlib 1.2.12, the Android NDK's |
 | `libEGL` | the phone's, with [frame pacing](settings.md#frame-rate) |
 | `libGLESv1_CM` | the phone's OpenGL ES 1.1, extensions included |
 | `libGLESv2`, `libGLESv3` | the phone's OpenGL ES 2.0 to 3.2, extensions included |
-| `libandroid` | the phone's assets, input, sensors, loopers, configuration, tracing, and windows, to draw into with the CPU too; from later versions of Android, shared memory and the choreographer |
+| `libandroid`, `libnativewindow` | the phone's assets, input, sensors, loopers, configuration, tracing, and windows, to draw into with the CPU too; from later versions of Android, shared memory and the choreographer |
 | `libjnigraphics` | the pixels of Java bitmaps |
 | `libOpenSLES` | the phone's sound output |
 | `libaaudio` | the phone's, playing and recording, on Android 8 and later |
@@ -73,9 +74,24 @@ These are what the 32-bit side offers an app:
 
 ## Not covered yet
 
-When an app asks for one of these, the load or the call fails, and the runtime's log names it:
+Every function that Android's native development kit let an app link to, up to Android 11, is there, so that an app
+starts even when it links to something it rarely uses. These have nothing behind them yet, and the runtime's log names
+the one an app calls:
 
-- `libvulkan`, `libmediandk`, `libcamera2ndk`
+| What | How it answers |
+|:---|:---|
+| `libcamera2ndk` | as a phone without cameras |
+| `libmediandk`, `libOpenMAXAL` | as a phone without a codec for any type, and without files it can read |
+| `libamidi` | no device can be opened |
+| of `libandroid`: hardware buffers, surface control, surface textures, fonts, the thermal service, expansion files mounted as disks, and a network of the app's choice | the call fails; to an app that looks for one by name they are not there, as on an older Android |
+| of `libjnigraphics`: the image decoder of Android 11 | no format is supported |
+
+An app plays video and opens the camera from Java as before; only the native interfaces above are meant here.
+
+The rest fails as it is asked for, and the log names that too:
+
+- `libvulkan`, `libneuralnetworks` and `libbinder_ndk` are not there: an app that links to one does not start, and one
+  that only tries goes on without it
 - recording through OpenSL ES
 - starting other programs from native code: `fork`, `exec`, `system` and `popen` fail
 - `ptrace`, to trace or steer another process

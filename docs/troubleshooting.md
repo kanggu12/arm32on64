@@ -73,7 +73,8 @@ Messages say what happened and what to do next; this page has the longer story, 
    | In the log | What it means |
    |:---|:---|
    | `cannot load the 32-bit libgame.so: library "libvulkan.so" not found` | the app uses a system library that is [not covered yet](compatibility.md#not-covered-yet) |
-   | `cannot load the 32-bit libgame.so: cannot locate symbol ...` | it uses a system function the runtime does not have |
+   | `cannot load the 32-bit libgame.so: cannot locate symbol ...` | it uses a system function that Android never offered to apps, or that came after Android 11 |
+   | `the app calls ACameraManager_create, which has nothing behind it here` | it uses a part of Android that is [not covered yet](compatibility.md#not-covered-yet); the app goes on without it |
    | `unhandled system call`, `jni: function ... is not supported` | the runtime lacks that call |
    | `fork/exec is not supported`, `clone without ... is not supported` | it starts another program, which is [not covered](compatibility.md#not-covered-yet) |
    | `gl: ... is not available on this device` | the phone's GPU driver lacks that function |
