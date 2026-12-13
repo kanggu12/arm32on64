@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"image/color"
 	"math"
 	"regexp"
@@ -459,9 +460,20 @@ func TestColoursReadOnEverySurface(t *testing.T) {
 		if strings.EqualFold(pad(hex(th.sheet)), backgrounds[dark]) {
 			t.Errorf("dark=%v: a sheet is the background's colour and has no edge", dark)
 		}
-		// Keycaps: the key's ink on its cap.
+		// Keycaps and fields share a surface: the key or what is typed in
+		// ink, and a field's hint as the field draws it.
 		if r := contrast(pad(hex(th.key)), pad(hex(th.ink))); r < 4.5 {
 			t.Errorf("dark=%v: a key on its cap reads at %.2f:1", dark, r)
+		}
+		line := field{hint: "hint"}.view(th, 20, true)[1]
+		at := strings.Index(line, "hint")
+		sgr := line[strings.LastIndex(line[:at], "\x1b["):at]
+		var cr, cg, cb int
+		if _, err := fmt.Sscanf(sgr, "\x1b[38;2;%d;%d;%dm", &cr, &cg, &cb); err != nil {
+			t.Fatalf("the hint's colour: %q: %v", sgr, err)
+		}
+		if r := contrast(pad(hex(th.key)), fmt.Sprintf("#%02X%02X%02X", cr, cg, cb)); r < 4.5 {
+			t.Errorf("dark=%v: a field's hint reads at %.2f:1, want 4.5", dark, r)
 		}
 	}
 }

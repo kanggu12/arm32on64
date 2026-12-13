@@ -15,7 +15,7 @@ type field struct {
 	label string // the word above it
 	value []rune // what is typed
 	mask  bool   // a password: drawn as dots
-	hint  string // shown, faint, while it is empty
+	hint  string // shown, quieter than typed text, while it is empty
 	// paths are set for a path: how it is written here.
 	paths *pathRules
 }
@@ -83,7 +83,7 @@ func (f field) view(t theme, w int, focused bool) []string {
 	line := ""
 	switch {
 	case shown == "" && f.hint != "":
-		line = fg(t.faint).Render(fit(f.hint, room))
+		line = fg(t.muted).Render(fit(f.hint, room))
 	case lipgloss.Width(shown) > room:
 		// The end of a long path stays in sight, where the typing is.
 		line = style.Render("…" + ansi.TruncateLeft(shown, lipgloss.Width(shown)-room+1, ""))
@@ -96,7 +96,7 @@ func (f field) view(t theme, w int, focused bool) []string {
 	}
 	if shown == "" && f.hint != "" {
 		// The hint stands after the cursor, as a prompt's does.
-		line = cursor + fg(t.faint).Render(fit(f.hint, room))
+		line = cursor + fg(t.muted).Render(fit(f.hint, room))
 	} else {
 		line += cursor
 	}
