@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -148,6 +149,62 @@ type devicesOnly struct {
 
 // Devices returns the devices the test chose.
 func (s devicesOnly) Devices(ctx context.Context) ([]core.Device, error) { return s.devices, nil }
+
+// TestDevicesSaysWhatToDo follows the table with the step that gets each device ready that
+// is not.
+func TestDevicesSaysWhatToDo(t *testing.T) {
+	ready := core.Device{Serial: "R5CX10ABCDE", State: "device", ABIs: []string{"arm64-v8a"}, PackABI: "arm64-v8a"}
+	svc := devicesOnly{fake.New(), []core.Device{ready, {Serial: "0B3F2C7A19DE", State: "unauthorized"}, {Serial: "192.0.2.7:5555", State: "offline"}}}
+	code, out, _ := runWith(t, svc, "devices")
+	if code != 0 || !strings.HasSuffix(out, "\n\n0B3F2C7A19DE waits for USB debugging to be allowed: unlock it and confirm the prompt on its screen\n"+
+		"192.0.2.7:5555 is offline: run `adb connect 192.0.2.7:5555` again, or pair it again in its wireless debugging settings\n") {
+		t.Errorf("exit %d, said %q", code, out)
+	}
+	// Nothing under a table of ready ones.
+	if _, out, _ := runWith(t, devicesOnly{fake.New(), []core.Device{ready}}, "devices"); strings.Count(out, "\n") != 2 {
+		t.Errorf("one ready device: %q", out)
+	}
+}
+
+// stepsService is the made-up service packing a bundle, which goes through the same steps
+// for each APK.
+type stepsService struct{ *fake.Service }
+
+// Pack reports the steps of two APKs.
+func (s stepsService) Pack(ctx context.Context, o core.PackOptions, p func(core.Step)) (core.PackResult, error) {
+	for range 2 {
+		for _, name := range []string{"Adding the runtime", "Signing"} {
+			p(core.Step{Name: name})
+		}
+	}
+	return s.Service.Pack(ctx, o, func(core.Step) {})
+}
+
+// TestStepsOnce says each step once, however many APKs go through it.
+func TestStepsOnce(t *testing.T) {
+	if code, _, errOut := runWith(t, stepsService{fake.New()}, "pack", "marble-run.apk"); code != 0 || errOut != "Adding the runtime...\nSigning...\n" {
+		t.Errorf("exit %d, said %q", code, errOut)
+	}
+}
+
+// noIconService is the made-up service reading an app with only a vector icon.
+type noIconService struct{ *fake.Service }
+
+// Inspect reads the app, without a picture.
+func (s noIconService) Inspect(ctx context.Context, path string) (core.ApkInfo, error) {
+	info, err := s.Service.Inspect(ctx, path)
+	info.IconPNG = nil
+	return info, err
+}
+
+// TestInspectWithoutIcon says what an app is also when it has no icon to write, and fails
+// for the icon.
+func TestInspectWithoutIcon(t *testing.T) {
+	code, out, errOut := runWith(t, noIconService{fake.New()}, "inspect", "marble-run.apk", "--icon", filepath.Join(t.TempDir(), "icon.png"))
+	if code != 1 || !strings.Contains(out, "Marble Run") || !strings.Contains(errOut, "no bitmap icon") {
+		t.Errorf("exit %d, said %q and %q", code, out, errOut)
+	}
+}
 
 // TestPickDevice takes the one ready device, and otherwise says what the devices there
 // need, with the exit status for it.

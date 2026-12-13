@@ -30,21 +30,23 @@ already.`,
 			if err != nil {
 				return err
 			}
-			if icon != "" {
-				// An app with only a vector icon has no picture to write.
-				if len(info.IconPNG) == 0 {
-					return fmt.Errorf("%s has no bitmap icon to write", args[0])
-				}
-				// Readable by all, as any picture a person saves.
-				if err := os.WriteFile(icon, info.IconPNG, 0o644); err != nil {
+			// What the app is comes first: an icon that cannot be written hides none of it.
+			if g.jsonOut {
+				if err := printJSON(cmd.OutOrStdout(), info); err != nil {
 					return err
 				}
+			} else {
+				printInfo(cmd.OutOrStdout(), info)
 			}
-			if g.jsonOut {
-				return printJSON(cmd.OutOrStdout(), info)
+			if icon == "" {
+				return nil
 			}
-			printInfo(cmd.OutOrStdout(), info)
-			return nil
+			// An app with only a vector icon has no picture to write.
+			if len(info.IconPNG) == 0 {
+				return fmt.Errorf("%s has no bitmap icon to write", args[0])
+			}
+			// Readable by all, as any picture a person saves.
+			return os.WriteFile(icon, info.IconPNG, 0o644)
 		},
 	}
 	c.Flags().StringVar(&icon, "icon", "", "also write the app's icon to this PNG file")
@@ -221,17 +223,17 @@ func newKey(cmd *cobra.Command, res core.PackResult) {
 		"signed with it too, so keep a copy with `arm32on64 key export FILE`\n", res.NewKey)
 }
 
-// progress prints each new step on stderr, unless the output is JSON for a program.
+// progress prints each step on stderr as it begins, once, unless the output is JSON for a
+// program: a bundle goes through the same steps for each of its APKs.
 func progress(cmd *cobra.Command, g *globals) func(core.Step) {
-	// The step printed last: a step reports progress many times, a line is printed once.
-	last := ""
+	said := map[string]bool{}
 	w := cmd.ErrOrStderr()
 	return func(s core.Step) {
 		// A program reading JSON wants stdout and stderr quiet but for the result.
-		if g.jsonOut || s.Name == last {
+		if g.jsonOut || said[s.Name] {
 			return
 		}
-		last = s.Name
+		said[s.Name] = true
 		fmt.Fprintf(w, "%s...\n", s.Name)
 	}
 }

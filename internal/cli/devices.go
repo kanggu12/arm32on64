@@ -65,7 +65,19 @@ support is what packed apps are for; one with it runs them natively.`,
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", d.Serial, d.State, orDash(d.Model), android, bits, packs, orDash(strings.Join(d.ABIs, ",")))
 			}
-			return tw.Flush()
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			// What gets each device ready that is not, under the table: a state alone
+			// ("unauthorized") says nothing to someone who sees it for the first time.
+			lead := "\n"
+			for _, d := range devices {
+				if why := core.NotReady(d); why != "" {
+					fmt.Fprintf(cmd.OutOrStdout(), "%s%s\n", lead, why)
+					lead = ""
+				}
+			}
+			return nil
 		},
 	}
 	addJSON(c, g)
