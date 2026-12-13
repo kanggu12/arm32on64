@@ -459,9 +459,15 @@ func (m model) dialogKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func pathLines(path string, w int) []string {
 	var out []string
 	for p := []rune(path); len(p) > 0; {
-		n := min(len(p), w)
+		// As many characters as the cells hold: some names' take two.
+		n, cells := 0, 0
+		for n < len(p) && cells+lipgloss.Width(string(p[n])) <= w {
+			cells += lipgloss.Width(string(p[n]))
+			n++
+		}
+		n = max(n, 1)
 		if n < len(p) {
-			for i := n; i > w/2; i-- {
+			for i := n; i > n/2; i-- {
 				// Either slash: a Windows path parts its names with a backslash.
 				if strings.ContainsRune(`/\-_.`, p[i-1]) {
 					n = i

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -223,6 +224,21 @@ func TestDockedSheetsMeetTheEdge(t *testing.T) {
 			t.Errorf("%s: the sheet runs into the keys' row", name)
 		}
 	})
+}
+
+// TestPathLinesCountCells holds a path's lines to their width in cells: a
+// Korean character takes two.
+func TestPathLinesCountCells(t *testing.T) {
+	path := "/home/user/" + strings.Repeat("내려받은 앱/", 12) + "퍼즐.apk"
+	lines := pathLines(path, 30)
+	for _, l := range lines {
+		if w := lipgloss.Width(l); w > 30 {
+			t.Errorf("%q is %d cells, want 30 at most", l, w)
+		}
+	}
+	if got := strings.Join(lines, ""); got != path {
+		t.Errorf("the lines say %q", got)
+	}
 }
 
 // hexRGB is a colour as the grid writes a background: "r,g,b", or "" for
