@@ -127,6 +127,21 @@ func TestALateErrorWaitsForTheOpenBox(t *testing.T) {
 	}
 }
 
+// TestATypedFileShowsItsFolderToo holds going back from an app file whose
+// path was typed: the file page is in the file's folder, with that folder's
+// files and the file selected.
+func TestATypedFileShowsItsFolderToo(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "p", "/")
+	m.dlg.fields[0].value = nil
+	m = press(m, "type:~/Downloads/old-builds/marble-run-1.7.apk", "enter", "backspace")
+	if m.wiz.dir != "/home/user/Downloads/old-builds" || len(m.wiz.entries) != 2 || m.wiz.entries[m.wiz.sel].name != "marble-run-1.7.apk" {
+		t.Errorf("back in %s with %+v, row %d", m.wiz.dir, m.wiz.entries, m.wiz.sel)
+	}
+	if m = press(m, "enter"); m.wiz.path != "/home/user/Downloads/old-builds/marble-run-1.7.apk" {
+		t.Errorf("⏎ then reads %s", m.wiz.path)
+	}
+}
+
 // TestLateFoldersAndFilesAreLeftOut holds answers that come after the person
 // went elsewhere: a folder left again does not come back, and neither a
 // folder nor a file that cannot be read says so on another page.

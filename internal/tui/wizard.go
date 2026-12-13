@@ -682,8 +682,11 @@ func (m model) pathBox() *dialog {
 				return m, nil
 			}
 			m.dlg = nil
-			m.wiz.dir = paths.dir(p)
-			return m.inspect(p)
+			// Its folder too, with the file selected: the file page then
+			// shows where it is when the person comes back to it.
+			m, folder := m.readFolder(paths.dir(p), paths.base(p))
+			m, inspect := m.inspect(p)
+			return m, tea.Batch(folder, inspect)
 		}}
 }
 
