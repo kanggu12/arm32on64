@@ -437,7 +437,7 @@ func (m model) appDetails(w int) [][]string {
 		}
 		// Where it comes from, quieter, when the column has room.
 		if word := sourceWords[a.Sources[c.key]]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
-			val += " " + t.dim().Render(word)
+			val += " " + fg(t.muted).Italic(true).Render(word)
 		}
 		set = append(set, fg(t.muted).Render(padCells(c.name, nameW+2))+val)
 	}

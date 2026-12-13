@@ -223,7 +223,7 @@ func (t theme) tileView(c setting, value string, w int, st tileState, bg color.C
 	}
 	// A value waiting to be applied comes from nowhere yet.
 	if word := sourceWords[st.from]; word != "" && !st.changed && lipgloss.Width(val)+1+len(word) <= inner {
-		val += " " + t.dim().Render(word)
+		val += " " + fg(t.muted).Italic(true).Render(word)
 	}
 	row1 := bar + " " + fit(name, inner) + " "
 	row2 := bar + " " + fit(val, inner) + " "

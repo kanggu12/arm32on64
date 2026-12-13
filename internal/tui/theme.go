@@ -57,8 +57,8 @@ type theme struct {
 
 // newTheme returns the theme for a dark or a light background. Every colour
 // words are written in reads at 4.5:1 or more on the background, on the
-// selected row and on a tile; faint, which draws only separators, at 3:1
-// or more (theme_test.go measures them).
+// selected row and on a tile; faint, for separators and hints, on the
+// first two (measure_test.go measures them).
 func newTheme(dark bool) theme {
 	// ld picks the light or the dark value of a pair.
 	ld := lipgloss.LightDark(dark)
@@ -70,7 +70,7 @@ func newTheme(dark bool) theme {
 		plain: os.Getenv("NO_COLOR") != "",
 		ink:   ld(lipgloss.Color("#15171A"), lipgloss.Color("#E6E8EB")),
 		muted: ld(lipgloss.Color("#555C66"), lipgloss.Color("#9CA3AD")),
-		faint: ld(lipgloss.Color("#868D96"), lipgloss.Color("#6E757F")),
+		faint: ld(lipgloss.Color("#676E78"), lipgloss.Color("#828A95")),
 		rule:  ld(lipgloss.Color("#D9DDE2"), lipgloss.Color("#30353C")),
 		brand: brand,
 		cat: map[category]color.Color{

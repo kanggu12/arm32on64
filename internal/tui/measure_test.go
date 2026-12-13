@@ -294,8 +294,8 @@ func hex(c interface{ RGBA() (r, g, b, a uint32) }) string {
 
 // TestColoursReadOnEverySurface holds the theme's contrast: every colour
 // words are written in reads at 4.5:1 or more on the terminal's
-// background, on the selected row and the panel, and on a tile; faint,
-// which only draws separators and hints, at 3:1 or more.
+// background, on the selected row and the panel, and on a tile; so does
+// faint, which draws separators and hints, on the first two.
 func TestColoursReadOnEverySurface(t *testing.T) {
 	// The backgrounds the screenshots are taken on stand for the
 	// terminal's own.
@@ -313,8 +313,8 @@ func TestColoursReadOnEverySurface(t *testing.T) {
 					t.Errorf("dark=%v: %s on %s reads at %.2f:1, want 4.5", dark, tn, sn, r)
 				}
 			}
-			if r := contrast(s, pad(hex(th.faint))); r < 3 && sn == "background" {
-				t.Errorf("dark=%v: faint on %s at %.2f:1, want 3", dark, sn, r)
+			if r := contrast(s, pad(hex(th.faint))); r < 4.5 && (sn == "background" || sn == "selected") {
+				t.Errorf("dark=%v: faint on %s at %.2f:1, want 4.5", dark, sn, r)
 			}
 		}
 		// A sheet's surface is its only edge: it must not be the
