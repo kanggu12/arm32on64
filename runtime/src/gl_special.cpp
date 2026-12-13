@@ -23,11 +23,7 @@ void* gl_ptr(std::uint32_t v) {
     return reinterpret_cast<void*>(static_cast<std::uintptr_t>(v));
 }
 
-gaddr guest_addr(const void* host) {
-    auto* p = static_cast<const std::uint8_t*>(host);
-    if (p < gmem().base() || p >= gmem().base() + (std::uint64_t{1} << 32)) return 0;
-    return static_cast<gaddr>(p - gmem().base());
-}
+gaddr guest_addr(const void* host) { return gmem().guest(host); }
 
 namespace {
 std::mutex g_arena_lock;

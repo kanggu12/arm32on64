@@ -228,8 +228,6 @@ void Guest::retire(Thread* t) {
     // Not while the process ends: nothing comes after.
     if (!api.pthread_exit || proc.exiting.load()) return;
     if (g_trace) log("trace: guest thread %d ends with its host thread", t->tid);
-    // The bridges' guest memory for this thread goes back first, while guest code still runs here.
-    if (thread_fini) thread_fini();
     // pthread_exit on the guest thread, as if its start routine had returned: its TLS destructors
     // run (the app's runtimes forget the thread, the collector included), the stack of the
     // detached thread is unmapped, and the exit system call ends call() without the function

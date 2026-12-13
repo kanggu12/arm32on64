@@ -165,7 +165,7 @@ run guest "
   \$cc -O2 -o \$out/interrupt \$t/interrupt.c
   \$cc -O2 -o \$out/wakes \$t/wakes.c
   \$cc -O2 -o \$out/futexes \$t/futexes.c
-  \$cc -O2 -o \$out/atomics \$t/atomics.c
+  \$cc -O2 -Wno-inline-asm -o \$out/atomics \$t/atomics.c
   \$cc -O2 -o \$out/restart \$t/restart.c
   \$cc -O2 -o \$out/coherence \$t/coherence.c
   \$cc -O2 -o \$out/threads \$t/threads.c

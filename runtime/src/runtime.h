@@ -54,6 +54,8 @@ struct Vma {
     bool file = false;
     // The bytes at the end nobody asked for: a file is mapped by whole host pages, which may be larger than the guest's.
     std::uint32_t padding = 0;
+    // Memory of the host's own, shown to the guest (Memory::lend).
+    bool lent = false;
 };
 
 // The guest's 4 GB address space.
@@ -63,11 +65,17 @@ public:
     // than the host's own, as some phones have them.
     bool init(std::size_t host_page = 0);
 
-    // Host address of guest address g. Every guest address has one, mapped or not.
-    std::uint8_t* host(gaddr g) const { return base_ + g; }
+    // Host address of guest address g. Every guest address has one, mapped or not: the page table's, which for a page the
+    // guest was lent lies outside the 4 GB, or the place in them.
+    std::uint8_t* host(gaddr g) const {
+        std::uint8_t* at = (*page_table_)[g >> kPageShift];
+        return (at ? at : base_) + g;
+    }
     template <class T>
-    T* ptr(gaddr g) const { return reinterpret_cast<T*>(base_ + g); }
+    T* ptr(gaddr g) const { return reinterpret_cast<T*>(host(g)); }
     std::uint8_t* base() const { return base_; }
+    // The unit in which host memory is there or not, or can be made accessible.
+    std::size_t host_page() const { return host_page_; }
 
     // mmap semantics. With fixed set the range is replaced; otherwise a free range is chosen,
     // near hint when possible. Returns the guest address, or a negative errno.
@@ -77,6 +85,12 @@ public:
     // written to the file any other way shows in the mapping. -ENOTSUP where the host cannot (an offset or a fixed address
     // off its page size, a file that cannot be mapped): the caller then copies the contents instead.
     std::int64_t map_shared(gaddr hint, std::uint32_t length, int prot, bool fixed, const std::string& name, std::uint64_t offset, int fd);
+    // Shows the guest `size` bytes of the host's own memory, with the pages they lie in, at an address of its own: both
+    // see what the other writes, as it is the same memory. It may be taken back with unmap, and has to stay where it is
+    // until then, or at least until the guest no longer uses it. The guest address of `at`, or a negative errno.
+    std::int64_t lend(void* at, std::uint64_t size, const std::string& name);
+    // The guest address of a byte of the host's, in the 4 GB or lent; 0 for any other.
+    gaddr guest(const void* host) const;
     // msync: the kernel's, for the files mapped in the range.
     int sync(gaddr addr, std::uint32_t length, int flags) const;
     int unmap(gaddr addr, std::uint32_t length);
@@ -112,7 +126,8 @@ public:
     // code and the constants beside it, which nothing writes once loaded.
     bool constant_code(gaddr addr, std::uint32_t length) const;
 
-    // Page table in Dynarmic's "absolute offset" form: base_ for an accessible page, null otherwise.
+    // Page table in Dynarmic's "absolute offset" form: for an accessible page its host address less its guest address,
+    // which is base_ for all but lent ones; null otherwise.
     std::array<std::uint8_t*, kPageCount>* page_table() { return page_table_.get(); }
 
     // Program break, for brk().

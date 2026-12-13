@@ -6,6 +6,10 @@
 // are 16 KB, at the cost of not trapping guest writes to read-only pages (Android code does not
 // rely on that). With host_guards (fastmem), a host page whose guest pages are all PROT_NONE is
 // closed on the host as well, so guard pages still fault.
+//
+// Memory of the host's own that the guest is to reach (lend) is only in the page table: its entries lead there. The host
+// pages at those guest addresses stay without access, so that translated code which goes to them without the table
+// (fastmem) faults once and is then translated to use it.
 #include "runtime.h"
 
 #include <algorithm>
@@ -357,6 +361,39 @@ std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, st
     return at;
 }
 
+std::int64_t Memory::lend(void* at, std::uint64_t size, const std::string& name) {
+    const auto address = reinterpret_cast<std::uintptr_t>(at);
+    // Whole host pages, which are there or not as a whole: no other guest page then shares a host page of the 4 GB with
+    // these, and the address keeps its place in the page, as alignments need.
+    const std::uintptr_t from = address / host_page_ * host_page_;
+    const std::uint64_t whole = (address - from + std::max<std::uint64_t>(size, 1) + host_page_ - 1) / host_page_ * host_page_;
+    if (whole >= kMmapTop) return -ENOMEM;
+    std::lock_guard<std::recursive_mutex> g(lock_);
+    std::int64_t start = find_free(0, static_cast<std::uint32_t>(whole + host_page_ - kPageSize));
+    if (start < 0) return start;
+    start = static_cast<std::int64_t>((static_cast<std::uint64_t>(start) + host_page_ - 1) / host_page_ * host_page_);
+    Vma vma{static_cast<gaddr>(static_cast<std::uint64_t>(start) + whole), kProtRead | kProtWrite, name};
+    vma.lent = true;
+    insert(static_cast<gaddr>(start), vma);
+    // One value for all: the page table is in its absolute offset form.
+    auto* const entry = reinterpret_cast<std::uint8_t*>(from - static_cast<std::uintptr_t>(start));
+    const std::uint64_t first = static_cast<std::uint64_t>(start) >> kPageShift;
+    std::fill_n(page_table_->begin() + static_cast<std::ptrdiff_t>(first), whole >> kPageShift, entry);
+    return start + static_cast<std::int64_t>(address - from);
+}
+
+gaddr Memory::guest(const void* host) const {
+    const auto* p = static_cast<const std::uint8_t*>(host);
+    if (p >= base_ && p < base_ + (std::uint64_t{1} << 32)) return static_cast<gaddr>(p - base_);
+    std::lock_guard<std::recursive_mutex> g(lock_);
+    for (const auto& [start, v] : vmas_) {
+        if (!v.lent) continue;
+        const std::uint8_t* const from = this->host(start);
+        if (p >= from && p < from + (v.end - start)) return start + static_cast<gaddr>(p - from);
+    }
+    return 0;
+}
+
 int Memory::sync(gaddr addr, std::uint32_t length, int flags) const {
     std::lock_guard<std::recursive_mutex> g(lock_);
     if (addr & (kPageSize - 1)) return -EINVAL;
@@ -410,6 +447,8 @@ int Memory::protect(gaddr addr, std::uint32_t length, int prot) {
     auto it = vmas_.upper_bound(addr);
     --it;
     while (it != vmas_.end() && it->first < end) {
+        // The host's own memory keeps the protection it has.
+        if (it->second.lent) return -EACCES;
         pieces.emplace_back(it->first, it->second);
         ++it;
     }
@@ -442,7 +481,7 @@ std::int64_t Memory::remap(gaddr old_addr, std::uint32_t old_len, std::uint32_t 
     const gaddr vstart = it->first;
     const Vma v = it->second;
     const std::uint64_t old_end = std::uint64_t{old_addr} + olen;
-    if (old_end > end_of(v)) return -EFAULT;
+    if (old_end > end_of(v) || v.lent) return -EFAULT;
     // Shrinking: drop the tail.
     if (nlen <= olen) {
         if (nlen < olen) unmap(static_cast<gaddr>(old_addr + nlen), static_cast<std::uint32_t>(olen - nlen));
@@ -521,7 +560,8 @@ int Memory::discard(gaddr addr, std::uint32_t length) {
         auto it = std::prev(vmas_.upper_bound(static_cast<gaddr>(p)));
         const std::uint64_t to = std::min(end, end_of(it->second));
         const std::string& name = it->second.name;
-        if (name.empty() || name[0] == '[') {
+        // Not the host's own memory, whose contents are not the guest's alone.
+        if (!it->second.lent && (name.empty() || name[0] == '[')) {
             // Whole host pages go back to the system (they read as zero from then on); the guest
             // pages of a host page shared with other memory are cleared by hand.
             std::uint64_t first = (p + host_page_ - 1) / host_page_ * host_page_;

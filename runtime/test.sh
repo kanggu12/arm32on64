@@ -17,8 +17,8 @@ if [ "${1:-}" = host ]; then
     # Each test is one file with the sources it checks; it prints ALL CHECKS PASSED, or what failed.
     mkdir -p "$out/host"
     status=0
-    # Each test, a colon, and the source file it checks beside its own (none for a header's test).
-    for t in follow_test:src/follow.cpp shadow_cache_test: hud_test:src/hud_layout.cpp; do
+    # Each test, a colon, and the source file it checks beside its own.
+    for t in follow_test:src/follow.cpp hud_test:src/hud_layout.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src

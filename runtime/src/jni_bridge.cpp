@@ -2,7 +2,6 @@
 // references and IDs, every JNI function, and native methods registered by guest code.
 #include "jni_bridge.h"
 
-#include "shadow_cache.h"
 #include "unity.h"
 
 #include <algorithm>
@@ -768,155 +767,83 @@ char array_type(JNIEnv* e, jarray a) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Direct buffers. Buffers created from guest memory are guest memory already; buffers Java
-// allocated get a guest copy, written back whenever a native method returns on this thread.
+// Direct buffers. One over guest memory (NewDirectByteBuffer) has its address there already. The memory of one that Java
+// allocated, or that the system handed to Java, lies outside the guest's 4 GB: the guest is lent it (Memory::lend), and so
+// the address it gets is that of the buffer itself, good for as long as the buffer is. Libraries rely on that: one call
+// takes the address of a sound buffer, and the calls after it, on other threads, only say how much is in it.
 
-// A Java direct buffer outside guest memory, as the guest sees it: a copy in the guest heap,
-// filled when the guest asks for the buffer's address and written back when the native call
-// that asked returns. Kept per thread for the next call with the same buffer (natives such as
-// an audio or video callback get the same buffer every time).
-struct Shadow {
-    void* host;
+struct LentBuffer {
+    // The host pages the guest was lent, and where it sees them.
+    std::uint8_t *begin, *end;
     gaddr guest;
-    std::size_t size;
-    bool writable;   // read-only buffers (MediaCodec output, for one) are never written back
-    int frame;       // native call depth that took it and writes it back, 0 when idle
-    // Handed out outside any native call (a thread the guest made): the guest may keep using the
-    // address for as long as it likes, so the copy is never dropped to make room, only with its
-    // thread.
-    bool outside;
+    // The buffer last asked about that lies in them, to tell whether they are still in use.
+    jweak buffer;
     std::uint64_t last_use;
-    // When it was last used: an idle copy unused for a while goes (shadow_cache.h's stale rule).
-    std::chrono::steady_clock::time_point used;
-    // The contents as copied in, for writable buffers: the write-back compares against this,
-    // not against the Java memory, which the native call may have released meanwhile (a
-    // decoder buffer handed back during the call), so a buffer the guest only read is never
-    // touched again.
-    std::vector<std::uint8_t> pristine;
 };
+std::mutex g_lent_lock;
+std::vector<LentBuffer> g_lent;  // the oldest first
+std::uint64_t g_lent_bytes = 0, g_lent_clock = 0;
+// They take none of the device's memory, only addresses, of which a 32-bit program has few. Above this many bytes of them
+// those of buffers that are gone are taken back when another is lent.
+constexpr std::uint64_t kMostLent = 256 << 20;
 
-// Guest copies of a thread that ended without its guest thread retiring first (one the guest
-// created runs out on its own): freeing them needs guest code, so the next thread that makes a
-// copy frees them. Never destroyed, since threads can still end while the process exits.
-std::mutex g_orphans_lock;
-std::vector<gaddr>* const g_orphans = new std::vector<gaddr>;
-std::atomic<bool> g_have_orphans{false};
-
-// A thread's copies. The ones still allocated when the thread is gone are orphans (above);
-// retire() frees a Java or audio thread's own while its guest thread still runs.
-struct Shadows {
-    std::vector<Shadow> list;
-    ~Shadows() {
-        if (list.empty()) return;
-        std::lock_guard<std::mutex> l(g_orphans_lock);
-        for (const Shadow& s : list) g_orphans->push_back(s.guest);
-        g_have_orphans.store(true);
-    }
-};
-thread_local Shadows t_shadows;
-thread_local int t_native_depth = 0;     // Java -> guest native calls open on this thread
-thread_local std::uint64_t t_shadow_clock = 0;
-
-gaddr shadow_for(void* host, std::size_t size, bool writable) {
-    // Copies that ended threads left behind (g_orphans) are freed first, here, on a thread that can run the guest's
-    // free().
-    if (g_have_orphans.load(std::memory_order_relaxed)) {
-        std::vector<gaddr> orphans;
-        {
-            std::lock_guard<std::mutex> l(g_orphans_lock);
-            orphans.swap(*g_orphans);
-            g_have_orphans.store(false);
-        }
-        for (gaddr g : orphans) Guest::get().free(g);
-    }
-    // A count of the thread's uses, by which the cache tells the least recently used copy.
-    auto& shadows = t_shadows.list;
-    ++t_shadow_clock;
-    // This thread's copy of the same buffer, from an earlier call or from this one.
-    for (auto& s : shadows) {
-        if (s.host != host || s.size != size) continue;
-        // Taken earlier in this call: the guest may have written to it already.
-        if (!s.frame) {
-            // Idle: filled again from Java's memory, which may have changed since, and taken by this call, which writes
-            // it back at its end; the contents as copied in, for the comparison then.
-            std::memcpy(mem().host(s.guest), host, size);
-            s.frame = t_native_depth;
-            s.writable = writable;
-            if (writable) s.pristine.assign(static_cast<const std::uint8_t*>(host), static_cast<const std::uint8_t*>(host) + size);
-            else s.pristine.clear();
-        }
-        // Handed out outside any call once: kept from then on (Shadow::outside).
-        s.outside |= t_native_depth == 0;
-        s.last_use = t_shadow_clock;
-        s.used = std::chrono::steady_clock::now();
-        return s.guest;
-    }
-    // Before the new copy: the idle copies whose buffers are most likely gone, and the oldest until the cache fits
-    // (shadow_cache.h). Only copies of finished native calls are idle; one handed out outside a call may still be in use.
-    const auto now = std::chrono::steady_clock::now();
-    std::vector<shadow_cache::Copy> copies;
-    copies.reserve(shadows.size());
-    for (const auto& s : shadows)
-        copies.push_back({s.size, s.frame != 0 || s.outside, s.last_use, std::chrono::duration<double>(now - s.used).count()});
-    std::vector<std::size_t> drop = shadow_cache::to_drop(copies, size);
-    // Erased from the back, so that the places still to go stay where they were.
-    std::sort(drop.rbegin(), drop.rend());
-    for (const std::size_t i : drop) {
-        Guest::get().free(shadows[i].guest);
-        shadows.erase(shadows.begin() + static_cast<std::ptrdiff_t>(i));
-    }
-    // A new copy, at least a byte for the same reason as the array copies. The guest heap full: no address, as for an
-    // object that is no direct buffer.
-    gaddr g = Guest::get().malloc(static_cast<std::uint32_t>(size ? size : 1));
-    if (!g) return 0;
-    if (g_trace) log("trace: direct buffer %p (%zu bytes, %s) copied to %#x", host, size, writable ? "writable" : "read-only", g);
-    std::memcpy(mem().host(g), host, size);
-    // Taken by this call (or outside any), with its contents as copied in when it may be written back.
-    shadows.push_back(Shadow{host, g, size, writable, t_native_depth, t_native_depth == 0, t_shadow_clock, now, {}});
-    if (writable) shadows.back().pristine.assign(static_cast<const std::uint8_t*>(host), static_cast<const std::uint8_t*>(host) + size);
-    return g;
+// Takes back what the guest was lent wherever `gone` says so. g_lent_lock is held.
+template <class Gone>
+void take_back(JNIEnv* e, Gone gone) {
+    std::erase_if(g_lent, [&](const LentBuffer& l) {
+        if (!gone(l)) return false;
+        mem().unmap(l.guest, static_cast<std::uint32_t>(l.end - l.begin));
+        g_lent_bytes -= static_cast<std::uint64_t>(l.end - l.begin);
+        e->DeleteWeakGlobalRef(l.buffer);
+        return true;
+    });
 }
 
-// Guest::thread_fini: the copies of a thread that is ending go back to the guest heap while its
-// guest thread can still run free(). A thread per web request, each with a 128 KB buffer of its
-// own, left that much behind every time.
-void release_thread_state() {
-    for (const Shadow& s : t_shadows.list) Guest::get().free(s.guest);
-    t_shadows.list.clear();
-}
-
-// At the end of the native call at depth `depth`: the blocks the guest changed in the buffers it
-// took go back to Java. Buffers taken outside any native call (by guest threads) are never
-// written back, since nothing tells when Java would look.
-void sync_shadows(int depth) {
-    // Only the copies this call took. Depth 0 is no call: a copy with frame 0 is idle or was taken outside any call,
-    // and is never written back.
-    for (auto& s : t_shadows.list) {
-        if (s.frame != depth || !depth) continue;
-        // Idle again, whatever follows. A read-only buffer, or one without its contents as copied in to compare with,
-        // is not written back.
-        s.frame = 0;
-        if (!s.writable || s.pristine.size() != s.size) continue;
-        const auto* g = mem().host(s.guest);
-        auto* h = static_cast<std::uint8_t*>(s.host);
-        // Compared in 4 KB blocks against the contents copied in.
-        for (std::size_t off = 0; off < s.size; off += 4096) {
-            std::size_t n = std::min<std::size_t>(4096, s.size - off);
-            if (std::memcmp(s.pristine.data() + off, g + off, n) != 0) std::memcpy(h + off, g + off, n);
+// The guest address of the `size` bytes at `host`, the memory of the Java object `buffer`. 0 when there is no room.
+gaddr lent_address(JNIEnv* e, jobject buffer, std::uint8_t* host, std::size_t size) {
+    std::lock_guard<std::mutex> g(g_lent_lock);
+    ++g_lent_clock;
+    // The same buffer's again, or another's on the same pages. The first that fits, so that a buffer keeps its address.
+    for (LentBuffer& l : g_lent) {
+        if (host < l.begin || host + size > l.end) continue;
+        l.last_use = g_lent_clock;
+        if (e->IsSameObject(l.buffer, nullptr)) {
+            e->DeleteWeakGlobalRef(l.buffer);
+            l.buffer = e->NewWeakGlobalRef(buffer);
         }
-        // Emptied but kept allocated: the same buffer comes back on the next call (an audio
-        // device's, every few milliseconds), and reallocating it each time costs page faults.
-        s.pristine.clear();
+        return l.guest + static_cast<gaddr>(host - l.begin);
     }
+    if (g_lent_bytes > kMostLent) take_back(e, [e](const LentBuffer& l) { return e->IsSameObject(l.buffer, nullptr) == JNI_TRUE; });
+    std::int64_t at = mem().lend(host, size, "[direct buffer]");
+    if (at < 0 && !g_lent.empty()) {
+        // No addresses left: the half not asked for the longest goes, whether or not its buffers are still there.
+        std::vector<std::uint64_t> uses;
+        for (const LentBuffer& l : g_lent) uses.push_back(l.last_use);
+        const auto middle = uses.begin() + static_cast<std::ptrdiff_t>(uses.size() / 2);
+        std::nth_element(uses.begin(), middle, uses.end());
+        take_back(e, [last = *middle](const LentBuffer& l) { return l.last_use <= last; });
+        at = mem().lend(host, size, "[direct buffer]");
+    }
+    if (at < 0) {
+        log("arm32: no addresses left for a direct buffer of %zu bytes", size);
+        return 0;
+    }
+    // Whole host pages.
+    const std::size_t page = mem().host_page(), before = reinterpret_cast<std::uintptr_t>(host) % page;
+    const std::size_t whole = (before + std::max<std::size_t>(size, 1) + page - 1) / page * page;
+    const gaddr start = static_cast<gaddr>(at) - static_cast<gaddr>(before);
+    if (g_trace) log("trace: direct buffer %p (%zu bytes) lent at %#x", static_cast<void*>(host), size, static_cast<gaddr>(at));
+    g_lent.push_back({host - before, host - before + whole, start, e->NewWeakGlobalRef(buffer), g_lent_clock});
+    g_lent_bytes += whole;
+    return static_cast<gaddr>(at);
 }
 
-// Guest::thread_init: constructs this host thread's local references and buffer copies now, before
+// Guest::thread_init: constructs this host thread's local references now, before
 // the guest thread's retirement is registered, so they outlive it at thread exit (the guest's TLS
 // destructors may call JNI functions; DetachCurrentThread, for one, clears the local references).
 void touch_thread_state() {
     // Touching a thread_local constructs it, and so registers its destructor, at this point.
     (void)t_locals.refs.size();
-    (void)t_shadows.list.size();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1591,7 +1518,7 @@ ARM32_JNI(ExceptionCheck) {
     return env()->ExceptionCheck();
 }
 // A buffer over guest memory: Java reads and writes the guest's own bytes, and GetDirectBufferAddress gives the guest
-// address back without a copy.
+// address back.
 ARM32_JNI(NewDirectByteBuffer) {
     ARGS;
     gaddr address = w.u32();
@@ -1599,54 +1526,42 @@ ARM32_JNI(NewDirectByteBuffer) {
     auto capacity = static_cast<jlong>(w.u64());
     return local(env()->NewDirectByteBuffer(mem().host(address), capacity));
 }
-// Where the guest finds a direct buffer's memory: where it is, or in a copy of it. 0 for any other object.
+// Where the guest finds a direct buffer's memory. 0 for any other object.
 gaddr direct_address(JNIEnv* e, jobject b) {
     auto* h = static_cast<std::uint8_t*>(e->GetDirectBufferAddress(b));
     if (!h) return 0;
-    // A buffer over guest memory needs no copy.
     if (h >= mem().base() && h < mem().base() + (std::uint64_t{1} << 32)) return static_cast<gaddr>(h - mem().base());
-    // An exception the guest left pending stays pending, as JNI does not touch it here: it is
-    // set aside for the call into Java below and thrown again after.
-    // isReadOnly is a call into Java, which may not be made with an exception pending.
-    jthrowable pending = e->ExceptionOccurred();
-    if (pending) e->ExceptionClear();
-    struct BufferApi {
-        jmethodID is_read_only;
-        // The view classes whose capacity counts elements wider than a byte, by size shift.
+    // The buffer classes whose capacity counts elements wider than a byte, by size shift, and the one whose does not.
+    struct Classes {
+        jclass bytes;
         std::array<std::pair<jclass, int>, 6> wide;
     };
-    // Looked up once; the classes are global references, valid on every thread.
-    static const BufferApi api = [e] {
-        jclass buffer = e->FindClass("java/nio/Buffer");
-        jmethodID ro = e->GetMethodID(buffer, "isReadOnly", "()Z");
-        e->DeleteLocalRef(buffer);
-        return BufferApi{ro, {{{global_class(e, "java/nio/CharBuffer"), 1}, {global_class(e, "java/nio/ShortBuffer"), 1},
-                               {global_class(e, "java/nio/IntBuffer"), 2}, {global_class(e, "java/nio/FloatBuffer"), 2},
-                               {global_class(e, "java/nio/LongBuffer"), 3}, {global_class(e, "java/nio/DoubleBuffer"), 3}}}};
+    // Looked up once; the classes are global references, valid on every thread. An exception the guest left pending stays
+    // pending, but no class can be looked up with one: it is set aside meanwhile.
+    static const Classes classes = [e] {
+        jthrowable pending = e->ExceptionOccurred();
+        if (pending) e->ExceptionClear();
+        const Classes c{global_class(e, "java/nio/ByteBuffer"),
+                        {{{global_class(e, "java/nio/CharBuffer"), 1}, {global_class(e, "java/nio/ShortBuffer"), 1},
+                          {global_class(e, "java/nio/IntBuffer"), 2}, {global_class(e, "java/nio/FloatBuffer"), 2},
+                          {global_class(e, "java/nio/LongBuffer"), 3}, {global_class(e, "java/nio/DoubleBuffer"), 3}}}};
+        if (pending) {
+            e->Throw(pending);
+            e->DeleteLocalRef(pending);
+        }
+        return c;
     }();
-    // A read-only buffer is never written back.
-    bool writable = !e->CallBooleanMethod(b, api.is_read_only);
-    // isReadOnly threw: taken as read-only, the side on which nothing is written.
-    if (e->ExceptionCheck()) {
-        e->ExceptionClear();
-        writable = false;
-    }
-    // The capacity counts elements: a float view of a direct buffer (asFloatBuffer) spans four
-    // bytes per element, and a copy of one byte each left the guest writing past its end.
+    // The capacity counts elements: a float view of a direct buffer (asFloatBuffer) spans four bytes per element.
     int shift = 0;
-    for (const auto& [c, s] : api.wide) {
-        if (e->IsInstanceOf(b, c)) {
-            shift = s;
-            break;
+    if (!e->IsInstanceOf(b, classes.bytes)) {
+        for (const auto& [c, s] : classes.wide) {
+            if (e->IsInstanceOf(b, c)) {
+                shift = s;
+                break;
+            }
         }
     }
-    auto bytes = static_cast<std::size_t>(e->GetDirectBufferCapacity(b)) << shift;
-    // Then the guest's pending exception again, as it was.
-    if (pending) {
-        e->Throw(pending);
-        e->DeleteLocalRef(pending);
-    }
-    return shadow_for(h, bytes, writable);
+    return lent_address(e, b, h, static_cast<std::size_t>(e->GetDirectBufferCapacity(b)) << shift);
 }
 // The address the guest knows the byte at `address` of a direct buffer by: as far on from its start there as here. A
 // buffer in an array has none (zero), and the guest goes on to ask for the array.
@@ -1660,7 +1575,7 @@ ARM32_JNI(GetDirectBufferAddress) {
     ARGS;
     return direct_address(env(), obj(w.u32()));
 }
-// In elements, as Java counts them, whatever the guest's copy spans.
+// In elements, as Java counts them.
 ARM32_JNI(GetDirectBufferCapacity) {
     ARGS;
     return static_cast<std::uint64_t>(env()->GetDirectBufferCapacity(obj(w.u32())));
@@ -1775,11 +1690,9 @@ extern "C" DispatchResult arm32_jni_dispatch(NativeMethod* m, SavedRegs* r, std:
     // the third argument, after the JNIEnv and the object.
     if (m->render) unity_render(t);
     if (m->focus) g_unity_focus.store(r->gpr[2] & 1, std::memory_order_relaxed);
-    // The call's frame in the handle table, as the host VM opened one for its references; and its depth, by which the
-    // buffer copies it takes are written back at its end.
+    // The call's frame in the handle table, as the host VM opened one for its references.
     const std::size_t frames_at_entry = t_locals.frames.size();
     push_frame();
-    int depth = ++t_native_depth;
     // Guest arguments: JNIEnv, this or the class, then the parameters (AAPCS: 64-bit values at
     // even word positions).
     std::vector<std::uint32_t> words;
@@ -1861,10 +1774,6 @@ extern "C" DispatchResult arm32_jni_dispatch(NativeMethod* m, SavedRegs* r, std:
     case 'D': res.fbits = v; break;
     default: res.ival = reinterpret_cast<std::uint64_t>(obj(static_cast<std::uint32_t>(v))); break;
     }
-    // The buffer copies this call took go back to Java before it returns.
-    sync_shadows(depth);
-    // This call is over: copies taken from now on belong to the caller's call, if there is one.
-    --t_native_depth;
     // The VM ends every local frame the method pushed when it returns, ones it left open too;
     // the table follows (popping just one left the rest, and the table grew with every call).
     while (t_locals.frames.size() > frames_at_entry) pop_frame();
@@ -1972,9 +1881,8 @@ void jni_bind_exports(JNIEnv* e, gaddr handle, const std::string& file) {
 
 void jni_init(JavaVM* vm) {
     g_vm = vm;
-    // Every guest thread's start and end, for the handle table and the buffer copies (the functions above say why).
+    // Every guest thread's start, for the handle table (the function above says why).
     Guest::get().thread_init = &touch_thread_state;
-    Guest::get().thread_fini = &release_thread_state;
     Memory& m = mem();
     // Stubs: one per JNIEnv function, then one per JavaVM function.
     std::uint32_t stub_bytes = static_cast<std::uint32_t>((kEnvCount + kVmCount) * kStubSize);
@@ -2105,14 +2013,11 @@ std::uint64_t jni_call_native(gaddr fn, std::initializer_list<std::uint32_t> arg
     JNIEnv* e = nullptr;
     g_vm->GetEnv(reinterpret_cast<void**>(&e), JNI_VERSION_1_6);
     jni_set_env(e);
-    // Framed as a native call is: its own handle frame and depth, its buffer copies written back at its end.
+    // Framed as a native call is: its own handle frame.
     Thread& t = Guest::get().current();
     const std::size_t frames_at_entry = t_locals.frames.size();
     push_frame();
-    int depth = ++t_native_depth;
     const std::uint64_t r = t.call(fn, args);
-    sync_shadows(depth);
-    --t_native_depth;
     // Local frames the call left open end with it, as in a native method.
     while (t_locals.frames.size() > frames_at_entry) pop_frame();
     return r;

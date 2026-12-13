@@ -38,10 +38,6 @@ public:
     // Set by the bridges (JNI): constructs the calling host thread's thread-local state of theirs,
     // called by try_current() before it registers the thread's retirement (see there).
     void (*thread_init)() = nullptr;
-    // Set by the bridges (JNI): gives back the guest memory the calling host thread's state holds
-    // (direct buffer copies), called by retire() while the guest thread can still run the guest's
-    // free().
-    void (*thread_fini)() = nullptr;
 
     // Guest dynamic linker, called on the current thread. flags are the host's RTLD_* values;
     // the 32-bit C library's differ (its RTLD_NOW is 0 and its RTLD_GLOBAL is 2).
@@ -52,7 +48,7 @@ public:
     gaddr malloc(std::uint32_t size);
     void free(gaddr p);
     // With the stats on, the bytes of the blocks the runtime itself has taken from the guest heap and not given back (the
-    // bridges' copies of Java arrays, strings and buffers, the sound's copies): the guest's memory that is not the app's.
+    // bridges' copies of Java arrays and strings, the sound's copies): the guest's memory that is not the app's.
     static std::uint64_t own_bytes();
     // A guest copy of a string (free it with free()).
     gaddr strdup(const std::string& s);

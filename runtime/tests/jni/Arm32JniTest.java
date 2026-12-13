@@ -59,6 +59,9 @@ public class Arm32JniTest {
     static native int frameProbe();
     static native void fillFloats(FloatBuffer b, float v);
     static native float swapAtPosition(FloatBuffer b, float v);
+    static native void keepBuffer(int slot, ByteBuffer b);
+    static native int keptSwap(int slot, int at, int v);
+    static native boolean keptElsewhere(int slot, int at);
     static native int heapInUse();
     // Not registered: the VM finds these by their Java_ names.
     static native int byName(int v);
@@ -111,6 +114,42 @@ public class Arm32JniTest {
         } catch (ReflectiveOperationException e) {
             return null;
         }
+    }
+
+    // What a sound library does with its recorder's buffer: one call takes the address, others on other threads use it.
+    static boolean keptBuffers() {
+        final int size = 10000;
+        final ByteBuffer[] buffers = new ByteBuffer[500];
+        for (int i = 0; i < buffers.length; i++) {
+            buffers[i] = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
+            keepBuffer(i, buffers[i]);
+        }
+        final int[] wrong = new int[1];
+        Thread th = new Thread(() -> {
+            for (int round = 1; round <= 3; round++) {
+                for (int i = 0; i < buffers.length; i++) {
+                    // Everywhere in the first one, over the ends of its pages too; in the others at both ends.
+                    for (int at = 0; at <= size - 4; at += i == 0 ? 1 : size - 4) {
+                        buffers[i].putInt(at, i * round + at);
+                        if (keptSwap(i, at, ~(i * round + at)) != i * round + at) wrong[0]++;
+                        if (buffers[i].getInt(at) != ~(i * round + at)) wrong[0]++;
+                    }
+                }
+            }
+            // System calls, atomic operations and a thread of the native code's own.
+            for (int i = 0; i < 20; i++) {
+                buffers[i].putInt(5000, 77 + i);
+                if (!keptElsewhere(i, 5000) || buffers[i].getInt(5008) != 77 + i || buffers[i].getInt(5000) != 78 + i || buffers[i].getInt(5016) != 5) wrong[0]++;
+            }
+        });
+        th.start();
+        try {
+            th.join();
+        } catch (InterruptedException e) {
+            return false;
+        }
+        if (wrong[0] != 0) System.out.println("     " + wrong[0] + " values wrong");
+        return wrong[0] == 0;
     }
 
     public static void main(String[] args) {
@@ -225,7 +264,7 @@ public class Arm32JniTest {
         }
         check("300 short-lived Java threads call native code (" + churned + ")", churned == 300);
         // Each thread hands a native method a direct buffer of its own, as Unity's web requests
-        // do: the guest copy of the buffer must go with the thread, not stay in the guest heap.
+        // do: nothing of it may stay in the guest heap.
         int heapBefore = heapInUse();
         for (int i = 0; i < 32; i++) {
             Thread th = new Thread(() -> fill(ByteBuffer.allocateDirect(256 << 10), (byte) 1));
@@ -237,14 +276,14 @@ public class Arm32JniTest {
             }
         }
         int grown = heapInUse() - heapBefore;
-        check("direct buffer copies end with their threads (" + (grown >> 10) + " KB left)", grown < (2 << 20));
-        // A float view of a direct buffer: its capacity counts floats, the copy must cover bytes.
-        // (Last: before the fix the guest wrote past its copy into the guest heap.)
+        check("32 threads with a direct buffer each leave nothing behind (" + (grown >> 10) + " KB)", grown < (2 << 20));
+        check("a direct buffer's memory through an address kept from an earlier call", keptBuffers());
+        // A float view of a direct buffer: its capacity counts floats, of four bytes each.
         FloatBuffer fb = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
         fillFloats(fb, 2.5f);
         boolean floats = fb.capacity() == 16;
         for (int i = 0; i < 16; i++) floats &= fb.get(i) == 2.5f;
-        check("direct float buffer copied whole", floats);
+        check("direct float buffer written whole", floats);
         // By the other way to its memory, which gives the place of the buffer's position.
         fb.put(3, 7.5f);
         fb.position(3);

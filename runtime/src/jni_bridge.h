@@ -28,7 +28,7 @@ void jni_set_env(JNIEnv* env);
 jint jni_call_onload(gaddr fn);
 
 // Calls guest function fn on the calling host thread, which Java code runs (attached to the VM), as a native method
-// is called: its JNIEnv for the guest's JNI calls, a local reference frame and buffer copies of its own. Returns r0 |
+// is called: its JNIEnv for the guest's JNI calls, a local reference frame of its own. Returns r0 |
 // r1 << 32.
 std::uint64_t jni_call_native(gaddr fn, std::initializer_list<std::uint32_t> args);
 

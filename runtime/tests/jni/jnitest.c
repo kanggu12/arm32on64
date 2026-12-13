@@ -310,6 +310,37 @@ static jfloat swap_at_position(JNIEnv* e, jclass c, jobject buf, jfloat v) {
     return was;
 }
 
+// The addresses of direct buffers, kept for later calls.
+static char* kept[500];
+static void keep_buffer(JNIEnv* e, jclass c, jint slot, jobject buf) {
+    (void)c;
+    kept[slot] = (*e)->GetDirectBufferAddress(e, buf);
+}
+static jint kept_swap(JNIEnv* e, jclass c, jint slot, jint at, jint v) {
+    (void)e, (void)c;
+    jint was;
+    memcpy(&was, kept[slot] + at, 4);
+    memcpy(kept[slot] + at, &v, 4);
+    return was;
+}
+// The int at `at` copied 8 bytes on by the kernel, then counted up in one step; and a 5 put 16 bytes on by another thread.
+static void* put_five(void* p) {
+    *(volatile int*)p = 5;
+    return NULL;
+}
+static jboolean kept_elsewhere(JNIEnv* e, jclass c, jint slot, jint at) {
+    (void)e, (void)c;
+    int ends[2];
+    if (pipe(ends) < 0) return 0;
+    jboolean ok = write(ends[1], kept[slot] + at, 4) == 4 && read(ends[0], kept[slot] + at + 8, 4) == 4;
+    close(ends[0]), close(ends[1]);
+    __atomic_add_fetch((int*)(kept[slot] + at), 1, __ATOMIC_SEQ_CST);
+    pthread_t t;
+    if (pthread_create(&t, NULL, put_five, kept[slot] + at + 16)) return 0;
+    pthread_join(t, NULL);
+    return ok;
+}
+
 // Bytes the guest heap has handed out.
 static jint heap_in_use(JNIEnv* e, jclass c) {
     (void)e, (void)c;
@@ -353,6 +384,9 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"localSymbols", "(Ljava/lang/String;)I", (void*)local_symbols},
         {"frameProbe", "()I", (void*)frame_probe},
         {"fillFloats", "(Ljava/nio/FloatBuffer;F)V", (void*)fill_floats},
+        {"keepBuffer", "(ILjava/nio/ByteBuffer;)V", (void*)keep_buffer},
+        {"keptSwap", "(III)I", (void*)kept_swap},
+        {"keptElsewhere", "(II)Z", (void*)kept_elsewhere},
         {"swapAtPosition", "(Ljava/nio/FloatBuffer;F)F", (void*)swap_at_position},
         {"heapInUse", "()I", (void*)heap_in_use},
     };
