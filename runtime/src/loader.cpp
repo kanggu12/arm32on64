@@ -5,7 +5,6 @@
 #include "runtime.h"
 
 #include <cerrno>
-#include <cstdio>
 #include <cstring>
 #include <elf.h>
 #include <fcntl.h>
@@ -165,22 +164,7 @@ void map_kuser_page(Process& proc) {
 
 }  // namespace
 
-namespace {
-// The guest's C library keeps the thread that holds a recursive mutex in 16 bits: with a larger id that thread does not know
-// its own mutex again and waits for itself. Phones give ids up to 32768, as the kernel does without being told; one set to
-// more is said so in the log, for the hang that may come much later. Where an app may not read the limit, nothing is said.
-void note_thread_ids() {
-    long most = 0;
-    if (FILE* f = std::fopen("/proc/sys/kernel/pid_max", "re")) {
-        if (std::fscanf(f, "%ld", &most) != 1) most = 0;
-        std::fclose(f);
-    }
-    if (most > 65536) log("arm32: thread ids go up to %ld here (kernel.pid_max); a guest thread with one above 65535 can hang in a mutex", most - 1);
-}
-}  // namespace
-
 bool load_program(Process& proc, EntryState& entry, std::string& error) {
-    note_thread_ids();
     // The executable, at its fixed address or at kExeBase when position independent.
     Image exe;
     if (!map_elf(proc, proc.host_path(proc.exe_path), proc.exe_path, kExeBase, exe, error)) return false;

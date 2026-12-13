@@ -17,8 +17,9 @@ if [ "${1:-}" = host ]; then
     # Each test is one file with the sources it checks; it prints ALL CHECKS PASSED, or what failed.
     mkdir -p "$out/host"
     status=0
-    # Each test, a colon, and the source file it checks beside its own.
-    for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp; do
+    # Each test, a colon, and the source file it checks beside its own, if what it checks is not a header alone.
+    for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp \
+        thread_id_test:; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src

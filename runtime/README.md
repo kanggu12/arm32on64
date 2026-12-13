@@ -129,7 +129,7 @@ driver's (`hudcheck`).
 
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
 must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that
-reason, since a desktop Linux often raises `pid_max` to 4194304.
+reason, since a desktop Linux often raises `pid_max` to 4194304. The log names the first thread whose id is larger.
 
 ## Limits
 

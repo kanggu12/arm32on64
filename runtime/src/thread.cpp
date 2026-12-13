@@ -2,6 +2,8 @@
 // registers, system calls, and the run loop.
 #include "thread.h"
 
+#include "thread_id.h"
+
 #include <dynarmic/interface/optimization_flags.h>
 
 #include <algorithm>
@@ -249,6 +251,9 @@ Thread::~Thread() {
 }
 
 Thread* Thread::start(Process& proc, int tid) {
+    // Said here and not at the start of the program: an app may not read the limit of the ids (SELinux), only see its own.
+    static std::atomic<bool> told{false};
+    if (first_too_large(tid, told)) log("arm32: thread %d has an id above %d: the guest's C library can hang in a mutex it holds", tid, kMostThreadId);
     Thread* t = nullptr;
     {
         std::lock_guard<std::mutex> g(g_ended_lock);
