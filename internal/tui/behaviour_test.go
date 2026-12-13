@@ -59,6 +59,55 @@ func TestApplySetsOnlyWhatChanged(t *testing.T) {
 	}
 }
 
+// later presses a key and holds back what it starts: the model after the
+// key, and that work, to be settled when its answer is to come.
+func later(m model, k string) (model, tea.Cmd) {
+	next, cmd := m.Update(snapshotKey(k))
+	return next.(model), cmd
+}
+
+// TestLateAnswersGoToTheirOwnApp holds Apply and Report to the app they were
+// asked for, when another app's page is open by the time they end: the words
+// name it, and the open page keeps its settings, its report and its own work
+// under way.
+func TestLateAnswersGoToTheirOwnApp(t *testing.T) {
+	// Field Notes, its frame rate to 60 fps, and Marble Run beside it.
+	change := strings.Fields("tab enter enter down down enter")
+	s := newTestService()
+	m := press(start(s, 120, 40), change...)
+	m, set := later(m, "a")
+	m.screen, m.app = scrHome, 1
+	m = press(m, "enter", "enter", "down", "enter")
+	before := m.ap
+	m, _ = later(m, "a")
+	m = m.settle(set)
+	if m.toast == nil || !strings.Contains(m.toast.text, "Field Notes") {
+		t.Errorf("the status line after Field Notes' Apply: %+v", m.toast)
+	}
+	if !m.ap.working || len(m.ap.pending()) != len(before.pending()) || m.ap.app.Settings[core.KeyFrameRate] == "60" {
+		t.Errorf("Marble Run's page took Field Notes' answer: %+v", m.ap)
+	}
+	// The report of the one, saved on the other's page.
+	m = press(start(newTestService(), 120, 40), "tab", "enter")
+	m, report := later(m, "r")
+	m = press(m, "esc", "down", "enter").settle(report)
+	if m.ap.app.Label != "Marble Run" || m.ap.report != "" {
+		t.Errorf("%s's page shows the report %q", m.ap.app.Label, m.ap.report)
+	}
+	if m.dlg == nil || !strings.Contains(m.dlg.title, "Field Notes") {
+		t.Errorf("the box names no app: %+v", m.dlg)
+	}
+	// The same app's page opened again before the answer shows the value
+	// applied, not a change back to the one before.
+	m = press(start(newTestService(), 120, 40), change...)
+	m, set = later(m, "a")
+	m.screen = scrHome
+	m = press(m, "enter").settle(set)
+	if v := m.ap.settings[core.KeyFrameRate]; v != "60" || len(m.ap.pending()) != 0 {
+		t.Errorf("the page opened again shows %q, changes %v", v, m.ap.pending())
+	}
+}
+
 // TestSettingBackToItsDefaultClearsIt holds that a setting changed back to
 // the default is sent as no value, so the app follows the default again.
 func TestSettingBackToItsDefaultClearsIt(t *testing.T) {

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"maps"
 	"path"
 	"sort"
 	"time"
@@ -53,6 +54,16 @@ func (s *testService) Devices(ctx context.Context) ([]core.Device, error) {
 		devs = devs[1:]
 	}
 	return devs, err
+}
+
+// List lists the made-up apps, their settings copied: what was read before
+// an Apply does not change with it, as with a real device.
+func (s *testService) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
+	apps, err := s.Service.List(ctx, serial)
+	for i := range apps {
+		apps[i].Settings, apps[i].Sources = maps.Clone(apps[i].Settings), maps.Clone(apps[i].Sources)
+	}
+	return apps, err
 }
 
 // obbBytes is the made-up expansion file's size: the real service counts

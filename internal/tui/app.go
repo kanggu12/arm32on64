@@ -13,6 +13,7 @@ import (
 // appPage is one packed app's page: its settings as tiles, changed in a
 // sheet and applied together, and its report.
 type appPage struct {
+	opened int // which opening of a page this is, counted from 1
 	serial string
 	app    core.InstalledApp
 	// settings are what the tiles show: the app's, with the changes not
@@ -35,6 +36,11 @@ func appSettings(a core.InstalledApp) []setting {
 	return shownSettings(false, engine)
 }
 
+// same reports whether two pages are of the same app on the same device.
+func (p appPage) same(q appPage) bool {
+	return p.serial == q.serial && p.app.Package == q.app.Package
+}
+
 // nativeWords say why an app has no settings to change where the device runs
 // its 32-bit code itself.
 const nativeWords = "This device runs the app's 32-bit code itself, without the runtime, so there is nothing to set here."
@@ -43,7 +49,7 @@ const nativeWords = "This device runs the app's 32-bit code itself, without the 
 func (m model) openApp() (tea.Model, tea.Cmd) {
 	d, _ := m.device()
 	a := m.appsOn()[m.app]
-	m.ap = appPage{serial: d.Serial, app: a, settings: maps.Clone(a.Settings)}
+	m.ap = appPage{opened: m.ap.opened + 1, serial: d.Serial, app: a, settings: maps.Clone(a.Settings)}
 	if m.ap.settings == nil {
 		m.ap.settings = core.Settings{}
 	}
@@ -131,34 +137,44 @@ func (m model) apply() (tea.Model, tea.Cmd) {
 	p := &m.ap
 	p.working = true
 	ctx, svc := m.ctx, m.svc
-	serial, pkg, s := p.serial, p.app.Package, p.pending()
+	from, s := *p, p.pending()
 	m, tick := m.animate()
-	return m, tea.Batch(func() tea.Msg { return setMsg{serial: serial, pkg: pkg, s: s, err: svc.Set(ctx, serial, pkg, s)} }, tick)
+	return m, tea.Batch(func() tea.Msg {
+		return setMsg{from: from, s: s, err: svc.Set(ctx, from.serial, from.app.Package, s)}
+	}, tick)
 }
 
 // gotSet says whether the settings were applied; the page then shows them
 // as the app's own.
 func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
-	m.ap.working = false
+	p := &m.ap
+	if p.opened == msg.from.opened {
+		p.working = false
+	}
 	if msg.err != nil {
-		m.dlg = errorBox("Could not apply the settings", msg.err)
+		m.dlg = errorBox("Could not apply the settings to "+msg.from.app.Label, msg.err)
 		return m, nil
 	}
-	if msg.serial == m.ap.serial && msg.pkg == m.ap.app.Package {
-		applied := maps.Clone(m.ap.app.Settings)
+	if p.same(msg.from) {
+		applied, shown := maps.Clone(p.app.Settings), maps.Clone(p.settings)
 		if applied == nil {
 			applied = core.Settings{}
 		}
 		for k, v := range msg.s {
+			// A page opened again in the meantime shows the value from
+			// before: the new one, where it was not changed since.
+			if shown[k] == p.app.Settings[k] {
+				shown[k] = v
+			}
 			if v == "" {
 				delete(applied, k)
 			} else {
 				applied[k] = v
 			}
 		}
-		m.ap.app.Settings = applied
+		p.app.Settings, p.settings = applied, shown
 	}
-	m.toast = &toast{cat: catNative, text: fmt.Sprintf("Applied %s to %s", plural(len(msg.s), "setting", "settings"), m.ap.app.Label)}
+	m.toast = &toast{cat: catNative, text: fmt.Sprintf("Applied %s to %s", plural(len(msg.s), "setting", "settings"), msg.from.app.Label)}
 	m, cmd := m.reload()
 	return m, cmd
 }
@@ -168,23 +184,27 @@ func (m model) report() (tea.Model, tea.Cmd) {
 	p := &m.ap
 	p.working = true
 	ctx, svc := m.ctx, m.svc
-	serial, pkg, dir := p.serial, p.app.Package, m.fs.start()
+	from, dir := *p, m.fs.start()
 	m, tick := m.animate()
 	return m, tea.Batch(func() tea.Msg {
-		path, err := svc.Report(ctx, serial, pkg, dir)
-		return reportMsg{path: path, err: err}
+		path, err := svc.Report(ctx, from.serial, from.app.Package, dir)
+		return reportMsg{from: from, path: path, err: err}
 	}, tick)
 }
 
 // gotReport shows where the report was saved, in a box.
 func (m model) gotReport(msg reportMsg) model {
-	m.ap.working = false
+	if m.ap.opened == msg.from.opened {
+		m.ap.working = false
+	}
 	if msg.err != nil {
-		m.dlg = errorBox("Could not save the report", msg.err)
+		m.dlg = errorBox("Could not save the report of "+msg.from.app.Label, msg.err)
 		return m
 	}
-	m.ap.report = msg.path
-	d := &dialog{cat: catNative, mark: "✓", title: "Report saved", path: m.tilde(msg.path)}
+	if m.ap.same(msg.from) {
+		m.ap.report = msg.path
+	}
+	d := &dialog{cat: catNative, mark: "✓", title: "Saved the report of " + msg.from.app.Label, path: m.tilde(msg.path)}
 	if m.open != nil {
 		open, dir := m.open, m.fs.paths().dir
 		d.more = []dialogKey{{key: "o", words: "Open the folder", do: func(m model) (model, tea.Cmd) {

@@ -16,7 +16,7 @@
                                                                                                                         
                             ┌──────────────────────────────────────────────────────────────┐                            
                             │                                                              │                            
-                            │  ✗ Could not apply the settings                              │                            
+                            │  ✗ Could not apply the settings to Field Notes               │                            
                             │                                                              │                            
                             │    The device refused the change: it is locked.              │                            
                             │                                                              │                            

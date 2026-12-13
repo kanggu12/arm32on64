@@ -16,7 +16,7 @@
                                                                                                                         
                             ┌──────────────────────────────────────────────────────────────┐                            
                             │                                                              │                            
-                            │  ✓ Report saved                                              │                            
+                            │  ✓ Saved the report of Field Notes                           │                            
                             │                                                              │                            
                             │    ~/Downloads/arm32on64-report-com.example.fieldnotes.zip   │                            
                             │                                                              │                            

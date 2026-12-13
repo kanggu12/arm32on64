@@ -131,12 +131,15 @@ type (
 		res core.InstallResult
 		err error
 	}
+	// setMsg and reportMsg carry the page that asked: another app's, or the
+	// same app's opened again, may be there by the time they come.
 	setMsg struct {
-		serial, pkg string
-		s           core.Settings
-		err         error
+		from appPage
+		s    core.Settings
+		err  error
 	}
 	reportMsg struct {
+		from appPage
 		path string
 		err  error
 	}
