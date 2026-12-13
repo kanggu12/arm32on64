@@ -250,16 +250,22 @@ func TestReport(t *testing.T) {
 
 // TestStart opens the launcher activity, and names the device's state before the app's.
 func TestStart(t *testing.T) {
-	f := adbtest.New(t, append(deviceRules(appSettingsOut),
+	rules := append(deviceRules(appSettingsOut),
 		adbtest.Rule{Match: `shell cmd package resolve-activity --brief -c android\.intent\.category\.LAUNCHER org\.example\.app$`,
 			Out: "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\norg.example.app/.MainActivity\n"},
 		adbtest.Rule{Match: `shell am start -a .* -n 'org\.example\.app/\.MainActivity'$`, Out: "Starting: Intent { cmp=org.example.app/.MainActivity }\n"},
-	)...)
+	)
+	f := adbtest.New(t, rules...)
 	if err := New(Options{}).Start(context.Background(), "emulator-5554", "org.example.app"); err != nil {
 		t.Fatal(err)
 	}
 	if !f.Called(`^-s emulator-5554 shell am start -a .* -n 'org\.example\.app/\.MainActivity'$`) {
 		t.Fatalf("calls %q", f.Calls())
+	}
+	// An app that ends at once was not started well, whatever am says.
+	adbtest.New(t, append([]adbtest.Rule{{Match: `pidof org\.example\.app`, Out: "[]\n[4120]\n[]\n"}}, rules...)...)
+	if err := New(Options{}).Start(context.Background(), "emulator-5554", "org.example.app"); err == nil || !strings.Contains(err.Error(), "stopped right after it started") {
+		t.Fatalf("an app that ends at once: %v", err)
 	}
 	if err := New(Options{}).Start(context.Background(), "0123456789ABCDEF", "org.example.app"); err == nil || !strings.Contains(err.Error(), "allowed") {
 		t.Fatalf("unauthorized: %v", err)

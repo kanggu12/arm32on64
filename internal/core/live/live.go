@@ -502,7 +502,7 @@ func unpack(o apk.OBB, path string) error {
 	return f.Close()
 }
 
-// Start opens an app's launcher activity.
+// Start opens an app's launcher activity, and says so when the app ends at once.
 func (s *Service) Start(ctx context.Context, serial, pkg string) error {
 	c, err := s.client(ctx)
 	if err != nil {
@@ -512,7 +512,19 @@ func (s *Service) Start(ctx context.Context, serial, pkg string) error {
 	if _, err := s.device(ctx, c, serial); err != nil {
 		return err
 	}
-	return c.Start(ctx, serial, pkg)
+	if err := c.Start(ctx, serial, pkg); err != nil {
+		return err
+	}
+	ended, err := c.EndedAtOnce(ctx, serial, pkg)
+	// The app was started all the same: only the person stopping the look, or the device
+	// leaving, is worth an error.
+	if err != nil && (ctx.Err() != nil || adb.Lost(err)) {
+		return err
+	}
+	if ended {
+		return fmt.Errorf("%s stopped right after it started: `arm32on64 report %s` collects what its log says", pkg, pkg)
+	}
+	return nil
 }
 
 // KeyInfo describes the signing key, without making one.

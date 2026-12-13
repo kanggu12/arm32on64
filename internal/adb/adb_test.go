@@ -72,9 +72,9 @@ func TestInstallFailures(t *testing.T) {
 			"signatures do not match previously installed version; ignoring!]": "arm32on64 key import",
 		"adb: failed to install app.apk: Failure [-26: Package org.example.app new target SDK 22 doesn't support " +
 			"runtime permissions but the old target SDK 24 does.]": "uninstall it first",
-		// One without advice of its own comes in Android's words, without the temporary file's name.
 		"adb: failed to install app.apk: Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES: Failed to collect certificates from " +
 			"/data/app/vmdl1.tmp/base.apk: Attempt to get length of null array]": "install failed: the app file is not signed",
+		// One without advice of its own comes in Android's words, without the temporary file's name.
 		"adb: failed to install /tmp/a b/app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "install failed: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]",
 		// A cable pulled out half way: adb stops in the middle of its sentence, or names the device.
 		"adb: failed to install /tmp/app.apk:":                  "the connection to the device was lost",
@@ -86,6 +86,30 @@ func TestInstallFailures(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
 		}
+	}
+}
+
+// TestEndedAtOnce tells an app whose process went away from one that runs, one that is not
+// seen at all and one that Android started again.
+func TestEndedAtOnce(t *testing.T) {
+	for out, want := range map[string]bool{
+		"[]\n[4120]\n[4120]\n[]\n[]\n":           true,
+		"[]\r\n[4120]\r\n[]\r\n":                 true,
+		"[]\n[4120]\n[4120]\n[4120 4133]\n":      false,
+		"[4120]\n[]\n[4188]\n":                   false,
+		"[]\n[]\n[]\n":                           false,
+		"":                                       false,
+		"/system/bin/sh: pidof: not found\n[]\n": false,
+	} {
+		c, f := client(t, adbtest.Rule{Match: `shell i=0; while`, Out: out})
+		got, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app")
+		if err != nil || got != want || !f.Called(`pidof org\.example\.app`) {
+			t.Errorf("%q: ended %v, %v", out, got, err)
+		}
+	}
+	c, _ := client(t)
+	if _, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app; reboot"); err == nil {
+		t.Error("a package name with a command in it")
 	}
 }
 

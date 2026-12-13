@@ -530,3 +530,28 @@ func (c *Client) Start(ctx context.Context, serial, pkg string) error {
 	}
 	return nil
 }
+
+// EndedAtOnce looks at an app just started for two and a half seconds, and reports whether
+// its process was there and is gone: am start says that Android began to start the app, not
+// that it runs. An app whose main process has a name of its own is not seen, and not said
+// to have ended.
+func (c *Client) EndedAtOnce(ctx context.Context, serial, pkg string) (bool, error) {
+	if err := CheckPackage(pkg); err != nil {
+		return false, err
+	}
+	// The device looks, ten times a second, and answers at the end: asked from here, a look
+	// takes long enough over a wireless connection to miss an app that ends at once.
+	out, err := c.Shell(ctx, serial, "i=0; while [ $i -lt 25 ]; do echo \"[$(pidof "+pkg+")]\"; sleep 0.1; i=$((i+1)); done")
+	if err != nil {
+		return false, err
+	}
+	// A look a line, "[1234]" with its process there and "[]" without.
+	seen, there := false, false
+	for _, look := range strings.Fields(out) {
+		if strings.HasPrefix(look, "[") {
+			there = look != "[]"
+			seen = seen || there
+		}
+	}
+	return seen && !there, nil
+}
