@@ -83,8 +83,8 @@ run_frames() {
     "$adb" shell am force-stop "$1" >/dev/null 2>&1
 }
 
-# on_top: the activity in front, as the activity manager names it.
-on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*mResumedActivity: ActivityRecord{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -n 1; }
+# on_top: the activity in front, as the activity manager names it: mResumedActivity, and ResumedActivity since Android 13.
+on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*ResumedActivity[:=] *ActivityRecord{[^ ]* [^ ]* \([^ ]*\).*/\1/p' | head -n 1; }
 
 # run_app PACKAGE: starts the app afresh, waits for its last line ("runs: N") for up to 60 seconds, and sets log to its
 # lines and the runtime's. The packed app asks once, on its first screen, for the permissions it was given at install
@@ -106,7 +106,12 @@ run_app() {
     sleep 2
     asked=$(on_top)
     case "$asked" in
-        *permissioncontroller*) "$adb" shell input keyevent KEYCODE_BACK ;;
+        *permissioncontroller*)
+            "$adb" shell input keyevent KEYCODE_BACK
+            sleep 1
+            # Newer Android keeps the question up until it is answered: its app is ended instead.
+            case "$(on_top)" in *permissioncontroller*) "$adb" shell am force-stop "${asked%%/*}" ;; esac
+            ;;
     esac
 }
 
@@ -126,11 +131,13 @@ for app in json.load(sys.stdin):
 ' "$1" "${2:-settings}"
 }
 
-# wait_boot: until the device says it has started, or three minutes.
+# wait_boot: until the device says it has started and has its shared storage, where reports and expansion files go, or
+# three minutes.
 wait_boot() {
     i=0
     while [ $i -lt 180 ]; do
-        [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return 0
+        [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] &&
+            "$adb" shell ls /sdcard/Android/data >/dev/null 2>&1 && return 0
         sleep 1
         i=$((i + 1))
     done
@@ -141,7 +148,8 @@ say "e2e on $serial with $("$bin" --version)"
 # A clean start: no test app from an earlier run, whatever key signed it.
 for p in $jni $v6 $split $gles; do "$adb" uninstall "$p" >/dev/null 2>&1; done
 
-# The device is ready and runs 64-bit code.
+# The device is ready and runs 64-bit code. One just started may not have its storage yet.
+wait_boot
 devices=$("$bin" devices --json)
 last=$devices
 check "devices lists $serial, ready" has "$devices" "\"serial\": \"$serial\""
