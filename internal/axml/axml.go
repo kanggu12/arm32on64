@@ -259,7 +259,7 @@ func readString(chunk []byte, off int, isUTF8 bool) (string, error) {
 		if n1 == 0 || n2 == 0 || start+blen > len(chunk) {
 			return "", errors.New("string runs past the pool")
 		}
-		return string(chunk[start : start+blen]), nil
+		return decodeModified(chunk[start : start+blen]), nil
 	}
 	// UTF-16: the length in units, one or two 16-bit words, then the units.
 	if off+2 > len(chunk) {
@@ -282,6 +282,49 @@ func readString(chunk []byte, off int, isUTF8 bool) (string, error) {
 		units[i] = binary.LittleEndian.Uint16(chunk[start+2*i:])
 	}
 	return string(utf16.Decode(units)), nil
+}
+
+// decodeModified reads the UTF-8 of a string pool, which is Java's: a character past
+// U+FFFF, an emoji above all, is two surrogates of three bytes each, and NUL is two bytes.
+// Plain UTF-8, as older tools write it, reads the same. What is neither becomes U+FFFD.
+func decodeModified(b []byte) string {
+	if utf8.Valid(b) {
+		return string(b)
+	}
+	var units []uint16
+	for len(b) > 0 {
+		// A surrogate: 1110 1101, 101x xxxx, 10xx xxxx. Pairs are joined below.
+		if len(b) >= 3 && b[0] == 0xED && b[1]&0xE0 == 0xA0 && b[2]&0xC0 == 0x80 {
+			units = append(units, 0xD000|uint16(b[1]&0x3F)<<6|uint16(b[2]&0x3F))
+			b = b[3:]
+			continue
+		}
+		if len(b) >= 2 && b[0] == 0xC0 && b[1] == 0x80 {
+			units = append(units, 0)
+			b = b[2:]
+			continue
+		}
+		r, n := utf8.DecodeRune(b)
+		units = utf16.AppendRune(units, r)
+		b = b[n:]
+	}
+	return string(utf16.Decode(units))
+}
+
+// encodeModified writes the UTF-8 decodeModified reads, as Android's own tools do.
+func encodeModified(s string) []byte {
+	var b []byte
+	for _, u := range utf16.Encode([]rune(s)) {
+		switch {
+		case u == 0:
+			b = append(b, 0xC0, 0x80)
+		case u >= 0xD800 && u < 0xE000:
+			b = append(b, 0xED, 0x80|byte(u>>6)&0x3F, 0x80|byte(u)&0x3F)
+		default:
+			b = utf8.AppendRune(b, rune(u))
+		}
+	}
+	return b
 }
 
 // utf8Len reads a UTF-8 pool length: one byte, or two with the top bit set on the first.
@@ -421,12 +464,10 @@ func (d *Document) poolBytes() ([]byte, error) {
 func encodeString(w *bytes.Buffer, s string, isUTF8 bool) error {
 	units := utf16.Encode([]rune(s))
 	if isUTF8 {
-		if !utf8.ValidString(s) {
-			return fmt.Errorf("string %q is not UTF-8", s)
-		}
+		b := encodeModified(s)
 		// Each length fits in 15 bits.
-		if len(units) > 0x7FFF || len(s) > 0x7FFF {
-			return fmt.Errorf("string of %d bytes is too long for the pool", len(s))
+		if len(units) > 0x7FFF || len(b) > 0x7FFF {
+			return fmt.Errorf("string of %d bytes is too long for the pool", len(b))
 		}
 		writeLen8 := func(n int) {
 			if n < 0x80 {
@@ -437,8 +478,8 @@ func encodeString(w *bytes.Buffer, s string, isUTF8 bool) error {
 			w.WriteByte(byte(n))
 		}
 		writeLen8(len(units))
-		writeLen8(len(s))
-		w.WriteString(s)
+		writeLen8(len(b))
+		w.Write(b)
 		w.WriteByte(0)
 		return nil
 	}
