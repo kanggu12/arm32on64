@@ -207,6 +207,8 @@ bool load_program(Process& proc, EntryState& entry, std::string& error) {
         AT_SECURE, 0, AT_RANDOM, at_random, AT_HWCAP, kHwcap, AT_HWCAP2, 0, AT_CLKTCK, 100,
         AT_PLATFORM, platform, AT_EXECFN, execfn, AT_NULL, 0,
     };
+    // Kept for /proc/self/auxv: the host's own has 64-bit entries, and other values.
+    proc.auxv = aux;
     // argc, argv[], NULL, envp[], NULL, auxv[]; sp ends 8-byte aligned at argc.
     std::size_t words = 1 + argv_ptrs.size() + 1 + env_ptrs.size() + 1 + aux.size();
     sp = static_cast<gaddr>((sp - words * 4) & ~gaddr{7});

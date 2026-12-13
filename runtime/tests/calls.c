@@ -1,8 +1,10 @@
 // System calls whose 32-bit forms the runtime converts: select (the C library makes it pselect6),
 // sched_getaffinity with the C library's 4-byte CPU set, fcntl locks and owners with 32-bit
-// structures, the old stat call's 64-byte structure, and output pointers that are NULL, which
-// must fail with EFAULT instead of bringing the process down. Prints one line per check.
+// structures, the old stat call's 64-byte structure, output pointers that are NULL, which must
+// fail with EFAULT instead of bringing the process down, the auxiliary vector read as a file, and
+// the process's own memory read through the kernel. Prints one line per check.
 #define _GNU_SOURCE
+#include <elf.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sched.h>
@@ -10,10 +12,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/auxv.h>
+#include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/time.h>
+#include <sys/uio.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -110,6 +116,35 @@ int main(void) {
     // The C library checks the random device it opens before the first of these, and ends the process if it fails.
     const unsigned random[3] = {arc4random(), arc4random(), arc4random()};
     CHECK("arc4random", random[0] != random[1] || random[1] != random[2]);
+
+    // A language runtime loaded as a library finds the page size and the processor's features in this file: pairs of
+    // 32-bit words here, whatever the host's are.
+    uint32_t aux[64];
+    int aux_fd = open("/proc/self/auxv", O_RDONLY | O_CLOEXEC);
+    ssize_t aux_size = read(aux_fd, aux, sizeof aux);
+    close(aux_fd);
+    uint32_t page = 0, hwcap = 0, ended = 0;
+    for (int i = 0; i + 1 < aux_size / 4 && !ended; i += 2) {
+        if (aux[i] == AT_PAGESZ) page = aux[i + 1];
+        if (aux[i] == AT_HWCAP) hwcap = aux[i + 1];
+        ended = aux[i] == AT_NULL;
+    }
+    CHECK("/proc/self/auxv tells what the program was started with", page == 4096 && hwcap == getauxval(AT_HWCAP) && ended);
+
+    // How a crash handler or an unwinder reads memory that may not be there.
+    char* half = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    munmap(half + 4096, 4096);
+    strcpy(half + 4090, "there");
+    char copy[8] = "";
+    struct iovec here = {copy, 6}, there = {half + 4090, 6};
+    long whole = syscall(__NR_process_vm_readv, getpid(), &here, 1, &there, 1, 0);
+    there = (struct iovec){half + 4096, 6};
+    errno = 0;
+    long none = syscall(__NR_process_vm_readv, getpid(), &here, 1, &there, 1, 0);
+    CHECK("process_vm_readv reads memory, and fails where there is none", whole == 6 && strcmp(copy, "there") == 0 && none == -1 && errno == EFAULT);
+    int status;
+    errno = 0;
+    CHECK("a process without children has none to wait for", waitpid(-1, &status, WNOHANG) == -1 && errno == ECHILD);
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;

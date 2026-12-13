@@ -185,6 +185,7 @@ struct Process {
     // the sticky flags (which Android code does not read) stay clear, and reading the host FPSR
     // at every translated block made float loops 2.7 times slower.
     bool fp_flags = false;
+    std::vector<std::uint32_t> auxv;  // what the program was started with, and /proc/self/auxv reads as
     // NEON float instructions run under the guest's FPSCR instead of switching the host FPCR to
     // the ASIMD standard value (flush-to-zero, default NaN) around each one: two FPCR writes per
     // instruction otherwise. Only denormals and NaN payloads can come out differently.

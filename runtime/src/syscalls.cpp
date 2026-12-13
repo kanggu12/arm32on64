@@ -1083,6 +1083,10 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return 0;
     }
     case 180:  // pread64(fd, buf, count, pad, off_lo, off_hi)
+        // A runtime loaded as a library looks here for the page size and the processor's features.
+        if (is_self_proc(p, guest, "auxv")) {
+            return res(text_fd(std::string(reinterpret_cast<const char*>(p.auxv.data()), p.auxv.size() * sizeof(std::uint32_t)), hflags));
+        }
         return res(blocking(t, kRestart, __NR_pread64, sint(a0), P(a1), a2, static_cast<std::intptr_t>((std::uint64_t{a5} << 32) | a4)));
     case 181:  // pwrite64
         return res(blocking(t, kRestart, __NR_pwrite64, sint(a0), P(a1), a2, static_cast<std::intptr_t>((std::uint64_t{a5} << 32) | a4)));
