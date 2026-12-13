@@ -12,12 +12,12 @@ var SettingKeys = []string{KeyFrameRate, KeyPacing, KeyUnityFPS, KeyHUD, KeyAccu
 
 // SettingInfo describes one setting for help text and the interface.
 type SettingInfo struct {
-	Key     string   // the key
-	Default string   // what "" means
-	Values  []string // the words it takes; a rate is also allowed where Rate is true
-	Rate    bool     // whether a whole number of frames per second is allowed
-	Packing bool     // whether only packing reads it (Set on a device has no effect)
-	Help    string   // what it does, in a few words (help tables keep it under 40 characters)
+	Key     string   `json:"key"`          // the key
+	Default string   `json:"default"`      // what "" means
+	Values  []string `json:"values"`       // the words it takes; a rate is also allowed where Rate is true
+	Rate    bool     `json:"rate"`         // whether a whole number of frames per second is allowed
+	Packing bool     `json:"packing_only"` // whether only packing reads it (Set on a device refuses it)
+	Help    string   `json:"help"`         // what it does, in a few words (help tables keep it under 40 characters)
 }
 
 // Settings' descriptions, by key.

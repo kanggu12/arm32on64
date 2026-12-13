@@ -79,6 +79,17 @@ func TestJSON(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &key) != nil || key["algorithm"] != "RSA 3072" {
 		t.Fatalf("key show --json: %d %s", code, out)
 	}
+	code, out, _ = run(t, "settings", "--json")
+	var settings []map[string]any
+	if code != 0 || json.Unmarshal([]byte(out), &settings) != nil || len(settings) != len(core.SettingKeys) {
+		t.Fatalf("settings --json: %d %s", code, out)
+	}
+	// Every field in the same lower-case style as the other commands' JSON.
+	for _, name := range []string{"key", "default", "values", "rate", "packing_only", "help"} {
+		if _, ok := settings[0][name]; !ok {
+			t.Fatalf("settings --json has no %q: %v", name, settings[0])
+		}
+	}
 }
 
 // TestFailed gives 1 when the service fails.
