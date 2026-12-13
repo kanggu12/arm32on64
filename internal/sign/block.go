@@ -2,6 +2,7 @@ package sign
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -11,6 +12,8 @@ import (
 	"errors"
 	"io"
 	"os"
+
+	"github.com/kanggu12/arm32on64/internal/stopio"
 )
 
 // The IDs in the APK Signing Block.
@@ -85,7 +88,7 @@ func findLayout(f *os.File) (zipLayout, error) {
 
 // chunkedDigest is the SHA-256 chunked digest of the entries, the central directory and
 // the end record, as v2 and v3 sign it.
-func chunkedDigest(f *os.File, l zipLayout) ([]byte, error) {
+func chunkedDigest(ctx context.Context, f *os.File, l zipLayout) ([]byte, error) {
 	var chunks [][]byte
 	buf := make([]byte, chunkSize)
 	// Each section in chunks of 1 MiB; a chunk never spans two sections.
@@ -95,7 +98,7 @@ func chunkedDigest(f *os.File, l zipLayout) ([]byte, error) {
 			if n < size {
 				size = n
 			}
-			if _, err := io.ReadFull(r, buf[:size]); err != nil {
+			if _, err := io.ReadFull(stopio.Reader(ctx, r), buf[:size]); err != nil {
 				return err
 			}
 			h := sha256.New()

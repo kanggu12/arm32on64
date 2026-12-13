@@ -3,31 +3,34 @@ package sign
 import (
 	"archive/zip"
 	"compress/flate"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"github.com/kanggu12/arm32on64/internal/stopio"
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
 // File signs the APK at in and writes the signed APK to out: any old signature goes,
 // stored entries are aligned, and v1, v2 and v3 signatures are added. minSDK is the
 // app's minimum SDK, which decides the v1 digest. in and out may not be the same file.
-func File(in, out string, k *Key, minSDK int) error {
+// When ctx ends, File stops with its error; what out holds then is no APK.
+func File(ctx context.Context, in, out string, k *Key, minSDK int) error {
 	// The v1-signed archive comes first; the v2 and v3 block goes into it after.
 	v1 := out + ".v1"
 	defer os.Remove(v1)
-	if err := writeV1(in, v1, k, minSDK); err != nil {
+	if err := writeV1(ctx, in, v1, k, minSDK); err != nil {
 		return err
 	}
-	return writeBlock(v1, out, k, minSDK)
+	return writeBlock(ctx, v1, out, k, minSDK)
 }
 
 // writeV1 copies the entries of in to tmp, without an old signature, and adds the JAR
 // signature files.
-func writeV1(in, tmp string, k *Key, minSDK int) error {
+func writeV1(ctx context.Context, in, tmp string, k *Key, minSDK int) error {
 	r, err := zip.OpenReader(in)
 	if err != nil {
 		return fmt.Errorf("reading %s: %w", in, err)
@@ -39,7 +42,7 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 	}
 	defer f.Close()
 	// zipx keeps copied entries byte for byte and aligns the stored ones, as zipalign would.
-	w := zipx.NewWriter(f, flate.DefaultCompression)
+	w := zipx.NewWriter(stopio.Writer(ctx, f), flate.DefaultCompression)
 	// SHA-1 for Android before 4.3, which knows no other; SHA-256 after.
 	d := digestFor(minSDK)
 	// One digest per entry, in archive order, for the JAR manifest.
@@ -56,7 +59,7 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 		if strings.HasSuffix(e.Name, "/") {
 			continue
 		}
-		sum, err := digestOf(e, d)
+		sum, err := digestOf(ctx, e, d)
 		if err != nil {
 			return err
 		}
@@ -87,7 +90,7 @@ func writeV1(in, tmp string, k *Key, minSDK int) error {
 }
 
 // digestOf returns the digest of an entry's uncompressed data.
-func digestOf(e *zip.File, d v1Digest) ([]byte, error) {
+func digestOf(ctx context.Context, e *zip.File, d v1Digest) ([]byte, error) {
 	// The data as an app reads it: the digest is of the uncompressed bytes.
 	rc, err := e.Open()
 	if err != nil {
@@ -96,14 +99,14 @@ func digestOf(e *zip.File, d v1Digest) ([]byte, error) {
 	defer rc.Close()
 	h := d.new()
 	// Reading to the end also checks the entry's CRC.
-	if _, err := io.Copy(h, rc); err != nil {
+	if _, err := io.Copy(h, stopio.Reader(ctx, rc)); err != nil {
 		return nil, fmt.Errorf("reading %s: %w", e.Name, err)
 	}
 	return h.Sum(nil), nil
 }
 
 // writeBlock writes in to out with an APK Signing Block before its central directory.
-func writeBlock(in, out string, k *Key, minSDK int) error {
+func writeBlock(ctx context.Context, in, out string, k *Key, minSDK int) error {
 	f, err := os.Open(in)
 	if err != nil {
 		return err
@@ -115,7 +118,7 @@ func writeBlock(in, out string, k *Key, minSDK int) error {
 		return err
 	}
 	// The digest covers the archive as it will be, in 1 MiB chunks, as v2 defines it.
-	digest, err := chunkedDigest(f, l)
+	digest, err := chunkedDigest(ctx, f, l)
 	if err != nil {
 		return fmt.Errorf("digesting the APK: %w", err)
 	}
@@ -124,11 +127,12 @@ func writeBlock(in, out string, k *Key, minSDK int) error {
 	if err != nil {
 		return fmt.Errorf("making the v2 and v3 signatures: %w", err)
 	}
-	o, err := os.Create(out)
+	file, err := os.Create(out)
 	if err != nil {
 		return err
 	}
-	defer o.Close()
+	defer file.Close()
+	o := stopio.Writer(ctx, file)
 	// The entries as they are, then the block, the central directory and the end record.
 	if _, err := io.Copy(o, io.NewSectionReader(f, 0, l.cdOffset)); err != nil {
 		return err
@@ -150,5 +154,5 @@ func writeBlock(in, out string, k *Key, minSDK int) error {
 		return err
 	}
 	// Close's error is a write error too: a signed APK cut short must not pass as done.
-	return o.Close()
+	return file.Close()
 }

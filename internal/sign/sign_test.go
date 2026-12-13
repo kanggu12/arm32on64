@@ -3,6 +3,7 @@ package sign
 import (
 	"bytes"
 	"compress/flate"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -70,7 +71,7 @@ func TestApksignerVerifies(t *testing.T) {
 	k := testKey(t)
 	for _, minSDK := range []int{9, 24} {
 		out := filepath.Join(dir, "out.apk")
-		if err := File(in, out, k, minSDK); err != nil {
+		if err := File(context.Background(), in, out, k, minSDK); err != nil {
 			t.Fatal(err)
 		}
 		// From the oldest Android the signature is made for, so the v1 one is checked too.

@@ -36,6 +36,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/runtime"
 	"github.com/kanggu12/arm32on64/internal/sign"
+	"github.com/kanggu12/arm32on64/internal/stopio"
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
@@ -226,7 +227,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		if i == 0 {
 			signMin = minSDK
 		}
-		if err := sign.File(unsigned, out, o.Key, signMin); err != nil {
+		if err := sign.File(ctx, unsigned, out, o.Key, signMin); err != nil {
 			return Result{}, fmt.Errorf("signing %s: %w", a.Name, err)
 		}
 		os.Remove(unsigned)
@@ -241,9 +242,13 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		res.Files = append(res.Files, filepath.Base(s))
 	}
 
+	// Stopped at the last moment is stopped: nothing is put where the person asked for it.
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	if !o.APKsOnly {
 		o.step("Writing", 0, 0)
-		if err := writeOutput(in, signed, o.Output, o.WorkDir != ""); err != nil {
+		if err := writeOutput(ctx, in, signed, o.Output, o.WorkDir != ""); err != nil {
 			return Result{}, err
 		}
 		res.Output = o.Output
@@ -252,7 +257,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if o.WorkDir != "" {
 		for _, s := range signed {
 			dst := filepath.Join(o.WorkDir, filepath.Base(s))
-			if err := moveFile(s, dst); err != nil {
+			if err := moveFile(ctx, s, dst); err != nil {
 				return Result{}, apk.TempRoom(err)
 			}
 			res.APKs = append(res.APKs, dst)
@@ -510,7 +515,7 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 		return 0, err
 	}
 	defer f.Close()
-	w := zipx.NewWriter(f, flate.DefaultCompression)
+	w := zipx.NewWriter(stopio.Writer(ctx, f), flate.DefaultCompression)
 	hostDir := "lib/" + p.host + "/"
 	guestDir := "lib/" + p.guestABI + "/"
 	var guests []*zip.File
@@ -648,7 +653,7 @@ func apkName(in *apk.Input, a *apk.APK) string {
 // writeOutput puts the signed APKs where they go: a plain APK as the output itself, a
 // bundle's APKs and expansion files in an .apks archive. keep leaves the signed APKs
 // where they are. Nothing large is held in memory.
-func writeOutput(in *apk.Input, signed []string, output string, keep bool) error {
+func writeOutput(ctx context.Context, in *apk.Input, signed []string, output string, keep bool) error {
 	// A plain APK nobody else wants is the output already: the work folder is on its disk.
 	if !in.Bundle && !keep {
 		return os.Rename(signed[0], output)
@@ -656,7 +661,7 @@ func writeOutput(in *apk.Input, signed []string, output string, keep bool) error
 	tmp := output + ".part"
 	defer os.Remove(tmp)
 	if !in.Bundle {
-		if err := copyFile(signed[0], tmp); err != nil {
+		if err := copyFile(ctx, signed[0], tmp); err != nil {
 			return err
 		}
 		return os.Rename(tmp, output)
@@ -667,7 +672,7 @@ func writeOutput(in *apk.Input, signed []string, output string, keep bool) error
 	}
 	defer f.Close()
 	// Stored: an APK is compressed inside already, and stored splits are read in place.
-	w := zipx.NewWriter(f, flate.NoCompression)
+	w := zipx.NewWriter(stopio.Writer(ctx, f), flate.NoCompression)
 	for _, s := range signed {
 		if err := w.AddFile(filepath.Base(s), s); err != nil {
 			return err
@@ -693,18 +698,18 @@ func writeOutput(in *apk.Input, signed []string, output string, keep bool) error
 }
 
 // moveFile moves a file, to another disk too, which a rename cannot.
-func moveFile(src, dst string) error {
+func moveFile(ctx context.Context, src, dst string) error {
 	if os.Rename(src, dst) == nil {
 		return nil
 	}
-	if err := copyFile(src, dst); err != nil {
+	if err := copyFile(ctx, src, dst); err != nil {
 		return err
 	}
 	return os.Remove(src)
 }
 
 // copyFile copies a file.
-func copyFile(src, dst string) error {
+func copyFile(ctx context.Context, src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -714,7 +719,7 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	if _, err := io.Copy(out, stopio.Reader(ctx, in)); err != nil {
 		out.Close()
 		return err
 	}
