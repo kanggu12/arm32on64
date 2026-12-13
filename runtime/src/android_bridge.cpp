@@ -104,6 +104,12 @@ std::uint64_t a_AAssetDir_getNextFileName(Thread& t) {
     std::strncpy(reinterpret_cast<char*>(gmem().host(buf)), name, PATH_MAX - 1);
     return buf;
 }
+// Back to the first name; the name buffer stays with the directory.
+std::uint64_t a_AAssetDir_rewind(Thread& t) {
+    Words w{t};
+    AAssetDir_rewind(static_cast<AAssetDir*>(H(kAssetDir, w.u32())));
+    return 0;
+}
 // The host's directory first, while the handle still finds it; then its name buffer, then the
 // handle. The copy goes before the handle: a dropped handle's number may be given to the next
 // object, which must not find this one's copy.
@@ -173,6 +179,13 @@ std::uint64_t a_AAsset_getBuffer(Thread& t) {
     const void* data = AAsset_getBuffer(a);
     if (!data) return 0;
     return copy_for(h, data, static_cast<std::size_t>(AAsset_getLength64(a)));
+}
+// Whether the host reads the asset from memory of its own rather than from a mapped file. The guest's buffer is a copy
+// either way, but apps ask this to choose between a buffer and a file descriptor, where the host's answer is the one
+// that counts.
+std::uint64_t a_AAsset_isAllocated(Thread& t) {
+    Words w{t};
+    return static_cast<std::uint32_t>(AAsset_isAllocated(static_cast<AAsset*>(H(kAsset, w.u32()))));
 }
 // A 32-bit app's off_t is one word and the host's may be two: the host writes its own, which are
 // narrowed into the guest's. A null pointer from the guest is not written. The descriptor needs no
@@ -247,6 +260,46 @@ CONFIG_I32(getScreenHeightDp)
 CONFIG_I32(getSmallestScreenWidthDp)
 CONFIG_I32(getLayoutDirection)
 #undef CONFIG_I32
+// Every setter that takes a number: (configuration, int32_t).
+#define CONFIG_SET(name)                                                                  \
+    std::uint64_t a_AConfiguration_##name(Thread& t) {                                   \
+        Words w{t};                                                                       \
+        auto* c = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));               \
+        AConfiguration_##name(c, static_cast<int32_t>(w.u32()));                          \
+        return 0;                                                                         \
+    }
+CONFIG_SET(setMcc)
+CONFIG_SET(setMnc)
+CONFIG_SET(setOrientation)
+CONFIG_SET(setTouchscreen)
+CONFIG_SET(setDensity)
+CONFIG_SET(setKeyboard)
+CONFIG_SET(setNavigation)
+CONFIG_SET(setKeysHidden)
+CONFIG_SET(setNavHidden)
+CONFIG_SET(setSdkVersion)
+CONFIG_SET(setScreenSize)
+CONFIG_SET(setScreenLong)
+CONFIG_SET(setUiModeType)
+CONFIG_SET(setUiModeNight)
+CONFIG_SET(setScreenWidthDp)
+CONFIG_SET(setScreenHeightDp)
+CONFIG_SET(setSmallestScreenWidthDp)
+CONFIG_SET(setLayoutDirection)
+#undef CONFIG_SET
+// The two that take a two-letter code, which the host reads where it lies in guest memory.
+std::uint64_t a_AConfiguration_setLanguage(Thread& t) {
+    Words w{t};
+    auto* c = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    AConfiguration_setLanguage(c, ptr<const char>(w.u32()));
+    return 0;
+}
+std::uint64_t a_AConfiguration_setCountry(Thread& t) {
+    Words w{t};
+    auto* c = static_cast<AConfiguration*>(H(kConfiguration, w.u32()));
+    AConfiguration_setCountry(c, ptr<const char>(w.u32()));
+    return 0;
+}
 // Comparisons of two or three configurations, read in order into locals.
 std::uint64_t a_AConfiguration_copy(Thread& t) {
     Words w{t};
@@ -359,6 +412,13 @@ std::uint64_t a_ASensorManager_getDefaultSensor(Thread& t) {
     auto* m = static_cast<ASensorManager*>(H(kSensorManager, w.u32()));
     return PUT(kSensor, ASensorManager_getDefaultSensor(m, static_cast<int>(w.u32())));
 }
+// The same, choosing between the sensor that wakes the phone and the one that does not (a bool in a whole word).
+std::uint64_t a_ASensorManager_getDefaultSensorEx(Thread& t) {
+    Words w{t};
+    auto* m = static_cast<ASensorManager*>(H(kSensorManager, w.u32()));
+    auto type = static_cast<int>(w.u32());
+    return PUT(kSensor, ASensorManager_getDefaultSensorEx(m, type, (w.u32() & 0xff) != 0));
+}
 std::uint64_t a_ASensorManager_createEventQueue(Thread& t) {
     Words w{t};
     auto* m = static_cast<ASensorManager*>(H(kSensorManager, w.u32()));
@@ -432,6 +492,45 @@ std::uint64_t a_ASensor_getMinDelay(Thread& t) {
     Words w{t};
     return static_cast<std::uint32_t>(ASensor_getMinDelay(static_cast<const ASensor*>(H(kSensor, w.u32()))));
 }
+std::uint64_t a_ASensor_getFifoMaxEventCount(Thread& t) {
+    Words w{t};
+    return static_cast<std::uint32_t>(ASensor_getFifoMaxEventCount(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+}
+std::uint64_t a_ASensor_getFifoReservedEventCount(Thread& t) {
+    Words w{t};
+    return static_cast<std::uint32_t>(ASensor_getFifoReservedEventCount(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+}
+std::uint64_t a_ASensor_getReportingMode(Thread& t) {
+    Words w{t};
+    return static_cast<std::uint32_t>(ASensor_getReportingMode(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+}
+// A string of the host's, copied as the name is.
+std::uint64_t a_ASensor_getStringType(Thread& t) {
+    Words w{t};
+    return arena_strdup(ASensor_getStringType(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+}
+std::uint64_t a_ASensor_isWakeUpSensor(Thread& t) {
+    Words w{t};
+    return ASensor_isWakeUpSensor(static_cast<const ASensor*>(H(kSensor, w.u32())));
+}
+
+// ---- system trace sections (Android 6): looked up, since the runtime runs on Android 5 too, where nothing is traced
+
+std::uint64_t a_ATrace_beginSection(Thread& t) {
+    static auto fn = reinterpret_cast<void (*)(const char*)>(dlsym(RTLD_DEFAULT, "ATrace_beginSection"));
+    Words w{t};
+    if (fn) fn(ptr<const char>(w.u32()));
+    return 0;
+}
+std::uint64_t a_ATrace_endSection(Thread&) {
+    static auto fn = reinterpret_cast<void (*)()>(dlsym(RTLD_DEFAULT, "ATrace_endSection"));
+    if (fn) fn();
+    return 0;
+}
+std::uint64_t a_ATrace_isEnabled(Thread&) {
+    static auto fn = reinterpret_cast<bool (*)()>(dlsym(RTLD_DEFAULT, "ATrace_isEnabled"));
+    return fn && fn();
+}
 
 }  // namespace
 
@@ -504,6 +603,37 @@ void android_register() {
     R(ASensor_getType);
     R(ASensor_getResolution);
     R(ASensor_getMinDelay);
+    R(AAsset_isAllocated);
+    R(AAssetDir_rewind);
+    R(AConfiguration_setMcc);
+    R(AConfiguration_setMnc);
+    R(AConfiguration_setLanguage);
+    R(AConfiguration_setCountry);
+    R(AConfiguration_setOrientation);
+    R(AConfiguration_setTouchscreen);
+    R(AConfiguration_setDensity);
+    R(AConfiguration_setKeyboard);
+    R(AConfiguration_setNavigation);
+    R(AConfiguration_setKeysHidden);
+    R(AConfiguration_setNavHidden);
+    R(AConfiguration_setSdkVersion);
+    R(AConfiguration_setScreenSize);
+    R(AConfiguration_setScreenLong);
+    R(AConfiguration_setUiModeType);
+    R(AConfiguration_setUiModeNight);
+    R(AConfiguration_setScreenWidthDp);
+    R(AConfiguration_setScreenHeightDp);
+    R(AConfiguration_setSmallestScreenWidthDp);
+    R(AConfiguration_setLayoutDirection);
+    R(ASensorManager_getDefaultSensorEx);
+    R(ASensor_getFifoMaxEventCount);
+    R(ASensor_getFifoReservedEventCount);
+    R(ASensor_getReportingMode);
+    R(ASensor_getStringType);
+    R(ASensor_isWakeUpSensor);
+    R(ATrace_beginSection);
+    R(ATrace_endSection);
+    R(ATrace_isEnabled);
 #undef R
 }
 

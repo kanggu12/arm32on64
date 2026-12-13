@@ -36,6 +36,7 @@ public class Arm32JniTest {
     static native int gles1();
     static native int bitmap(android.graphics.Bitmap b);
     static native int window(android.view.Surface s);
+    static native int androidRest(android.content.res.AssetManager a);
     static native void prepareSignal();
     static native int signalPrepared(int tid);
     static native int stackCheck();
@@ -85,6 +86,15 @@ public class Arm32JniTest {
         check("a window drawn with the CPU by 32-bit code (" + w + "/63)", w == 63 && drawn);
     }
 
+    // The system's own assets, whose AssetManager every process has; the method is not in the SDK.
+    static android.content.res.AssetManager systemAssets() {
+        try {
+            return (android.content.res.AssetManager) android.content.res.AssetManager.class.getMethod("getSystem").invoke(null);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
     public static void main(String[] args) {
         System.load(args[0] + "/libarm32.so");
         System.load(args[0] + "/libjnitest.so");
@@ -132,6 +142,8 @@ public class Arm32JniTest {
         int g1 = gles1();
         check("OpenGL ES 1 from 32-bit code (" + g1 + "/511)", g1 == 511);
         pixels();
+        int rest = androidRest(systemAssets());
+        check("assets, configurations, sensors and tracing (" + rest + "/31)", rest == 31);
         int a = audio(20);
         check("OpenSL ES buffer queue callbacks on the audio thread (" + a + ")", a >= 20);
         // A second engine and player after the first were destroyed: interfaces of destroyed

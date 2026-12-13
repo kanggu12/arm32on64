@@ -156,7 +156,7 @@ run guest "
   \$cc -O2 -shared -fPIC -o \$out/libplugin.so \$t/plugin.c
   \$cc -O2 -o \$out/dl \$t/dl.c
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
-  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \
+  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \
     -lEGL -lGLESv3 -lGLESv1_CM -lOpenSLES -landroid -ljnigraphics
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
