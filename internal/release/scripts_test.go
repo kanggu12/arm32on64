@@ -273,12 +273,13 @@ func TestBuildVersion(t *testing.T) {
 		}
 	}
 	// run runs a command in the repository; git gets a name to commit under, and nothing
-	// from the user's own configuration.
+	// from the user's own configuration. Nor does it look for a repository above the folder:
+	// the one for temporary files can lie in one.
 	run := func(name string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command(name, args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir),
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.org", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.org")
 		out, err := cmd.CombinedOutput()
 		if err != nil {
