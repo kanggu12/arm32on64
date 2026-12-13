@@ -118,6 +118,11 @@ public:
 
     // Signals sent to this thread and not delivered yet (bit n-1 for signal n).
     std::atomic<std::uint64_t> pending{0};
+    // Who sent them: a timer, a thread, or both, set before the signal is pending.
+    std::atomic<std::uint64_t> from_timer{0}, from_thread{0};
+    // Takes signal sig off the pending ones: what it tells, or nothing when it was taken already. A real-time signal that
+    // a timer and a thread both sent comes twice, the timer's first: the C library's timer threads tell the two apart.
+    std::optional<SigInfo> take_signal(int sig);
     // The mask an rt_sigsuspend replaced, put back when the handler returns.
     std::optional<std::uint64_t> suspend_saved_mask;
     // rt_sigsuspend sleeps here until a signal arrives.
@@ -132,8 +137,8 @@ public:
     // ExceptionRaised, where every guest register is in its place; a load or store that faults is in the middle of a
     // translated block, whose registers are not, and ends the process instead.
     bool raise_exception(int sig, int code, gaddr pc);
-    // Builds the signal frame and points the registers at the handler; info3 and info4 are the words after si_code.
-    void enter_handler(int sig, const Process::SigAction& act, int code, std::uint32_t info3, std::uint32_t info4);
+    // Builds the signal frame and points the registers at the handler.
+    void enter_handler(int sig, const Process::SigAction& act, const SigInfo& info);
     // rt_sigreturn / sigreturn: restores the context saved in the frame at sp; returns r0.
     std::uint32_t sigreturn();
 

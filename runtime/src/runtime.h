@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <functional>
 #include <map>
 #include <memory>
@@ -171,11 +172,20 @@ struct CloneState {
     gaddr ptid = 0, ctid = 0;
 };
 
+// What a signal's handler is told beside its number: si_code and the words after it. They are the sender's process and
+// user for a signal of a thread, the timer, its overrun and the program's word for one of a timer (SI_TIMER), and the
+// address for one of an instruction.
+struct SigInfo {
+    int code = 0;
+    std::array<std::uint32_t, 3> words{};
+};
+
 // Process-wide state shared by every guest thread.
 struct Process {
     Memory mem;
     std::string sysroot;   // host folder with bin/linker and lib/*.so of the guest
     std::string exe_path;  // what /proc/self/exe reads as
+    std::vector<std::uint32_t> auxv;  // what the program was started with, and /proc/self/auxv reads as
     std::vector<std::string> argv;
     std::vector<std::string> envp;
     std::atomic<bool> exiting{false};
@@ -185,7 +195,6 @@ struct Process {
     // the sticky flags (which Android code does not read) stay clear, and reading the host FPSR
     // at every translated block made float loops 2.7 times slower.
     bool fp_flags = false;
-    std::vector<std::uint32_t> auxv;  // what the program was started with, and /proc/self/auxv reads as
     // NEON float instructions run under the guest's FPSCR instead of switching the host FPCR to
     // the ASIMD standard value (flush-to-zero, default NaN) around each one: two FPCR writes per
     // instruction otherwise. Only denormals and NaN payloads can come out differently.
@@ -210,6 +219,8 @@ struct Process {
         std::uint64_t mask = 0;
     };
     std::array<SigAction, 65> sigactions{};
+    // What the last timer to send each signal told with it.
+    std::array<SigInfo, 65> timer_signals{};
     std::mutex sig_lock;
 
     // Offered every thread clone first; returns the new thread's id if it took the clone, or 0
@@ -235,9 +246,26 @@ struct Process {
     std::string guest_name(const std::string& host) const { return name_hook ? name_hook(host) : host; }
 
     // Sends signal sig to guest thread tid (or, with tid 0, to any thread that does not block
-    // it). Returns 0 or a negative errno.
-    int send_signal(int tid, int sig);
+    // it). Returns 0 or a negative errno. A timer's signal comes with what it tells.
+    int send_signal(int tid, int sig, const SigInfo* timer = nullptr);
+    // Forgets a timer's signal that thread tid has not taken yet.
+    void drop_timer_signal(int tid, int sig);
 };
+
+// The guest's timers that end in a signal (timers.cpp). All return 0 or more, or a negative errno.
+struct GuestSigevent {
+    std::uint32_t value;
+    std::int32_t signal;
+    std::int32_t notify;
+    std::int32_t tid;
+};
+int guest_timer_create(Process& p, int clock, const GuestSigevent* event, int& id);
+int guest_timer_set(int id, int flags, const itimerspec& now, itimerspec& before);
+int guest_timer_get(int id, itimerspec& now);
+int guest_timer_overrun(int id);
+int guest_timer_delete(Process& p, int id);
+// setitimer(ITIMER_REAL), or getitimer without `now`.
+int guest_interval_timer(Process& p, const itimerspec* now, itimerspec& before);
 
 // Loads the executable and its interpreter, builds the initial stack and returns the entry state.
 struct EntryState {

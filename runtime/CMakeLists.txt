@@ -32,7 +32,7 @@ endif()
 
 # The runtime core, shared by the command-line runner and the app library.
 add_library(arm32core STATIC src/log.cpp src/settings.cpp src/memory.cpp src/loader.cpp src/thread.cpp src/syscalls.cpp src/guest.cpp
-            src/diag.cpp ${ARM32_HOST_ASM})
+            src/timers.cpp src/diag.cpp ${ARM32_HOST_ASM})
 set_target_properties(arm32core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(arm32core PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_compile_definitions(arm32core PRIVATE ARM32ON64_VERSION="${ARM32ON64_VERSION}")

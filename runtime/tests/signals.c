@@ -1,6 +1,7 @@
 // Guest signals: a handler on the same thread, a handler on another thread blocked in a futex,
 // floats surviving a handler, a thread ID that names no thread, a thread of another thread group,
-// the suspend/resume handshake Boehm GC uses to stop threads, and the signals of instructions that cannot run.
+// the suspend/resume handshake Boehm GC uses to stop threads, the signals of instructions that cannot run, and those of
+// timers.
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -10,6 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 static int failures = 0;
@@ -68,6 +71,73 @@ static void on_skip(int sig, siginfo_t* info, void* uc) {
     (void)info;
     fault_signal = sig;
     ((ucontext_t*)uc)->uc_mcontext.arm_pc += 2;
+}
+
+// A timer's signal tells which timer by the program's own word, and one made to call a function calls it on a thread.
+static volatile int timer_hits = 0, timer_told = 0, calls_made = 0;
+static void on_timer(int sig, siginfo_t* info, void* uc) {
+    (void)uc;
+    timer_hits++;
+    timer_told = sig == SIGUSR2 && info->si_code == SI_TIMER && info->si_value.sival_int == 1234;
+}
+static void on_call(union sigval v) { __sync_fetch_and_add((volatile int*)v.sival_ptr, 1); }
+static volatile int alarms = 0;
+static void on_interval(int sig) { alarms += sig == SIGALRM; }
+// Sleeps ms milliseconds, whatever signals come meanwhile.
+static void rest(int ms) {
+    struct timespec t = {ms / 1000, (ms % 1000) * 1000000L};
+    while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
+}
+static void timers(void) {
+    struct sigaction sa, usr2_before, alarm_before;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_timer;
+    sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigaction(SIGUSR2, &sa, &usr2_before);
+    struct sigevent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.sigev_notify = SIGEV_SIGNAL;
+    ev.sigev_signo = SIGUSR2;
+    ev.sigev_value.sival_int = 1234;
+    timer_t timer;
+    int made = timer_create(CLOCK_MONOTONIC, &ev, &timer);
+    // After 20 ms, then every 10.
+    struct itimerspec every = {{0, 10000000}, {0, 20000000}}, now, off = {{0, 0}, {0, 0}};
+    int set = timer_settime(timer, 0, &every, NULL);
+    rest(200);
+    int got = timer_gettime(timer, &now);
+    CHECK("a timer sends its signal again and again", made == 0 && set == 0 && timer_hits >= 5 && timer_hits <= 20 && timer_told);
+    CHECK("a timer tells its interval and the time left", got == 0 && now.it_interval.tv_nsec == 10000000 && now.it_value.tv_nsec > 0 && now.it_value.tv_nsec <= 10000000);
+    timer_settime(timer, 0, &off, NULL);
+    rest(30);
+    int stopped = timer_hits;
+    rest(50);
+    CHECK("a timer that is stopped sends no more", timer_hits == stopped && timer_delete(timer) == 0);
+    sigaction(SIGUSR2, &usr2_before, NULL);
+
+    memset(&ev, 0, sizeof ev);
+    ev.sigev_notify = SIGEV_THREAD;
+    ev.sigev_notify_function = on_call;
+    ev.sigev_value.sival_ptr = (void*)&calls_made;
+    made = timer_create(CLOCK_REALTIME, &ev, &timer);
+    set = timer_settime(timer, 0, &every, NULL);
+    rest(200);
+    int calls = calls_made;
+    int gone = timer_delete(timer);
+    rest(30);
+    int after = calls_made;
+    rest(50);
+    CHECK("a timer calls its function until it is deleted", made == 0 && set == 0 && calls >= 5 && calls <= 20 && gone == 0 && calls_made == after);
+
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_interval;
+    sigaction(SIGALRM, &sa, &alarm_before);
+    struct itimerval in = {{0, 0}, {0, 30000}}, left;
+    set = setitimer(ITIMER_REAL, &in, NULL);
+    got = getitimer(ITIMER_REAL, &left);
+    rest(100);
+    CHECK("the interval timer sends SIGALRM once", set == 0 && got == 0 && left.it_value.tv_usec > 0 && left.it_value.tv_usec <= 30000 && alarms == 1);
+    sigaction(SIGALRM, &alarm_before, NULL);
 }
 
 static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
@@ -183,6 +253,7 @@ int main(void) {
     CHECK("a SIGILL handler goes on after the instruction", counted == 2 && fault_signal == SIGILL);
     sigaction(SIGILL, &ill_before, NULL);
     sigaction(SIGSEGV, &segv_before, NULL);
+    timers();
 
     pthread_t t;
     pthread_create(&t, NULL, worker, NULL);

@@ -276,6 +276,9 @@ bool guest_str(Process& p, gaddr g, std::string& out, std::size_t max = PATH_MAX
 }
 
 timespec to_host(const Timespec32& t) { return timespec{t.tv_sec, t.tv_nsec}; }
+Timespec32 to_guest(const timespec& t) { return Timespec32{static_cast<std::int32_t>(t.tv_sec), static_cast<std::int32_t>(t.tv_nsec)}; }
+itimerspec to_host(const Itimerspec32& t) { return itimerspec{to_host(t.interval), to_host(t.value)}; }
+Itimerspec32 to_guest(const itimerspec& t) { return Itimerspec32{to_guest(t.it_interval), to_guest(t.it_value)}; }
 Timespec32 to_arm(const timespec& t) { return Timespec32{static_cast<std::int32_t>(t.tv_sec), static_cast<std::int32_t>(t.tv_nsec)}; }
 
 void put_stat(Process& p, gaddr dst, const struct stat& st) {
@@ -872,7 +875,7 @@ void install_interrupt_handler() {
     sigaction(kInterruptSignal, &sa, nullptr);
 }
 
-int Process::send_signal(int tid, int sig) {
+int Process::send_signal(int tid, int sig, const SigInfo* timer) {
     // A signal the kernel does not know: EINVAL, but for a thread only once the thread is found, as the kernel looks for
     // the thread first (tkill and tgkill of a thread there is not answer ESRCH whatever the signal).
     const bool known = sig >= 1 && sig <= 64;
@@ -906,6 +909,16 @@ int Process::send_signal(int tid, int sig) {
                            (act.handler == 0 /* SIG_DFL */ && (sig == SIGCHLD || sig == SIGURG || sig == SIGWINCH || sig == SIGCONT));
             if (ignored && !(target->sigmask & (1ull << (sig - 1)))) return 0;
         }
+        // Who sent it first, then the signal itself: whoever takes it finds the sender marked.
+        if (timer) {
+            {
+                std::lock_guard<std::mutex> s(sig_lock);
+                timer_signals[static_cast<std::size_t>(sig)] = *timer;
+            }
+            target->from_timer.fetch_or(1ull << (sig - 1));
+        } else {
+            target->from_thread.fetch_or(1ull << (sig - 1));
+        }
         target->pending.fetch_or(1ull << (sig - 1));
         if (g_stats) note_signal(sig);
         if (g_trace) log("trace: %d sends %d to %d (mask %#llx)", static_cast<int>(gettid()), sig, target->tid, static_cast<unsigned long long>(target->sigmask));
@@ -924,6 +937,14 @@ int Process::send_signal(int tid, int sig) {
         }
     }
     return 0;
+}
+
+void Process::drop_timer_signal(int tid, int sig) {
+    const std::uint64_t bit = 1ull << (sig - 1);
+    std::lock_guard<std::mutex> g(threads_lock);
+    auto it = threads.find(tid);
+    // Still pending without a sender if no thread sent it too: take_signal then finds nothing to tell.
+    if (it != threads.end()) it->second->from_timer.fetch_and(~bit);
 }
 
 // Where the guest's C library looks for the time zones: where Android 6.0 kept them ($ANDROID_ROOT/usr/share/zoneinfo,
@@ -1062,6 +1083,10 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             long cpus = guest_cpus(p);
             return res(text_fd(cpus > 1 ? "0-" + std::to_string(cpus - 1) + "\n" : "0\n", hflags));
         }
+        // A runtime loaded as a library looks here for the page size and the processor's features.
+        if (is_self_proc(p, guest, "auxv")) {
+            return res(text_fd(std::string(reinterpret_cast<const char*>(p.auxv.data()), p.auxv.size() * sizeof(std::uint32_t)), hflags));
+        }
         if (is_self_proc(p, guest, "exe")) return res(openat(AT_FDCWD, p.host_path(p.exe_path).c_str(), hflags, mode));
         // The guest's own system properties (a copy of the file shares its memfd's identity).
         if (guest == "/dev/__properties__" && properties().fd >= 0) {
@@ -1083,10 +1108,6 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return 0;
     }
     case 180:  // pread64(fd, buf, count, pad, off_lo, off_hi)
-        // A runtime loaded as a library looks here for the page size and the processor's features.
-        if (is_self_proc(p, guest, "auxv")) {
-            return res(text_fd(std::string(reinterpret_cast<const char*>(p.auxv.data()), p.auxv.size() * sizeof(std::uint32_t)), hflags));
-        }
         return res(blocking(t, kRestart, __NR_pread64, sint(a0), P(a1), a2, static_cast<std::intptr_t>((std::uint64_t{a5} << 32) | a4)));
     case 181:  // pwrite64
         return res(blocking(t, kRestart, __NR_pwrite64, sint(a0), P(a1), a2, static_cast<std::intptr_t>((std::uint64_t{a5} << 32) | a4)));
@@ -2032,6 +2053,52 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         }
         return 0;
     }
+    // The timers that end in a signal (timers.cpp).
+    case 257: {  // timer_create(clock, sigevent*, id*)
+        if (!mem_ok(a2, 4) || (a1 && !mem_ok(a1, 64))) return err(EFAULT);
+        GuestSigevent event{};
+        if (a1) std::memcpy(&event, m.host(a1), sizeof event);
+        int id = 0;
+        const int rc = guest_timer_create(p, static_cast<int>(a0), a1 ? &event : nullptr, id);
+        if (rc == 0) *m.ptr<std::int32_t>(a2) = id;
+        return static_cast<std::uint32_t>(rc);
+    }
+    case 258:    // timer_settime(id, flags, new, old)
+    case 259: {  // timer_gettime(id, current)
+        const gaddr told = nr == 258 ? a3 : a1;
+        if ((nr == 258 && !mem_ok(a2, sizeof(Itimerspec32))) || ((nr == 259 || told) && !mem_ok(told, sizeof(Itimerspec32)))) return err(EFAULT);
+        itimerspec before{};
+        const int rc = nr == 258 ? guest_timer_set(static_cast<int>(a0), static_cast<int>(a1), to_host(*m.ptr<Itimerspec32>(a2)), before)
+                                 : guest_timer_get(static_cast<int>(a0), before);
+        if (rc == 0 && told) *m.ptr<Itimerspec32>(told) = to_guest(before);
+        return static_cast<std::uint32_t>(rc);
+    }
+    case 260:  // timer_getoverrun
+        return static_cast<std::uint32_t>(guest_timer_overrun(static_cast<int>(a0)));
+    case 261:  // timer_delete
+        return static_cast<std::uint32_t>(guest_timer_delete(p, static_cast<int>(a0)));
+    case 104:    // setitimer(which, new, old): two 32-bit timevals each
+    case 105: {  // getitimer(which, current)
+        // The clock on the wall only: the other two count the process's own processor time, for profilers.
+        if (a0 != ITIMER_REAL) return err(EINVAL);
+        const gaddr set = nr == 104 ? a1 : 0, told = nr == 104 ? a2 : a1;
+        if ((set && !mem_ok(set, 2 * sizeof(Timeval32))) || ((nr == 105 || told) && !mem_ok(told, 2 * sizeof(Timeval32)))) return err(EFAULT);
+        itimerspec now{}, before{};
+        if (set) {
+            const auto* g = m.ptr<Timeval32>(set);
+            now.it_interval = timespec{g[0].tv_sec, g[0].tv_usec * 1000L};
+            now.it_value = timespec{g[1].tv_sec, g[1].tv_usec * 1000L};
+        }
+        // Without new times setitimer stops the timer.
+        const int rc = guest_interval_timer(p, nr == 104 ? &now : nullptr, before);
+        if (rc < 0) return static_cast<std::uint32_t>(rc);
+        if (told) {
+            auto* g = m.ptr<Timeval32>(told);
+            g[0] = Timeval32{static_cast<std::int32_t>(before.it_interval.tv_sec), static_cast<std::int32_t>(before.it_interval.tv_nsec / 1000)};
+            g[1] = Timeval32{static_cast<std::int32_t>(before.it_value.tv_sec), static_cast<std::int32_t>(before.it_value.tv_nsec / 1000)};
+        }
+        return 0;
+    }
     case 119:  // sigreturn
     case 173:  // rt_sigreturn
         return t.sigreturn();
@@ -2058,20 +2125,29 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             Timespec32 ts = *m.ptr<Timespec32>(a2);
             deadline = std::chrono::steady_clock::now() + std::chrono::seconds(ts.tv_sec) + std::chrono::nanoseconds(ts.tv_nsec);
         }
-        std::unique_lock<std::mutex> g(t.wait_lock);
-        // Ends for a signal of the set, and also for any signal the thread does not block: as on
-        // Linux, that one is not left waiting behind the call but cuts it short (EINTR), and its
-        // handler runs on the way out. Waiting on, a collector's suspend signal would never be
-        // acknowledged.
-        bool got = t.wait_cv.wait_until(g, deadline, [&] { return (t.pending.load() & (set | ~t.sigmask)) != 0 || p.exiting.load(); });
-        if (!got) return err(EAGAIN);
-        std::uint64_t in_set = t.pending.load() & set;
-        if (!in_set) return err(EINTR);
-        int sig = __builtin_ctzll(in_set) + 1;
-        t.pending.fetch_and(~(1ull << (sig - 1)));
+        std::optional<SigInfo> info;
+        int sig = 0;
+        while (!info) {
+            std::unique_lock<std::mutex> g(t.wait_lock);
+            // Ends for a signal of the set, and also for any signal the thread does not block: as on
+            // Linux, that one is not left waiting behind the call but cuts it short (EINTR), and its
+            // handler runs on the way out. Waiting on, a collector's suspend signal would never be
+            // acknowledged.
+            bool got = t.wait_cv.wait_until(g, deadline, [&] { return (t.pending.load() & (set | ~t.sigmask)) != 0 || p.exiting.load(); });
+            if (!got) return err(EAGAIN);
+            std::uint64_t in_set = t.pending.load() & set;
+            if (!in_set) return err(EINTR);
+            sig = __builtin_ctzll(in_set) + 1;
+            // Nothing for one that was dropped or taken meanwhile: wait on.
+            info = t.take_signal(sig);
+        }
         if (a1) {
+            // siginfo: signo, errno, code, then the words of that code.
             std::memset(m.host(a1), 0, 128);
-            *m.ptr<std::int32_t>(a1) = sig;
+            auto* out = m.ptr<std::uint32_t>(a1);
+            out[0] = static_cast<std::uint32_t>(sig);
+            out[2] = static_cast<std::uint32_t>(info->code);
+            std::copy(info->words.begin(), info->words.end(), out + 3);
         }
         return static_cast<std::uint32_t>(sig);
     }
@@ -2180,17 +2256,11 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if ((nr == 354 || told) && !mem_ok(told, sizeof(Itimerspec32))) return err(EFAULT);
         if (nr == 353) {
             if (!mem_ok(a2, sizeof(Itimerspec32))) return err(EFAULT);
-            const auto* g = m.ptr<Itimerspec32>(a2);
-            set.it_interval = to_host(g->interval);
-            set.it_value = to_host(g->value);
+            set = to_host(*m.ptr<Itimerspec32>(a2));
         }
         const int rc = nr == 353 ? timerfd_settime(static_cast<int>(a0), static_cast<int>(a1), &set, &old) : timerfd_gettime(static_cast<int>(a0), &old);
         if (rc < 0) return err(errno);
-        if (told) {
-            const Itimerspec32 o{{static_cast<std::int32_t>(old.it_interval.tv_sec), static_cast<std::int32_t>(old.it_interval.tv_nsec)},
-                                 {static_cast<std::int32_t>(old.it_value.tv_sec), static_cast<std::int32_t>(old.it_value.tv_nsec)}};
-            std::memcpy(m.host(told), &o, sizeof o);
-        }
+        if (told) *m.ptr<Itimerspec32>(told) = to_guest(old);
         return 0;
     }
 

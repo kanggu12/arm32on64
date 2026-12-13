@@ -273,6 +273,8 @@ void Thread::renew(int id) {
     exited = parked = false;
     host_thread = pthread_self();
     pending.store(0);
+    from_timer.store(0);
+    from_thread.store(0);
     suspend_saved_mask.reset();
     busy.store(0);
     n_syscalls = n_host_calls = n_native_calls = n_exclusive = 0;
@@ -556,13 +558,30 @@ Restart restart_after_handler(std::uint32_t nr, const std::array<std::uint32_t, 
 
 }  // namespace
 
+std::optional<SigInfo> Thread::take_signal(int sig) {
+    const std::uint64_t bit = 1ull << (sig - 1);
+    pending.fetch_and(~bit);
+    if (from_timer.fetch_and(~bit) & bit) {
+        // Real-time signals queue, and the thread's one is still to come; of the others one is kept at a time.
+        if (sig < 32) from_thread.fetch_and(~bit);
+        else if (from_thread.load() & bit) pending.fetch_or(bit);
+        std::lock_guard<std::mutex> g(proc.sig_lock);
+        return proc.timer_signals[static_cast<std::size_t>(sig)];
+    }
+    // Neither: a sender marked it, and it was taken, before the sender made it pending.
+    if (!(from_thread.fetch_and(~bit) & bit)) return std::nullopt;
+    // SI_TKILL, with the sender's process and user.
+    return SigInfo{-6, {static_cast<std::uint32_t>(getpid()), getuid(), 0}};
+}
+
 bool Thread::deliver_signal() {
     std::uint64_t ready = pending.load() & ~sigmask;
     // SIGKILL and SIGSTOP cannot be blocked.
     ready |= pending.load() & ((1ull << (SIGKILL - 1)) | (1ull << (SIGSTOP - 1)));
     if (!ready) return false;
     int sig = __builtin_ctzll(ready) + 1;
-    pending.fetch_and(~(1ull << (sig - 1)));
+    const std::optional<SigInfo> info = take_signal(sig);
+    if (!info) return true;
     if (g_trace) log("trace: %d delivers %d at pc %#x", tid, sig, jit_->Regs()[15]);
     Process::SigAction act;
     {
@@ -577,8 +596,7 @@ bool Thread::deliver_signal() {
         log("arm32: guest killed by signal %d", sig);
         exit_now(128 + sig);
     }
-    // Sent by a thread of this process: SI_TKILL, with the sender's pid and uid.
-    enter_handler(sig, act, -6, static_cast<std::uint32_t>(getpid()), getuid());
+    enter_handler(sig, act, *info);
     return true;
 }
 
@@ -596,13 +614,13 @@ bool Thread::raise_exception(int sig, int code, gaddr pc) {
     // wants to go on changes the saved pc, or jumps out with siglongjmp.
     jit_->Regs()[15] = pc;
     if (g_trace) log("trace: %d raises %d at pc %#x", tid, sig, pc);
-    enter_handler(sig, act, code, pc, 0);
+    enter_handler(sig, act, SigInfo{code, {pc, 0, 0}});
     // The translated block this came from ends here; the next run starts at the handler.
     halt();
     return true;
 }
 
-void Thread::enter_handler(int sig, const Process::SigAction& act, int code, std::uint32_t info3, std::uint32_t info4) {
+void Thread::enter_handler(int sig, const Process::SigAction& act, const SigInfo& info) {
     auto& r = jit_->Regs();
     gaddr sp = r[13];
     // SA_ONSTACK runs the handler on the alternate stack, unless already on it.
@@ -614,11 +632,10 @@ void Thread::enter_handler(int sig, const Process::SigAction& act, int code, std
     if (!proc.mem.readable(frame, kFrameSize)) fatal("no stack room for a signal frame", frame);
     std::memset(proc.mem.host(frame), 0, kFrameSize);
     auto put = [&](gaddr at, std::uint32_t v) { std::memcpy(proc.mem.host(at), &v, 4); };
-    // siginfo: signo, errno, code, then the fields of that code (the sender's pid and uid, or the address).
+    // siginfo: signo, errno, code, then the words of that code.
     put(frame + 0, static_cast<std::uint32_t>(sig));
-    put(frame + 8, static_cast<std::uint32_t>(code));
-    put(frame + 12, info3);
-    put(frame + 16, info4);
+    put(frame + 8, static_cast<std::uint32_t>(info.code));
+    for (std::uint32_t i = 0; i < info.words.size(); ++i) put(frame + 12 + i * 4, info.words[i]);
     gaddr uc = frame + kUcOffset;
     put(uc + kUcStack + 0, altstack_sp);
     put(uc + kUcStack + 4, altstack_flags);
