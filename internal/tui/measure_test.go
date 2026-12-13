@@ -226,6 +226,56 @@ func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 	}
 }
 
+// TestManyDevicesKeepTheSelectedOneInSight holds both lists of devices with
+// more of them than rows: the one the keys are on is always drawn, and so
+// are the apps' table and the choice of only a file under them.
+func TestManyDevicesKeepTheSelectedOneInSight(t *testing.T) {
+	var names []string
+	for i := range 30 {
+		names = append(names, "Phone "+itoa(100+i))
+	}
+	for _, sz := range measureSizes {
+		s := newTestService()
+		s.devices = phones(names...)
+		m := start(s, sz[0], sz[1])
+		at := itoa(sz[0]) + "x" + itoa(sz[1])
+		wizard := press(m, "p", "enter", "enter")
+		for _, n := range names {
+			row := block + " " + n
+			if page := ansi.Strip(m.render()); !strings.Contains(page, row) || !strings.Contains(page, "PACKED APPS") || !strings.Contains(page, "Nothing packed") {
+				t.Fatalf("%s: %s is selected and not in sight:\n%s", at, n, page)
+			}
+			if page := ansi.Strip(wizard.render()); !strings.Contains(page, "● "+n) || !strings.Contains(page, "Only pack it") {
+				t.Fatalf("%s: %s is chosen and not in sight:\n%s", at, n, page)
+			}
+			m, wizard = press(m, "down"), press(wizard, "down")
+		}
+		// A click takes the device drawn on its row, not the one that would
+		// be there with every device in sight.
+		for _, list := range []model{m, wizard} {
+			for y, l := range strings.Split(ansi.Strip(list.render()), "\n") {
+				i := strings.Index(l, " Phone 1")
+				if i < 0 || !strings.Contains(l, "needs arm32on64") {
+					continue
+				}
+				name := l[i+1 : i+1+len("Phone 100")]
+				next, _ := list.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: ansi.StringWidth(l[:i+1]), Y: y})
+				got := next.(model)
+				d, _ := got.device()
+				if list.screen == scrWizard {
+					d = got.wiz.to.dev
+				}
+				if d.Model != name {
+					t.Errorf("%s: a click on %s took %s", at, name, d.Model)
+				}
+			}
+		}
+		if page := ansi.Strip(wizard.render()); !strings.Contains(page, "● Only pack it") {
+			t.Errorf("%s: only a file is chosen and not in sight:\n%s", at, page)
+		}
+	}
+}
+
 // TestTablesLineUp holds the home screen's columns: each header word over
 // the values under it, and the two tables' second and third columns under
 // each other. find looks for the names whole: no common size cuts them.

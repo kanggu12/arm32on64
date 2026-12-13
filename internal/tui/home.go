@@ -251,7 +251,12 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	nameW := min(longest+4, w-2-2-2-verW-2-rtW-2-setW-1)
 	head := func(cols ...string) string { return "  " + fg(t.muted).Render(strings.Join(cols, "")) }
 	lines = append(lines, head(fit("  DEVICES", nameW+2)+"  ", fit("ANDROID", androidW)+"  ", "32-BIT APPS"))
-	for i, d := range m.devices {
+	// The rows the titles and a few of the apps leave the devices, the
+	// selected one in sight.
+	devRoom := max(3, h-3-4-min(max(1, len(m.appsOn())), 4))
+	first := window(len(m.devices), m.dev, devRoom)
+	for i := first; i < len(m.devices) && i < first+devRoom; i++ {
+		d := m.devices[i]
 		cat, word, _ := deviceVerdict(d)
 		name := fg(t.ink).Render(fit(deviceName(d), nameW))
 		android := d.Android

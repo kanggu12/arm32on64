@@ -1022,7 +1022,7 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		}
 		return lines, [][2]string{{"⏎", "Next"}, back, closeKey}, nil
 	case wDevice:
-		lines, hits := m.devicePage(w)
+		lines, hits := m.devicePage(w, h)
 		next := "Next"
 		if m.asIs() {
 			next = "Install"
@@ -1291,7 +1291,7 @@ const connectWords = "Turn on USB debugging in the phone's developer options, pl
 // devicePage is where the app goes: each device with what it means for
 // 32-bit apps, or only a file. A file installed as it is needs a device,
 // and runs the same on each.
-func (m model) devicePage(w int) ([]string, []hit) {
+func (m model) devicePage(w, h int) ([]string, []hit) {
 	t := m.th
 	lines := []string{bold(t.ink).Render("Install it on"), ""}
 	asIs := m.asIs()
@@ -1328,7 +1328,22 @@ func (m model) devicePage(w int) ([]string, []hit) {
 		}
 	}
 	var hits []hit
-	for i, to := range m.targets() {
+	// The rows left for the devices, the chosen one in sight: all but the
+	// title's, those under them and the last choice's, with blank ones.
+	rows := m.targets()
+	devRoom := h - len(lines) - len(below)
+	if len(below) > 0 {
+		devRoom--
+	}
+	if !asIs {
+		devRoom -= 2
+	}
+	devRoom = max(1, devRoom)
+	first := window(len(m.devices), m.chosenRow(), devRoom)
+	for i, to := range rows {
+		if !to.file && (i < first || i >= first+devRoom) {
+			continue
+		}
 		if to.file {
 			// A file is another kind of choice, apart from the devices.
 			if len(m.devices) > 0 {
