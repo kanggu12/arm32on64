@@ -100,6 +100,10 @@ func TestKeyBehindLink(t *testing.T) {
 		}
 		t.Fatal(err)
 	}
+	// Wine says it made one and makes none.
+	if st, err := os.Lstat(path); err != nil || st.Mode()&os.ModeSymlink == 0 {
+		t.Skip("there are no links here")
+	}
 	exp, other := exported(t, dir, "other.export")
 	for name, try := range map[string]func() error{
 		"pack":   func() error { _, _, err := LoadOrCreate(path); return err },
