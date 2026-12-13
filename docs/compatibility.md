@@ -53,9 +53,13 @@ app does, packed or not.
 | `native` | native code none of the above is known by |
 
 The runtime works below the engine, at the system libraries an app calls, so an app made with none of these is packed
-in the same way. The engine matters for two things: the setting [`unityfps`](settings.md#unity-games) works on
-`unity-il2cpp`, and a game made with Godot 4.3 or later draws with the engine's OpenGL renderer, as the runtime has no
-Vulkan. On a phone that runs the 32-bit code itself it keeps the renderer it was made with.
+in the same way. The engine matters for three things:
+
+- the setting [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`
+- a game made with Godot 4.3 or later draws with the engine's OpenGL renderer, as the runtime has no Vulkan. On a phone
+  that runs the 32-bit code itself it keeps the renderer it was made with
+- what an app made with Qt reads of Android's look at its first start is read by the runtime, as the 32-bit code cannot
+  reach it
 
 ## System libraries
 
@@ -109,12 +113,14 @@ checks its own signature refuses to run. arm32on64 changes nothing about either.
 
 ## What the tests run
 
-The end-to-end test packs the repository's own test apps, installs them on an emulator and runs them, once with
-Android 11 and once with Android 15 and 16 KB memory pages: a Java app with a JNI library for ARMv7 and for ARMv6, the
-same app as a bundle with an expansion file, and a native app that draws with OpenGL ES. Beside those, twelve open-
-source 32-bit apps, made with Godot, SDL, Qt, Flutter, libGDX, Go, Rust, C and NativeActivity, were packed and used by
-hand on the emulator for this release. All twelve ran, two of them without two OpenGL ES 1 calls that crash the
-emulator itself.
+The end-to-end test packs the repository's own test apps, installs them on an emulator and runs them, with Android 11,
+with Android 15, and with Android 17, the last two with 16 KB memory pages: a Java app with a JNI library for ARMv7 and
+for ARMv6, the same app as a bundle with an expansion file, and a native app that draws with OpenGL ES.
+
+Beside those, 24 open-source 32-bit apps were packed for this release and started on the Android 17 emulator: made with
+Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its
+whole picture only under the emulator's second graphics driver, as its shaders are too large for the first. Twelve were
+used by hand on Android 11, two of those without two OpenGL ES 1 calls that crash the emulator itself.
 
 Reports from phones are welcome, the ones that work and the ones that do not: the phone, its Android version and the
 kind of app.
