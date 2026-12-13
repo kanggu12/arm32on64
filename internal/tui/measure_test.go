@@ -276,6 +276,25 @@ func TestManyDevicesKeepTheSelectedOneInSight(t *testing.T) {
 	}
 }
 
+// TestALongNameIsCutInTheHeader holds an app's page for an app with a long
+// name: the header has its start at every size, ending in ….
+func TestALongNameIsCutInTheHeader(t *testing.T) {
+	for _, sz := range measureSizes {
+		m := press(start(newTestService(), sz[0], sz[1]), "tab", "enter")
+		m.ap.app.Label = strings.TrimSpace(strings.Repeat("The Long Voyage of ", 12))
+		frame := m.render()
+		head, _, _ := strings.Cut(ansi.Strip(frame), "\n")
+		if !strings.Contains(head, "The Long Voy") || !strings.Contains(head, "…") || lipgloss.Width(head) != sz[0] || !strings.HasSuffix(head, " ") {
+			t.Errorf("%dx%d: the header is %q", sz[0], sz[1], head)
+		}
+		for i, l := range strings.Split(ansi.Strip(frame), "\n") {
+			if !strings.HasSuffix(l, " ") {
+				t.Errorf("%dx%d: line %d touches the edge: %q", sz[0], sz[1], i, l)
+			}
+		}
+	}
+}
+
 // TestTablesLineUp holds the home screen's columns: each header word over
 // the values under it, and the two tables' second and third columns under
 // each other. find looks for the names whole: no common size cuts them.

@@ -355,7 +355,7 @@ func (m model) appBody() ([]string, []hit) {
 	lw := m.listWidth()
 	rw := m.width - lw - 1
 	right := [][]string{
-		{bold(t.ink).Render(p.app.Label), bold(t.brand).Render("Packed with arm32on64 " + p.app.RuntimeVersion)},
+		{bold(t.ink).Render(trunc(p.app.Label, rw-4)), bold(t.brand).Render(trunc("Packed with arm32on64 "+p.app.RuntimeVersion, rw-4))},
 		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, appFacts(p.app)...)...),
 		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)},
 			[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}, [2]string{"Serial", d.Serial})...),

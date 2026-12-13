@@ -147,7 +147,8 @@ func (m model) separator() string { return fg(m.th.faint).Render("  " + sep() + 
 
 // header is the top bar: on the left the brand and, in bold, the open
 // screen's name; on the right, pieces of state, which leave last to first
-// when there is no room, then the screen's name. The brand always stays.
+// when there is no room. The brand and the screen's name always stay, the
+// name cut where it is long: an app's own.
 func (m model) header(where string, right ...string) string {
 	left := m.brand()
 	ctx := ""
@@ -171,7 +172,11 @@ func (m model) header(where string, right ...string) string {
 			return line
 		}
 	}
-	return " " + left
+	room := m.width - 2 - lipgloss.Width(left+m.separator())
+	if where == "" || room < 2 {
+		return " " + left
+	}
+	return " " + left + m.separator() + bold(m.th.ink).Render(trunc(where, room))
 }
 
 // dropOrder is which keys leave the bar first when it does not fit; help
