@@ -69,9 +69,11 @@ gles=org.arm32on64.test.gles
 # run_frames PACKAGE: starts a drawing app afresh and sets log to its lines and the runtime's once it has drawn 240
 # frames (two frame lines), or after 30 seconds.
 run_frames() {
+    # Empty until it has run: the checks after one that does not start then fail, and say what it did say.
+    log=
     "$adb" shell am force-stop "$1" >/dev/null 2>&1
     "$adb" logcat -c
-    "$bin" start "$1" >/dev/null || return 1
+    last=$("$bin" start "$1" 2>&1) || return 1
     i=0
     while [ $i -lt 30 ]; do
         log=$("$adb" logcat -d -s a32test:I arm32:I 2>/dev/null | tr -d '\r')
@@ -91,9 +93,11 @@ on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*R
 # before: asked is the activity that asked, and the question is answered no, so that it does not stand in front of the
 # app at its next start.
 run_app() {
+    log=
+    asked=
     "$adb" shell am force-stop "$1" >/dev/null 2>&1
     "$adb" logcat -c
-    "$bin" start "$1" >/dev/null || return 1
+    last=$("$bin" start "$1" 2>&1) || return 1
     i=0
     while [ $i -lt 60 ]; do
         log=$("$adb" logcat -d -s a32test:I arm32:I 2>/dev/null | tr -d '\r')
@@ -187,7 +191,8 @@ if [ "${E2E_REBOOT:-1}" = 1 ]; then
     avd=$("$adb" emu avd name | head -n 1 | tr -d '\r')
     "$adb" shell sync
     "$here/emulator.sh" stop "${serial#emulator-}" >/dev/null
-    "$here/emulator.sh" start "$avd" "${serial#emulator-}" >/dev/null
+    # It says why itself when there is no device any more to go on with.
+    "$here/emulator.sh" start "$avd" "${serial#emulator-}" >/dev/null || exit 2
     check "the device starts again" wait_boot
     check "set survives a restart" [ "$(settings_of $jni)" = "framerate=30 hud=on stats=on" ]
 fi

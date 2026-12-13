@@ -99,9 +99,12 @@ others=$(devices | grep -vx "$serial" || true)
 # The emulator, telling the server on ANDROID_ADB_SERVER_PORT that it is there.
 "$emulator" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect >"$logs/emulator.log" 2>&1 &
+pid=$!
 i=0
 until [ "$("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
   i=$((i + 1))
+  # One that has ended, for want of its system image for one, never starts: no wait for that.
+  kill -0 "$pid" 2>/dev/null || fail "the emulator ended: $(grep -E 'FATAL|ERROR|PANIC' "$logs/emulator.log" | tail -n 1) ($logs/emulator.log)"
   [ $i -lt 300 ] || fail "$serial did not start in ten minutes: $logs/emulator.log"
   sleep 2
 done
