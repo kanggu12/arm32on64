@@ -3,8 +3,10 @@
 // woken over and over, a poll on a quiet socket that sleeps, the bytes waiting (FIONREAD), SO_LINGER read back, refused
 // connects, epoll's list changed while a thread waits on it, an epoll entry for a number closed and opened again,
 // edge-triggered entries, an epoll inside another and a loop of them, a close while an epoll waits, two readers of one
-// pipe, readv on a pipe and a read of nothing, appends from two descriptors at once, and a directory listed again from
-// its start and from a place in it. Prints one line per check.
+// pipe, readv on a pipe and a read of nothing, appends from two descriptors at once, a directory listed again from
+// its start and from a place in it, timers read as descriptors, descriptors and addresses sent beside a message's bytes,
+// several messages in one call, bytes moved between descriptors by the kernel, links, and a file's extended attributes.
+// Prints one line per check.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -21,10 +23,13 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/ioctl.h>
+#include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/timerfd.h>
 #include <sys/uio.h>
+#include <sys/xattr.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -169,6 +174,190 @@ static void list_rest(DIR* d, char* out, size_t size) {
         strncat(out, e->d_name, size - strlen(out) - 1);
         strncat(out, "/", size - strlen(out) - 1);
     }
+}
+
+// A timer that is a descriptor: the main loops of Android and of many programs wait on one with epoll.
+static void timers(void) {
+    step = "a timer descriptor";
+    int timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
+    uint64_t ticks = 0;
+    CHECK("a timer descriptor that is not set has nothing to read", timer >= 0 && read(timer, &ticks, sizeof ticks) == -1 && errno == EAGAIN);
+    // After 50 ms, and every 20 ms from then on.
+    struct itimerspec every = {{0, 20000000}, {0, 50000000}}, now, old;
+    int set = timerfd_settime(timer, 0, &every, NULL);
+    int got = timerfd_gettime(timer, &now);
+    CHECK("a timer tells its interval and the time left", set == 0 && got == 0 && now.it_interval.tv_sec == 0 &&
+          now.it_interval.tv_nsec == 20000000 && now.it_value.tv_sec == 0 && now.it_value.tv_nsec > 0 && now.it_value.tv_nsec <= 50000000);
+    int ep = epoll_create1(EPOLL_CLOEXEC);
+    struct epoll_event ev = {EPOLLIN, {.u32 = 5}}, out;
+    epoll_ctl(ep, EPOLL_CTL_ADD, timer, &ev);
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int n = epoll_wait(ep, &out, 1, 5000);
+    long ms = ms_since(&t0);
+    CHECK("epoll wakes when a timer expires", n == 1 && out.data.u32 == 5 && ms >= 30 && ms < 2000);
+    usleep(50000);
+    CHECK("a timer read gives the times it expired", read(timer, &ticks, sizeof ticks) == sizeof ticks && ticks >= 2 && ticks < 1000);
+    struct itimerspec off = {{0, 0}, {0, 0}};
+    CHECK("a timer set again tells what it was set to", timerfd_settime(timer, 0, &off, &old) == 0 && old.it_interval.tv_nsec == 20000000);
+    close(ep);
+    close(timer);
+}
+
+// What a message carries beside its bytes.
+static void messages(void) {
+    step = "control messages";
+    int s[2], p[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, s) != 0 || pipe(p) != 0) {
+        CHECK("a socket pair and a pipe", 0);
+        return;
+    }
+    // Both ends of a pipe sent over the pair in one control message.
+    char byte = 'm', control[CMSG_SPACE(2 * sizeof(int))];
+    struct iovec io = {&byte, 1};
+    struct msghdr msg;
+    memset(&msg, 0, sizeof msg);
+    memset(control, 0, sizeof control);
+    msg.msg_iov = &io;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof control;
+    struct cmsghdr* c = CMSG_FIRSTHDR(&msg);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(2 * sizeof(int));
+    memcpy(CMSG_DATA(c), p, 2 * sizeof(int));
+    ssize_t sent = sendmsg(s[0], &msg, 0);
+    byte = 0;
+    memset(control, 0, sizeof control);
+    msg.msg_controllen = sizeof control;
+    ssize_t got = recvmsg(s[1], &msg, MSG_CMSG_CLOEXEC);
+    c = CMSG_FIRSTHDR(&msg);
+    int q[2] = {-1, -1};
+    int right = c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS && c->cmsg_len == CMSG_LEN(2 * sizeof(int));
+    if (right) memcpy(q, CMSG_DATA(c), sizeof q);
+    char through[4] = "";
+    // The copies lead to the same pipe.
+    if (right) write(q[1], "via", 3);
+    CHECK("descriptors sent over a socket arrive", sent == 1 && got == 1 && byte == 'm' && right && !(msg.msg_flags & MSG_CTRUNC) &&
+          read(p[0], through, 3) == 3 && memcmp(through, "via", 3) == 0);
+    if (right) close(q[0]), close(q[1]);
+
+    // Room for one of the two only: the flag says so, and the other does not stay open.
+    memset(control, 0, sizeof control);
+    msg.msg_controllen = sizeof control;
+    c = CMSG_FIRSTHDR(&msg);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(2 * sizeof(int));
+    memcpy(CMSG_DATA(c), p, 2 * sizeof(int));
+    int lowest = dup(0);  // the next two numbers given out
+    close(lowest);
+    sendmsg(s[0], &msg, 0);
+    msg.msg_controllen = CMSG_LEN(sizeof(int));
+    got = recvmsg(s[1], &msg, 0);
+    c = CMSG_FIRSTHDR(&msg);
+    right = c && c->cmsg_len == CMSG_LEN(sizeof(int));
+    if (right) memcpy(q, CMSG_DATA(c), sizeof(int));
+    CHECK("descriptors past the room for them are cut off and closed", got == 1 && right && (msg.msg_flags & MSG_CTRUNC) &&
+          fcntl(q[0], F_GETFD) >= 0 && q[0] == lowest && fcntl(lowest + 1, F_GETFD) == -1);
+    if (right) close(q[0]);
+    close(p[0]), close(p[1]), close(s[0]), close(s[1]);
+
+    // The address a datagram came to, and the time it came.
+    step = "datagrams";
+    int in = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), out = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), on = 1;
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    socklen_t alen = sizeof a;
+    bind(in, (struct sockaddr*)&a, sizeof a);
+    getsockname(in, (struct sockaddr*)&a, &alen);
+    connect(out, (struct sockaddr*)&a, sizeof a);
+    setsockopt(in, IPPROTO_IP, IP_PKTINFO, &on, sizeof on);
+    setsockopt(in, SOL_SOCKET, SO_TIMESTAMP, &on, sizeof on);
+    send(out, "info", 4, 0);
+    char text[8], room[CMSG_SPACE(sizeof(struct in_pktinfo)) + CMSG_SPACE(sizeof(struct timeval))];
+    struct sockaddr_in from;
+    struct iovec tio = {text, sizeof text};
+    struct msghdr dm = {&from, sizeof from, &tio, 1, room, sizeof room, 0};
+    got = recvmsg(in, &dm, 0);
+    int address = 0, stamped = 0;
+    for (c = CMSG_FIRSTHDR(&dm); got == 4 && c; c = CMSG_NXTHDR(&dm, c)) {
+        if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_PKTINFO) {
+            struct in_pktinfo info;
+            memcpy(&info, CMSG_DATA(c), sizeof info);
+            address = info.ipi_addr.s_addr == htonl(INADDR_LOOPBACK);
+        }
+        if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SO_TIMESTAMP && c->cmsg_len == CMSG_LEN(sizeof(struct timeval))) {
+            struct timeval tv;
+            memcpy(&tv, CMSG_DATA(c), sizeof tv);
+            long off = (long)(tv.tv_sec - time(NULL));
+            stamped = off >= -5 && off <= 5 && tv.tv_usec >= 0 && tv.tv_usec < 1000000;
+        }
+    }
+    CHECK("a datagram tells the address it came to and its time", address && stamped && from.sin_family == AF_INET && dm.msg_namelen == sizeof from);
+
+    // Three datagrams sent by one call and received by one.
+    char words[3][4] = {"one", "two", "six"}, back[4][4];
+    struct iovec wio[3], bio[4];
+    struct mmsghdr many[3], more[4];
+    memset(many, 0, sizeof many);
+    memset(more, 0, sizeof more);
+    for (int i = 0; i < 4; ++i) {
+        if (i < 3) wio[i] = (struct iovec){words[i], (size_t)(i + 1)}, many[i].msg_hdr.msg_iov = &wio[i], many[i].msg_hdr.msg_iovlen = 1;
+        bio[i] = (struct iovec){back[i], sizeof back[i]}, more[i].msg_hdr.msg_iov = &bio[i], more[i].msg_hdr.msg_iovlen = 1;
+    }
+    int went = sendmmsg(out, many, 3, 0);
+    int came = recvmmsg(in, more, 4, MSG_WAITFORONE, NULL);
+    CHECK("several messages sent and received in one call", went == 3 && many[2].msg_len == 3 && came == 3 && more[0].msg_len == 1 &&
+          more[1].msg_len == 2 && more[2].msg_len == 3 && memcmp(back[2], "six", 3) == 0);
+    close(in), close(out);
+}
+
+// Bytes the kernel moves between descriptors, space set aside in a file, links, and extended attributes.
+static void files(void) {
+    step = "bytes moved between descriptors";
+    static const char kName[] = "descriptors.moved", kLink[] = "descriptors.link";
+    unlink(kName), unlink(kLink);
+    int f = open(kName, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600), p[2], q[2];
+    if (f < 0 || pipe(p) != 0 || pipe(q) != 0) {
+        CHECK("a file and two pipes", 0);
+        return;
+    }
+    write(f, "0123456789", 10);
+    char got[16] = "";
+    off_t at = 2;
+    ssize_t n = sendfile(p[1], f, &at, 4);
+    CHECK("sendfile sends from the offset and moves it on", n == 4 && at == 6 && read(p[0], got, sizeof got) == 4 && memcmp(got, "2345", 4) == 0);
+    loff_t from = 5;
+    n = splice(f, &from, p[1], NULL, 3, 0);
+    ssize_t copied = tee(p[0], q[1], 3, 0);
+    ssize_t r1 = read(p[0], got, 3), r2 = read(q[0], got + 3, 3);
+    CHECK("splice and tee move bytes through pipes", n == 3 && from == 8 && copied == 3 && r1 == 3 && r2 == 3 && memcmp(got, "567567", 6) == 0);
+    close(p[0]), close(p[1]), close(q[0]), close(q[1]);
+
+    struct stat st;
+    int r = syscall(__NR_fallocate, f, 0, 0, 0, 100000, 0);
+    int e = errno;
+    // A file system may not do it: then the answer says so.
+    CHECK("fallocate sets space aside in a file", (r == 0 && fstat(f, &st) == 0 && st.st_size == 100000) || (r == -1 && e == EOPNOTSUPP));
+    char value[8] = "";
+    r = fsetxattr(f, "user.arm32", "kept", 4, 0);
+    e = errno;
+    ssize_t size = getxattr(kName, "user.arm32", value, sizeof value);
+    char names[256];
+    ssize_t listed = flistxattr(f, names, sizeof names);
+    CHECK("an extended attribute reads back",
+          (r == 0 && size == 4 && memcmp(value, "kept", 4) == 0 && listed > 0 && memmem(names, (size_t)listed, "user.arm32", 11)) ||
+          (r == -1 && (e == EOPNOTSUPP || e == EPERM || e == EACCES)));
+    r = symlink(kName, kLink);
+    char target[64] = "";
+    ssize_t len = readlink(kLink, target, sizeof target);
+    struct stat through;
+    CHECK("a symbolic link leads to its file", r == 0 && len == (ssize_t)strlen(kName) && memcmp(target, kName, (size_t)len) == 0 &&
+          fstat(f, &st) == 0 && stat(kLink, &through) == 0 && through.st_ino == st.st_ino && lstat(kLink, &through) == 0 && S_ISLNK(through.st_mode));
+    CHECK("a file's owner set to what it is", fchown(f, st.st_uid, st.st_gid) == 0 && chown(kName, (uid_t)-1, (gid_t)-1) == 0);
+    close(f);
+    unlink(kLink), unlink(kName);
 }
 
 int main(void) {
@@ -524,6 +713,10 @@ int main(void) {
         unlink(name);
     }
     rmdir("descriptors.dir");
+
+    timers();
+    messages();
+    files();
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;

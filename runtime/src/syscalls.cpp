@@ -47,6 +47,7 @@
 #include <sys/system_properties.h>
 #endif
 #include <sys/time.h>
+#include <sys/timerfd.h>
 #include <sys/times.h>
 #include <sys/uio.h>
 #include <sys/utsname.h>
@@ -151,6 +152,24 @@ struct MsghdrArm {
     std::uint32_t control;
     std::uint32_t controllen;
     std::int32_t flags;
+};
+// struct mmsghdr, of recvmmsg and sendmmsg: a message and the bytes of it that went.
+struct MmsghdrArm {
+    MsghdrArm hdr;
+    std::uint32_t len;
+};
+// struct cmsghdr: what a message carries beside its bytes (descriptors, the address it came to). The length counts this
+// header; messages follow each other at multiples of 4, the host's, with a wider length, at multiples of 8.
+struct CmsghdrArm {
+    std::uint32_t len;
+    std::int32_t level;
+    std::int32_t type;
+};
+static_assert(sizeof(MsghdrArm) == 28 && sizeof(MmsghdrArm) == 32 && sizeof(CmsghdrArm) == 12);
+// struct itimerspec, of timerfd.
+struct Itimerspec32 {
+    Timespec32 interval;
+    Timespec32 value;
 };
 
 // ARM values of the open() flags that differ from the host's (asm-generic) ones.
@@ -308,6 +327,110 @@ bool get_iovecs(Process& p, gaddr iov, std::uint32_t count, std::vector<iovec>& 
         out[i].iov_len = v.len;
     }
     return true;
+}
+
+// The control messages of a guest sendmsg as the host lays them out; false when they run out of their buffer.
+bool control_to_host(Process& p, gaddr at, std::uint32_t size, std::vector<std::uint64_t>& out, std::size_t& out_size) {
+    if (!p.mem.readable(at, size)) return false;
+    // Each message grows by at most the header's 4 bytes and 7 of alignment, and takes 12 of the guest's at least.
+    out.assign((std::size_t{size} * 2 + CMSG_SPACE(0)) / 8 + 1, 0);
+    auto* to = reinterpret_cast<std::uint8_t*>(out.data());
+    out_size = 0;
+    for (std::uint32_t i = 0; size - i >= sizeof(CmsghdrArm);) {
+        CmsghdrArm g;
+        std::memcpy(&g, p.mem.host(at + i), sizeof g);
+        if (g.len < sizeof g || g.len > size - i) return false;
+        const std::size_t data = g.len - sizeof g;
+        cmsghdr h{};
+        h.cmsg_len = CMSG_LEN(data);
+        h.cmsg_level = g.level;
+        h.cmsg_type = g.type;
+        std::memcpy(to + out_size, &h, sizeof h);
+        std::memcpy(to + out_size + CMSG_LEN(0), p.mem.host(at + i + sizeof g), data);
+        out_size += CMSG_SPACE(data);
+        // The next one at a multiple of 4; the last may leave the padding out.
+        const std::uint32_t step = (g.len + 3) & ~3u;
+        if (step >= size - i) break;
+        i += step;
+    }
+    return true;
+}
+
+// The control messages the host received as the guest lays them out, in a buffer of `size` bytes. What does not fit is cut
+// off and told with MSG_CTRUNC, as the kernel does. Returns the bytes written.
+std::uint32_t control_to_guest(Process& p, msghdr& h, gaddr at, std::uint32_t size) {
+    std::uint32_t used = 0;
+    for (cmsghdr* c = CMSG_FIRSTHDR(&h); c; c = CMSG_NXTHDR(&h, c)) {
+        std::vector<std::uint8_t> data(CMSG_DATA(c), CMSG_DATA(c) + (c->cmsg_len - CMSG_LEN(0)));
+        // The time stamps are made of longs, which are 32 bits in the guest's.
+        if (c->cmsg_level == SOL_SOCKET && (c->cmsg_type == SO_TIMESTAMP || c->cmsg_type == SO_TIMESTAMPNS || c->cmsg_type == SO_TIMESTAMPING)) {
+            for (std::size_t k = 0; k < data.size() / 8; ++k) std::memmove(&data[k * 4], &data[k * 8], 4);
+            data.resize(data.size() / 2);
+        }
+        const std::uint32_t room = size - used;
+        const std::size_t fits = room > sizeof(CmsghdrArm) ? std::min<std::size_t>(data.size(), room - sizeof(CmsghdrArm)) : 0;
+        if (fits < data.size()) {
+            h.msg_flags |= MSG_CTRUNC;
+            // Descriptors that came but that the guest is not told of would stay open for good.
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                for (std::size_t k = fits / 4; k < data.size() / 4; ++k) {
+                    int fd;
+                    std::memcpy(&fd, &data[k * 4], sizeof fd);
+                    close(fd);
+                }
+            }
+            // Not even a header's room: nothing more is written.
+            if (room < sizeof(CmsghdrArm)) break;
+        }
+        const CmsghdrArm g{static_cast<std::uint32_t>(sizeof(CmsghdrArm) + fits), c->cmsg_level, c->cmsg_type};
+        std::memcpy(p.mem.host(at + used), &g, sizeof g);
+        if (fits) std::memcpy(p.mem.host(at + used + sizeof g), data.data(), fits);
+        used += std::min<std::uint32_t>((g.len + 3) & ~3u, room);
+    }
+    return used;
+}
+
+// sendmsg (nr 296) or recvmsg (297) of the guest's struct msghdr at `at`, also one message of sendmmsg and recvmmsg.
+// Returns like a C library wrapper: -1 with errno on failure.
+long guest_message(Thread& t, std::uint32_t nr, int fd, gaddr at, int flags) {
+    Process& p = t.proc;
+    Memory& m = p.mem;
+    auto fail = [](int e) { errno = e; return -1L; };
+    if (!at || !m.readable(at, sizeof(MsghdrArm))) return fail(EFAULT);
+    MsghdrArm g;
+    std::memcpy(&g, m.host(at), sizeof g);
+    std::vector<iovec> v;
+    if (!get_iovecs(p, g.iov, g.iovlen, v)) return fail(EFAULT);
+    msghdr h{};
+    h.msg_name = g.name ? m.host(g.name) : nullptr;
+    h.msg_namelen = g.namelen;
+    h.msg_iov = v.data();
+    h.msg_iovlen = v.size();
+    // The control messages in a buffer of the host's layout; 64-bit words, as their headers need the alignment.
+    std::vector<std::uint64_t> control;
+    if (g.controllen) {
+        // No kernel takes more than its limit for them (net.core.optmem_max, 128 KB on recent ones).
+        if (g.controllen > 1 << 20) return fail(ENOBUFS);
+        if (!g.control || !m.readable(g.control, g.controllen)) return fail(EFAULT);
+        std::size_t size;
+        if (nr == 296) {
+            if (!control_to_host(p, g.control, g.controllen, control, size)) return fail(EINVAL);
+        } else {
+            // Room for whatever the guest has room for, in the wider layout.
+            size = std::size_t{g.controllen} * 2 + CMSG_SPACE(0);
+            control.assign(size / 8 + 1, 0);
+        }
+        h.msg_control = control.data();
+        h.msg_controllen = size;
+    }
+    long n = blocking(t, kRestart, nr == 296 ? __NR_sendmsg : __NR_recvmsg, fd, reinterpret_cast<std::intptr_t>(&h), flags);
+    if (n < 0 || nr == 296) return n;
+    // What a receive tells beside the bytes: the sender's address length, the control messages and the flags.
+    g.controllen = g.controllen ? control_to_guest(p, h, g.control, g.controllen) : 0;
+    g.namelen = h.msg_namelen;
+    g.flags = h.msg_flags;
+    std::memcpy(m.host(at), &g, sizeof g);
+    return n;
 }
 
 // A file descriptor reading `text` from the start, for generated /proc files.
@@ -1089,6 +1212,68 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (!path_arg(nr == 38 ? a0 : a1, from) || !path_arg(nr == 38 ? a1 : a3, to)) return err(EFAULT);
         return nr == 38 ? res(rename(from.c_str(), to.c_str())) : res(renameat(dirfd(a0), from.c_str(), dirfd(a2), to.c_str()));
     }
+    case 9:      // link
+    case 330: {  // linkat(from_dir, from, to_dir, to, flags)
+        std::string from, to;
+        if (!path_arg(nr == 9 ? a0 : a1, from) || !path_arg(nr == 9 ? a1 : a3, to)) return err(EFAULT);
+        return nr == 9 ? res(link(from.c_str(), to.c_str()))
+                       : res(linkat(dirfd(a0), from.c_str(), dirfd(a2), to.c_str(), static_cast<int>(a4)));
+    }
+    case 83:     // symlink(target, path)
+    case 331: {  // symlinkat(target, dir, path)
+        std::string target, hp;
+        if (!guest_str(p, a0, target) || !path_arg(nr == 83 ? a1 : a2, hp)) return err(EFAULT);
+        // The host follows the link: an absolute target by the host's name for it (readlink gives the guest's back), a
+        // relative one as it is, as it counts from the link's own folder.
+        if (!target.empty() && target[0] == '/') target = p.host_path(target);
+        return res(symlinkat(target.c_str(), nr == 83 ? AT_FDCWD : dirfd(a1), hp.c_str()));
+    }
+    case 198:    // lchown32
+    case 212: {  // chown32
+        std::string hp;
+        if (!path_arg(a0, hp)) return err(EFAULT);
+        return res(fchownat(AT_FDCWD, hp.c_str(), a1, a2, nr == 198 ? AT_SYMLINK_NOFOLLOW : 0));
+    }
+    case 207:  // fchown32
+        return res(fchown(static_cast<int>(a0), a1, a2));
+    case 325: {  // fchownat(dir, path, owner, group, flags)
+        std::string hp;
+        if (!path_arg(a1, hp)) return err(EFAULT);
+        return res(fchownat(dirfd(a0), hp.c_str(), a2, a3, static_cast<int>(a4)));
+    }
+    case 226:    // setxattr(path, name, value, size, flags)
+    case 227:    // lsetxattr
+    case 229:    // getxattr(path, name, value, size)
+    case 230:    // lgetxattr
+    case 232:    // listxattr(path, list, size)
+    case 233:    // llistxattr
+    case 235:    // removexattr(path, name)
+    case 236: {  // lremovexattr
+        std::string hp;
+        if (!path_arg(a0, hp)) return err(EFAULT);
+        const char* path = hp.c_str();
+        const auto* name = static_cast<const char*>(H(a1));
+        // The system calls themselves: names and values are bytes, and memory the guest does not have is EFAULT there.
+        switch (nr) {
+        case 226: return res(syscall(__NR_setxattr, path, name, H(a2), a3, static_cast<int>(a4)));
+        case 227: return res(syscall(__NR_lsetxattr, path, name, H(a2), a3, static_cast<int>(a4)));
+        case 229: return res(syscall(__NR_getxattr, path, name, H(a2), a3));
+        case 230: return res(syscall(__NR_lgetxattr, path, name, H(a2), a3));
+        case 232: return res(syscall(__NR_listxattr, path, H(a1), a2));
+        case 233: return res(syscall(__NR_llistxattr, path, H(a1), a2));
+        case 235: return res(syscall(__NR_removexattr, path, name));
+        default: return res(syscall(__NR_lremovexattr, path, name));
+        }
+    }
+    // The same of an open file.
+    case 228:  // fsetxattr(fd, name, value, size, flags)
+        return res(syscall(__NR_fsetxattr, static_cast<int>(a0), H(a1), H(a2), a3, static_cast<int>(a4)));
+    case 231:  // fgetxattr(fd, name, value, size)
+        return res(syscall(__NR_fgetxattr, static_cast<int>(a0), H(a1), H(a2), a3));
+    case 234:  // flistxattr(fd, list, size)
+        return res(syscall(__NR_flistxattr, static_cast<int>(a0), H(a1), a2));
+    case 237:  // fremovexattr(fd, name)
+        return res(syscall(__NR_fremovexattr, static_cast<int>(a0), H(a1)));
     case 15:     // chmod
     case 333: {  // fchmodat
         std::string hp;
@@ -1108,6 +1293,29 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return res(ftruncate(static_cast<int>(a0), static_cast<std::int32_t>(a1)));
     case 194:  // ftruncate64(fd, pad, lo, hi)
         return res(ftruncate(static_cast<int>(a0), static_cast<off_t>((std::uint64_t{a3} << 32) | a2)));
+    case 352:  // fallocate(fd, mode, off_lo, off_hi, len_lo, len_hi)
+        return res(syscall(__NR_fallocate, static_cast<int>(a0), static_cast<int>(a1), static_cast<off_t>((std::uint64_t{a3} << 32) | a2),
+                           static_cast<off_t>((std::uint64_t{a5} << 32) | a4)));
+    case 270:  // arm_fadvise64_64(fd, advice, off_lo, off_hi, len_lo, len_hi)
+        return res(syscall(__NR_fadvise64, static_cast<int>(a0), static_cast<off_t>((std::uint64_t{a3} << 32) | a2),
+                           static_cast<off_t>((std::uint64_t{a5} << 32) | a4), static_cast<int>(a1)));
+    case 225:  // readahead(fd, pad, off_lo, off_hi, count)
+        return res(syscall(__NR_readahead, static_cast<int>(a0), static_cast<off_t>((std::uint64_t{a3} << 32) | a2), a4));
+    case 187:    // sendfile(out, in, offset*, count): a 32-bit offset
+    case 239: {  // sendfile64: a 64-bit one
+        const std::uint32_t width = nr == 187 ? 4 : 8;
+        if (a2 && !mem_ok(a2, width)) return err(EFAULT);
+        std::int64_t at = 0;
+        if (a2) std::memcpy(&at, m.host(a2), width);
+        long n = blocking(t, kRestart, __NR_sendfile, sint(a0), sint(a1), a2 ? reinterpret_cast<std::intptr_t>(&at) : 0, a3);
+        if (n < 0) return err(errno);
+        if (a2) std::memcpy(m.host(a2), &at, width);
+        return static_cast<std::uint32_t>(n);
+    }
+    case 340:  // splice(in, in_offset*, out, out_offset*, length, flags): 64-bit offsets, as the host's
+        return res(blocking(t, kRestart, __NR_splice, sint(a0), P(a1), sint(a2), P(a3), a4, a5));
+    case 342:  // tee(in, out, length, flags)
+        return res(blocking(t, kRestart, __NR_tee, sint(a0), sint(a1), a2, a3));
     case 36:  // sync
         sync();
         return 0;
@@ -1444,6 +1652,35 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (n < 0) return err(errno);
         for (int i = 0; i < n && a0; ++i) m.ptr<std::uint32_t>(a1)[i] = g[static_cast<std::size_t>(i)];
         return static_cast<std::uint32_t>(n);
+    }
+    case 209:    // getresuid32(real*, effective*, saved*)
+    case 211: {  // getresgid32
+        uid_t ids[3];
+        if ((nr == 209 ? getresuid(&ids[0], &ids[1], &ids[2]) : getresgid(&ids[0], &ids[1], &ids[2])) < 0) return err(errno);
+        const gaddr to[3] = {a0, a1, a2};
+        for (int i = 0; i < 3; ++i) {
+            if (!mem_ok(to[i], 4)) return err(EFAULT);
+            *m.ptr<std::uint32_t>(to[i]) = ids[i];
+        }
+        return 0;
+    }
+    case 57:  // setpgid
+        return res(setpgid(static_cast<pid_t>(a0), static_cast<pid_t>(a1)));
+    case 65:  // getpgrp
+        return res(getpgid(0));
+    case 114:  // wait4
+    case 280:  // waitid
+        // The guest cannot start a process, so none is its child, whatever children the host process has.
+        return err(ECHILD);
+    case 376:    // process_vm_readv(pid, here, count, there, count, flags)
+    case 377: {  // process_vm_writev
+        // This process only, the one whose addresses the runtime knows: a program reads its own memory this way where it
+        // is not sure there is any. The host's call says EFAULT for what the guest cannot touch.
+        if (static_cast<pid_t>(a0) != getpid()) return err(static_cast<std::int32_t>(a0) <= 0 ? ESRCH : EPERM);
+        std::vector<iovec> here, there;
+        if (!get_iovecs(p, a1, a2, here) || !get_iovecs(p, a3, a4, there)) return err(EFAULT);
+        return res(syscall(nr == 376 ? __NR_process_vm_readv : __NR_process_vm_writev, getpid(), here.data(), static_cast<unsigned long>(here.size()),
+                           there.data(), static_cast<unsigned long>(there.size()), static_cast<unsigned long>(a5)));
     }
     case 132:  // getpgid
         return res(getpgid(static_cast<pid_t>(a0)));
@@ -1930,6 +2167,28 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return res(eventfd(a0, 0));
     case 356:  // eventfd2
         return res(eventfd(a0, open_flags_to_host(a1)));
+    case 350:  // timerfd_create(clock, flags)
+        return res(timerfd_create(static_cast<int>(a0), open_flags_to_host(a1)));
+    case 353:    // timerfd_settime(fd, flags, new, old)
+    case 354: {  // timerfd_gettime(fd, current)
+        itimerspec set{}, old{};
+        const gaddr told = nr == 353 ? a3 : a1;
+        if ((nr == 354 || told) && !mem_ok(told, sizeof(Itimerspec32))) return err(EFAULT);
+        if (nr == 353) {
+            if (!mem_ok(a2, sizeof(Itimerspec32))) return err(EFAULT);
+            const auto* g = m.ptr<Itimerspec32>(a2);
+            set.it_interval = to_host(g->interval);
+            set.it_value = to_host(g->value);
+        }
+        const int rc = nr == 353 ? timerfd_settime(static_cast<int>(a0), static_cast<int>(a1), &set, &old) : timerfd_gettime(static_cast<int>(a0), &old);
+        if (rc < 0) return err(errno);
+        if (told) {
+            const Itimerspec32 o{{static_cast<std::int32_t>(old.it_interval.tv_sec), static_cast<std::int32_t>(old.it_interval.tv_nsec)},
+                                 {static_cast<std::int32_t>(old.it_value.tv_sec), static_cast<std::int32_t>(old.it_value.tv_nsec)}};
+            std::memcpy(m.host(told), &o, sizeof o);
+        }
+        return 0;
+    }
 
     // ----------------------------------------------------------------- sockets
     case 281:  // socket
@@ -2003,30 +2262,46 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         }
         return res(getsockopt(static_cast<int>(a0), static_cast<int>(a1), static_cast<int>(a2), H(a3), static_cast<socklen_t*>(H(a4))));
     }
-    case 296:    // sendmsg
-    case 297: {  // recvmsg
-        if (!mem_ok(a1, sizeof(MsghdrArm))) return err(EFAULT);
-        MsghdrArm g;
-        std::memcpy(&g, m.host(a1), sizeof g);
-        std::vector<iovec> v;
-        if (!get_iovecs(p, g.iov, g.iovlen, v)) return err(EFAULT);
-        if (g.controllen) {
-            // Control messages (fd passing, credentials) differ in layout; nothing needs them yet.
-            log("arm32: %s with control data is not supported", nr == 296 ? "sendmsg" : "recvmsg");
-            return err(EOPNOTSUPP);
+    case 296:  // sendmsg
+    case 297:  // recvmsg
+        return res(guest_message(t, nr, static_cast<int>(a0), a1, static_cast<int>(a2)));
+    case 365:    // recvmmsg(fd, messages, count, flags, timeout)
+    case 374: {  // sendmmsg(fd, messages, count, flags)
+        // One message at a time, which is what the kernel does with them: an error after the first is told by the count.
+        const bool receive = nr == 365;
+        const std::uint32_t count = std::min<std::uint32_t>(a2, IOV_MAX);
+        if (count && !mem_ok(a1, static_cast<std::uint32_t>(count * sizeof(MmsghdrArm)))) return err(EFAULT);
+        // The timeout, looked at after each message only, as the kernel does.
+        timespec end{};
+        if (receive && a4) {
+            if (!mem_ok(a4, sizeof(Timespec32))) return err(EFAULT);
+            const timespec wait = to_host(*m.ptr<Timespec32>(a4));
+            clock_gettime(CLOCK_MONOTONIC, &end);
+            end.tv_sec += wait.tv_sec + (end.tv_nsec + wait.tv_nsec) / 1000000000;
+            end.tv_nsec = (end.tv_nsec + wait.tv_nsec) % 1000000000;
         }
-        msghdr h{};
-        h.msg_name = H(g.name);
-        h.msg_namelen = g.namelen;
-        h.msg_iov = v.data();
-        h.msg_iovlen = v.size();
-        long n = blocking(t, kRestart, nr == 296 ? __NR_sendmsg : __NR_recvmsg, sint(a0), reinterpret_cast<std::intptr_t>(&h), sint(a2));
-        if (n < 0) return err(errno);
-        if (nr == 297) {
-            *m.ptr<std::uint32_t>(a1 + 4) = h.msg_namelen;
-            *m.ptr<std::int32_t>(a1 + 24) = h.msg_flags;
+        int flags = static_cast<int>(a3) & ~MSG_WAITFORONE;
+        std::uint32_t done = 0;
+        for (; done < count; ++done) {
+            const gaddr at = a1 + static_cast<gaddr>(done * sizeof(MmsghdrArm));
+            long n = guest_message(t, receive ? 297 : 296, static_cast<int>(a0), at, flags);
+            if (n < 0) {
+                if (done) break;
+                return err(errno);
+            }
+            *m.ptr<std::uint32_t>(at + offsetof(MmsghdrArm, len)) = static_cast<std::uint32_t>(n);
+            // One waited for, and then only what is there already.
+            if (receive && (a3 & MSG_WAITFORONE)) flags |= MSG_DONTWAIT;
+            if (receive && a4) {
+                timespec now{};
+                clock_gettime(CLOCK_MONOTONIC, &now);
+                if (now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec)) {
+                    ++done;
+                    break;
+                }
+            }
         }
-        return static_cast<std::uint32_t>(n);
+        return done;
     }
 
     // ----------------------------------------------------------------- ARM private calls
