@@ -27,10 +27,10 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
 - **System calls and signals** (`src/syscalls.cpp`): the ARM EABI calls an app's libraries make are converted to the
   host's layout and run by the host kernel, or answered by the runtime where they concern the guest alone (its memory,
-  its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The runtime
-  delivers guest signals itself, interrupts blocked calls and restarts them as Linux does. An access to memory that is not
-  there raises SIGSEGV in the guest, with the instruction and the registers as they were, so an app's own handler works.
-  `/proc` and the system properties are shown as a 32-bit Android would show them.
+  its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The
+  runtime delivers guest signals itself, interrupts blocked calls and restarts them as Linux does. An access to memory
+  that is not there raises SIGSEGV in the guest, with the instruction and the registers as they were, so an app's own
+  handler works. `/proc` and the system properties are shown as a 32-bit Android would show them.
 - **Threads.** Each Java or system thread that calls guest code becomes a guest thread the first time and stays one
   until it ends (`src/guest.cpp`).
 - **Native activities** (`src/native_activity.cpp`): an app whose activity is Android's NativeActivity has the proxy
@@ -38,9 +38,10 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   `ANativeActivity` of its own, and each of the host's callbacks (start, pause, window, input queue, focus, saved
   state and the rest) calls the guest's with guest handles for the window and the input queue.
 - **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv1_CM, libGLESv2/3,
-  libandroid, libjnigraphics, libOpenSLES and libaaudio are stubs that trap into the runtime, which calls the phone's own
-  libraries with converted arguments. Sound callbacks run the app's code on the phone's audio thread. Pixels an app draws
-  with the CPU, into a locked window or a Java bitmap, go through a copy in guest memory. JNI goes through `src/jni_bridge.cpp` in both directions.
+  libandroid, libjnigraphics, libOpenSLES and libaaudio are stubs that trap into the runtime, which calls the phone's
+  own libraries with converted arguments. Sound callbacks run the app's code on the phone's audio thread. Pixels an app
+  draws with the CPU, into a locked window or a Java bitmap, go through a copy in guest memory. JNI goes through
+  `src/jni_bridge.cpp` in both directions.
 - **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
@@ -134,8 +135,8 @@ reason, since a desktop Linux often raises `pid_max` to 4194304.
 
 - **One process.** The guest lives inside the app's process, so `fork`, `vfork` and `execve` fail with ENOSYS, and with
   them `system` and `popen`. So does `ptrace`.
-- **Page protection.** A write to a page that may only be read, and code in one that may not be run, go through and raise
-  no signal. A page with no access at all does raise one, for all three.
+- **Page protection.** A write to a page that may only be read, and code in one that may not be run, go through and
+  raise no signal. A page with no access at all does raise one, for all three.
 - **Not there:** System V IPC, `signalfd`, the interval timers that count CPU time (`ITIMER_VIRTUAL`, `ITIMER_PROF`).
 - **OpenGL ES.** `GL_EXT_buffer_storage` is not offered to the app: a mapped buffer is a copy in guest memory, which the
   driver gets when it is unmapped or flushed, and never while it stays mapped.
