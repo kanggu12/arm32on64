@@ -166,6 +166,10 @@ Thread::Thread(Process& p, int id) : proc(p), tid(id), processor_id_(acquire_pro
     // Guest memory through the page table: host address = base + guest address.
     config.page_table = proc.mem.page_table();
     config.absolute_offset_page_table = true;
+    // An access that begins in one page and ends in the next goes through the callbacks, which look at both: the table's
+    // entry for the first says nothing about the second.
+    config.detect_misaligned_access_via_page_table = 16 | 32 | 64;
+    config.only_detect_misalignment_via_page_table_on_page_boundary = true;
     // Faster: translated loads and stores go straight to base + address; the host's fault on an
     // unmapped page sends that access back through the callbacks.
     if (proc.fastmem) config.fastmem_pointer = reinterpret_cast<std::uintptr_t>(proc.mem.base());
@@ -196,6 +200,9 @@ Thread::Thread(Process& p, int id) : proc(p), tid(id), processor_id_(acquire_pro
         config.optimizations |= Dynarmic::OptimizationFlag::Unsafe_UnfuseFMA | Dynarmic::OptimizationFlag::Unsafe_ReducedErrorFP |
                                 Dynarmic::OptimizationFlag::Unsafe_InaccurateNaN | Dynarmic::OptimizationFlag::Unsafe_IgnoreStandardFPCRValue;
     }
+    // A load or store that faults ends the run at its instruction (data_abort), with the registers the instruction needs
+    // in their place. Looked at only after the callbacks, so a load or store that does not fault pays nothing.
+    config.check_halt_on_memory_access = true;
     // Translated code per thread; most threads run little code.
     config.code_cache_size = 64 * 1024 * 1024;
     jit_ = std::make_unique<Dynarmic::A32::Jit>(config);
@@ -514,8 +521,10 @@ constexpr std::uint32_t kUcOffset = kInfoSize;
 constexpr std::uint32_t kUcStack = 8;
 constexpr std::uint32_t kUcMcontext = 20;
 // sigcontext: trap_no, error_code, oldmask, then r0..r15, cpsr, fault_address.
+constexpr std::uint32_t kMcTrap = 0, kMcError = 4;
 constexpr std::uint32_t kMcRegs = 12;
 constexpr std::uint32_t kMcCpsr = kMcRegs + 16 * 4;
+constexpr std::uint32_t kMcFaultAddress = kMcCpsr + 4;
 constexpr std::uint32_t kUcSigmask = 104;
 constexpr std::uint32_t kUcRegspace = 232;
 // VFP state in uc_regspace: magic, size, d0..d31, fpscr.
@@ -602,7 +611,7 @@ bool Thread::deliver_signal() {
     return true;
 }
 
-bool Thread::raise_exception(int sig, int code, gaddr pc) {
+bool Thread::raise_exception(int sig, const SigInfo& info, gaddr pc) {
     Process::SigAction act;
     {
         std::lock_guard<std::mutex> g(proc.sig_lock);
@@ -616,9 +625,7 @@ bool Thread::raise_exception(int sig, int code, gaddr pc) {
     // wants to go on changes the saved pc, or jumps out with siglongjmp.
     jit_->Regs()[15] = pc;
     if (g_trace) log("trace: %d raises %d at pc %#x", tid, sig, pc);
-    enter_handler(sig, act, SigInfo{code, {pc, 0, 0}});
-    // The translated block this came from ends here; the next run starts at the handler.
-    halt();
+    enter_handler(sig, act, info);
     return true;
 }
 
@@ -644,6 +651,12 @@ void Thread::enter_handler(int sig, const Process::SigAction& act, const SigInfo
     put(uc + kUcStack + 8, altstack_size);
     for (int i = 0; i < 16; ++i) put(uc + kUcMcontext + kMcRegs + i * 4, r[i]);
     put(uc + kUcMcontext + kMcCpsr, jit_->Cpsr());
+    if (info.fault_status) {
+        // As the kernel fills them in for a data abort: the kind of trap, the fault status and the address.
+        put(uc + kUcMcontext + kMcTrap, 14);
+        put(uc + kUcMcontext + kMcError, info.fault_status);
+        put(uc + kUcMcontext + kMcFaultAddress, info.words[0]);
+    }
     std::uint64_t old_mask = suspend_saved_mask ? *suspend_saved_mask : sigmask;
     std::memcpy(proc.mem.host(uc + kUcSigmask), &old_mask, 8);
     // VFP registers and FPSCR, so the handler cannot disturb the interrupted code's floats.
@@ -756,8 +769,21 @@ void Thread::apply_invalidations() {
     else for (const auto& [s, n] : ranges) jit_->InvalidateCacheRange(s, n);
 }
 
-void Thread::fault(const char* kind, std::uint32_t vaddr) {
-    fatal(kind, vaddr);
+void Thread::data_abort(const char* kind, std::uint32_t vaddr, std::uint32_t size, bool store) {
+    // The first byte of it that may not be reached, as the processor tells it.
+    std::uint32_t reached = 0;
+    while (reached + 1 < size && proc.mem.readable(vaddr + reached, 1)) ++reached;
+    data_abort_ = DataAbort{kind, vaddr + reached, store};
+    jit_->HaltExecution(Dynarmic::HaltReason::MemoryAbort);
+}
+
+void Thread::raise_data_abort() {
+    const DataAbort abort = *data_abort_;
+    data_abort_.reset();
+    // SEGV_ACCERR for a page that is there, SEGV_MAPERR for none; the fault status of either on a page table's last level.
+    const bool there = proc.mem.mapped(abort.address, 1);
+    const SigInfo info{there ? 2 : 1, {abort.address, 0, 0}, (there ? 0xfu : 0x7u) | (abort.store ? 0x800u : 0u)};
+    if (!raise_exception(SIGSEGV, info, jit_->Regs()[15])) fatal(abort.kind, abort.address);
 }
 
 void Thread::fatal(const char* what, std::uint32_t addr) {
@@ -766,29 +792,35 @@ void Thread::fatal(const char* what, std::uint32_t addr) {
     const std::string pc_at = proc.mem.code_location(r[15]), lr_at = proc.mem.code_location(r[14]);
     log("arm32: thread %d: %s at 0x%08x (pc 0x%08x%s%s lr 0x%08x%s%s sp 0x%08x)", tid, what, addr, r[15], pc_at.empty() ? "" : " ",
         pc_at.c_str(), r[14], lr_at.empty() ? "" : " ", lr_at.c_str(), r[13]);
-    // No guest signal delivery for faults yet: end the process like an unhandled SIGSEGV would.
+    // The process ends as by a SIGSEGV that nothing handles.
     proc.exit_code = 128 + 11;
     proc.exiting = true;
     exit_now(proc.exit_code);
 }
 
 // Page-table misses: the page is unmapped or has no access. Re-check under the current table
-// (it may have been mapped since the code was translated), else fault.
+// (it may have been mapped since the code was translated), else the guest's SIGSEGV.
 #define ARM32_READ(bits)                                                                 \
     std::uint##bits##_t Thread::MemoryRead##bits(std::uint32_t vaddr) {                  \
-        if (!proc.mem.readable(vaddr, (bits) / 8)) fault("read" #bits " fault", vaddr);  \
+        if (!proc.mem.readable(vaddr, (bits) / 8)) {                                     \
+            data_abort("read" #bits " fault", vaddr, (bits) / 8, false);                 \
+            return 0;                                                                    \
+        }                                                                                \
         std::uint##bits##_t v;                                                           \
         std::memcpy(&v, proc.mem.host(vaddr), sizeof v);                                 \
         return v;                                                                        \
     }
 #define ARM32_WRITE(bits)                                                                         \
     void Thread::MemoryWrite##bits(std::uint32_t vaddr, std::uint##bits##_t value) {              \
-        if (!proc.mem.readable(vaddr, (bits) / 8)) fault("write" #bits " fault", vaddr);          \
+        if (!proc.mem.readable(vaddr, (bits) / 8)) return data_abort("write" #bits " fault", vaddr, (bits) / 8, true); \
         std::memcpy(proc.mem.host(vaddr), &value, sizeof value);                                  \
     }                                                                                             \
     bool Thread::MemoryWriteExclusive##bits(std::uint32_t vaddr, std::uint##bits##_t value,       \
                                             std::uint##bits##_t expected) {                       \
-        if (!proc.mem.readable(vaddr, (bits) / 8)) fault("exclusive write fault", vaddr);         \
+        if (!proc.mem.readable(vaddr, (bits) / 8)) {                                              \
+            data_abort("exclusive write fault", vaddr, (bits) / 8, true);                         \
+            return false;                                                                         \
+        }                                                                                         \
         ++n_exclusive;                                                                            \
         auto* p = reinterpret_cast<std::uint##bits##_t*>(proc.mem.host(vaddr));                   \
         return __atomic_compare_exchange_n(p, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); \
@@ -911,24 +943,24 @@ void Thread::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception exceptio
         return;
     case E::NoExecuteFault:
         // A jump to nowhere: SEGV_MAPERR for a handler, if the program has one.
-        if (raise_exception(SIGSEGV, 1, pc)) return;
-        fault("instruction fetch fault", pc);
-        break;
+        if (raise_exception(SIGSEGV, {1, {pc, 0, 0}}, pc)) break;
+        fatal("instruction fetch fault", pc);
     case E::Breakpoint:
         // TRAP_BRKPT.
-        if (raise_exception(SIGTRAP, 1, pc)) return;
+        if (raise_exception(SIGTRAP, {1, {pc, 0, 0}}, pc)) break;
         fatal("breakpoint", pc);
-        break;
     default: {
         // ILL_ILLOPC. Programs find out what the processor can do by running an instruction with a handler for this
         // signal in place: the cryptography instructions this processor does not have, for one.
-        if (raise_exception(SIGILL, 1, pc)) return;
+        if (raise_exception(SIGILL, {1, {pc, 0, 0}}, pc)) break;
         // Show the instruction bytes, so missing JIT support is easy to identify.
         std::uint32_t word = proc.mem.readable(pc, 4) ? *proc.mem.ptr<std::uint32_t>(pc) : 0;
         log("arm32: undefined instruction %08x (thumb %d)", word, (jit_->Cpsr() >> 5) & 1);
         fatal("undefined instruction", pc);
     }
     }
+    // The translated block this came from ends here; the next run starts at the handler.
+    halt();
 }
 
 }  // namespace arm32

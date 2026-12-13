@@ -92,7 +92,7 @@ result() {
 tests="basic"
 i=0
 while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
-tests="$tests interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
+tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
 for test in $tests "dl $dir/libplugin.so" "newer $dir/libnewer.so"; do
     text=$(on "$runner --sysroot $sysroot $dir/$test")
@@ -109,10 +109,15 @@ for options in "--host-page 16384" "--host-page 16384 --fastmem"; do
 done
 
 # With fastmem, a store into a PROT_NONE page (a thread's stack guard) must still fault: the
-# runtime ends the process there, so the line after the store never prints.
+# guest has no handler for it and ends there, so the line after the store never prints.
 text=$(on "$runner --sysroot $sysroot --fastmem $dir/guard")
 echo "$text" | grep -q "touching a PROT_NONE page" && ! echo "$text" | grep -q "did not fault" && code=0 || code=1
 result $code guard "$text"
+
+# Faults that the guest handles itself, through the guest page table (above) and the host's.
+text=$(on "$runner --sysroot $sysroot --fastmem $dir/faults")
+echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+result $code "faults --fastmem" "$text"
 
 # The app bridge: four host threads become guest threads and call into a guest library.
 text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")

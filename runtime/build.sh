@@ -161,6 +161,7 @@ run guest "
   mkdir -p \$out
   \$cc -O2 -o \$out/basic \$t/basic.c -lm
   \$cc -O2 -o \$out/signals \$t/signals.c
+  \$cc -O2 -o \$out/faults \$t/faults.c
   \$cc -O2 -o \$out/interrupt \$t/interrupt.c
   \$cc -O2 -o \$out/wakes \$t/wakes.c
   \$cc -O2 -o \$out/futexes \$t/futexes.c

@@ -1,7 +1,7 @@
 // A store into a PROT_NONE page must fault, as a stack overflow into a thread's guard page does.
 // Run with --fastmem: translated code then reaches memory without the guest page table, so only
-// the host's own page protection can stop it. The runtime ends the process on the fault; reaching
-// the line after the store is the failure.
+// the host's own page protection can stop it. Nothing handles the fault here, so the process ends;
+// reaching the line after the store is the failure.
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/mman.h>

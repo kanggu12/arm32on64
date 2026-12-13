@@ -178,6 +178,9 @@ struct CloneState {
 struct SigInfo {
     int code = 0;
     std::array<std::uint32_t, 3> words{};
+    // For a load or store that could not be made: the processor's fault status, as the signal's context has it beside the
+    // address (bit 11 tells a store). 0 for the rest.
+    std::uint32_t fault_status = 0;
 };
 
 // Process-wide state shared by every guest thread.

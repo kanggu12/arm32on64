@@ -132,11 +132,10 @@ public:
     // Runs the handler of one pending, unblocked signal: builds the signal frame on the guest
     // stack and points the registers at the handler. False when nothing was delivered.
     bool deliver_signal();
-    // The signal of an instruction that cannot run (SIGILL, SIGTRAP, SIGSEGV for a jump to nowhere), `code` being its
-    // si_code: enters the program's handler for it. False, with nothing changed, when there is none to enter. Called from
-    // ExceptionRaised, where every guest register is in its place; a load or store that faults is in the middle of a
-    // translated block, whose registers are not, and ends the process instead.
-    bool raise_exception(int sig, int code, gaddr pc);
+    // The signal of the instruction at pc, which cannot run (SIGILL, SIGTRAP, SIGSEGV for a jump to nowhere and for a load
+    // or store): enters the program's handler for it. False, with nothing changed, when there is none to enter. Every guest
+    // register has to be in its place, as in ExceptionRaised and after a run that a data abort ended.
+    bool raise_exception(int sig, const SigInfo& info, gaddr pc);
     // Builds the signal frame and points the registers at the handler.
     void enter_handler(int sig, const Process::SigAction& act, const SigInfo& info);
     // rt_sigreturn / sigreturn: restores the context saved in the frame at sp; returns r0.
@@ -165,7 +164,7 @@ public:
     void AddTicks(std::uint64_t) override {}
     std::uint64_t GetTicksRemaining() override { return UINT64_MAX / 2; }
 
-    // Ends the thread or the whole process because of a fault the guest cannot handle yet.
+    // Ends the whole process because of a fault the guest does not handle.
     [[noreturn]] void fatal(const char* what, std::uint32_t addr);
 
 private:
@@ -173,7 +172,17 @@ private:
     void renew(int tid);
     // Not a thread of the process any more; returns once nobody can reach this object through it.
     void withdraw();
-    void fault(const char* kind, std::uint32_t vaddr);
+    // A load or store of `size` bytes the guest may not make, told by a Dynarmic callback: the JIT stops at its
+    // instruction, as if it had not begun, and raise_data_abort() goes on from there.
+    void data_abort(const char* kind, std::uint32_t vaddr, std::uint32_t size, bool store);
+    // Its SIGSEGV, or the process's end.
+    void raise_data_abort();
+    struct DataAbort {
+        const char* kind;
+        gaddr address;
+        bool store;
+    };
+    std::optional<DataAbort> data_abort_;
     // The helper's body: runs the handlers of the ready signals on the detached thread's state.
     void run_detached_handlers();
 
@@ -200,6 +209,7 @@ private:
     void run_jit() {
         apply_invalidations();
         jit_->Run();
+        if (data_abort_) raise_data_abort();
     }
     void apply_invalidations();
     std::mutex inval_lock_;
