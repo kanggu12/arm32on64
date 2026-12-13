@@ -182,6 +182,17 @@ run guest "
   \$cc -O2 -mfpu=neon -o \$out/neon \$t/neon.c -lm
   \$cc -O2 -shared -fPIC -o \$out/libplugin.so \$t/plugin.c
   \$cc -O2 -o \$out/dl \$t/dl.c
+  # Libraries of different sizes for one test that loads them all. The bytes after their ends stand for the rest of a
+  # larger host page, which reads as zero on a host that has such pages, and cannot be read where they are made up.
+  \$cc -O2 -o \$out/libraries \$t/libraries.c
+  rm -rf \$out/small && mkdir \$out/small
+  i=0
+  while [ \$i -lt 24 ]; do
+    \$cc -O1 -shared -fPIC -nostdlib -DID=\$i -DTEXT=\$(((i * 7) % 13 + 1)) -DDATA=\$(((i * 5) % 11 + 1)) -Wl,-soname,lib\$i.so \
+      -o \$out/small/lib\$i.so \$t/library.c
+    head -c 16384 /dev/zero >> \$out/small/lib\$i.so
+    i=\$((i + 1))
+  done
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
   # AAudio is newer than the rest: its test is compiled for Android 8 and linked with the guest's own library. The same
   # for the functions of libandroid that came after Android 6, the last of them with Android 11.

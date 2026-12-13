@@ -84,7 +84,8 @@ public:
     // mmap of a file: the file's own pages, which take memory only as they are read. With MAP_SHARED what the guest writes
     // reaches the file, and what is written to the file any other way shows in the mapping; with MAP_PRIVATE a page the
     // guest writes to becomes its own. -ENOTSUP where the host cannot (an offset or a fixed address off its page size, a
-    // file that cannot be mapped): the caller then copies the contents instead.
+    // fixed range whose last host page holds something else as well, a file that cannot be mapped): the caller then copies
+    // the contents instead.
     std::int64_t map_file(gaddr hint, std::uint32_t length, int prot, bool fixed, bool shared, const std::string& name, std::uint64_t offset, int fd);
     // Shows the guest `size` bytes of the host's own memory, with the pages they lie in, at an address of its own: both
     // see what the other writes, as it is the same memory. It may be taken back with unmap, and has to stay where it is
@@ -104,7 +105,7 @@ public:
     // True when every page of [addr, addr + length) belongs to some mapping, inaccessible ones
     // (PROT_NONE) included, as mincore and madvise see it.
     bool mapped(gaddr addr, std::uint32_t length) const;
-    // True when any page of it is.
+    // True when any page of it is, other than those a file mapping has at its end without the guest having asked for them.
     bool any_mapped(gaddr addr, std::uint32_t length) const;
     // madvise(MADV_DONTNEED): anonymous memory in the range reads as zero afterwards and its host
     // pages go back to the system; memory copied from a file keeps the file's contents. 0 or a

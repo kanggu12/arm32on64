@@ -1,7 +1,7 @@
 // Memory system calls at their edges: mprotect of no bytes, mremap growing the start of a larger
 // mapping, madvise(MADV_DONTNEED) on anonymous and on file memory, mincore over a hole, files mapped
-// shared, whose mapping must be the file both ways, and where mmap puts a mapping whose hint is below
-// the lowest guest address the runtime hands out.
+// shared, whose mapping must be the file both ways, files mapped at a fixed address beside other memory, and where mmap puts
+// a mapping whose hint is below the lowest guest address the runtime hands out.
 // Prints one line per check.
 #define _GNU_SOURCE
 #include <errno.h>
@@ -157,6 +157,64 @@ static void private_files(void) {
     unlink(name);
 }
 
+// A part of a file mapped with MAP_FIXED beside other memory: only the pages asked for change, also where the host's pages
+// are larger and the first and the last of them hold other memory of the guest's.
+static void beside_others(void) {
+    char name[] = "beside-XXXXXX", page[kPage], buf[2];
+    const int fd = mkstemp(name);
+    for (int i = 0; i < 16; i++) {
+        memset(page, 'a' + i, sizeof page);
+        write(fd, page, sizeof page);
+    }
+    for (int shared = 0; shared < 2; shared++) {
+        const char* const kind = shared ? "shared" : "private";
+        const int flags = MAP_FIXED | (shared ? MAP_SHARED : MAP_PRIVATE);
+        char* m = mmap(NULL, 64 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        memset(m, 0x55, 64 * kPage);
+        // Every place of the first page in a host page of 16 KB, and every length of up to two of them: page 4 of the file on.
+        int kept = 1, there = 1;
+        for (int first = 0; first < 4; first++) {
+            for (int pages = 1; pages <= 8; pages++) {
+                char* const at = (char*)(((uintptr_t)m + 8 * kPage - 1) & ~(uintptr_t)(4 * kPage - 1)) + first * kPage;
+                there = there && mmap(at, pages * kPage, PROT_READ | PROT_WRITE, flags, fd, 4 * kPage) == at;
+                for (int i = 0; there && i < pages; i++) there = at[i * kPage] == 'e' + i && at[(i + 1) * kPage - 1] == 'e' + i;
+                for (char* p = m; p < m + 64 * kPage; p++) {
+                    if (*p != 0x55 && (p < at || p >= at + pages * kPage)) kept = 0;
+                }
+                // Memory again for the next one.
+                mmap(at, pages * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+                memset(m, 0x55, 64 * kPage);
+            }
+        }
+        printf("     a %s mapping at a fixed address\n", kind);
+        CHECK("the pages asked for are the file's", there);
+        CHECK("the memory on both sides is as it was", kept);
+
+        // The other way round: the file first, with nothing after it, and then something in the pages beside it.
+        char* const at = (char*)(((uintptr_t)m + 8 * kPage - 1) & ~(uintptr_t)(4 * kPage - 1));
+        munmap(m, 64 * kPage);
+        char* one = mmap(at, kPage, PROT_READ | PROT_WRITE, flags, fd, 0);
+        const int place = MAP_PRIVATE | MAP_ANONYMOUS | 0x100000 /* MAP_FIXED_NOREPLACE */;
+        char* third = mmap(at + 2 * kPage, kPage, PROT_READ | PROT_WRITE, place, -1, 0);
+        char* second = mmap(at + kPage, kPage, PROT_READ | PROT_WRITE, flags, fd, 12 * kPage);
+        CHECK("another mapping fits beside it", one == at && third == at + 2 * kPage && second == at + kPage);
+        CHECK("with its own contents", second[0] == 'm' && third[0] == 0 && third[kPage - 1] == 0);
+        memset(third, 'z', kPage);
+        CHECK("and the first keeps its own", one[0] == 'a' && one[kPage - 1] == 'a' && second[kPage - 1] == 'm');
+        CHECK("the file is as it was", pread(fd, buf, 2, kPage - 1) == 2 && buf[0] == 'a' && buf[1] == 'b' && pread(fd, buf, 1, 2 * kPage) == 1 && buf[0] == 'c');
+        munmap(one, kPage);
+        CHECK("and the others stay when it goes", second[0] == 'm' && third[0] == 'z');
+        munmap(second, kPage);
+        munmap(third, kPage);
+        // All is free again: the place can be had whole.
+        char* again = mmap(at, 4 * kPage, PROT_READ | PROT_WRITE, place, -1, 0);
+        CHECK("nothing of them is left after munmap", again == at && again[0] == 0 && again[kPage] == 0 && again[2 * kPage] == 0 && again[3 * kPage] == 0);
+        munmap(at, 4 * kPage);
+    }
+    close(fd);
+    unlink(name);
+}
+
 // A page of a shared file goes while another thread writes to the next ones: on a host with larger pages they are in one
 // page of its own, and what is left of that has to keep all that is written.
 enum { kRounds = 400, kSlots = 1024 };
@@ -273,6 +331,7 @@ int main(void) {
 
     shared_files();
     private_files();
+    beside_others();
     partly_unmapped();
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

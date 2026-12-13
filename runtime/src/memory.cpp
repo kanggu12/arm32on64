@@ -273,7 +273,8 @@ void Memory::erase(gaddr start, gaddr end) {
         if (vstart < start) {
             Vma left = v;
             left.end = start;
-            left.padding = 0;
+            // What is left of the padding, when only the end of that went.
+            left.padding = v.end - start < v.padding ? v.padding - (v.end - start) : 0;
             keep.emplace_back(vstart, left);
         }
         // Right remainder, with its file offset moved along.
@@ -332,6 +333,11 @@ std::int64_t Memory::map_file(gaddr hint, std::uint32_t length, int prot, bool f
     const std::uint64_t asked = page_up(length), whole = (asked + host_page_ - 1) / host_page_ * host_page_;
     if (asked == 0 || whole > 0xffffffffull) return -EINVAL;
     if (offset % host_page_ || (fixed && hint % host_page_)) return -ENOTSUP;
+    // No other thread may map anything between what is looked at here and the pages put in their place.
+    std::lock_guard<std::recursive_mutex> g(lock_);
+    // The last host page reaches past a fixed range. What the guest has there is not the file's to take: a library's
+    // neighbour, for one, or the end of what can be mapped (map).
+    if (fixed && (hint + whole > 0xfffff000ull || any_mapped(static_cast<gaddr>(hint + asked), static_cast<std::uint32_t>(whole - asked)))) return -ENOTSUP;
     // Mapped somewhere else first: a file that cannot be must leave the guest's range as it was. Of a private mapping every
     // page can be written, whatever the file was opened for.
     if (!shared) {
@@ -608,10 +614,16 @@ int Memory::discard(gaddr addr, std::uint32_t length) {
 
 bool Memory::any_mapped(gaddr addr, std::uint32_t length) const {
     std::lock_guard<std::recursive_mutex> g(lock_);
+    if (length == 0) return false;
     const std::uint64_t end = page_up(std::uint64_t{addr} + length);
-    // The last mapping that starts before the end of the range: when it does not reach into it, none does.
-    auto it = vmas_.lower_bound(static_cast<gaddr>(std::min<std::uint64_t>(end, UINT32_MAX)));
-    return it != vmas_.begin() && end_of(std::prev(it)->second) > page_down(addr);
+    // From the last mapping that starts before the end of the range, down to the first that does not reach into it.
+    for (auto it = vmas_.lower_bound(static_cast<gaddr>(std::min<std::uint64_t>(end, UINT32_MAX))); it != vmas_.begin();) {
+        const Vma& v = (--it)->second;
+        if (end_of(v) <= page_down(addr)) return false;
+        // Its padding is nothing the guest knows of.
+        if (end_of(v) - v.padding > page_down(addr)) return true;
+    }
+    return false;
 }
 
 bool Memory::readable(gaddr addr, std::uint32_t length) const {
