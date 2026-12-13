@@ -5,7 +5,7 @@
   Packed into the app; each can be changed later on its device                  
                                                                                 
     Frame rate                Frame pacing              Unity frame rate        
-    Match the display         On                        As the game sets        
+    Automatic                 On                        As the game sets        
                                                                                 
     CPU accuracy            ▌ Performance HUD           Statistics              
     Fast                    ▌ Off                       Off                     

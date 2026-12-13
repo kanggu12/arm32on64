@@ -10,7 +10,7 @@
   ▪ Marble Run            1.8.2     0.1.0    defaults       │  Device   Example Phone X9                                
   ▪ Pixel Farm            3.0.1     0.1.0    60 fps · HUD   │                                                           
                                                             │  Settings                                                 
-                                                            │  Frame rate        Match the display                      
+                                                            │  Frame rate        Automatic                              
                                                             │  Frame pacing      On                                     
                                                             │  CPU accuracy      Exact • packed                         
                                                             │  Performance HUD   Off                                    

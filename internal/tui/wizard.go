@@ -686,6 +686,10 @@ func (m model) wizardView() string {
 		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
 	}
 	lines = append(lines[:m.height-1], m.keyBar(keys))
+	// What the last key did, in the row over the keys, as on every screen.
+	if s := m.status(""); s != "" {
+		lines[m.height-2] = s
+	}
 	screen := m.frame(lines)
 	if sh := m.wiz.sheet; sh != nil {
 		// From under the segments, which stand in the header's rule, down

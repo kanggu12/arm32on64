@@ -11,9 +11,9 @@
     Statistics                   Trace log                  │  Device                                                   
     Off                          Off                        │  Model    Example Phone X9                                
                                                             │  Android  17 · SDK 37                                     
-  How often the app may draw a frame.                       │  Serial   R5CX10ABCDE                                     
-                                                            │                                                           
-                                                            │  Report                                                   
+  How often the app may draw a frame. Automatic is 60 fps,  │  Serial   R5CX10ABCDE                                     
+  or the display's own rate in a Unity game set to match    │                                                           
+  it.                                                       │  Report                                                   
                                                             │  None saved yet                                           
                                                             │                                                           
                                                             │                                                           

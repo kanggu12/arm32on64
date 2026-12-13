@@ -14,7 +14,7 @@
         │                                                              │        
         └──────────────────────────────────────────────────────────────┘        
                                                                                 
-                                                                                
+  Report  ~/Downloads/arm32on64-report-com.example.fieldnotes.zip               
                                                                                 
                                                                                 
                                                                                 

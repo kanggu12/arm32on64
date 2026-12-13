@@ -533,6 +533,8 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // startApp starts an app on a device.
 func (m model) startApp(serial string, a core.InstalledApp) (tea.Model, tea.Cmd) {
 	svc, ctx := m.svc, m.ctx
+	// Said at once: over a wireless connection the answer takes a while.
+	m.toast = &toast{cat: catNeeds, text: "Starting " + a.Label}
 	return m, func() tea.Msg {
 		return startMsg{label: a.Label, err: svc.Start(ctx, serial, a.Package)}
 	}
@@ -541,6 +543,7 @@ func (m model) startApp(serial string, a core.InstalledApp) (tea.Model, tea.Cmd)
 // gotStart says whether the app started.
 func (m model) gotStart(msg startMsg) model {
 	if msg.err != nil {
+		m.toast = nil
 		m.dlg = errorBox("Could not start "+msg.label, msg.err)
 		return m
 	}

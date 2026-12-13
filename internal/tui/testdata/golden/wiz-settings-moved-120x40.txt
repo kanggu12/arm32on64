@@ -6,7 +6,7 @@
   ✓ Device        Packed into the app; each can be changed later on its device                                          
   ▪ Settings                                                                                                            
   ▪ Packing         Frame rate                        Frame pacing                      Unity frame rate                
-  ▪ Done            Match the display                 On                                As the game sets                
+  ▪ Done            Automatic                         On                                As the game sets                
                                                                                                                         
                     CPU accuracy                    ▌ Performance HUD                   Statistics                      
                     Fast                            ▌ Off                               Off                             

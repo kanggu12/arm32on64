@@ -80,6 +80,7 @@ var scenes = []scene{
 	{name: "wiz-asis-no-device", keys: "p down down enter enter", setup: func(s *testService) { s.devices = waiting }},
 	{name: "wiz-asis-installing", keys: "p down down enter enter enter", setup: func(s *testService) { s.holdAfter = 4 }},
 	{name: "wiz-asis-installed", keys: "p down down enter enter enter"},
+	{name: "wiz-started", keys: toPacked + " enter"},
 	{name: "wiz-install-failed", keys: toPacked, setup: func(s *testService) {
 		s.Fail["Install"] = "install failed: the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)"
 	}},
