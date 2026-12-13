@@ -46,11 +46,17 @@ gaddr arena_alloc(std::size_t size) {
     return p;
 }
 
-gaddr arena_strdup(const char* s) {
+gaddr arena_string(const char* s) {
+    static std::mutex lock;
+    static std::unordered_map<std::string, gaddr> copies;
     if (!s) return 0;
-    std::size_t n = std::strlen(s) + 1;
-    gaddr g = arena_alloc(n);
-    if (g) std::memcpy(gmem().host(g), s, n);
+    std::lock_guard<std::mutex> l(lock);
+    gaddr& g = copies[s];
+    if (!g) {
+        const std::size_t n = std::strlen(s) + 1;
+        g = arena_alloc(n);
+        if (g) std::memcpy(gmem().host(g), s, n);
+    }
     return g;
 }
 
@@ -78,21 +84,11 @@ std::uint64_t gl_missing(const char* name) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Strings: copied into the arena once per host string.
+// Strings.
 
 namespace {
 
-gaddr cached_string(const GLubyte* s) {
-    static std::mutex lock;
-    static std::unordered_map<const GLubyte*, gaddr> copies;
-    if (!s) return 0;
-    std::lock_guard<std::mutex> l(lock);
-    auto it = copies.find(s);
-    if (it != copies.end()) return it->second;
-    gaddr g = arena_strdup(reinterpret_cast<const char*>(s));
-    copies[s] = g;
-    return g;
-}
+gaddr gl_string(const GLubyte* s) { return arena_string(reinterpret_cast<const char*>(s)); }
 
 #define ARM32_FN(type, name) static auto fn = reinterpret_cast<type>(gl_proc(#name))
 
@@ -101,7 +97,7 @@ gaddr cached_string(const GLubyte* s) {
 std::uint64_t gl_special_glGetString(Thread& t) {
     ARM32_FN(const GLubyte* (*)(GLenum), glGetString);
     Words w{t};
-    return fn ? cached_string(fn(static_cast<GLenum>(w.u32()))) : 0;
+    return fn ? gl_string(fn(static_cast<GLenum>(w.u32()))) : 0;
 }
 
 std::uint64_t gl_special_glGetStringi(Thread& t) {
@@ -109,7 +105,7 @@ std::uint64_t gl_special_glGetStringi(Thread& t) {
     Words w{t};
     auto name = static_cast<GLenum>(w.u32());
     auto index = static_cast<GLuint>(w.u32());
-    return fn ? cached_string(fn(name, index)) : 0;
+    return fn ? gl_string(fn(name, index)) : 0;
 }
 
 // ---------------------------------------------------------------------------------------------

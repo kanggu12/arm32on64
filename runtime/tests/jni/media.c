@@ -90,7 +90,36 @@ static int es3_checks(EGLDisplay d) {
     return ok;
 }
 
-// Bit per check; 8191 when all pass.
+// The names of the extensions one by one, in context after context: the same as in the one list, whatever context it is.
+// Each context has strings of its own, and a new one's may be where an old one's were.
+static int same_names(EGLDisplay d, EGLConfig cfg, EGLSurface s) {
+    const EGLint attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+    int right = 1;
+    for (int k = 0; k < 40 && right; k++) {
+        // Other versions have other lists, so that the strings do not fall into the places of the same ones again.
+        EGLint two[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+        EGLContext other = k % 2 ? eglCreateContext(d, cfg, EGL_NO_CONTEXT, two) : EGL_NO_CONTEXT;
+        if (other) eglMakeCurrent(d, s, s, other);
+        EGLContext ctx = eglCreateContext(d, cfg, EGL_NO_CONTEXT, attrs);
+        if (!ctx) return 1;  // no OpenGL ES 3 here, no such names
+        eglMakeCurrent(d, s, s, ctx);
+        if (other) eglDestroyContext(d, other);
+        const char* at = (const char*)glGetString(GL_EXTENSIONS);
+        GLint count = 0;
+        glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+        for (GLint i = 0; i < count && right; i++) {
+            const char* name = (const char*)glGetStringi(GL_EXTENSIONS, (GLuint)i);
+            const size_t n = name ? strlen(name) : 0;
+            right = n && at && !strncmp(at, name, n) && (at[n] == ' ' || !at[n]);
+            if (right) at += n + (at[n] == ' ');
+        }
+        eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        eglDestroyContext(d, ctx);
+    }
+    return right;
+}
+
+// Bit per check; 16383 when all pass.
 jint media_gl(JNIEnv* e, jclass c) {
     (void)e, (void)c;
     int ok = 0;
@@ -165,6 +194,7 @@ jint media_gl(JNIEnv* e, jclass c) {
     ok |= ctx_attrs[1] == 3 ? es3_checks(d) : 512 | 1024 | 2048 | 4096;
     eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(d, ctx);
+    if (same_names(d, cfg, s)) ok |= 8192;
     eglDestroySurface(d, s);
     return ok;
 }

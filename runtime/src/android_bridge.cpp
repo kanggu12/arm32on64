@@ -472,11 +472,11 @@ std::uint64_t a_ASensorEventQueue_getEvents(Thread& t) {
 // may the host's.
 std::uint64_t a_ASensor_getName(Thread& t) {
     Words w{t};
-    return arena_strdup(ASensor_getName(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+    return arena_string(ASensor_getName(static_cast<const ASensor*>(H(kSensor, w.u32()))));
 }
 std::uint64_t a_ASensor_getVendor(Thread& t) {
     Words w{t};
-    return arena_strdup(ASensor_getVendor(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+    return arena_string(ASensor_getVendor(static_cast<const ASensor*>(H(kSensor, w.u32()))));
 }
 std::uint64_t a_ASensor_getType(Thread& t) {
     Words w{t};
@@ -506,7 +506,7 @@ std::uint64_t a_ASensor_getReportingMode(Thread& t) {
 // A string of the host's, copied as the name is.
 std::uint64_t a_ASensor_getStringType(Thread& t) {
     Words w{t};
-    return arena_strdup(ASensor_getStringType(static_cast<const ASensor*>(H(kSensor, w.u32()))));
+    return arena_string(ASensor_getStringType(static_cast<const ASensor*>(H(kSensor, w.u32()))));
 }
 std::uint64_t a_ASensor_isWakeUpSensor(Thread& t) {
     Words w{t};

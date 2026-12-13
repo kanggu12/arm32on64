@@ -48,7 +48,9 @@ gaddr guest_addr(const void* host);
 
 // Long-lived guest memory owned by the bridges: strings and tables handed to the guest.
 gaddr arena_alloc(std::size_t size);
-gaddr arena_strdup(const char* s);
+// The host's string in guest memory, one copy for each text. By the text, not by its address: a string that belongs to an
+// object (the extensions of a GL context) goes with it, and another one may be at its address then.
+gaddr arena_string(const char* s);
 
 // Host GL entry point by name; null if the host does not have it.
 void* gl_proc(const char* name);

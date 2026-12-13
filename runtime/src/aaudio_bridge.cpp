@@ -124,25 +124,15 @@ std::uint32_t sample_bytes(aaudio_format_t format) {
 
 // ---- the library
 
-// The host's constant strings, copied once each into long-lived guest memory.
-std::uint64_t text(const char* s) {
-    static std::mutex lock;
-    static std::unordered_map<const char*, gaddr> copies;
-    if (!s) return 0;
-    std::lock_guard<std::mutex> l(lock);
-    gaddr& g = copies[s];
-    if (!g) g = arena_strdup(s);
-    return g;
-}
 std::uint64_t u_AAudio_convertResultToText(Thread& t) {
     FN(const char* (*)(aaudio_result_t), AAudio_convertResultToText);
     Words w{t};
-    return text(fn ? fn(static_cast<aaudio_result_t>(w.u32())) : "AAudio is not available");
+    return arena_string(fn ? fn(static_cast<aaudio_result_t>(w.u32())) : "AAudio is not available");
 }
 std::uint64_t u_AAudio_convertStreamStateToText(Thread& t) {
     FN(const char* (*)(aaudio_stream_state_t), AAudio_convertStreamStateToText);
     Words w{t};
-    return text(fn ? fn(static_cast<aaudio_stream_state_t>(w.u32())) : "AAudio is not available");
+    return arena_string(fn ? fn(static_cast<aaudio_stream_state_t>(w.u32())) : "AAudio is not available");
 }
 
 // ---- builders

@@ -61,16 +61,6 @@ std::uint64_t missing(const char* name) {
     return 0;
 }
 
-gaddr cached(const char* s) {
-    static std::mutex lock;
-    static std::unordered_map<const char*, gaddr> copies;
-    if (!s) return 0;
-    std::lock_guard<std::mutex> l(lock);
-    auto it = copies.find(s);
-    if (it != copies.end()) return it->second;
-    return copies[s] = arena_strdup(s);
-}
-
 // Fills a guest array of config handles from host configs.
 void put_configs(gaddr out, const std::vector<EGLConfig>& configs, EGLint n) {
     for (EGLint i = 0; i < n && out; ++i) *gmem().ptr<std::uint32_t>(out + static_cast<gaddr>(i) * 4) = put(HandleKind::kEglConfig, configs[static_cast<std::size_t>(i)]);
@@ -102,7 +92,7 @@ std::uint64_t egl_QueryString(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     auto name = static_cast<EGLint>(w.u32());
-    return fn ? cached(fn(d, name)) : 0;
+    return fn ? arena_string(fn(d, name)) : 0;
 }
 
 std::uint64_t egl_GetConfigs(Thread& t) {
