@@ -52,6 +52,7 @@ public class Arm32JniTest {
     static native int window(android.view.Surface s);
     static native int androidRest(android.content.res.AssetManager a);
     static native int androidNewer(android.view.Surface s);
+    static native int androidLoopers();
     static native void prepareSignal();
     static native int signalPrepared(int tid);
     static native int stackCheck();
@@ -201,6 +202,8 @@ public class Arm32JniTest {
         pixels();
         int rest = androidRest(systemAssets());
         check("assets, configurations, sensors and tracing (" + rest + "/31)", rest == 31);
+        int loopers = androidLoopers();
+        check("callbacks of loopers (" + loopers + "/1)", loopers == 1);
         int a = audio(20);
         check("OpenSL ES buffer queue callbacks on the audio thread (" + a + ")", a >= 20);
         // A second engine and player after the first were destroyed: interfaces of destroyed

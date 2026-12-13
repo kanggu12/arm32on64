@@ -3,9 +3,12 @@
 #include <android/asset_manager_jni.h>
 #include <android/configuration.h>
 #include <android/sensor.h>
+#include <android/looper.h>
 #include <dlfcn.h>
 #include <jni.h>
+#include <pthread.h>
 #include <string.h>
+#include <unistd.h>
 
 // The rest of Android 6's libandroid, with the system's own assets. Bits: 1 a folder's names again after a rewind, 2
 // an asset that says how it is held and reads the same either way, 4 a configuration's numbers and letters set and read
@@ -62,5 +65,64 @@ jint android_rest(JNIEnv* e, jclass c, jobject assets) {
         // False unless someone is tracing this process; either is an answer.
         if (enabled() <= 1) ok |= 16;
     }
+    return ok;
+}
+
+// ---- callbacks of loopers. Every one is given its descriptor's entry in here, and has to find itself there.
+enum { kPipes = 24 };
+static struct entry { int fd[2]; int added, calls; } pipes[kPipes];
+static int misdirected;
+
+static int on_pipe(int fd, int events, void* data) {
+    struct entry* self = data;
+    if (self < pipes || self >= pipes + kPipes || self->fd[0] != fd || !(events & ALOOPER_EVENT_INPUT)) {
+        misdirected++;
+        return 0;
+    }
+    char byte;
+    read(fd, &byte, 1);
+    self->calls++;
+    // The others go, though the looper found them readable in the same poll, and as many new ones come: one that the looper
+    // calls still has to be given its own entry, not what has taken its place.
+    ALooper* looper = ALooper_forThread();
+    for (struct entry* p = pipes; p < pipes + kPipes; p++) {
+        if (p != self && p->added) ALooper_removeFd(looper, p->fd[0]);
+        else if (p != self) ALooper_addFd(looper, p->fd[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, on_pipe, p);
+        if (p != self) p->added = !p->added;
+    }
+    return 1;
+}
+
+static void* loopers(void* arg) {
+    int* ok = arg;
+    ALooper* looper = ALooper_prepare(0);
+    for (int i = 0; i < kPipes; i++) {
+        pipe(pipes[i].fd);
+        pipes[i].added = i < kPipes / 2;
+        if (pipes[i].added) ALooper_addFd(looper, pipes[i].fd[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, on_pipe, &pipes[i]);
+    }
+    int calls = 0;
+    for (int round = 0; round < 200; round++) {
+        for (int i = 0; i < kPipes; i++) write(pipes[i].fd[1], "x", 1);
+        ALooper_pollOnce(1000, NULL, NULL, NULL);
+    }
+    for (int i = 0; i < kPipes; i++) {
+        if (pipes[i].added) ALooper_removeFd(looper, pipes[i].fd[0]);
+        close(pipes[i].fd[0]);
+        close(pipes[i].fd[1]);
+        calls += pipes[i].calls;
+    }
+    if (calls >= 200 && !misdirected) *ok |= 1;
+    return NULL;
+}
+
+// 1 when descriptors that come and go during a poll have their callbacks called right.
+jint android_loopers(JNIEnv* e, jclass c) {
+    (void)e, (void)c;
+    int ok = 0;
+    pthread_t t;
+    // A thread of its own: the looper is the thread's.
+    pthread_create(&t, NULL, loopers, &ok);
+    pthread_join(t, NULL);
     return ok;
 }

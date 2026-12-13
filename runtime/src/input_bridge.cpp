@@ -8,11 +8,11 @@
 // for its signals.
 #include "android_numbers.h"
 #include "gl_bridge.h"
+#include "looper_callbacks.h"
 
 #include <android/input.h>
 #include <android/looper.h>
 #include <map>
-#include <memory>
 #include <mutex>
 
 namespace arm32 {
@@ -28,42 +28,67 @@ std::uint32_t as_guest(void* p) { return static_cast<std::uint32_t>(reinterpret_
 
 // ---- guest callbacks for loopers and input queues
 
-// A guest callback and its data, for the host function that calls it.
 struct GuestCallback {
     gaddr fn;
     gaddr data;
 };
 
+// By the number the host has for each (looper_callbacks.h), and the number each owner's last registration has. Under one
+// lock: any thread may add or remove a descriptor.
+std::mutex g_callbacks_lock;
+std::map<std::uintptr_t, GuestCallback> g_callbacks;
+std::map<std::pair<const void*, int>, std::uintptr_t> g_callback_owners;
+
 // Called by the host looper inside a poll, on the thread that polls: a guest thread, in a reentrant host function, so
 // guest code may run here. Its result says whether to keep the descriptor (1) or remove it (0).
 int call_guest_callback(int fd, int events, void* p) {
-    auto* cb = static_cast<GuestCallback*>(p);
+    GuestCallback cb;
+    {
+        std::lock_guard<std::mutex> l(g_callbacks_lock);
+        auto it = g_callbacks.find(reinterpret_cast<std::uintptr_t>(p));
+        // Removed, or replaced, after the looper had found the descriptor ready: no longer for it to call, nor for this to
+        // take away.
+        if (it == g_callbacks.end()) return 1;
+        cb = it->second;
+    }
     Thread* t = Guest::get().try_current();
     // No guest thread (a looper polled by host code alone): the descriptor goes, as nothing could serve it.
     if (!t) return 0;
-    return static_cast<int>(static_cast<std::uint32_t>(t->call(cb->fn, {static_cast<std::uint32_t>(fd), static_cast<std::uint32_t>(events), cb->data})));
+    return static_cast<int>(static_cast<std::uint32_t>(t->call(cb.fn, {static_cast<std::uint32_t>(fd), static_cast<std::uint32_t>(events), cb.data})));
 }
 
-// The callbacks in use, by looper and descriptor or by input queue, so that each lives until its registration is
-// replaced or removed. Kept under one lock: any thread may add or remove a descriptor.
-std::mutex g_callbacks_lock;
-std::map<std::pair<ALooper*, int>, std::unique_ptr<GuestCallback>> g_fd_callbacks;
-std::map<AInputQueue*, std::unique_ptr<GuestCallback>> g_queue_callbacks;
+}  // namespace
 
-// A host callback and its data for a guest callback (fn non-zero), stored under `key` in `table`; null and the guest
-// data as the host pointer when the guest gave no callback. Any older registration under the key goes.
-template <class Key>
-std::pair<ALooper_callbackFunc, void*> host_callback(std::map<Key, std::unique_ptr<GuestCallback>>& table, const Key& key,
-                                                     gaddr fn, gaddr data) {
+LooperCallback add_looper_callback(gaddr fn, gaddr data) {
+    if (!fn) return {nullptr, as_host(data)};
     std::lock_guard<std::mutex> l(g_callbacks_lock);
-    if (!fn) {
-        table.erase(key);
-        return {nullptr, as_host(data)};
-    }
-    auto& slot = table[key];
-    slot = std::make_unique<GuestCallback>(GuestCallback{fn, data});
-    return {&call_guest_callback, slot.get()};
+    static std::uintptr_t next = 1;
+    g_callbacks[next] = {fn, data};
+    return {&call_guest_callback, reinterpret_cast<void*>(next++)};
 }
+
+void keep_looper_callback(const LooperCallback& cb, const void* owner, int fd) {
+    drop_looper_callback(owner, fd);
+    if (!cb.fn) return;
+    std::lock_guard<std::mutex> l(g_callbacks_lock);
+    g_callback_owners[{owner, fd}] = reinterpret_cast<std::uintptr_t>(cb.data);
+}
+
+void drop_looper_callback(const LooperCallback& cb) {
+    if (!cb.fn) return;
+    std::lock_guard<std::mutex> l(g_callbacks_lock);
+    g_callbacks.erase(reinterpret_cast<std::uintptr_t>(cb.data));
+}
+
+void drop_looper_callback(const void* owner, int fd) {
+    std::lock_guard<std::mutex> l(g_callbacks_lock);
+    auto it = g_callback_owners.find({owner, fd});
+    if (it == g_callback_owners.end()) return;
+    g_callbacks.erase(it->second);
+    g_callback_owners.erase(it);
+}
+
+namespace {
 
 // ---- loopers
 
@@ -98,17 +123,19 @@ std::uint64_t a_ALooper_addFd(Thread& t) {
     const auto events = static_cast<int>(w.u32());
     const gaddr fn = w.u32();
     const gaddr data = w.u32();
-    auto [callback, host_data] = host_callback(g_fd_callbacks, std::make_pair(looper, fd), fn, data);
-    return static_cast<std::uint32_t>(ALooper_addFd(looper, fd, ident, events, callback, host_data));
+    const LooperCallback cb = add_looper_callback(fn, data);
+    const int r = ALooper_addFd(looper, fd, ident, events, cb.fn, cb.data);
+    // Refused (no callback and a looper that takes only those), an earlier registration stays as it was.
+    if (r == 1) keep_looper_callback(cb, looper, fd);
+    else drop_looper_callback(cb);
+    return static_cast<std::uint32_t>(r);
 }
 std::uint64_t a_ALooper_removeFd(Thread& t) {
     Words w{t};
     auto* looper = static_cast<ALooper*>(H(kLooper, w.u32()));
     const auto fd = static_cast<int>(w.u32());
     const int r = ALooper_removeFd(looper, fd);
-    // The callback goes once the looper no longer has it.
-    std::lock_guard<std::mutex> l(g_callbacks_lock);
-    g_fd_callbacks.erase(std::make_pair(looper, fd));
+    drop_looper_callback(looper, fd);
     return static_cast<std::uint32_t>(r);
 }
 
@@ -144,16 +171,16 @@ std::uint64_t a_AInputQueue_attachLooper(Thread& t) {
     const auto ident = static_cast<int>(w.u32());
     const gaddr fn = w.u32();
     const gaddr data = w.u32();
-    auto [callback, host_data] = host_callback(g_queue_callbacks, queue, fn, data);
-    AInputQueue_attachLooper(queue, looper, ident, callback, host_data);
+    const LooperCallback cb = add_looper_callback(fn, data);
+    AInputQueue_attachLooper(queue, looper, ident, cb.fn, cb.data);
+    keep_looper_callback(cb, queue, -1);
     return 0;
 }
 std::uint64_t a_AInputQueue_detachLooper(Thread& t) {
     Words w{t};
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
     AInputQueue_detachLooper(queue);
-    std::lock_guard<std::mutex> l(g_callbacks_lock);
-    g_queue_callbacks.erase(queue);
+    drop_looper_callback(queue, -1);
     return 0;
 }
 std::uint64_t a_AInputQueue_hasEvents(Thread& t) {
