@@ -87,20 +87,30 @@ func TestInstallFailures(t *testing.T) {
 	}
 }
 
-// TestStart opens the launcher activity the package manager names, and tells a missing
-// app from one without a launcher.
+// TestStart opens the launcher activity the package manager names, the way a launcher
+// does, and tells a missing app from one without a launcher and from a device that left.
 func TestStart(t *testing.T) {
 	c, f := client(t,
 		adbtest.Rule{Match: `resolve-activity .* org\.example\.app$`,
 			Out: "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\norg.example.app/.MainActivity\n"},
+		adbtest.Rule{Match: `resolve-activity .* org\.example\.inner$`, Out: "org.example.inner/.Main$Screen\n"},
 		adbtest.Rule{Match: `resolve-activity`, Out: "No activity found\n"},
-		adbtest.Rule{Match: `am start -n org\.example\.app/\.MainActivity$`, Out: "Starting: Intent { cmp=org.example.app/.MainActivity }\n"},
+		adbtest.Rule{Match: `am start -a android\.intent\.action\.MAIN -c android\.intent\.category\.LAUNCHER -f 0x10200000 -n 'org\.example\.`,
+			Out: "Starting: Intent { act=android.intent.action.MAIN }\n"},
+		adbtest.Rule{Match: `pm path org\.example\.left$`, Code: 1, Err: "error: device 'emulator-5554' not found\n"},
 		adbtest.Rule{Match: `pm path org\.example\.service$`, Out: "package:/data/app/org.example.service-1/base.apk\n"},
 		adbtest.Rule{Match: `pm path`, Code: 1},
 	)
 	ctx := context.Background()
-	if err := c.Start(ctx, "emulator-5554", "org.example.app"); err != nil || !f.Called(`am start -n org\.example\.app/\.MainActivity`) {
+	if err := c.Start(ctx, "emulator-5554", "org.example.app"); err != nil || !f.Called(`am start .* -n 'org\.example\.app/\.MainActivity'$`) {
 		t.Fatalf("start: %v %q", err, f.Calls())
+	}
+	// A class within a class reaches the device's shell with its $ as it is.
+	if err := c.Start(ctx, "emulator-5554", "org.example.inner"); err != nil || !f.Called(`am start .* -n 'org\.example\.inner/\.Main\$Screen'$`) {
+		t.Fatalf("start of a class within a class: %v %q", err, f.Calls())
+	}
+	if err := c.Start(ctx, "emulator-5554", "org.example.left"); err == nil || strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("device gone: %v", err)
 	}
 	if err := c.Start(ctx, "emulator-5554", "org.example.none"); err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("missing app: %v", err)

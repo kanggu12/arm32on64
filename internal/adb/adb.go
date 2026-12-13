@@ -490,7 +490,11 @@ func (c *Client) Pull(ctx context.Context, serial, remote, local string) error {
 	return err
 }
 
-// Start opens an app's launcher activity.
+// launchIntent is what a launcher opens an app with, as am takes it: an app may read the
+// action, and the flags (a task of its own, brought back as it was when it runs already).
+const launchIntent = "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000"
+
+// Start opens an app's launcher activity, as the device's launcher would.
 func (c *Client) Start(ctx context.Context, serial, pkg string) error {
 	if err := CheckPackage(pkg); err != nil {
 		return err
@@ -506,12 +510,17 @@ func (c *Client) Start(ctx context.Context, serial, pkg string) error {
 		}
 	}
 	if activity == "" {
-		if ok, _ := c.Installed(ctx, serial, pkg); !ok {
+		ok, err := c.Installed(ctx, serial, pkg)
+		if err != nil {
+			return err
+		}
+		if !ok {
 			return fmt.Errorf("%s is not installed on %s", pkg, serial)
 		}
 		return fmt.Errorf("%s has no launcher activity to start", pkg)
 	}
-	out, err = c.Shell(ctx, serial, "am start -n "+activity)
+	// Quoted: the name of a class within a class has a $, which the device's shell would read.
+	out, err = c.Shell(ctx, serial, "am start "+launchIntent+" -n "+Quote(activity))
 	if err != nil {
 		return err
 	}
