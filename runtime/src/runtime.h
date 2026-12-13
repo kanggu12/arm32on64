@@ -219,7 +219,8 @@ struct Process {
     bool fp_flags = false;
     // NEON float instructions run under the guest's FPSCR instead of switching the host FPCR to
     // the ASIMD standard value (flush-to-zero, default NaN) around each one: two FPCR writes per
-    // instruction otherwise. Only denormals and NaN payloads can come out differently.
+    // instruction otherwise. Denormals and NaN payloads can come out differently, and
+    // every result where the program rounds another way than to nearest, which the standard value always does.
     bool fast_neon = false;
     // Exclusive loads and stores (LDREX/STREX) without the monitor lock all threads share: the
     // store is a compare-and-swap against the value the load saw, as in QEMU's user mode. With the

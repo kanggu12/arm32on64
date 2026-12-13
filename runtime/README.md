@@ -25,8 +25,11 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   storage than Android 6 did: since Android 10 the old one is the app's own.
 - **CPU.** Dynarmic translates A32, T32 and NEON code to the host's (`src/thread.cpp`), with fast memory access straight
   to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
-- **System calls and signals** (`src/syscalls.cpp`): every ARM EABI call is converted to the host's layout and run by
-  the host kernel; the runtime delivers guest signals itself, interrupts blocked calls and restarts them as Linux does.
+- **System calls and signals** (`src/syscalls.cpp`): the ARM EABI calls an app's libraries make are converted to the
+  host's layout and run by the host kernel, or answered by the runtime where they concern the guest alone (its memory,
+  its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The runtime
+  delivers guest signals itself, interrupts blocked calls and restarts them as Linux does. An access to memory that is not
+  there raises SIGSEGV in the guest, with the instruction and the registers as they were, so an app's own handler works.
   `/proc` and the system properties are shown as a 32-bit Android would show them.
 - **Threads.** Each Java or system thread that calls guest code becomes a guest thread the first time and stays one
   until it ends (`src/guest.cpp`).
@@ -126,6 +129,17 @@ driver's (`hudcheck`).
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
 must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that
 reason, since a desktop Linux often raises `pid_max` to 4194304.
+
+## Limits
+
+- **One process.** The guest lives inside the app's process, so `fork`, `vfork` and `execve` fail with ENOSYS, and with
+  them `system` and `popen`. So does `ptrace`.
+- **Page protection.** A write to a page that may only be read, and code in one that may not be run, go through and raise
+  no signal. A page with no access at all does raise one, for all three.
+- **Not there:** System V IPC, `signalfd`, the interval timers that count CPU time (`ITIMER_VIRTUAL`, `ITIMER_PROF`).
+- **OpenGL ES.** `GL_EXT_buffer_storage` is not offered to the app: a mapped buffer is a copy in guest memory, which the
+  driver gets when it is unmapped or flushed, and never while it stays mapped.
+- **At most 1024 threads** that run 32-bit code at once; one more is refused with EAGAIN.
 
 ## Layout
 

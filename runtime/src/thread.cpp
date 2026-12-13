@@ -951,18 +951,8 @@ void Thread::CallSVC(std::uint32_t) {
 void Thread::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception exception) {
     using E = Dynarmic::A32::Exception;
     switch (exception) {
-    case E::SendEvent:
-    case E::SendEventLocal:
-    case E::WaitForInterrupt:
-    case E::PreloadData:
-    case E::PreloadDataWithIntentToWrite:
-    case E::PreloadInstruction:
-        return;
-    case E::WaitForEvent:
-    case E::Yield:
-        // Spin-wait hints: let other threads run.
-        sched_yield();
-        return;
+    // The hints (YIELD, WFE, SEV, PLD and the like) do not come here: their translation is nothing at all, which the
+    // architecture allows (Dynarmic's hook_hint_instructions is off).
     case E::NoExecuteFault:
         // A jump to nowhere: SEGV_MAPERR for a handler, if the program has one.
         if (raise_exception(SIGSEGV, {1, {pc, 0, 0}}, pc)) break;

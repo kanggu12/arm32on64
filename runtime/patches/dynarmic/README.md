@@ -5,7 +5,7 @@ order of their names, each once. All are against Dynarmic's own sources and keep
 
 | Patch | What it changes | Why |
 | --- | --- | --- |
-| `dynarmic-arm64-ignore-standard-fpcr.patch` | arm64 back end: with `Unsafe_IgnoreStandardFPCRValue`, ASIMD float instructions run under the current FPCR instead of switching to the standard value around each one | Two FPCR writes per instruction made NEON float code about twelve times slower; only denormals and NaN payloads can differ |
+| `dynarmic-arm64-ignore-standard-fpcr.patch` | arm64 back end: with `Unsafe_IgnoreStandardFPCRValue`, ASIMD float instructions run under the current FPCR instead of switching to the standard value around each one | Two FPCR writes per instruction made NEON float code about twelve times slower; denormals and NaN payloads can differ, and other results only in a program that sets another rounding mode than to nearest |
 | `dynarmic-arm64-lockfree-exclusive.patch` | arm64 back end: with `Unsafe_IgnoreGlobalMonitor`, exclusive loads and stores become a compare-and-swap against the value read, without the process-wide monitor lock | A thread preempted while holding that lock stalled every other thread's atomics |
 | `dynarmic-arm64-return-stack.patch` | arm64 back end: when the code cache is full and starts over, the return stack buffer is emptied | It kept the addresses of the blocks that were there, so a function waiting for a call to return was entered in the middle of other code |
 | `dynarmic-asimd-missing.patch` | A32 decoder: ASIMD instructions it did not decode (VQRSHL, VADDHN, VSUBHN, VQDMLAL, VQDMULL and their scalar forms, among others) | Real apps' NEON code uses them; undecoded, they end the app |
