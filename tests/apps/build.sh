@@ -34,15 +34,16 @@ fi
 sdk=${sdk:-$HOME/Android/Sdk}
 jar=$sdk/platforms/android-34/android.jar
 bt=$sdk/build-tools/34.0.0
-# The newest NDK 25 in the SDK, unless ANDROID_NDK_HOME names one: the glob lists them in order.
-ndk=${ANDROID_NDK_HOME:-}
-if [ -z "$ndk" ]; then
-    for d in "$sdk"/ndk/25.*; do
-        [ -d "$d" ] && ndk=$d
-    done
-fi
+# The newest NDK 25 in the SDK: the glob lists them in order. Only without one is the NDK
+# ANDROID_NDK_HOME names taken: a CI runner sets it to a newer NDK of its own, and those
+# have no compiler for API 19 any more.
+ndk=
+for d in "$sdk"/ndk/25.*; do
+    [ -d "$d" ] && ndk=$d
+done
+ndk=${ndk:-${ANDROID_NDK_HOME:-}}
 llvm=$ndk/toolchains/llvm/prebuilt/linux-x86_64
-for f in "$jar" "$bt/aapt2" "$bt/d8" "$bt/apksigner" "$bt/zipalign" "$llvm/bin/clang"; do
+for f in "$jar" "$bt/aapt2" "$bt/d8" "$bt/apksigner" "$bt/zipalign" "$llvm/bin/armv7a-linux-androideabi19-clang"; do
     if [ ! -e "$f" ]; then
         echo "build.sh: $f is missing: install platforms;android-34, build-tools;34.0.0 and ndk;25.2.9519653" >&2
         exit 1
