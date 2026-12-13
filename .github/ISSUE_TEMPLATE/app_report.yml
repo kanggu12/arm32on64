@@ -1,6 +1,6 @@
 name: An app does not work once packed
 description: A packed app does not start, crashes, draws wrong, makes no sound or runs slowly.
-labels: [app]
+labels: [bug]
 body:
   - type: markdown
     attributes:
