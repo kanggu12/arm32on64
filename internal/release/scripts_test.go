@@ -221,9 +221,26 @@ func TestReleaseCheck(t *testing.T) {
 		if c.tag != "" {
 			args = append(args, c.tag)
 		}
-		out, code := script(t, []string{"CHANGELOG=" + path, "RELEASE=" + c.release}, "release-check.sh", args...)
+		out, code := script(t, []string{"CHANGELOG=" + path, "RELEASE=" + c.release, "PAGES="}, "release-check.sh", args...)
 		if code != c.code || !strings.Contains(out, c.says) {
 			t.Errorf("Release %s, tag %q: %d %q, want %d and %q", c.release, c.tag, code, out, c.code, c.says)
+		}
+	}
+	// The pages that say how to install: each names this release and no other.
+	for body, says := range map[string]string{
+		"curl https://example.com/v1.10.0/arm32on64-1.10.0-linux-installer.sh\nSince adb 1.0.41.\n": "agree",
+		"no release at all\n":                         "agree",
+		"v1.10.0\narm32on64-1.1.0-linux-x64.tar.gz\n": "line 2:arm32on64-1.1.0", // a file of the release before
+		"curl https://example.com/v1.1.0/x\n":         "line 1:v1.1.0",          // its address
+		"v1.10.01\n":                                  "names another release",  // more than this release's name
+	} {
+		page := filepath.Join(t.TempDir(), "README.md")
+		if err := os.WriteFile(page, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, code := script(t, []string{"CHANGELOG=" + path, "RELEASE=1.10.0", "PAGES=" + page}, "release-check.sh", "v1.10.0")
+		if (code == 0) != (says == "agree") || !strings.Contains(out, says) {
+			t.Errorf("a page with %q: %d %q, want %q", body, code, out, says)
 		}
 	}
 }

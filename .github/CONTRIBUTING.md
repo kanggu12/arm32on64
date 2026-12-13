@@ -136,7 +136,8 @@ The version is written in one place, `const Release` in `internal/version/versio
 
 1. A `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` with the notes gathered under Unreleased, opening with one
    sentence that says what the release is, and its link at the bottom.
-2. `Release = "X.Y.Z"`, and `make check`; `scripts/release-check.sh vX.Y.Z` says whether the tag, the version and the
+2. `Release = "X.Y.Z"`, and `make check`. The install commands in `README.md` and `docs/setup.md` and the release badge
+   in `docs/assets/badges/` name the new release too; `scripts/release-check.sh vX.Y.Z` says whether they, the tag and the
    notes agree.
 3. `make dist && scripts/check-dist.sh`: the archives, installers and checksums in `dist/release`, checked as people
    will get them.

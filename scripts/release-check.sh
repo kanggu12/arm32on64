@@ -1,13 +1,15 @@
 #!/bin/sh
-# Check that a release can be made: the tag, the code's version (version.Release) and
-# CHANGELOG.md agree, and the release has notes. The release workflow runs it on the tag
+# Check that a release can be made: the tag, the code's version (version.Release),
+# CHANGELOG.md and the pages that give the commands to install it agree, and the release
+# has notes. The release workflow runs it on the tag
 # it was pushed for, before it builds anything; CI runs it without a tag, to see that the
 # notes for the code's version, or for the next release, are there.
 #
 #   scripts/release-check.sh v0.1.0    the tag
 #   scripts/release-check.sh           no tag
 #
-# RELEASE stands for the code's version and CHANGELOG for the file, in the tests.
+# RELEASE stands for the code's version, CHANGELOG for the file and PAGES for the pages, in
+# the tests.
 set -eu
 
 # Run from anywhere: the repository is the one this script is in.
@@ -31,6 +33,14 @@ if [ $# -eq 1 ]; then
   grep -Eq "^## \[$(echo "$release" | sed 's/\./\\./g')\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" "${CHANGELOG:-$root/CHANGELOG.md}" ||
     fail "CHANGELOG.md has no dated section ## [$release] - YYYY-MM-DD: move the Unreleased notes under it"
   "$root/scripts/release-notes.sh" "$release" >/dev/null
+  # What these pages name of a release is this one, with and without the v: the release's
+  # own README would otherwise install the one before.
+  # shellcheck disable=SC2086 # the pages are words of their own
+  for page in ${PAGES-"$root/README.md" "$root/docs/setup.md" "$root/docs/assets/badges/release.svg"}; do
+    [ -f "$page" ] || fail "no $page"
+    others=$(grep -Eno 'v[0-9]+\.[0-9]+\.[0-9]+|arm32on64-[0-9]+\.[0-9]+\.[0-9]+' "$page" | grep -Ev "[v-]$(echo "$release" | sed 's/\./\\./g')\$" | head -n 1) || true
+    [ -z "$others" ] || fail "$page names another release, line $others: write $release"
+  done
   echo "release-check: $tag, the code's version and the notes agree"
   exit 0
 fi
