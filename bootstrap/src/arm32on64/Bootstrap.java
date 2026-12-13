@@ -2,9 +2,11 @@ package arm32on64;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ComponentName;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -30,6 +32,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +47,9 @@ import java.util.zip.ZipFile;
  * It makes the folder the runtime writes its reports to, and, when packing raised the
  * app's target SDK so that Android 14 and later install it, makes up for what the raise
  * changes: file:// links to other apps work again, and the dangerous permissions the app
- * used to get at install are asked for once, on its first screen.
+ * used to get at install are asked for once, on its first screen. And a game made with Godot 4
+ * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, and the
+ * runtime does not.
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
  * manifest asks of callers) reach what Android keeps from the shell: the report folder and
@@ -78,6 +83,10 @@ public final class Bootstrap extends ContentProvider {
     private static final int REQUEST = 0x3232;
     /** The folder under the app's own files folder that holds the settings set on the device. */
     private static final String SETTINGS_DIR = "arm32on64";
+    /** The engine's library in a game made with Godot. */
+    private static final String GODOT_LIBRARY = "libgodot_android.so";
+    /** Where Godot's activity looks for options of its command line in the intent that starts it. */
+    private static final String GODOT_OPTIONS = "command_line_params";
     /** The settings file in it, which the runtime reads before the one packing baked in. */
     private static final String SETTINGS_FILE = "settings";
     /** The settings file packing baked into the app's library folder. */
@@ -107,6 +116,7 @@ public final class Bootstrap extends ContentProvider {
                 return true;
             }
             makeReportFolder(context);
+            drawWithOpenGL(context);
             int originalTarget = originalTarget(context);
             // Only an app whose target was raised needs the rest.
             if (originalTarget > 0) {
@@ -136,6 +146,30 @@ public final class Bootstrap extends ContentProvider {
             }
         } catch (Throwable t) {
             Log.w(TAG, "report folder", t);
+        }
+    }
+
+    /**
+     * Has a game made with Godot 4 use the engine's OpenGL renderer. The engine's Java code asks
+     * Android whether the phone has Vulkan, which it has, makes a screen for it, and its 32-bit
+     * code finds no Vulkan then: nothing is drawn. A phone without Vulkan gets the OpenGL
+     * renderer, and so does a game whose command line asks for it, as this does.
+     */
+    private static void drawWithOpenGL(Context context) {
+        try {
+            // Where Android runs the 32-bit code itself the game stays as it is. The callback that
+            // comes before an activity's own code is there since Android 10, older than any phone
+            // without 32-bit support.
+            if (Build.VERSION.SDK_INT < 29 || !android.os.Process.is64Bit()) {
+                return;
+            }
+            String dir = context.getApplicationInfo().nativeLibraryDir;
+            Context app = context.getApplicationContext();
+            if (dir != null && new File(dir, GODOT_LIBRARY).isFile() && app instanceof Application) {
+                ((Application) app).registerActivityLifecycleCallbacks(new GodotOptions());
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "renderer", t);
         }
     }
 
@@ -226,8 +260,81 @@ public final class Bootstrap extends ContentProvider {
         return out.toArray(new String[0]);
     }
 
+    /** Callbacks for an app's screens that do nothing, for the ones below to do one thing. */
+    private static class Screens implements Application.ActivityLifecycleCallbacks {
+        @Override
+        public void onActivityCreated(Activity activity, Bundle state) {
+        }
+
+        @Override
+        public void onActivityStarted(Activity activity) {
+        }
+
+        @Override
+        public void onActivityResumed(Activity activity) {
+        }
+
+        @Override
+        public void onActivityPaused(Activity activity) {
+        }
+
+        @Override
+        public void onActivityStopped(Activity activity) {
+        }
+
+        @Override
+        public void onActivitySaveInstanceState(Activity activity, Bundle state) {
+        }
+
+        @Override
+        public void onActivityDestroyed(Activity activity) {
+        }
+    }
+
+    /** Adds the OpenGL renderer to the options Godot's activity finds in its intent. */
+    private static final class GodotOptions extends Screens {
+        @Override
+        public void onActivityPreCreated(Activity activity, Bundle state) {
+            try {
+                Intent intent = activity.getIntent();
+                if (intent == null) {
+                    return;
+                }
+                ArrayList<String> options = new ArrayList<String>();
+                ComponentName screen = new ComponentName(activity, activity.getClass());
+                if (!screen.equals(intent.getComponent()) && !exported(activity, screen)) {
+                    // Godot 4.6 opens its screen to other apps by another name only, and takes
+                    // no options from an intent with that name: theirs are dropped here as there,
+                    // and this one comes by the screen's own.
+                    intent.setComponent(screen);
+                } else if (intent.getStringArrayExtra(GODOT_OPTIONS) != null) {
+                    options.addAll(Arrays.asList(intent.getStringArrayExtra(GODOT_OPTIONS)));
+                }
+                // One that chose its renderer itself keeps it, and so does a screen made again.
+                if (options.contains("--rendering-method")) {
+                    return;
+                }
+                options.add("--rendering-method");
+                options.add("gl_compatibility");
+                intent.putExtra(GODOT_OPTIONS, options.toArray(new String[0]));
+                Log.i(TAG, "Godot: the OpenGL renderer, as the 32-bit side has no Vulkan");
+            } catch (Throwable t) {
+                Log.w(TAG, "renderer", t);
+            }
+        }
+    }
+
+    /** Whether other apps may open a screen of this one; true, the careful answer, when not known. */
+    private static boolean exported(Context context, ComponentName screen) {
+        try {
+            return context.getPackageManager().getActivityInfo(screen, 0).exported;
+        } catch (PackageManager.NameNotFoundException e) {
+            return true;
+        }
+    }
+
     /** Waits for the first screen, asks once, then lets go. */
-    private static final class FirstScreen implements Application.ActivityLifecycleCallbacks {
+    private static final class FirstScreen extends Screens {
         private final Application application;
         private final SharedPreferences prefs;
         private final String[] missing;
@@ -253,30 +360,6 @@ public final class Bootstrap extends ContentProvider {
             } catch (Throwable t) {
                 Log.w(TAG, "first screen", t);
             }
-        }
-
-        @Override
-        public void onActivityCreated(Activity activity, Bundle state) {
-        }
-
-        @Override
-        public void onActivityStarted(Activity activity) {
-        }
-
-        @Override
-        public void onActivityPaused(Activity activity) {
-        }
-
-        @Override
-        public void onActivityStopped(Activity activity) {
-        }
-
-        @Override
-        public void onActivitySaveInstanceState(Activity activity, Bundle state) {
-        }
-
-        @Override
-        public void onActivityDestroyed(Activity activity) {
         }
     }
 

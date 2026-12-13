@@ -53,7 +53,9 @@ app does, packed or not.
 | `native` | native code none of the above is known by |
 
 The runtime works below the engine, at the system libraries an app calls, so an app made with none of these is packed
-in the same way. The engine matters for one setting: [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`.
+in the same way. The engine matters for two things: the setting [`unityfps`](settings.md#unity-games) works on
+`unity-il2cpp`, and a game made with Godot 4.3 or later draws with the engine's OpenGL renderer, as the runtime has no
+Vulkan. On a phone that runs the 32-bit code itself it keeps the renderer it was made with.
 
 ## System libraries
 
