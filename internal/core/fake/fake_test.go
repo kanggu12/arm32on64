@@ -103,7 +103,7 @@ func TestStartAndKey(t *testing.T) {
 	if err := s.ExportKey(ctx, path, "long enough"); err == nil {
 		t.Fatal("an export went over a file")
 	}
-	if err := s.ImportKey(ctx, path, "long enough"); err != nil {
+	if _, err := s.ImportKey(ctx, path, "long enough"); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := s.KeyInfo(ctx)

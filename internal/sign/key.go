@@ -254,14 +254,14 @@ func (k *Key) save(path string) error {
 
 // keepOld copies the key file at path beside it as path.old, or .old-2 and on when earlier
 // keys are kept there. The key stays in place meanwhile: at no moment is there none.
-func keepOld(path string) error {
+func keepOld(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		// No key yet: nothing to keep.
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return fmt.Errorf("the key in place, %s, cannot be read to keep a copy (%v): make it readable, or move it away", path, cause(err))
+		return "", fmt.Errorf("the key in place, %s, cannot be read to keep a copy (%v): make it readable, or move it away", path, cause(err))
 	}
 	for n := 1; ; n++ {
 		old := path + ".old"
@@ -273,7 +273,7 @@ func keepOld(path string) error {
 		if errors.Is(err, os.ErrExist) {
 			// The same key kept before needs no second copy.
 			if kept, err := os.ReadFile(old); err == nil && bytes.Equal(kept, data) {
-				return nil
+				return old, nil
 			}
 			continue
 		}
@@ -292,9 +292,9 @@ func keepOld(path string) error {
 			}
 		}
 		if err != nil {
-			return fmt.Errorf("the key in place cannot be kept as %s (%v): free some space there, or make that folder writable", old, cause(err))
+			return "", fmt.Errorf("the key in place cannot be kept as %s (%v): free some space there, or make that folder writable", old, cause(err))
 		}
-		return nil
+		return old, nil
 	}
 }
 
@@ -383,6 +383,9 @@ func (k *Key) Export(path, password string) error {
 	}
 	// Never over an existing file: an export is not a place to lose a key.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("%s exists already, and an export never replaces a file: give another name", path)
+	}
 	if err != nil {
 		return fmt.Errorf("writing the export: %w", err)
 	}
@@ -395,41 +398,41 @@ func (k *Key) Export(path, password string) error {
 
 // Import reads an exported key with its password and makes it the key at dest. A key
 // already there is kept beside it (keepOld), and so is every one before it.
-func Import(src, password, dest string) (*Key, error) {
+func Import(src, password, dest string) (*Key, string, error) {
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", src, err)
+		return nil, "", fmt.Errorf("reading %s: %w", src, err)
 	}
 	var f exportFile
 	if err := json.Unmarshal(data, &f); err != nil || f.Format != exportFormat {
-		return nil, fmt.Errorf("%s is not an exported signing key", src)
+		return nil, "", fmt.Errorf("%s is not an exported signing key", src)
 	}
 	if f.Version != 1 || f.KDF != "pbkdf2-sha256" || f.Iterations < 1 {
-		return nil, fmt.Errorf("%s was exported by a newer version of arm32on64", src)
+		return nil, "", fmt.Errorf("%s was exported by a newer version of arm32on64", src)
 	}
 	// Ours takes about half a second. A made-up count would keep this computer busy for days.
 	if f.Iterations > 100*exportIterations {
-		return nil, fmt.Errorf("%s is damaged: export the key again", src)
+		return nil, "", fmt.Errorf("%s is damaged: export the key again", src)
 	}
 	aead, err := sealer(password, f.Salt, f.Iterations)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	// Checked first: opening with a nonce of another length is a crash, not an error.
 	if len(f.Nonce) != aead.NonceSize() {
-		return nil, fmt.Errorf("%s is damaged: export the key again", src)
+		return nil, "", fmt.Errorf("%s is damaged: export the key again", src)
 	}
 	plain, err := aead.Open(nil, f.Nonce, f.Data, []byte(exportFormat))
 	if err != nil {
-		return nil, errors.New("the password is wrong, or the file was changed")
+		return nil, "", errors.New("the password is wrong, or the file was changed")
 	}
 	k, err := parsePEM(plain)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	// A key kept elsewhere through a link stays there.
 	if err := danglingLink(dest); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if real, err := filepath.EvalSymlinks(dest); err == nil {
 		dest = real
@@ -437,16 +440,17 @@ func Import(src, password, dest string) (*Key, error) {
 	// The same key again changes nothing.
 	if data, err := os.ReadFile(dest); err == nil {
 		if now, err := parsePEM(data); err == nil && now.Fingerprint() == k.Fingerprint() {
-			return now, nil
+			return now, "", nil
 		}
 	}
-	if err := keepOld(dest); err != nil {
-		return nil, err
+	old, err := keepOld(dest)
+	if err != nil {
+		return nil, "", err
 	}
 	if err := k.save(dest); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return k, nil
+	return k, old, nil
 }
 
 // sealer makes the AES-256-GCM cipher for a password.

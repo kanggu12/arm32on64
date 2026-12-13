@@ -20,5 +20,5 @@
                                                                                 
                                                                                 
                                                                                 
- ✓ Imported the key from ~/arm32on64-signing-key.json                           
+ ✓ Imported the key; the old one is signing-key.pem.old                         
   e  Export   i  Import   esc  Back   ?  Help                                   

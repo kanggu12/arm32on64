@@ -29,9 +29,9 @@ type KeyKeeper interface {
 	KeyInfo(ctx context.Context) (KeyInfo, error)
 	// ExportKey writes the key to path, encrypted with password. It never replaces a file.
 	ExportKey(ctx context.Context, path, password string) error
-	// ImportKey replaces the key with the one at path, which password opens; the key it
-	// replaces is kept beside it.
-	ImportKey(ctx context.Context, path, password string) error
+	// ImportKey replaces the key with the one at path, which password opens. The key it
+	// replaces is kept beside it, in the file returned; "" when there was none to replace.
+	ImportKey(ctx context.Context, path, password string) (string, error)
 }
 
 // Defaults returns the value each setting has when it is not set: what packing writes

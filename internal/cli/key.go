@@ -99,7 +99,8 @@ as .old-2, .old-3 and so on.`,
 				return err
 			}
 			svc := newService(g)
-			if err := svc.ImportKey(cmd.Context(), args[0], pw); err != nil {
+			old, err := svc.ImportKey(cmd.Context(), args[0], pw)
+			if err != nil {
 				return err
 			}
 			// The fingerprint, to compare with key show on the computer it came from.
@@ -108,6 +109,10 @@ as .old-2, .old-3 and so on.`,
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "imported the signing key %s\n", info.Fingerprint)
+			// Where the one before it is: the apps it signed need it for their updates.
+			if old != "" {
+				fmt.Fprintf(cmd.OutOrStdout(), "the key it replaced is kept as %s\n", old)
+			}
 			return nil
 		},
 	}

@@ -117,7 +117,8 @@ func (m model) importBox() *dialog {
 				m.key.working = true
 				m, tick := m.animate()
 				return m, tea.Batch(func() tea.Msg {
-					return keyDoneMsg{path: path, err: kk.ImportKey(ctx, path, pass)}
+					old, err := kk.ImportKey(ctx, path, pass)
+					return keyDoneMsg{path: path, old: old, err: err}
 				}, tick)
 			}
 			old := "The key " + shortPrint(m.key.info.Fingerprint)
@@ -151,6 +152,10 @@ func (m model) gotKeyDone(msg keyDoneMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.toast = &toast{cat: catNative, text: "Imported the key from " + where}
+	if msg.old != "" {
+		// Where the key before it went, as the question before said it would.
+		m.toast.text = "Imported the key; the old one is " + m.fs.paths().base(msg.old)
+	}
 	return m.readKey()
 }
 

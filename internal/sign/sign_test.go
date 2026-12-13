@@ -129,12 +129,12 @@ func TestKeyFileAndExport(t *testing.T) {
 	if err := k1.Export(exp, "correct horse battery"); err == nil {
 		t.Fatal("export over an existing file")
 	}
-	if _, err := Import(exp, "wrong password!", filepath.Join(dir, "other.pem")); err == nil {
+	if _, _, err := Import(exp, "wrong password!", filepath.Join(dir, "other.pem")); err == nil {
 		t.Fatal("a wrong password must be refused")
 	}
 	// Importing over a key keeps the old one aside.
 	other, _, _ := LoadOrCreate(filepath.Join(dir, "other.pem"))
-	k3, err := Import(exp, "correct horse battery", filepath.Join(dir, "other.pem"))
+	k3, _, err := Import(exp, "correct horse battery", filepath.Join(dir, "other.pem"))
 	if err != nil || k3.Fingerprint() != k1.Fingerprint() {
 		t.Fatalf("import: %v", err)
 	}

@@ -159,12 +159,16 @@ func (s *testService) ExportKey(ctx context.Context, path, password string) erro
 }
 
 // ImportKey takes a new made-up key.
-func (s *testService) ImportKey(ctx context.Context, path, password string) error {
+func (s *testService) ImportKey(ctx context.Context, path, password string) (string, error) {
 	if msg, ok := s.Fail["ImportKey"]; ok {
-		return errors.New(msg)
+		return "", errors.New(msg)
+	}
+	old := ""
+	if !s.noKey {
+		old = "/home/user/.config/arm32on64/signing-key.pem.old"
 	}
 	s.imported, s.noKey = true, false
-	return nil
+	return old, nil
 }
 
 // memFS is a made-up file system: a home folder with a Downloads folder of

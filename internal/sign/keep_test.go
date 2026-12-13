@@ -48,9 +48,10 @@ func TestImportKeepsEveryKey(t *testing.T) {
 	}
 	exp2, second := exported(t, dir, "second.export")
 	exp3, third := exported(t, dir, "third.export")
-	for _, exp := range []string{exp2, exp2, exp3, exp3} {
-		if _, err := Import(exp, "correct horse battery", path); err != nil {
-			t.Fatal(err)
+	// Each says where the key it replaced is now, if it replaced one.
+	for _, c := range [][2]string{{exp2, path + ".old"}, {exp2, ""}, {exp3, path + ".old-2"}, {exp3, ""}} {
+		if _, old, err := Import(c[0], "correct horse battery", path); err != nil || old != c[1] {
+			t.Fatalf("kept as %q, want %q: %v", old, c[1], err)
 		}
 	}
 	if got := fingerprint(t, path); got != third.Fingerprint() {
@@ -80,7 +81,7 @@ func TestImportRefusedKeepsKey(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(path+".new", "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Import(exp, "correct horse battery", path); err == nil || !strings.Contains(err.Error(), "cannot be written") {
+	if _, _, err := Import(exp, "correct horse battery", path); err == nil || !strings.Contains(err.Error(), "cannot be written") {
 		t.Errorf("%v", err)
 	}
 	if got := fingerprint(t, path); got != first.Fingerprint() {
@@ -108,7 +109,7 @@ func TestKeyBehindLink(t *testing.T) {
 	for name, try := range map[string]func() error{
 		"pack":   func() error { _, _, err := LoadOrCreate(path); return err },
 		"show":   func() error { _, err := Exists(path); return err },
-		"import": func() error { _, err := Import(exp, "correct horse battery", path); return err },
+		"import": func() error { _, _, err := Import(exp, "correct horse battery", path); return err },
 	} {
 		if err := try(); err == nil || !strings.Contains(err.Error(), "is a link to "+real+", which is not there") {
 			t.Errorf("%s: %v", name, err)
@@ -117,7 +118,7 @@ func TestKeyBehindLink(t *testing.T) {
 	if _, _, err := LoadOrCreate(real); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Import(exp, "correct horse battery", path); err != nil {
+	if _, _, err := Import(exp, "correct horse battery", path); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := os.Lstat(path); err != nil || st.Mode()&os.ModeSymlink == 0 || fingerprint(t, real) != other.Fingerprint() {
@@ -150,7 +151,7 @@ func TestDamagedExport(t *testing.T) {
 		if err := os.WriteFile(p, bad, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Import(p, "correct horse battery", filepath.Join(dir, "signing-key.pem")); err == nil {
+		if _, _, err := Import(p, "correct horse battery", filepath.Join(dir, "signing-key.pem")); err == nil {
 			t.Errorf("%s: taken", name)
 		}
 	}

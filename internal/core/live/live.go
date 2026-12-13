@@ -563,12 +563,13 @@ func (s *Service) ExportKey(ctx context.Context, path, password string) error {
 	return k.Export(path, password)
 }
 
-// ImportKey makes the exported key at path this computer's key.
-func (s *Service) ImportKey(ctx context.Context, path, password string) error {
+// ImportKey makes the exported key at path this computer's key, and returns where the one
+// it replaced is kept.
+func (s *Service) ImportKey(ctx context.Context, path, password string) (string, error) {
 	dest, err := s.keyPath()
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = sign.Import(path, password, dest)
-	return err
+	_, old, err := sign.Import(path, password, dest)
+	return old, err
 }

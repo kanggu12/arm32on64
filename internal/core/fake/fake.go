@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -402,6 +403,9 @@ func (s *Service) ExportKey(ctx context.Context, path, password string) error {
 		return fmt.Errorf("the password needs at least 8 characters")
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("%s exists already, and an export never replaces a file: give another name", path)
+	}
 	if err != nil {
 		return fmt.Errorf("writing the export: %w", err)
 	}
@@ -415,19 +419,23 @@ func (s *Service) ExportKey(ctx context.Context, path, password string) error {
 
 // ImportKey takes any existing file with a long enough password as a new key: the
 // fingerprint changes and the date becomes today.
-func (s *Service) ImportKey(ctx context.Context, path, password string) error {
+func (s *Service) ImportKey(ctx context.Context, path, password string) (string, error) {
 	// A planned failure stands for a wrong password.
 	if err := s.failed("ImportKey"); err != nil {
-		return err
+		return "", err
 	}
 	if _, err := os.Stat(path); err != nil {
-		return fmt.Errorf("reading %s: %w", path, err)
+		return "", fmt.Errorf("reading %s: %w", path, err)
 	}
 	if len(password) < 8 {
-		return fmt.Errorf("the password is wrong, or the file was changed")
+		return "", fmt.Errorf("the password is wrong, or the file was changed")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	old := ""
+	if s.key.Exists {
+		old = s.key.Path + ".old"
+	}
 	// A fingerprint of its own, from the path, so the screen shows a change.
 	sum := 0
 	for i := 0; i < len(path); i++ {
@@ -435,7 +443,7 @@ func (s *Service) ImportKey(ctx context.Context, path, password string) error {
 	}
 	s.key.Fingerprint = fmt.Sprintf("%016x%048x", uint64(sum), 0)
 	s.key.Created = time.Now().UTC().Truncate(time.Second)
-	return nil
+	return old, nil
 }
 
 // walk reports each step done, pausing StepDelay on each; it stops when ctx ends.

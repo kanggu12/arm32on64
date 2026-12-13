@@ -190,6 +190,7 @@ type (
 		err  error
 	}
 	keyDoneMsg struct {
+		old    string // where the key an import replaced is kept
 		export bool
 		path   string
 		err    error
