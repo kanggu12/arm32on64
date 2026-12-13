@@ -152,8 +152,9 @@ private:
     void set_host(std::size_t first, std::size_t last, int prot, std::uint8_t state);
     bool host_page_in_use(std::size_t hp) const;
     // Puts `whole` bytes of a file that the host has mapped at `pages` into the guest's memory instead, `asked` of them
-    // asked for. They are unmapped where they were, also when it fails. The guest address, or a negative errno.
-    std::int64_t place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
+    // asked for. They are unmapped where they were, also when it fails. `fd` is the file, mapped again with the host's
+    // protection `access` where its pages cannot be moved; -1 when there is none. The guest address, or a negative errno.
+    std::int64_t place_file(void* pages, int fd, int access, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
                             const std::string& name, std::uint64_t offset);
     // Makes a host page of a file an ordinary one with the same contents; false when the host has no memory for it.
     bool detach(std::size_t hp);

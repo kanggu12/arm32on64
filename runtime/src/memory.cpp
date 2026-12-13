@@ -342,23 +342,25 @@ std::int64_t Memory::map_file(gaddr hint, std::uint32_t length, int prot, bool f
     // page can be written, whatever the file was opened for.
     if (!shared) {
         void* pages = mmap(nullptr, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, static_cast<off_t>(offset));
-        return pages == MAP_FAILED ? -ENOTSUP : place_file(pages, hint, asked, whole, prot, fixed, shared, name, offset);
+        return pages == MAP_FAILED ? -ENOTSUP : place_file(pages, fd, PROT_READ | PROT_WRITE, hint, asked, whole, prot, fixed, shared, name, offset);
     }
     // A file not open for writing is mapped for reading, which shows what others write to it.
     const bool writes = (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDWR;
     if ((prot & kProtWrite) && !writes) return -EACCES;
-    void* pages = mmap(nullptr, whole, writes ? PROT_READ | PROT_WRITE : PROT_READ, MAP_SHARED, fd, static_cast<off_t>(offset));
+    int access = writes ? PROT_READ | PROT_WRITE : PROT_READ;
+    void* pages = mmap(nullptr, whole, access, MAP_SHARED, fd, static_cast<off_t>(offset));
     // Open for writing, and yet not to be written: shared memory its maker has closed for writing (ASharedMemory_setProt,
     // a memfd's seals).
     if (pages == MAP_FAILED && writes && (errno == EPERM || errno == EACCES)) {
         if (prot & kProtWrite) return -errno;
-        pages = mmap(nullptr, whole, PROT_READ, MAP_SHARED, fd, static_cast<off_t>(offset));
+        access = PROT_READ;
+        pages = mmap(nullptr, whole, access, MAP_SHARED, fd, static_cast<off_t>(offset));
     }
     if (pages == MAP_FAILED) return -ENOTSUP;
-    return place_file(pages, hint, asked, whole, prot, fixed, shared, name, offset);
+    return place_file(pages, fd, access, hint, asked, whole, prot, fixed, shared, name, offset);
 }
 
-std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
+std::int64_t Memory::place_file(void* pages, int fd, int access, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
                                 const std::string& name, std::uint64_t offset) {
     std::lock_guard<std::recursive_mutex> g(lock_);
     std::int64_t at = hint;
@@ -373,12 +375,23 @@ std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, st
         munmap(pages, whole);
         return at;
     }
-    if (prot == 0 && host_guards) mprotect(pages, whole, PROT_NONE);
-    if (mremap(pages, whole, whole, MREMAP_MAYMOVE | MREMAP_FIXED, base_ + at) == MAP_FAILED) {
-        const int error = errno;
+    const bool closed = prot == 0 && host_guards;
+    if (closed) mprotect(pages, whole, PROT_NONE);
+    void* const place = base_ + at;
+    if (mremap(pages, whole, whole, MREMAP_MAYMOVE | MREMAP_FIXED, place) == MAP_FAILED) {
+        int error = errno;
         munmap(pages, whole);
-        unmap(static_cast<gaddr>(at), static_cast<std::uint32_t>(whole));
-        return -error;
+        // The 16 KB pages of an x86_64 emulator are four of 4 KB, and where the file ends inside one the host keeps the rest
+        // as a mapping of its own, which does not move along. Mapped at the place itself, the file needs no move.
+        const int flags = MAP_FIXED | (shared ? MAP_SHARED : MAP_PRIVATE);
+        if (fd < 0 || mmap(place, whole, closed ? PROT_NONE : access, flags, fd, static_cast<off_t>(offset)) == MAP_FAILED) {
+            if (fd >= 0) error = errno;
+            // The host took the memory away before it failed: fresh memory in its place, or the next mapping the host makes
+            // for anyone would land in the middle of the guest's 4 GB.
+            mmap(place, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+            unmap(static_cast<gaddr>(at), static_cast<std::uint32_t>(whole));
+            return -error;
+        }
     }
     const auto first = from_file_.begin() + static_cast<std::ptrdiff_t>(static_cast<std::uint64_t>(at) / host_page_);
     std::fill(first, first + static_cast<std::ptrdiff_t>(whole / host_page_), std::uint8_t{shared ? kSharedFile : kPrivateFile});
@@ -522,7 +535,7 @@ std::int64_t Memory::remap(gaddr old_addr, std::uint32_t old_len, std::uint32_t 
         // From no bytes of a shared mapping the host makes a second one of the same file at the same place.
         void* pages = mremap(base_ + old_addr, 0, whole, MREMAP_MAYMOVE);
         if (pages == MAP_FAILED) return -errno;
-        const std::int64_t at = place_file(pages, 0, nlen, whole, v.prot, false, true, v.name, v.offset + (old_addr - vstart));
+        const std::int64_t at = place_file(pages, -1, 0, 0, nlen, whole, v.prot, false, true, v.name, v.offset + (old_addr - vstart));
         if (at >= 0) unmap(old_addr, static_cast<std::uint32_t>(olen));
         return at;
     }
