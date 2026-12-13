@@ -376,23 +376,34 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if err := ctx.Err(); err != nil {
 		return core.PackPlan{}, err
 	}
+	libs, err := p.guestCount()
+	if err != nil {
+		return core.PackPlan{}, err
+	}
 	return core.PackPlan{HostABI: o.HostABI, MinSDK: minSDK, TargetSDK: edited.TargetSDK,
-		Changes: p.summary(o, p.guestCount())}, nil
+		Changes: p.summary(o, libs)}, nil
 }
 
-// guestCount is how many 32-bit libraries packing carries: each lib*.so right in the
-// 32-bit folder of each APK, as writeAPK finds them.
-func (p *plan) guestCount() int {
+// guestCount is how many 32-bit libraries packing carries: each library named lib*.so
+// right in the 32-bit folder of each APK, as writeAPK finds them.
+func (p *plan) guestCount() (int, error) {
 	dir := "lib/" + p.guestABI + "/"
 	n := 0
 	for _, a := range p.in.APKs {
 		for _, e := range a.Zip.File {
-			if strings.HasPrefix(e.Name, dir) && isLib(e.Name, dir) {
+			if !strings.HasPrefix(e.Name, dir) || !isLib(e.Name, dir) {
+				continue
+			}
+			elf, err := isELF(e)
+			if err != nil {
+				return 0, err
+			}
+			if elf {
 				n++
 			}
 		}
 	}
-	return n
+	return n, nil
 }
 
 // newPlan checks the app can be packed and decides where things go.
@@ -566,8 +577,22 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 	}
 	// Each 32-bit library: a proxy under its name, and itself under the guest prefix,
 	// copied as its bytes were.
+	libs := 0
 	for _, g := range guests {
 		lib := strings.TrimPrefix(g.Name, guestDir)
+		elf, err := isELF(g)
+		if err != nil {
+			return 0, err
+		}
+		// Data under a library's name, which is how an app has the installer unpack a file:
+		// the app opens it by that name, so it goes there as it is.
+		if !elf {
+			if err := w.Copy(g, hostDir+lib); err != nil {
+				return 0, err
+			}
+			continue
+		}
+		libs++
 		if err := w.Add(hostDir+lib, files.proxy, zipx.Deflate); err != nil {
 			return 0, err
 		}
@@ -610,7 +635,7 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 	if err := w.Close(); err != nil {
 		return 0, err
 	}
-	return len(guests), f.Close()
+	return libs, f.Close()
 }
 
 // isLib reports whether name is a library file right in dir: lib*.so, which is what the
@@ -618,6 +643,24 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 func isLib(name, dir string) bool {
 	base := strings.TrimPrefix(name, dir)
 	return !strings.Contains(base, "/") && strings.HasPrefix(base, "lib") && strings.HasSuffix(base, ".so")
+}
+
+// isELF reports whether a file under a library's name is a library at all, by its first
+// bytes.
+func isELF(f *zip.File) (bool, error) {
+	r, err := f.Open()
+	if err != nil {
+		return false, fmt.Errorf("reading %s: %w", f.Name, err)
+	}
+	defer r.Close()
+	var magic [4]byte
+	// A file shorter than that is none either.
+	if _, err := io.ReadFull(r, magic[:]); err == io.EOF || err == io.ErrUnexpectedEOF {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("reading %s: %w", f.Name, err)
+	}
+	return string(magic[:]) == "\x7fELF", nil
 }
 
 // signatureFile reports whether an entry is part of a JAR signature.

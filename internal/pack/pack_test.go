@@ -369,6 +369,39 @@ func TestPackBundle(t *testing.T) {
 	}
 }
 
+// TestDataNamedAsLibrary keeps a data file that an app names as a library, to have the
+// installer unpack it, where the app looks for it: no proxy takes its place.
+func TestDataNamedAsLibrary(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "data.apk")
+	data, short := []byte("\x1f\x8b a compressed archive"), []byte("no")
+	writeZip(t, p, []file{
+		{"AndroidManifest.xml", read(t, "../axml/testdata/sample-manifest.bin"), zipx.Deflate},
+		{"lib/armeabi-v7a/libmain.so", libMain, zipx.Store},
+		{"lib/armeabi-v7a/libbundle.so", data, zipx.Deflate},
+		{"lib/armeabi-v7a/libshort.so", short, zipx.Store},
+	})
+	o := options(t, p)
+	plan, err := Preview(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Pack(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	es := entries(t, res.Output)
+	if !bytes.Equal(content(t, es["lib/arm64-v8a/libbundle.so"]), data) || !bytes.Equal(content(t, es["lib/arm64-v8a/libshort.so"]), short) ||
+		es["lib/arm64-v8a/libarm32g-libbundle.so"] != nil || es["lib/arm64-v8a/libarm32g-libmain.so"] == nil {
+		t.Errorf("entries %v", es)
+	}
+	// Counted as what it is, before packing and after.
+	for _, changes := range [][]string{plan.Changes, res.Changes} {
+		if !strings.Contains(strings.Join(changes, "\n"), "to run 1 library of 32-bit code") {
+			t.Errorf("changes %q", changes)
+		}
+	}
+}
+
 // TestOutputFolder says what is wrong with the folder the packed app should go to.
 func TestOutputFolder(t *testing.T) {
 	dir := t.TempDir()
