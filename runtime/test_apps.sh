@@ -59,6 +59,15 @@ log_since "$t0" | grep -q "a32test.*started: " && [ "$frames" -ge 2 ] && code=0 
 result $code start "$(log_since "$t0" | grep -E "a32test|cannot" | tail -n 5)"
 echo "    $(log_since "$t0" | grep "a32test.*frames" | tail -n 1 | sed 's/.*a32test *: //')"
 
+# Newer Android tells at an old app's first start, in a window over it, that it was made for an older version: closed, as
+# it would take the touches.
+case "$($adb shell dumpsys window | grep mCurrentFocus)" in
+    *DeprecatedTargetSdk*)
+        $adb shell input keyevent KEYCODE_BACK
+        sleep 1
+        ;;
+esac
+
 # Touches: a tap and a swipe in the middle of the screen reach the guest's event loop (the runtime's trace lines of the
 # events it handed over) and the app goes on drawing.
 size=$($adb shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\)$/\1 \2/p' | tail -n 1)
