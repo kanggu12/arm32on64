@@ -88,7 +88,8 @@ $` + PasswordEnv + `). It never writes over an existing file.`,
 		Use:   "import FILE",
 		Short: "Make an exported key this computer's signing key",
 		Long: `import reads a key that export wrote and makes it this computer's signing key.
-The key it replaces is kept beside it, ending in .old.`,
+The key it replaces is kept beside it as signing-key.pem.old, and the ones after that
+as .old-2, .old-3 and so on.`,
 		Args: exactArgs(1, "the exported key file"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Asked once: a wrong password fails the import, nothing is lost.

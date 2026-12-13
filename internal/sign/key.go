@@ -8,6 +8,7 @@
 package sign
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/pbkdf2"
@@ -71,6 +72,9 @@ func LoadOrCreate(path string) (*Key, bool, error) {
 	if _, serr := os.Stat(path); serr == nil {
 		return nil, false, fmt.Errorf("the signing key %s cannot be read (%v): make it readable, or set %s to another key file", path, cause(err), KeyEnv)
 	}
+	if err := danglingLink(path); err != nil {
+		return nil, false, err
+	}
 	k, err := NewKey()
 	if err != nil {
 		return nil, false, err
@@ -84,6 +88,35 @@ func LoadOrCreate(path string) (*Key, bool, error) {
 		return LoadOrCreate(path)
 	}
 	return k, true, nil
+}
+
+// Exists reports whether there is a key file at path. One that should be there and is not,
+// behind a link, is an error.
+func Exists(path string) (bool, error) {
+	if err := danglingLink(path); err != nil {
+		return false, err
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("the signing key %s cannot be read (%v): make its folder readable, or set %s to another key file", path, cause(err), KeyEnv)
+	}
+	return true, nil
+}
+
+// danglingLink is the error for a key path that links to a file that is not there, as a key
+// kept on a drive that is not connected, and nil for any other path. The key is somewhere:
+// a new one in its place would not sign updates of the apps that one signed.
+func danglingLink(path string) error {
+	st, err := os.Lstat(path)
+	if err != nil || st.Mode()&os.ModeSymlink == 0 {
+		return nil
+	}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	to, _ := os.Readlink(path)
+	return fmt.Errorf("the signing key %s is a link to %s, which is not there: connect the drive it is on, or remove the link", path, to)
 }
 
 // cause is the reason inside a file error, such as "permission denied", without the
@@ -212,10 +245,57 @@ func (k *Key) save(path string) error {
 	}
 	// Written beside and renamed over, so a crash never leaves half a key.
 	tmp := path + ".new"
+	defer os.Remove(tmp)
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("writing the signing key: %w", err)
+		return fmt.Errorf("the signing key cannot be written in %s (%v): free some space there, or make that folder writable", filepath.Dir(path), cause(err))
 	}
 	return os.Rename(tmp, path)
+}
+
+// keepOld copies the key file at path beside it as path.old, or .old-2 and on when earlier
+// keys are kept there. The key stays in place meanwhile: at no moment is there none.
+func keepOld(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		// No key yet: nothing to keep.
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("the key in place, %s, cannot be read to keep a copy (%v): make it readable, or move it away", path, cause(err))
+	}
+	for n := 1; ; n++ {
+		old := path + ".old"
+		if n > 1 {
+			old = fmt.Sprintf("%s.old-%d", path, n)
+		}
+		// A new file only: each earlier key is the one way to update the apps it signed.
+		f, err := os.OpenFile(old, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			// The same key kept before needs no second copy.
+			if kept, err := os.ReadFile(old); err == nil && bytes.Equal(kept, data) {
+				return nil
+			}
+			continue
+		}
+		if err == nil {
+			_, err = f.Write(data)
+			// On disk before the key in place goes.
+			if serr := f.Sync(); err == nil {
+				err = serr
+			}
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			// Half a copy is none.
+			if err != nil {
+				os.Remove(old)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("the key in place cannot be kept as %s (%v): free some space there, or make that folder writable", old, cause(err))
+		}
+		return nil
+	}
 }
 
 // parsePEM reads a key and certificate written by pemBytes.
@@ -313,8 +393,8 @@ func (k *Key) Export(path, password string) error {
 	return file.Close()
 }
 
-// Import reads an exported key with its password and makes it the key at dest. An
-// existing key at dest is kept as dest + ".old", so nothing is lost by mistake.
+// Import reads an exported key with its password and makes it the key at dest. A key
+// already there is kept beside it (keepOld), and so is every one before it.
 func Import(src, password, dest string) (*Key, error) {
 	data, err := os.ReadFile(src)
 	if err != nil {
@@ -327,9 +407,17 @@ func Import(src, password, dest string) (*Key, error) {
 	if f.Version != 1 || f.KDF != "pbkdf2-sha256" || f.Iterations < 1 {
 		return nil, fmt.Errorf("%s was exported by a newer version of arm32on64", src)
 	}
+	// Ours takes about half a second. A made-up count would keep this computer busy for days.
+	if f.Iterations > 100*exportIterations {
+		return nil, fmt.Errorf("%s is damaged: export the key again", src)
+	}
 	aead, err := sealer(password, f.Salt, f.Iterations)
 	if err != nil {
 		return nil, err
+	}
+	// Checked first: opening with a nonce of another length is a crash, not an error.
+	if len(f.Nonce) != aead.NonceSize() {
+		return nil, fmt.Errorf("%s is damaged: export the key again", src)
 	}
 	plain, err := aead.Open(nil, f.Nonce, f.Data, []byte(exportFormat))
 	if err != nil {
@@ -339,11 +427,21 @@ func Import(src, password, dest string) (*Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The key in place is kept aside, not overwritten.
-	if _, err := os.Stat(dest); err == nil {
-		if err := os.Rename(dest, dest+".old"); err != nil {
-			return nil, fmt.Errorf("keeping the old key: %w", err)
+	// A key kept elsewhere through a link stays there.
+	if err := danglingLink(dest); err != nil {
+		return nil, err
+	}
+	if real, err := filepath.EvalSymlinks(dest); err == nil {
+		dest = real
+	}
+	// The same key again changes nothing.
+	if data, err := os.ReadFile(dest); err == nil {
+		if now, err := parsePEM(data); err == nil && now.Fingerprint() == k.Fingerprint() {
+			return now, nil
 		}
+	}
+	if err := keepOld(dest); err != nil {
+		return nil, err
 	}
 	if err := k.save(dest); err != nil {
 		return nil, err

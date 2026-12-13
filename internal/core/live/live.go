@@ -165,7 +165,11 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 		return core.PackPlan{}, err
 	}
 	// Loaded only when it is there: a plan changes nothing on the computer.
-	if _, err := os.Stat(p); err == nil {
+	there, err := sign.Exists(p)
+	if err != nil {
+		return core.PackPlan{}, err
+	}
+	if there {
 		if k, _, err = s.key(); err != nil {
 			return core.PackPlan{}, err
 		}
@@ -518,10 +522,10 @@ func (s *Service) KeyInfo(ctx context.Context) (core.KeyInfo, error) {
 		return core.KeyInfo{}, err
 	}
 	info := core.KeyInfo{Path: p}
-	st, err := os.Stat(p)
-	if errors.Is(err, os.ErrNotExist) {
-		return info, nil
+	if there, err := sign.Exists(p); err != nil || !there {
+		return info, err
 	}
+	st, err := os.Stat(p)
 	if err != nil {
 		return info, err
 	}
