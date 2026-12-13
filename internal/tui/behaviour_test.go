@@ -80,6 +80,43 @@ func TestLeavingWhileApplyingAsksNothing(t *testing.T) {
 	}
 }
 
+// quits reports whether a key ends the program.
+func quits(m model, k string) bool {
+	_, cmd := m.Update(snapshotKey(k))
+	if cmd == nil {
+		return false
+	}
+	_, ok := cmd().(tea.QuitMsg)
+	return ok
+}
+
+// TestQuittingAsksAboutChanges holds both keys that quit on an app's page
+// with a change not applied: they ask first, also from the help over it, and
+// quit at once where there is nothing to lose.
+func TestQuittingAsksAboutChanges(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "tab", "enter")
+	if !quits(m, "q") || !quits(m, "ctrl+c") {
+		t.Error("without a change q or ctrl+c does not quit")
+	}
+	m = press(m, "enter", "down", "down", "enter")
+	for _, ks := range [][]string{{"q"}, {"ctrl+c"}, {"?", "ctrl+c"}} {
+		asked := press(m, ks...)
+		if asked.dlg == nil || asked.dlg.title != "Quit without applying?" {
+			t.Fatalf("%v with a change: box %+v", ks, asked.dlg)
+		}
+		if !quits(asked, "enter") {
+			t.Errorf("%v: ⏎ does not quit", ks)
+		}
+		if back := press(asked, "esc"); len(back.ap.pending()) != 1 {
+			t.Errorf("%v: esc lost the change", ks)
+		}
+	}
+	// Left without applying, the page's changes hold nothing up any more.
+	if m = press(m, "esc", "enter"); !quits(m, "q") {
+		t.Error("q on the home screen asks about a page that was left")
+	}
+}
+
 // later presses a key and holds back what it starts: the model after the
 // key, and that work, to be settled when its answer is to come.
 func later(m model, k string) (model, tea.Cmd) {

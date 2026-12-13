@@ -479,11 +479,21 @@ func (m model) help() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// quit ends the program, asking first when a pack would be cut short. A
-// pack that is stopped is waited for: it deletes its files before it ends.
+// quit ends the program, asking first when a pack would be cut short or
+// changes on an app's page would be lost. A pack that is stopped is waited
+// for: it deletes its files before it ends.
 func (m model) quit() (tea.Model, tea.Cmd) {
 	r := m.wiz.run
 	if r == nil || r.ended {
+		// Those on their way to the device count too: quitting cuts them off.
+		open := m.screen == scrApp || (m.screen == scrHelp && m.helpFrom == scrApp)
+		if n := len(m.ap.pending()); open && n > 0 {
+			m.dlg = &dialog{
+				cat: catWarn, mark: "?", title: "Quit without applying?", text: []string{notApplied(n)}, yes: "Quit",
+				ok: func(m model) (model, tea.Cmd) { return m, tea.Quit },
+			}
+			return m, nil
+		}
 		return m, tea.Quit
 	}
 	leave := func(m model) (model, tea.Cmd) {

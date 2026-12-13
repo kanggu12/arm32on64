@@ -102,6 +102,7 @@ var scenes = []scene{
 	{name: "app-pending", keys: "tab enter enter down down enter right down enter up enter"},
 	{name: "app-applied", keys: "tab enter enter down down enter a"},
 	{name: "app-leave", keys: "tab enter enter down down enter esc"},
+	{name: "app-quit", keys: "tab enter enter down down enter q"},
 	{name: "app-set-error", keys: "tab enter enter down down enter a", setup: func(s *testService) {
 		s.Fail["Set"] = "the device refused the change: it is locked"
 	}},

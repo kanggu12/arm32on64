@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · Native code · packed with arm32on64 0.1.0      
+                                                                                
+  Settings  1 change to apply                                                   
+                                                                                
+  ▌ Frame rate                Frame pacing              CPU accuracy            
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ? Quit without applying?                                    │        
+        │                                                              │        
+        │    1 setting is changed here and not on the device.          │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Quit   esc  Cancel                                                         
