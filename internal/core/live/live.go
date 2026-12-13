@@ -315,6 +315,13 @@ func step(progress func(core.Step), name string, done, total int64) {
 	}
 }
 
+// stepBytes reports the progress of a copy, counted in bytes, when someone listens.
+func stepBytes(progress func(core.Step), name string, done, total int64) {
+	if progress != nil {
+		progress(core.Step{Name: name, Done: done, Total: total, Bytes: true})
+	}
+}
+
 // pushOBBs copies the app's expansion files to its folder, /sdcard/Android/obb/<package>/.
 // Android 11 and later keep that folder from the shell, so the file goes through the
 // app's bootstrap provider; older Android takes a plain copy.
@@ -335,7 +342,7 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 	for _, o := range in.OBBs {
 		total += o.Size
 	}
-	step(progress, name, 0, total)
+	stepBytes(progress, name, 0, total)
 	var done []string
 	for _, o := range in.OBBs {
 		local := o.Path
@@ -348,11 +355,11 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, inpu
 		}
 		// Each file's bytes as they go, on top of the files before it.
 		before := sent
-		if err := pushOBB(ctx, c, serial, pkg, local, o, func(n int64) { step(progress, name, before+n, total) }); err != nil {
+		if err := pushOBB(ctx, c, serial, pkg, local, o, func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
 			return done, err
 		}
 		sent += o.Size
-		step(progress, name, sent, total)
+		stepBytes(progress, name, sent, total)
 		// An unpacked copy goes at once: expansion files can be gigabytes each.
 		if local != o.Path {
 			os.Remove(local)

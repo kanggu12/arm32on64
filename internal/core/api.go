@@ -158,6 +158,7 @@ type Step struct {
 	Name  string `json:"name"`
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
+	Bytes bool   `json:"bytes,omitempty"` // Done and Total count bytes, worth showing as sizes; otherwise parts of the work
 }
 
 // Service is every action. A method returns an error whose text is one plain sentence a

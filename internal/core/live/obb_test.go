@@ -61,7 +61,7 @@ func TestOBBProgressInBytes(t *testing.T) {
 		t.Fatalf("steps %v", steps)
 	}
 	for i, st := range steps {
-		if st.Name != "Copying expansion files" || st.Total != size || (i > 0 && st.Done < steps[i-1].Done) {
+		if st.Name != "Copying expansion files" || !st.Bytes || st.Total != size || (i > 0 && st.Done < steps[i-1].Done) {
 			t.Fatalf("step %d of %v", i, steps)
 		}
 	}
