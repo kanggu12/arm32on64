@@ -195,7 +195,7 @@ func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 		}
 		p.app.Settings, p.settings = applied, shown
 	}
-	m.toast = &toast{cat: catNative, text: fmt.Sprintf("Applied %s to %s", plural(len(msg.s), "setting", "settings"), msg.from.app.Label)}
+	m.toast = &toast{cat: catNative, text: fmt.Sprintf("Applied %s, from the next start of %s", plural(len(msg.s), "setting", "settings"), msg.from.app.Label)}
 	m, cmd := m.reload()
 	return m, cmd
 }

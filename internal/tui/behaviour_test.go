@@ -54,7 +54,8 @@ func TestApplySetsOnlyWhatChanged(t *testing.T) {
 	if len(m.ap.pending()) != 0 {
 		t.Errorf("after Apply the page still has changes: %v", m.ap.pending())
 	}
-	if m.toast == nil || !strings.Contains(m.toast.text, "Applied 2 settings") {
+	// An app that runs now goes on as it is: its next start has them.
+	if m.toast == nil || m.toast.text != "Applied 2 settings, from the next start of Field Notes" {
 		t.Errorf("the status line after Apply: %+v", m.toast)
 	}
 }
