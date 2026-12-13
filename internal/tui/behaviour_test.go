@@ -115,6 +115,34 @@ func TestExportNeedsAFileName(t *testing.T) {
 	}
 }
 
+// TestNoKeyWorksOnAScreenNotDrawn holds a window too small to draw anything
+// in: keys, clicks and pasted text change nothing, only q and ctrl+c quit,
+// and what they ask about first is named.
+func TestNoKeyWorksOnAScreenNotDrawn(t *testing.T) {
+	m := press(start(newTestService(), 80, 24), "p")
+	m.width, m.height = 50, 12
+	for _, k := range []string{"enter", "down", "/", "esc", "type:/home/user", "?"} {
+		if n := press(m, k); n.screen != scrWizard || n.wiz.step != wFile || n.wiz.sel != m.wiz.sel || n.dlg != nil {
+			t.Errorf("%s works on a screen that is not drawn: step %d, row %d, box %+v", k, n.wiz.step, n.wiz.sel, n.dlg)
+		}
+	}
+	if next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 10, Y: 9}); next.(model).wiz.sel != m.wiz.sel {
+		t.Error("a click works on a screen that is not drawn")
+	}
+	if !quits(m, "q") || !quits(m, "ctrl+c") {
+		t.Error("q or ctrl+c does not quit")
+	}
+	// Over a pack, quitting waits for its question.
+	s := newTestService()
+	s.holdAfter = 25
+	m = press(start(s, 80, 24), strings.Fields(toPacked)...)
+	m.width, m.height = 50, 12
+	m = press(m, "q", "enter")
+	if page := ansi.Strip(m.render()); m.dlg == nil || m.quitting || !strings.Contains(page, "Stop packing and quit?") {
+		t.Errorf("q over a pack: box %+v, quitting %v:\n%s", m.dlg, m.quitting, page)
+	}
+}
+
 // TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
 // the device: it asks about the changes made since, not about those on
 // their way.

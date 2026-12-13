@@ -32,7 +32,7 @@ func (m model) View() tea.View {
 // render is the screen as text, every line exactly the width, as many
 // lines as the height.
 func (m model) render() string {
-	if m.width < minWidth || m.height < minHeight {
+	if m.tooSmall() {
 		return marks(m.small())
 	}
 	var body string
@@ -58,11 +58,18 @@ func (m model) render() string {
 	return marks(body)
 }
 
+// tooSmall reports whether the window has no room for any screen.
+func (m model) tooSmall() bool { return m.width < minWidth || m.height < minHeight }
+
 // small is what a screen too small to lay out shows: the mark and the
 // least size, in the middle.
 func (m model) small() string {
 	t := m.th
 	lines := []string{fg(t.muted).Render("Make the window larger"), fg(t.faint).Render(words("at least 60 × 18"))}
+	if m.dlg != nil && m.width >= 24 {
+		// Something waits for an answer where nobody sees it.
+		lines = append(lines, "", bold(t.ink).Render(trunc(clean(m.dlg.title), m.width-2)))
+	}
 	if m.height >= 8 && m.width >= 24 {
 		lines = append(append(t.logo(), ""), lines...)
 	}

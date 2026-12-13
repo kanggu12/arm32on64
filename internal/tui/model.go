@@ -347,6 +347,9 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case openedMsg:
 		return m.gotOpened(msg), nil
 	case tea.PasteMsg:
+		if m.tooSmall() || m.quitting {
+			return m, nil
+		}
 		// Pasted text goes to the field that has the cursor. On the file page
 		// it is a path, also when a file is dropped on the terminal: the box
 		// for one opens with it.
@@ -469,6 +472,16 @@ func keyName(k tea.KeyPressMsg) string { return strings.ToLower(k.String()) }
 // screen's own keys.
 func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.quitting {
+		return m, nil
+	}
+	if m.tooSmall() {
+		// No screen is drawn for a key to work on, so none does but the ones
+		// that quit. What they ask first is named there, and asked once
+		// there is room.
+		if key := keyName(k); key == "ctrl+c" || (key == "q" && m.dlg == nil) {
+			m.dlg = nil
+			return m.quit()
+		}
 		return m, nil
 	}
 	if m.dlg != nil {
