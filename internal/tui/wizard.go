@@ -400,7 +400,7 @@ func (m model) startRun() (model, tea.Cmd) {
 		res, err := svc.Install(ctx, r.serial, opts, r.record)
 		return runDoneMsg{run: r, res: res, err: err}
 	}
-	w.run, w.step, w.runErr, w.action = r, wPacking, nil, 0
+	w.run, w.step, w.res, w.runErr, w.action = r, wPacking, core.InstallResult{}, nil, 0
 	if m.still {
 		// A snapshot: the work runs inside the command, and a service that
 		// stops it part way leaves the frame under way.
@@ -434,8 +434,9 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	r.ended = true
 	r.cancel()
 	m.wiz.step, m.wiz.res, m.wiz.runErr, m.wiz.action = wDone, msg.then.res, msg.then.err, 0
-	if msg.then.err == nil && r.serial != "" {
-		// The device has a new app: the home screen reads it again.
+	if r.serial != "" {
+		// Read the device again, however it ended: what failed or was
+		// stopped after the install leaves the app there too.
 		return m.reload()
 	}
 	return m, nil
@@ -483,12 +484,8 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.help()
 	case "esc":
 		if r := w.run; r != nil && !r.ended {
-			title := "Stop packing?"
-			if m.asIs() {
-				title = "Stop installing?"
-			}
-			m.dlg = &dialog{cat: catWarn, mark: "?", title: title,
-				text: []string{"Nothing is installed; the files made so far are left out."}, yes: "Stop",
+			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Stop " + m.doing() + "?",
+				text: []string{m.stopWords()}, yes: "Stop",
 				ok: func(m model) (model, tea.Cmd) { r.cancel(); m.dlg = nil; return m, nil }}
 			return m, nil
 		}
@@ -641,17 +638,17 @@ func (m model) pathBox() *dialog {
 		}}
 }
 
-// selectInstalled selects the app this wizard installed, on its device: what
-// people come back to the home screen for. Another one's done, or a file
-// installed as it is, leaves the selection.
+// selectInstalled selects the app this wizard packed, on the device it was
+// for, where that device has it: what people come back to the home screen
+// for. A file installed as it is is not listed and leaves the selection.
 func (m model) selectInstalled() model {
 	w := m.wiz
-	if w.step != wDone || w.runErr != nil || w.run == nil {
+	if w.step != wDone || w.run == nil {
 		return m
 	}
 	for i, d := range m.devices {
 		for j, a := range m.apps[d.Serial] {
-			if d.Serial == w.run.serial && a.Package == w.res.Pack.Info.Package {
+			if d.Serial == w.run.serial && a.Package == w.info.Package {
 				m.dev, m.app, m.focus = i, j, 1
 			}
 		}
@@ -1402,7 +1399,7 @@ func (m model) donePage(w int) ([]string, []hit) {
 	var lines []string
 	switch {
 	case errors.Is(wz.runErr, context.Canceled):
-		lines = append(lines, bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render("Nothing was installed."))
+		lines = append(lines, bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render(fit(m.stoppedWords(), w)))
 	case wz.runErr != nil:
 		lines = append(lines, bold(t.cat[catFail]).Render("✗ "+m.failed()))
 		for _, l := range wrap(sentence(wz.runErr), w) {
@@ -1456,17 +1453,63 @@ func (m model) donePage(w int) ([]string, []hit) {
 	return lines, hits
 }
 
+// doing is the work under way, in a word: packing, which an install ends
+// with, or installing a file as it is.
+func (m model) doing() string {
+	if m.asIs() {
+		return "installing"
+	}
+	return "packing"
+}
+
+// lastStep is the last step the work reported, or none.
+func (m model) lastStep() core.Step {
+	if r := m.wiz.run; r != nil && len(r.steps) > 0 {
+		return r.steps[len(r.steps)-1]
+	}
+	return core.Step{}
+}
+
+// onDevice reports whether the app itself is on the device already: it goes
+// there before its expansion files, and the result names the device then.
+func (m model) onDevice() bool {
+	return m.lastStep().Name == "Copying expansion files" || m.wiz.res.Serial != ""
+}
+
+// stopWords say what stopping the work now leaves behind.
+func (m model) stopWords() string {
+	switch {
+	case m.onDevice():
+		return "The app stays, without all its expansion files."
+	case m.asIs():
+		return "Nothing is installed."
+	case m.wiz.run.serial == "":
+		return "The files made so far are deleted."
+	}
+	return "Nothing is installed, and the files made so far are deleted."
+}
+
+// stoppedWords say what the work that was stopped left behind.
+func (m model) stoppedWords() string {
+	switch {
+	case m.onDevice():
+		return partlyInstalled + "."
+	case m.wiz.run.serial == "":
+		return "Nothing was packed."
+	}
+	return "Nothing was installed."
+}
+
+// partlyInstalled is what an install cut short while the expansion files
+// are copied leaves.
+const partlyInstalled = "Installed, without all its expansion files"
+
 // failed says which part of the work failed, by the step it had reached.
 func (m model) failed() string {
-	last := ""
-	if r := m.wiz.run; r != nil && len(r.steps) > 0 {
-		last = r.steps[len(r.steps)-1].Name
-	}
 	switch {
-	case last == "Copying expansion files":
-		// The app itself went on before its expansion files.
-		return "Installed, but without all its expansion files"
-	case last == "Installing" || m.asIs():
+	case m.onDevice():
+		return partlyInstalled
+	case m.lastStep().Name == "Installing" || m.asIs():
 		return "Installing failed"
 	}
 	return "Packing failed"

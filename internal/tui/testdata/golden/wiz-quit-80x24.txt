@@ -10,8 +10,8 @@
         │                                                              │        
         │  ? Stop packing and quit?                                    │        
         │                                                              │        
-        │    The app is not packed yet; the files made so far are      │        
-        │    left out.                                                 │        
+        │    Nothing is installed, and the files made so far are       │        
+        │    deleted.                                                  │        
         │                                                              │        
         └──────────────────────────────────────────────────────────────┘        
                                                                                 

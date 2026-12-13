@@ -238,6 +238,81 @@ func TestNoKeyActsOnWhatIsNotShown(t *testing.T) {
 	}
 }
 
+// cutShort is a service whose installs end while the expansion files are
+// copied, the app itself on the device, as the real one answers then.
+type cutShort struct {
+	*testService
+	err error
+}
+
+// Install installs the app and answers the error in the end.
+func (c cutShort) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	res, err := c.testService.Install(ctx, serial, opts, progress)
+	if err != nil {
+		return res, err
+	}
+	return res, c.err
+}
+
+// TestAnInstallCutShortLeavesTheApp holds what is said of an install stopped
+// or failed while its expansion files are copied: the app is installed, the
+// home screen has read the device again, and going back lands on the app.
+func TestAnInstallCutShortLeavesTheApp(t *testing.T) {
+	// Pixel Farm, a bundle with an expansion file.
+	bundle := []string{"p", "down", "enter", "enter", "enter", "p"}
+	for _, err := range []error{context.Canceled, errors.New("the device's storage is full")} {
+		s := newTestService()
+		m := press(start(cutShort{s, err}, 80, 24), bundle...)
+		page := ansi.Strip(m.render())
+		if !strings.Contains(page, "Installed, without all its expansion files") || strings.Contains(page, "Nothing") {
+			t.Errorf("%v:\n%s", err, page)
+		}
+		m = press(m, "esc")
+		if apps := m.appsOn(); m.focus != 1 || m.app >= len(apps) || apps[m.app].Package != m.wiz.info.Package {
+			t.Errorf("%v: back home on table %d, app %d of %+v", err, m.focus, m.app, apps)
+		}
+	}
+	// A pack into a file that is stopped has nothing to do with a device.
+	s := newTestService()
+	s.devices = []core.Device{}
+	s.Fail["Pack"] = "stopped"
+	m := press(start(s, 80, 24), strings.Fields(toSettings)...)
+	m = press(m, "p")
+	m.wiz.runErr = context.Canceled
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Nothing was packed.") {
+		t.Errorf("a pack into a file, stopped:\n%s", page)
+	}
+}
+
+// TestTheStopBoxSaysWhatStays holds the questions before a stop and before
+// quitting to the work and the step it is at: nothing installed before the
+// install, the app and not all its files after it.
+func TestTheStopBoxSaysWhatStays(t *testing.T) {
+	for _, c := range []struct {
+		keys string
+		hold int
+		want []string
+	}{
+		{"p down enter enter enter p", 25, []string{"Stop packing", "Nothing is installed, and the files made so far are"}},
+		{"p down enter enter enter p", 50, []string{"Stop packing", "The app stays, without all its expansion files."}},
+		{"p enter enter down down enter p", 25, []string{"Stop packing", "The files made so far are deleted."}},
+		// Star Atlas has 64-bit code: installed as it is.
+		{"p down down enter enter enter", 5, []string{"Stop installing", "Nothing is installed."}},
+	} {
+		for _, leave := range []string{"esc", "q"} {
+			s := newTestService()
+			s.holdAfter = c.hold
+			m := press(start(s, 80, 24), append(strings.Fields(c.keys), leave)...)
+			page := ansi.Strip(m.render())
+			for _, want := range c.want {
+				if m.dlg == nil || !strings.Contains(page, want) {
+					t.Errorf("%s after %d reports, then %s: no %q:\n%s", c.keys, c.hold, leave, want, page)
+				}
+			}
+		}
+	}
+}
+
 // TestAnInstallShowsOnTheHomeScreen holds that after an install the home
 // screen lists the new app on its device.
 func TestAnInstallShowsOnTheHomeScreen(t *testing.T) {
@@ -323,7 +398,7 @@ func TestFailuresNameTheirPart(t *testing.T) {
 	for _, c := range []struct{ step, want string }{
 		{"Signing", "Packing failed"},
 		{"Installing", "Installing failed"},
-		{"Copying expansion files", "Installed, but without all its expansion files"},
+		{"Copying expansion files", "Installed, without all its expansion files"},
 	} {
 		m := model{wiz: wizard{step: wDone, info: core.ApkInfo{ABIs: []string{"armeabi-v7a"}}, run: &runState{steps: []core.Step{{Name: c.step}}}}}
 		if got := m.failed(); got != c.want {

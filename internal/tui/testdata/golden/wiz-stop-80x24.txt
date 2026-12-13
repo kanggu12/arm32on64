@@ -10,8 +10,8 @@
         │                                                              │        
         │  ? Stop packing?                                             │        
         │                                                              │        
-        │    Nothing is installed; the files made so far are left      │        
-        │    out.                                                      │        
+        │    Nothing is installed, and the files made so far are       │        
+        │    deleted.                                                  │        
         │                                                              │        
         └──────────────────────────────────────────────────────────────┘        
                                                                                 

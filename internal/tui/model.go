@@ -404,8 +404,8 @@ func (m model) help() (tea.Model, tea.Cmd) {
 func (m model) quit() (tea.Model, tea.Cmd) {
 	if r := m.wiz.run; r != nil && !r.ended {
 		m.dlg = &dialog{
-			cat: catWarn, mark: "?", title: "Stop packing and quit?",
-			text: []string{"The app is not packed yet; the files made so far are left out."},
+			cat: catWarn, mark: "?", title: "Stop " + m.doing() + " and quit?",
+			text: []string{m.stopWords()},
 			yes:  "Stop and quit",
 			ok: func(m model) (model, tea.Cmd) {
 				r.cancel()
