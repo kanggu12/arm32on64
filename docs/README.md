@@ -1,0 +1,30 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img alt="arm32on64" src="assets/logo-light.svg" width="360">
+  </picture>
+</p>
+
+# Guides
+
+New here? The [Quick start](../README.md#quick-start) installs the command, finds the phone and packs a first app.
+
+## Using it
+
+| Guide | For |
+|:---|:---|
+| [Setup](setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
+| [Commands](commands.md) | every command and flag, the interface's keys, JSON output and exit codes |
+| [Settings](settings.md) | frame rate and pacing, CPU accuracy, the overlay, logs, and which value wins |
+| [Compatibility](compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered |
+| [Troubleshooting](troubleshooting.md) | a phone that is not listed, an app that is not packed, not installed, or does not run well |
+
+## Understanding it
+
+| Guide | For |
+|:---|:---|
+| [How it works](how-it-works.md) | what packing changes in an app, how the runtime runs its code, how frames are paced |
+| [Internals](internals.md) | the packages and source files, the tests, how a release is built |
+| [Contributing](../.github/CONTRIBUTING.md) | building it, running the tests, what a change needs |
+| [Changelog](../CHANGELOG.md) | what changed in each release |
+| [Third-party notices](THIRD_PARTY_NOTICES.md) | the license of everything arm32on64 is built from |

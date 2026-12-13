@@ -1,0 +1,98 @@
+# Settings
+
+Each packed app has its own settings. `--set KEY=VALUE` writes them in while packing, `arm32on64 set` changes them on
+the phone, and the interface offers the same ones.
+
+| Setting | Values | Default | What it does |
+|:---|:---|:---:|:---|
+| [`framerate`](#frame-rate) | `auto`, a rate, `0` | `auto` | the rate frames are paced to |
+| [`pacing`](#frame-rate) | `on`, `off` | `on` | holds each frame for a whole number of refreshes |
+| [`unityfps`](#unity-games) | `off`, `auto`, a rate | `off` | raises a Unity game's own frame cap |
+| [`accuracy`](#cpu-accuracy) | `fast`, `exact` | `fast` | `exact` turns off the shortcuts in the CPU |
+| [`hud`](#the-overlay) | `on`, `off` | `off` | draws the frame rate, frame times and CPU use over the app |
+| [`stats`](#logs) | `on`, `off` | `off` | logs performance every five seconds |
+| [`trace`](#logs) | `on`, `off` | `off` | logs signals and library loads |
+| [`raisetarget`](#target-sdk) | `on`, `off` | `on` | raises a target SDK that new Android refuses; only while packing |
+
+A rate is a whole number of frames a second, from 1 to 1000.
+
+## Frame rate
+
+`framerate` is the rate an app is meant to run at. The app's window asks the display for that rate (Android 11 and
+later), and when the display refreshes several times per frame all the same, `pacing` holds every frame for the same
+number of refreshes: a 60 fps app on a 120 Hz display shows each frame for exactly two.
+
+- `auto` is 60, or the display's own rate in a [Unity game](#unity-games) with `unityfps=auto`.
+- A rate such as `30` or `120` sets it. It paces the frames an app makes and does not make it draw more of them: an
+  app that limits itself to 30 stays there.
+- `0`, or `off`, leaves the app's own pace alone.
+
+```sh
+arm32on64 set com.example.game framerate=120
+```
+
+## Unity games
+
+A Unity game sets a cap of its own, often 30 or 60 frames a second. `unityfps` raises it in games built with IL2CPP,
+and puts it back whenever the game sets its own again. Games built with Mono keep their cap; `arm32on64 inspect` says
+which one a game is.
+
+- `auto` goes by `framerate`: to its rate, or with both on `auto`, to the display's, up to 144.
+- A rate such as `60` sets the cap to it.
+- `off` leaves the game's cap alone.
+
+With both on `auto`, the rate steps down through 144, 120, 90, 72 and 60 when the game does not keep up or the phone
+reports that it is hot, and starts from the top again at the game's next start.
+
+```sh
+arm32on64 set com.example.game unityfps=auto
+```
+
+## CPU accuracy
+
+`fast` takes four shortcuts: the app's memory is read and written directly, NEON maths runs with the arm64 default
+floating-point mode, atomic instructions take no lock, and the floating-point exception flags, which few programs
+read, are not kept. `exact` does all four as a 32-bit CPU would, and is slower. It is the first thing to try when an
+app computes something wrong or crashes in its own code.
+
+## The overlay
+
+`hud=on` draws a small box at the top left of the app: the frame rate and the mean frame time, the frame times of the
+last two seconds as a graph, where a frame that took more than half again its share is amber, and the CPU use of the
+app's process. It keeps clear of the status bar and a camera cut-out. It is drawn in OpenGL ES 2 and 3.
+
+## Logs
+
+The runtime keeps the logs of an app's last three runs, at most 4 MB each, in
+`/sdcard/Android/data/PACKAGE/files/arm32on64/`, and [`arm32on64 report`](commands.md#on-the-phone) collects them.
+
+- `stats=on` adds numbers every five seconds: frame times, CPU use by thread, memory, system calls, sound. When no
+  frame has come for eight seconds, or thirty before the first one, it also writes down where every thread stands.
+- `trace=on` adds signals and library loads, and the same record of the threads.
+
+## Target SDK
+
+An app says which Android version it was written for, its target SDK. Android 14 refuses to install an app that
+targets below 23, and Android 15 can refuse one below 24. Packing raises such a target to 24 and
+[makes up for what that changes](how-it-works.md#what-packing-changes). `raisetarget=off` keeps the app's own, for a
+phone that installs it. It is the one setting `arm32on64 set` does not take: pack the app again to change it.
+
+## Which value wins
+
+Each setting is read once, when the app starts, from the first of these that has it:
+
+1. the property `debug.arm32on64.PACKAGE.KEY`, for one app
+2. the property `debug.arm32on64.KEY`, for every packed app on the phone
+3. the value `arm32on64 set` saved in the app's data
+4. the value packed into the app
+5. the default
+
+Properties are for a quick try over adb. They are gone once the phone restarts, and an empty value removes one:
+
+```sh
+adb shell setprop debug.arm32on64.hud on
+adb shell setprop debug.arm32on64.hud ''
+```
+
+`arm32on64 set` clears an app's own property as it saves a value, and says so when a property for every app is in the
+way. `arm32on64 list` shows what each app runs with, and `list --json` where each value comes from.

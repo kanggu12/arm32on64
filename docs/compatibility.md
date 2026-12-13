@@ -1,0 +1,91 @@
+# Compatibility
+
+What arm32on64 is for is one kind of app on one kind of phone: an app whose native code is 32-bit ARM only, on a phone
+that runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say which kind yours are.
+
+- [Phones](#phones)
+- [Apps](#apps)
+- [Engines](#engines)
+- [System libraries](#system-libraries)
+- [Not covered yet](#not-covered-yet)
+- [Signatures](#signatures)
+- [What the tests run](#what-the-tests-run)
+
+## Phones
+
+| Phone | Packed apps |
+|:---|:---|
+| 64-bit only (`32-BIT no` in `devices`) | run through the runtime |
+| 64-bit that also runs 32-bit code, Android 7 and later | run their own libraries, without the runtime |
+| 64-bit that also runs 32-bit code, Android 5 and 6 | run through the runtime, as these versions pick the 64-bit code |
+| 32-bit | run their own libraries |
+
+Tablets count as phones here. Phones with 16 KB memory pages are covered.
+
+## Apps
+
+| App | What to do |
+|:---|:---|
+| only `lib/armeabi-v7a` or `lib/armeabi` | pack it; with both folders, the ARMv7 one is used |
+| `lib/arm64-v8a` too | it runs on new phones already: `install --as-is` |
+| no native code | the same: `install --as-is` |
+| only x86 code | there is no ARM code to run |
+| starts in a native function of its own naming (`android.app.func_name`) | packing refuses it; a `NativeActivity` that starts the usual way is fine |
+
+Java code is the phone's own business: an app written for an old Android meets the same changes in it as any other old
+app does, packed or not.
+
+## Engines
+
+`inspect` names the engine an app was made with, from its libraries:
+
+| `engine` | What it is |
+|:---|:---|
+| `unity-il2cpp` | Unity, its scripts compiled to native code |
+| `unity-mono` | Unity with the Mono runtime |
+| `unreal` | Unreal Engine 4 and later |
+| `cocos2d` | Cocos2d-x and Cocos Creator |
+| `native` | other native code |
+
+The runtime works below the engine, at the system libraries an app calls, so an app made with none of these is packed
+in the same way. The engine matters for one setting: [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`.
+
+## System libraries
+
+These are what the 32-bit side offers an app:
+
+| Library | Where its calls go |
+|:---|:---|
+| `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `libz`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0 |
+| `libEGL` | the phone's, with [frame pacing](settings.md#frame-rate) |
+| `libGLESv2`, `libGLESv3` | the phone's OpenGL ES 2.0 to 3.2, extensions included |
+| `libandroid` | the phone's assets, input, sensors, loopers, configuration and windows |
+| `libOpenSLES` | the phone's sound output |
+| JNI | Java on the phone's ART, in both directions |
+
+## Not covered yet
+
+When an app asks for one of these, the load or the call fails, and the runtime's log names it:
+
+- `libGLESv1_CM` (OpenGL ES 1), `libvulkan`
+- `libjnigraphics` (Android bitmaps in native code), and drawing into a window's buffer without OpenGL
+  (`ANativeWindow_lock`)
+- `libaaudio`, `libmediandk`, `libcamera2ndk`, and recording through OpenSL ES
+- C library functions that came after Android 6.0
+- starting other programs from native code (`fork`, `exec`)
+
+If an app you pack needs one, its [report](commands.md#on-the-phone) in an
+[issue](https://github.com/kanggu12/arm32on64/issues) says what to add next.
+
+## Signatures
+
+A packed app is signed with [your key](setup.md#the-signing-key) instead of its publisher's. Sign-in, purchases, maps
+and other services that identify an app by its publisher's signature do not recognize the packed one, and an app that
+checks its own signature refuses to run. arm32on64 changes nothing about either.
+
+## What the tests run
+
+The end-to-end test packs the repository's own test apps, installs them on an Android 11 emulator and runs them: a
+Java app with a JNI library for ARMv7 and for ARMv6, the same app as a bundle with an expansion file, and a native app
+that draws with OpenGL ES. Reports from phones are welcome, the ones that work and the ones that do not: the phone,
+its Android version and the kind of app.

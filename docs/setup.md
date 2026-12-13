@@ -1,0 +1,148 @@
+# Setting up arm32on64
+
+1. [Requirements](#requirements)
+2. [Install](#install)
+3. [adb](#adb)
+4. [Connect a phone](#connect-a-phone)
+5. [The signing key](#the-signing-key)
+6. [Environment variables](#environment-variables)
+7. [Upgrade and uninstall](#upgrade-and-uninstall)
+
+## Requirements
+
+| For | It needs |
+|:---|:---|
+| Computer | Linux, macOS or Windows, on x64 or arm64 |
+| adb | 1.0.39 or later, for everything that talks to a phone; `inspect` and `pack` work without it |
+| Phone | 64-bit ARM with Android 5.0 or later ([which phones gain what](compatibility.md#phones)) |
+| Interface | a terminal of at least 60 by 18 cells |
+| Install script | `curl` and `tar`; on Windows, PowerShell 5.1 or later |
+
+The executable is one file with the runtime in it. It needs neither Java nor the Android SDK.
+
+## Install
+
+The [Quick start](../README.md#quick-start) has the command for each system. The installer downloads the release's
+archive for your system and machine, checks it against the release's SHA-256 sums and puts the executable in
+`~/.local/bin`, or on Windows in `%LOCALAPPDATA%\Programs\arm32on64`, which it adds to your `PATH`: open a new
+terminal after it.
+
+These variables change what it does, set on `sh` (`curl -fsSL URL | ARM32ON64_BIN_DIR=~/bin sh`) or in PowerShell
+before the command (`$env:ARM32ON64_BIN_DIR = 'D:\tools'`):
+
+| Variable | Default | Effect |
+|:---|:---|:---|
+| `ARM32ON64_VERSION` | the script's release | install another release |
+| `ARM32ON64_BIN_DIR` | `~/.local/bin`, `%LOCALAPPDATA%\Programs\arm32on64` | where the executable goes |
+| `ARM32ON64_BASE_URL` | GitHub releases | download from a mirror, which holds the files under `vX.Y.Z/` |
+
+### The release's files
+
+To install by hand, take the archive for your system from the
+[releases page](https://github.com/kanggu12/arm32on64/releases), unpack it and put the executable on your `PATH`.
+`x64` is what `uname -m` calls `x86_64`.
+
+| File | What it is |
+|:---|:---|
+| `arm32on64-0.1.0-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | Linux |
+| `arm32on64-0.1.0-macos-arm64.tar.gz`, `-macos-x64.tar.gz` | macOS on Apple silicon, and on Intel |
+| `arm32on64-0.1.0-windows-x64.zip`, `-windows-arm64.zip` | Windows |
+| `arm32on64-0.1.0-linux-installer.sh`, `-macos-installer.sh`, `-windows-installer.ps1` | the installers; the Linux and macOS ones are the same script |
+| `arm32on64-0.1.0-checksums.txt` | the SHA-256 of every file above |
+
+Each archive holds a folder with the executable, the README, the changelog and the licenses. A release is built by
+GitHub Actions, which signs a record of where each file came from:
+
+```sh
+gh attestation verify arm32on64-0.1.0-linux-x64.tar.gz --repo kanggu12/arm32on64
+```
+
+### From source
+
+[CONTRIBUTING.md](../.github/CONTRIBUTING.md#build-and-try-it) has the commands: Docker builds the runtime, Go the
+executable.
+
+## adb
+
+`adb` is Android's own tool for talking to a phone, part of the SDK's platform tools. Without it, `arm32on64 devices`
+prints the command for your system:
+
+| System | Command |
+|:---|:---|
+| Debian, Ubuntu | `sudo apt install adb` |
+| Fedora | `sudo dnf install android-tools` |
+| macOS | `brew install --cask android-platform-tools` |
+| Windows | `winget install Google.PlatformTools` |
+
+Google also has it [as a download](https://developer.android.com/tools/releases/platform-tools). arm32on64 takes the
+first adb it finds: the one `ARM32ON64_ADB` names, the one on `PATH`, then the SDK of `ANDROID_HOME` or
+`ANDROID_SDK_ROOT`, and then where Android Studio and winget put it.
+
+## Connect a phone
+
+1. Turn on the developer options: in the phone's Settings, under About phone, tap **Build number** seven times.
+2. In the developer options, turn on **USB debugging**.
+3. Plug the phone in, and allow this computer in the prompt the phone shows.
+4. `arm32on64 devices` lists it:
+
+```
+SERIAL       STATE   MODEL             ANDROID      32-BIT  PACKS FOR  ABIS
+R5CX10ABCDE  device  Example Phone X9  17 (SDK 37)  no      arm64-v8a  arm64-v8a
+```
+
+`no` under 32-BIT is a phone that runs 64-bit code only.
+
+Without a cable, on Android 11 and later: turn on **Wireless debugging** in the developer options, choose
+**Pair device with pairing code**, and give adb the address and the code it shows, then the address of the wireless
+debugging page itself:
+
+```sh
+adb pair 192.0.2.10:37123
+adb connect 192.0.2.10:41235
+```
+
+With several devices connected, commands take one with `-s SERIAL` or from `ANDROID_SERIAL`.
+
+## The signing key
+
+Android installs only signed apps, and updates an app only with one signed by the same key. The first `pack` or
+`install` makes a key for you, RSA 3072 with a self-signed certificate, and every app packed on this computer is signed
+with it:
+
+| System | Kept at |
+|:---|:---|
+| Linux | `~/.config/arm32on64/signing-key.pem` |
+| macOS | `~/Library/Application Support/arm32on64/signing-key.pem` |
+| Windows | `%AppData%\arm32on64\signing-key.pem` |
+
+`arm32on64 key show` prints its fingerprint. An app packed with another key does not update the one on the phone, so
+take the key along to a new computer:
+
+```sh
+arm32on64 key export arm32on64.key     # on the old one; asks for a password
+arm32on64 key import arm32on64.key     # on the new one
+```
+
+The exported file is encrypted with the password. The [commands](commands.md#the-signing-key) have the details.
+
+## Environment variables
+
+| Variable | Effect |
+|:---|:---|
+| `ARM32ON64_ADB` | the adb to run |
+| `ARM32ON64_KEY` | the signing key's file, instead of the one above |
+| `ARM32ON64_KEY_PASSWORD` | the password for `key export` and `key import` |
+| `ANDROID_SERIAL` | the device to use when `-s` does not say |
+| `ANDROID_HOME`, `ANDROID_SDK_ROOT` | where to look for adb when it is not on `PATH` |
+| `NO_COLOR` | any value: the interface without colors |
+
+adb reads its own, such as `ANDROID_ADB_SERVER_PORT`, as usual.
+
+## Upgrade and uninstall
+
+Running a newer release's installer replaces the executable. The signing key and the apps on the phone stay as they
+are; packing an app again gives it the new runtime, and installs over the old one with its data kept.
+
+To remove arm32on64, delete the executable (`~/.local/bin/arm32on64`, or the `arm32on64` folder under
+`%LOCALAPPDATA%\Programs`) and the folder of the signing key. Packed apps go on working without it, and are
+uninstalled on the phone like any other app.
