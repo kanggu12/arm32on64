@@ -399,6 +399,15 @@ std::uint64_t gl_special_glGetBufferPointerv(Thread& t) {
 
 std::uint64_t gl_special_glGetBufferPointervOES(Thread& t) { return gl_special_glGetBufferPointerv(t); }
 
+// Qualcomm's of the same, which takes no pname.
+std::uint64_t gl_special_glExtGetBufferPointervQCOM(Thread& t) {
+    Words w{t};
+    auto it = find_mapping(static_cast<GLenum>(w.u32()));
+    gaddr out = w.u32();
+    if (out) *gmem().ptr<std::uint32_t>(out) = it == t_maps.active.end() ? 0 : it->block.at;
+    return 0;
+}
+
 std::uint64_t gl_special_glGetPointerv(Thread& t) {
     ARM32_FN(void (*)(GLenum, void**), glGetPointerv);
     Words w{t};
@@ -427,17 +436,47 @@ std::uint64_t gl_special_glGetVertexAttribPointerv(Thread& t) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Arrays of string pointers.
+// Arrays of pointers: the guest's are half as wide as the host's.
 
 namespace {
-std::vector<const GLchar*> string_array(gaddr array, GLsizei count) {
-    std::vector<const GLchar*> v(static_cast<std::size_t>(count > 0 ? count : 0));
+template <class T>
+std::vector<const T*> pointer_array(gaddr array, GLsizei count) {
+    std::vector<const T*> v(static_cast<std::size_t>(count > 0 ? count : 0));
     for (std::size_t i = 0; i < v.size(); ++i) {
-        v[i] = static_cast<const GLchar*>(gl_ptr(*gmem().ptr<std::uint32_t>(array + static_cast<gaddr>(i * 4))));
+        v[i] = static_cast<const T*>(gl_ptr(*gmem().ptr<std::uint32_t>(array + static_cast<gaddr>(i * 4))));
     }
     return v;
 }
+std::vector<const GLchar*> string_array(gaddr array, GLsizei count) { return pointer_array<GLchar>(array, count); }
 }  // namespace
+
+// Where each draw's indices are: an offset into the element buffer, or the guest's memory when none is bound.
+std::uint64_t gl_special_glMultiDrawElementsEXT(Thread& t) {
+    ARM32_FN(void (*)(GLenum, const GLsizei*, GLenum, const void* const*, GLsizei), glMultiDrawElementsEXT);
+    if (!fn) return gl_missing("glMultiDrawElementsEXT");
+    Words w{t};
+    auto mode = static_cast<GLenum>(w.u32());
+    auto counts = static_cast<const GLsizei*>(gl_ptr(w.u32()));
+    auto type = static_cast<GLenum>(w.u32());
+    gaddr indices = w.u32();
+    auto draws = static_cast<GLsizei>(w.u32());
+    fn(mode, counts, type, pointer_array<void>(indices, draws).data(), draws);
+    return 0;
+}
+
+std::uint64_t gl_special_glMultiDrawElementsBaseVertexEXT(Thread& t) {
+    ARM32_FN(void (*)(GLenum, const GLsizei*, GLenum, const void* const*, GLsizei, const GLint*), glMultiDrawElementsBaseVertexEXT);
+    if (!fn) return gl_missing("glMultiDrawElementsBaseVertexEXT");
+    Words w{t};
+    auto mode = static_cast<GLenum>(w.u32());
+    auto counts = static_cast<const GLsizei*>(gl_ptr(w.u32()));
+    auto type = static_cast<GLenum>(w.u32());
+    gaddr indices = w.u32();
+    auto draws = static_cast<GLsizei>(w.u32());
+    auto bases = static_cast<const GLint*>(gl_ptr(w.u32()));
+    fn(mode, counts, type, pointer_array<void>(indices, draws).data(), draws, bases);
+    return 0;
+}
 
 std::uint64_t gl_special_glShaderSource(Thread& t) {
     ARM32_FN(void (*)(GLuint, GLsizei, const GLchar* const*, const GLint*), glShaderSource);

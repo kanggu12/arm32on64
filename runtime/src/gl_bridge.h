@@ -72,7 +72,8 @@ extern const std::size_t kGlCount;
     X(glDeleteSync) X(glDeleteSyncAPPLE) X(glIsSync) X(glIsSyncAPPLE) X(glClientWaitSync)               \
     X(glClientWaitSyncAPPLE) X(glWaitSync) X(glWaitSyncAPPLE) X(glGetSynciv) X(glGetSyncivAPPLE)        \
     X(glDebugMessageCallback) X(glDebugMessageCallbackKHR) X(glEGLImageTargetTexture2DOES)              \
-    X(glEGLImageTargetRenderbufferStorageOES) X(glDeleteBuffers)
+    X(glEGLImageTargetRenderbufferStorageOES) X(glDeleteBuffers) X(glMultiDrawElementsEXT)           \
+    X(glMultiDrawElementsBaseVertexEXT) X(glExtGetBufferPointervQCOM)
 #define ARM32_DECLARE(name) std::uint64_t gl_special_##name(Thread& t);
 ARM32_GL_SPECIALS(ARM32_DECLARE)
 #undef ARM32_DECLARE

@@ -35,6 +35,7 @@ SPECIAL = {
     "glClientWaitSync", "glClientWaitSyncAPPLE", "glWaitSync", "glWaitSyncAPPLE",
     "glGetSynciv", "glGetSyncivAPPLE", "glDebugMessageCallback", "glDebugMessageCallbackKHR",
     "glEGLImageTargetTexture2DOES", "glEGLImageTargetRenderbufferStorageOES", "glDeleteBuffers",
+    "glMultiDrawElementsEXT", "glMultiDrawElementsBaseVertexEXT", "glExtGetBufferPointervQCOM",
 }
 # Calls that wait for the GPU: run detached from the guest (as reentrant host functions, after
 # the JIT has returned), so that a signal for the waiting thread, the garbage collector's
@@ -105,6 +106,8 @@ def base_type(ctype):
 
 def reader(ctype):
     """C++ expression reading one guest argument of this type from Words w."""
+    if ctype.count("*") > 1:
+        return None  # special: the guest's pointers are half as wide as the host's
     if "*" in ctype:
         return f"reinterpret_cast<{ctype}>(gl_ptr(w.u32()))"
     b = base_type(ctype)
