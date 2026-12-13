@@ -748,7 +748,7 @@ void property_owner(struct stat& st) {
 struct CloneStart {
     Process* proc;
     CloneState state;
-    // Filled in by the child before the parent's clone returns.
+    // Filled in by the child before the parent's clone returns: its id, or a negative errno when it cannot run.
     std::mutex lock;
     std::condition_variable ready;
     int tid = 0;
@@ -759,6 +759,12 @@ void* clone_main(void* arg) {
     Process& proc = *cs->proc;
     int tid = static_cast<int>(gettid());
     Thread* t = Thread::start(proc, tid);
+    if (!t) {
+        std::lock_guard<std::mutex> g(cs->lock);
+        cs->tid = -EAGAIN;
+        cs->ready.notify_one();
+        return nullptr;
+    }
     const CloneState& st = cs->state;
     // Same registers as the parent at its next instruction, but clone returns 0 here.
     t->regs() = st.regs;

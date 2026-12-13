@@ -227,6 +227,9 @@ struct Process {
     // An app sizes its worker threads by them: on a host with many cores, Unity's job system made thirty-one, and the
     // main thread spent most of its time waking them all (on a virtual machine each wake-up is costly).
     int max_cpus = 0;
+    // The most threads the guest can have at once; one more is refused with EAGAIN. The monitor has room for this many
+    // (thread.cpp), so it can only be made less, as a test does.
+    std::size_t max_threads = 1024;
     std::atomic<int> exit_code{0};
 
     // Signal dispositions set by rt_sigaction (handler, flags, restorer, mask), per signal 1..64.

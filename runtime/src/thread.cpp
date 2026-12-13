@@ -17,8 +17,9 @@ namespace arm32 {
 
 namespace {
 
-// Room for this many guest threads at once in the exclusive monitor.
-constexpr std::size_t kMaxProcessors = 256;
+// Room for this many guest threads at once in the exclusive monitor. More than a program of 32 bits finds room for the
+// stacks of, usually.
+constexpr std::size_t kMaxProcessors = 1024;
 
 thread_local Thread* g_current = nullptr;
 // The registers a reentrant host function was called with, on the host thread running it: it
@@ -145,16 +146,15 @@ Dynarmic::ExclusiveMonitor& exclusive_monitor() {
     return monitor;
 }
 
-std::size_t acquire_processor_id() {
+std::optional<std::size_t> acquire_processor_id(std::size_t most) {
     std::lock_guard<std::mutex> g(g_ids_lock);
-    for (std::size_t i = 0; i < kMaxProcessors; ++i) {
+    for (std::size_t i = 0; i < std::min(most, kMaxProcessors); ++i) {
         if (!g_ids_used[i]) {
             g_ids_used[i] = true;
             return i;
         }
     }
-    log("arm32: more than %zu guest threads", kMaxProcessors);
-    abort();
+    return std::nullopt;
 }
 
 void release_processor_id(std::size_t id) {
@@ -164,7 +164,7 @@ void release_processor_id(std::size_t id) {
 
 Thread* current_thread() { return g_current; }
 
-Thread::Thread(Process& p, int id) : proc(p), tid(id), processor_id_(acquire_processor_id()) {
+Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id), processor_id_(processor_id) {
     Dynarmic::A32::UserConfig config;
     config.callbacks = this;
     // Guest memory through the page table: host address = base + guest address.
@@ -255,9 +255,23 @@ Thread* Thread::start(Process& proc, int tid) {
             g_ended.erase(g_ended.begin() + static_cast<std::ptrdiff_t>(i));
         }
     }
-    if (!t) return new Thread(proc, tid);
-    t->renew(tid);
-    return t;
+    if (t) {
+        t->renew(tid);
+        return t;
+    }
+    const auto processor_id = acquire_processor_id(proc.max_threads);
+    if (!processor_id) {
+        log("arm32: no more than %zu guest threads at once", proc.max_threads);
+        return nullptr;
+    }
+    try {
+        return new Thread(proc, tid, *processor_id);
+    } catch (const std::exception& e) {
+        // No memory for another JIT.
+        release_processor_id(*processor_id);
+        log("arm32: no guest thread: %s", e.what());
+        return nullptr;
+    }
 }
 
 void Thread::end(Thread* t) {

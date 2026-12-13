@@ -150,7 +150,7 @@ bool Guest::start(const std::string& sysroot, const std::string& agent, std::vec
     if (!load_program(proc, entry, error)) return false;
     // The agent's main thread runs on a host thread of its own for the life of the process.
     main_ = std::thread([this, entry] {
-        Thread t(proc, static_cast<int>(gettid()));
+        Thread& t = *Thread::start(proc, static_cast<int>(gettid()));  // the first one: there is room
         t.regs()[13] = entry.sp;
         t.regs()[15] = entry.pc;
         t.jit().SetCpsr(0x10 | (entry.thumb ? 0x20 : 0));
@@ -174,6 +174,12 @@ Thread* Guest::try_current() {
     if (Thread* t = current_thread()) return t;
     if (t_guest_thread) return t_guest_thread;
     if (std::chrono::steady_clock::now() < t_adopt_retry) return nullptr;
+    // This side of it first, so that the agent makes no thread which then cannot run.
+    Thread* t = Thread::start(proc, static_cast<int>(gettid()));
+    if (!t) {
+        t_adopt_retry = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        return nullptr;
+    }
     // Ask the agent for a guest thread and wait for its clone to arrive here, or for the agent to
     // say it could not make one.
     Adoption a;
@@ -190,9 +196,9 @@ Thread* Guest::try_current() {
     if (a.error) {
         log("arm32: no guest thread for host thread %d: the agent's pthread_create failed (%s)", a.tid, strerror(a.error));
         t_adopt_retry = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        Thread::end(t);
         return nullptr;
     }
-    Thread* t = Thread::start(proc, a.tid);
     // The clone's child state: the parent's registers at its next instruction, clone returning 0.
     t->regs() = a.regs;
     t->regs()[0] = 0;

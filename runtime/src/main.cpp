@@ -89,6 +89,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fastmem")) proc.fastmem = true;
         // As on a phone with pages of this size (16384), a multiple of this host's.
         else if (!std::strcmp(argv[i], "--host-page") && i + 1 < argc) host_page = std::strtoul(argv[++i], nullptr, 10);
+        // For a test of what happens at the limit, which takes a second a hundred threads to reach otherwise.
+        else if (!std::strcmp(argv[i], "--max-threads") && i + 1 < argc) proc.max_threads = std::strtoul(argv[++i], nullptr, 10);
         else if (!std::strcmp(argv[i], "--agent") && i + 1 < argc) agent = argv[++i];
         else if (!std::strcmp(argv[i], "--call")) {
             ++i;
@@ -124,7 +126,7 @@ int main(int argc, char** argv) {
         log("arm32: %s", error.c_str());
         return 1;
     }
-    Thread main_thread(proc, static_cast<int>(gettid()));
+    Thread& main_thread = *Thread::start(proc, static_cast<int>(gettid()));  // the first one: there is room
     // The guest's C library takes its main thread's id for the process id (set_tid_address's answer), which here is the
     // host's process id too; calls that name this process (kill, tgkill) know it by this.
     proc.guest_pid.store(main_thread.tid);

@@ -2,6 +2,7 @@
 // lets a new one go on with the translated code of one that ended, and nothing else of it. Every new thread has to look
 // like the first: the mask of the thread that made it, no signal stack, no signal left over, thread data at zero, and the
 // code as it is now, also where it was replaced while no thread but the main one ran.
+#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -116,13 +117,43 @@ static int by_time(const void* a, const void* b) {
     return (x > y) - (x < y);
 }
 
-int main(void) {
+// More threads at once than the limit the runner was given (--max-threads): one more than it allows is refused with
+// EAGAIN, as a phone does at its own, and once the others are gone there is room again.
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static void* wait_at_gate(void* arg) {
+    pthread_mutex_lock(&gate);
+    pthread_mutex_unlock(&gate);
+    return arg;
+}
+static void at_the_limit(int most) {
+    pthread_t all[1000];
+    pthread_mutex_lock(&gate);
+    int made = 0, error = 0;
+    while (made < 1000 && !(error = pthread_create(&all[made], NULL, wait_at_gate, &all[made]))) made++;
+    pthread_mutex_unlock(&gate);
+    int back = 0;
+    for (int i = 0; i < made; i++) {
+        void* result = NULL;
+        back += pthread_join(all[i], &result) == 0 && result == &all[i];
+    }
+    // The main thread counts.
+    CHECK("as many threads as the limit allows", made == most - 1 && back == made);
+    CHECK("then EAGAIN", error == EAGAIN);
+    CHECK("and room again when they are gone", (int)(intptr_t)run(signalled, NULL) == handled && handled > 0);
+}
+
+int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);  // show progress even if the test hangs
     pthread_key_create(&key, NULL);
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;
     sigaction(SIGUSR1, &sa, NULL);
+    if (argc > 1) {
+        at_the_limit(atoi(argv[1]));
+        printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
+        return failures ? 1 : 7;
+    }
     int wrong = 0;
     for (int i = 0; i < 12; i++) wrong |= (int)(intptr_t)run(untidy, NULL);
     CHECK("a thread after one that ended has its maker's mask", !(wrong & 1));

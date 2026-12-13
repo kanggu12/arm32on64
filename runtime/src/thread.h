@@ -33,12 +33,13 @@ void register_host_fn(std::uint32_t number, HostFn fn);
 
 class Thread final : public Dynarmic::A32::UserCallbacks {
 public:
-    Thread(Process& proc, int tid);
+    Thread(Process& proc, int tid, std::size_t processor_id);
     ~Thread() override;
 
     // The thread for a clone and its end. A JIT starts with nothing translated, which for a thread that lives for a tenth
     // of a second is most of its work: an app that loads its audio with hundreds of short threads, one after another, runs
     // the same decoder on each. So the last few that ended are kept with their translated code, and a new one goes on with the latest.
+    // Null when there are as many threads already as there can be.
     static Thread* start(Process& proc, int tid);
     static void end(Thread* t);
 
@@ -227,8 +228,6 @@ private:
 // The exclusive monitor shared by every thread (LDREX/STREX across threads).
 Dynarmic::ExclusiveMonitor& exclusive_monitor();
 // A free processor slot in the monitor, and giving it back.
-std::size_t acquire_processor_id();
-void release_processor_id(std::size_t id);
 // Drops translated code for a guest range from every thread's JIT: the calling thread's at once,
 // the others' before they next run guest code.
 void invalidate_code(gaddr start, std::uint32_t length);
