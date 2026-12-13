@@ -51,14 +51,19 @@ the other.
 - **The proxy is one file under many names.** It asks the linker which file it was loaded from, and loads the 32-bit
   library that belongs to that name. So the app's `System.loadLibrary` calls work as they are.
 - **The packed file appears whole.** APKs are written and signed in a work folder beside the output and renamed at the
-  end; then the result is read back, as `inspect` reads it.
+  end; then the result is read back, as `inspect` reads it. An install without `-o` writes no packed file: the signed
+  APKs go to adb from the temporary folder.
 - **Signing** is the v1, v2 and v3 schemes in Go. v1 is there for Android 5 and 6, which know no other.
 
 ## Talking to a device
 
 arm32on64 runs `adb` and reads what it prints. Since Android 11 the shell may not read or write another app's folders,
 so expansion files and reports go through the packed app's own content provider (`content write`, `content read`), and
-expansion files by `adb push` where an app has none. Settings go through the provider too, into the app's private data.
+expansion files by `adb push` where an app has none. An expansion file inside a bundle is streamed out of it, so that
+gigabytes are not copied on the computer first. Settings go through the provider too, into the app's private data.
+
+adb starts its server when the connection to it is refused. WSL with mirrored networking refuses nothing and lets adb
+wait for two minutes, so on Linux `EnsureServer` starts the server itself when the port stays silent for a second.
 
 ## The bootstrap
 

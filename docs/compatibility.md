@@ -44,8 +44,13 @@ app does, packed or not.
 | `unity-il2cpp` | Unity, its scripts compiled to native code |
 | `unity-mono` | Unity with the Mono runtime |
 | `unreal` | Unreal Engine 4 and later |
+| `godot` | Godot |
 | `cocos2d` | Cocos2d-x and Cocos Creator |
-| `native` | other native code |
+| `libgdx` | libGDX |
+| `flutter` | Flutter |
+| `qt` | Qt 5 and 6 |
+| `sdl` | SDL |
+| `native` | native code none of the above is known by |
 
 The runtime works below the engine, at the system libraries an app calls, so an app made with none of these is packed
 in the same way. The engine matters for one setting: [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`.

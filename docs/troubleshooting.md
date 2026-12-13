@@ -49,7 +49,11 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"target SDK is too low for this Android"**: the app was packed with `raisetarget=off`. Pack it
   [without](settings.md#target-sdk).
 - **"is a 32-bit device"**: it runs the original app. Install that.
-- **"out of storage"**: a packed app needs room for itself and, while installing, for its copy.
+- **"out of storage"**: the phone is full. A packed app needs room for itself and, while installing, for its copy.
+- **"no space is left in"** a folder: the computer's disk is full. `install` packs the app in the temporary folder, and
+  `TMPDIR` (`TMP` on Windows) can name another. `pack` writes beside the input, or where `-o` says.
+- **"the connection to the device was lost"**: the cable came loose, or the phone left the network. Connect it and
+  install again: an app that was already on the phone keeps its data.
 
 ## The app does not start, or stops
 
@@ -94,8 +98,8 @@ Turn the overlay on and watch where it goes wrong: `arm32on64 set com.example.ga
 - The app reads its settings when it starts. Close it, swiping it off the recent apps too, and open it again.
 - `arm32on64 list` shows what it runs with. The message "the device property ... goes over it" names the property to
   clear, with the command that does.
-- On a phone that runs 32-bit code, the app runs [without the runtime](compatibility.md#phones), and the settings have
-  nothing to change.
+- **"settings change nothing there"**: the phone runs the app's 32-bit code itself,
+  [without the runtime](compatibility.md#phones).
 
 ## Sign-in or purchases fail
 
@@ -104,8 +108,8 @@ The packed app has your signature, and services that go by its publisher's do no
 
 ## The report is empty
 
-The zip holds logs once the packed app has started at least once. On a phone that runs 32-bit code there are none: the
-runtime does not run there.
+The zip holds logs once the packed app has started at least once. On a phone that runs 32-bit code there are none, and
+`summary.txt` says why: "by the device itself, without the runtime".
 
 ## Opening an issue
 

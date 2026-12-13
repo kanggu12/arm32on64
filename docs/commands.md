@@ -23,7 +23,7 @@ expansion files, and whether it needs packing. `--icon icon.png` also saves the 
 wide; an app that has only a vector icon has none to save.
 
 **`arm32on64 list`** finds the packed apps on a device, with the version that packed each and the settings each runs
-with.
+with. On a device that runs 32-bit code itself no setting applies, and the column says so (`"native": true` in JSON).
 
 **`arm32on64 settings`** lists every [setting](settings.md), its default and the values it takes.
 
@@ -43,7 +43,9 @@ file that lies beside a plain APK under its own name (`main.12.com.example.game.
 | `--host-abi ABI` | `arm64-v8a` (the default) for phones; `x86_64` makes a test build for an x86_64 emulator |
 
 **`arm32on64 install FILE`** packs an app for the connected device and installs it, splits and expansion files
-included. An app installed before from the same key is updated and keeps its data.
+included. An app installed before from the same key is updated and keeps its data. Nothing stays on the computer unless
+`-o` names a file: the app is packed in the temporary folder, and expansion files go from the bundle straight to the
+device.
 
 | Flag | What it does |
 |:---|:---|
@@ -62,7 +64,7 @@ arm32on64 start com.example.game
 
 **`arm32on64 set PACKAGE KEY=VALUE...`** changes settings of an installed app. They apply from its next start, last
 through restarts of the phone and updates of the app, and go when it is uninstalled. `KEY=` goes back to the value the
-app was packed with.
+app was packed with. On a device that runs the app's 32-bit code itself, `set` says so and changes nothing.
 
 ```sh
 arm32on64 set com.example.game framerate=60 hud=on
@@ -98,7 +100,9 @@ Both ask for the password in the terminal. In a script it comes from the first l
 
 `arm32on64` in a terminal opens it: the devices, the packed apps on the selected one, and the settings each app runs
 with. Packing goes through six pages, from the file to the installed app, and only offers the devices and settings
-that fit. <kbd>?</kbd> lists the keys in it:
+that fit. An app that needs no packing, or was packed before, is installed as it is, in five. After the first pack the
+last page names the new [signing key](setup.md#the-signing-key) and offers to keep a copy of it. <kbd>?</kbd> lists the
+keys:
 
 | Where | Keys |
 |:---|:---|
@@ -143,7 +147,7 @@ $ arm32on64 inspect game.xapk --json
 
 `pack --json` gives the output file, the list of changes, what the packed file is, and whether a signing key was made
 for it; `pack --dry-run --json` gives the changes and the SDK levels; `install --json` adds the device, whether the app
-was updated and which expansion files were copied.
+was updated and which expansion files were copied, and its `output` is empty unless `-o` kept a file.
 
 `list`, `set`, `start`, `install` and `report` take the device as `-s` (`--serial`) `SERIAL`, else from
 `$ANDROID_SERIAL`, else the only one connected. Every command also takes `--runtime DIR`, a [runtime
