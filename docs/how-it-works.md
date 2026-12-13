@@ -60,11 +60,13 @@ too, and gives the 32-bit library an activity, a window and an input queue of it
 pages are 4 KB there, also on phones whose own pages are 16 KB.
 
 **System libraries.** The linker, the C library and the rest come from the 32-bit ARM image of Android 6.0, which is
-close to what old libraries were built against.
+close to what old libraries were built against. The functions the C library gained up to Android 11 are in a library
+beside it, where an app built for a newer Android finds them.
 
 **CPU.** [Dynarmic](https://github.com/azahar-emu/dynarmic) translates the ARM, Thumb and NEON instructions to arm64
-block by block as they are first reached, and keeps the result. Five patches on top of it add NEON instructions it did
-not know and make its floating point, atomics and cache faster ([the list](../runtime/patches/dynarmic/README.md)).
+block by block as they are first reached, and keeps the result. Patches on top of it add NEON instructions it did not
+know, make its floating point, atomics and cache faster, and let an app handle its own bad memory accesses
+([the list](../runtime/patches/dynarmic/README.md)).
 [`accuracy=exact`](settings.md#cpu-accuracy) trades most of that speed for exactness.
 
 **System calls.** A 32-bit call is converted to the 64-bit kernel's layout and made for real. The runtime delivers
@@ -74,9 +76,11 @@ they would on a 32-bit phone.
 **Threads.** A thread that calls into 32-bit code becomes a 32-bit thread on its first call, and stays one until it
 ends.
 
-**The phone's libraries.** Where an app links against `libEGL`, `libGLESv2` or `libOpenSLES`, the 32-bit side has a
-stand-in with the same functions. Each hands its call to the runtime, which converts the arguments and calls the
-phone's own library, so drawing is done by the phone's own GPU driver.
+**The phone's libraries.** For the libraries of graphics, sound, input and sensors, such as `libEGL`, `libGLESv2`,
+`libandroid` and `libaaudio`, the 32-bit side has a stand-in with the same functions. Each hands its call to the
+runtime, which converts the arguments and calls the phone's own library, so drawing is done by the phone's own GPU
+driver. Where the phone's library answers with memory of its own, such as a bitmap's pixels, the app gets a copy in
+its 4 GB, which goes back when the app is done with it.
 [Compatibility](compatibility.md#system-libraries) lists the libraries covered.
 
 ## Frames

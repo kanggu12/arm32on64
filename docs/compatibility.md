@@ -61,23 +61,24 @@ These are what the 32-bit side offers an app:
 
 | Library | Where its calls go |
 |:---|:---|
-| `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `libz`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0 |
+| `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `libz`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0, and beside them the C library functions that came up to Android 11 |
 | `libEGL` | the phone's, with [frame pacing](settings.md#frame-rate) |
+| `libGLESv1_CM` | the phone's OpenGL ES 1.1, extensions included |
 | `libGLESv2`, `libGLESv3` | the phone's OpenGL ES 2.0 to 3.2, extensions included |
-| `libandroid` | the phone's assets, input, sensors, loopers, configuration and windows |
+| `libandroid` | the phone's assets, input, sensors, loopers, configuration, tracing, and windows, to draw into with the CPU too; from later versions of Android, shared memory and the choreographer |
+| `libjnigraphics` | the pixels of Java bitmaps |
 | `libOpenSLES` | the phone's sound output |
+| `libaaudio` | the phone's, playing and recording, on Android 8 and later |
 | JNI | Java on the phone's ART, in both directions |
 
 ## Not covered yet
 
 When an app asks for one of these, the load or the call fails, and the runtime's log names it:
 
-- `libGLESv1_CM` (OpenGL ES 1), `libvulkan`
-- `libjnigraphics` (Android bitmaps in native code), and drawing into a window's buffer without OpenGL
-  (`ANativeWindow_lock`)
-- `libaaudio`, `libmediandk`, `libcamera2ndk`, and recording through OpenSL ES
-- C library functions that came after Android 6.0
-- starting other programs from native code (`fork`, `exec`)
+- `libvulkan`, `libmediandk`, `libcamera2ndk`
+- recording through OpenSL ES
+- starting other programs from native code: `fork`, `exec`, `system` and `popen` fail
+- `ptrace`, to trace or steer another process
 
 If an app you pack needs one, its [report](commands.md#on-the-phone) in an
 [issue](https://github.com/kanggu12/arm32on64/issues) says what to add next.

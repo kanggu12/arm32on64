@@ -78,9 +78,11 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `proxy.cpp`, `app.cpp`, `guest.cpp` | from the proxy's load to a 32-bit process ready for calls, and a 32-bit thread for each thread that calls in |
 | `memory.cpp`, `loader.cpp` | the 4 GB block, its mappings and protections; loading the 32-bit linker |
 | `thread.cpp` | Dynarmic for one thread, atomics, faults, the delivery of signals |
-| `syscalls.cpp` | system calls, `/proc`, system properties |
+| `syscalls.cpp`, `timers.cpp` | system calls, `/proc`, system properties; timers that end in a signal |
 | `jni_bridge.cpp`, `jni_entry_*.S` | JNI in both directions, with 32-bit handles for 64-bit references |
-| `egl_bridge.cpp`, `gl_special.cpp`, `android_bridge.cpp`, `input_bridge.cpp`, `opensl_bridge.cpp` | the phone's libraries |
+| `egl_bridge.cpp`, `gl_special.cpp`, `pixels_bridge.cpp` | the phone's OpenGL ES, and pixels drawn by the CPU |
+| `android_bridge.cpp`, `android_newer.cpp`, `input_bridge.cpp` | the phone's libandroid, what came after Android 6 in a file of its own |
+| `opensl_bridge.cpp`, `aaudio_bridge.cpp` | the phone's sound |
 | `native_activity.cpp` | apps built around `NativeActivity` |
 | `pacing.cpp`, `follow.cpp`, `window_rate.cpp`, `unity.cpp` | frame pacing, following the display, the Unity cap |
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |
@@ -89,6 +91,8 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 
 `tools/gen_gl.py` writes the OpenGL ES bridge from the headers, function by function, and `gl_special.cpp` has those
 that need more than converted arguments. `tools/gen_stubs.py` writes the 32-bit stand-ins from the lists in `guest/`.
+`guest/compat.c` is the library of what the C library gained after Android 6, and `guest/compat.map` lists it;
+`tools/add_needed.py` has the 32-bit libc bring it along.
 The bundle that packing reads is described in [BUNDLE.md](../runtime/BUNDLE.md).
 
 Frame pacing looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
