@@ -6,6 +6,9 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -154,6 +157,54 @@ static void private_files(void) {
     unlink(name);
 }
 
+// A page of a shared file goes while another thread writes to the next ones: on a host with larger pages they are in one
+// page of its own, and what is left of that has to keep all that is written.
+enum { kRounds = 400, kSlots = 1024 };
+static _Atomic(_Atomic uint32_t*) target;
+static _Atomic int idle;
+static uint32_t wrote_last[kSlots];
+static void* writer(void* arg) {
+    (void)arg;
+    for (uint32_t n = 1;; n++) {
+        _Atomic uint32_t* p = target;
+        if (p == (void*)-1) return NULL;
+        if (!p) {
+            idle = 1;
+            continue;
+        }
+        idle = 0;
+        p[n % kSlots] = n;
+        wrote_last[n % kSlots] = n;
+    }
+}
+static void partly_unmapped(void) {
+    char name[] = "partly-XXXXXX";
+    int fd = mkstemp(name), lost = 0;
+    ftruncate(fd, 4 * kPage);
+    pthread_t t;
+    pthread_create(&t, NULL, writer, NULL);
+    for (int round = 0; round < kRounds; round++) {
+        memset(wrote_last, 0, sizeof wrote_last);
+        pwrite(fd, wrote_last, sizeof wrote_last, 0);
+        char* m = mmap(NULL, 4 * kPage, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        target = (_Atomic uint32_t*)m;
+        while (idle) sched_yield();
+        usleep(50);
+        munmap(m + 2 * kPage, kPage);
+        usleep(50);
+        target = NULL;
+        while (!idle) sched_yield();
+        lost += memcmp(m, wrote_last, sizeof wrote_last) != 0;
+        munmap(m, 4 * kPage);
+    }
+    target = (void*)-1;
+    pthread_join(t, NULL);
+    close(fd);
+    unlink(name);
+    printf("     lost a write in %d of %d rounds\n", lost, kRounds);
+    CHECK("nothing written is lost when a page beside goes", lost == 0);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
 
@@ -222,6 +273,7 @@ int main(void) {
 
     shared_files();
     private_files();
+    partly_unmapped();
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;

@@ -50,7 +50,7 @@ bool Memory::init(std::size_t host_page) {
     page_table_->fill(nullptr);
     // One state per host page of the reservation, all released to begin with.
     committed_.assign(kReserve / host_page_, kHostReleased);
-    from_file_.assign(kReserve / host_page_, false);
+    from_file_.assign(kReserve / host_page_, kNoFile);
     return true;
 }
 
@@ -134,18 +134,33 @@ bool Memory::host_page_in_use(std::size_t hp) const {
     return end_of(it->second) > hp_start;
 }
 
-void Memory::detach(std::size_t hp) {
+bool Memory::detach(std::size_t hp) {
     // The contents, in a page of memory made elsewhere, then moved over the file's in one step: another thread that reads
-    // it finds either.
-    void* copy = mmap(nullptr, host_page_, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (copy == MAP_FAILED) return;
+    // it finds either. It may write as well, so the page stays as open as it is, and the file's is mapped a second time (from
+    // no bytes of a shared mapping the host makes another one) to find what came after the copy was made.
     std::uint8_t* at = base_ + hp * host_page_;
-    // The page may be closed (every guest page in it PROT_NONE).
-    mprotect(at, host_page_, PROT_READ);
-    std::memcpy(copy, at, host_page_);
-    mremap(copy, host_page_, host_page_, MREMAP_MAYMOVE | MREMAP_FIXED, at);
-    from_file_[hp] = false;
-    if (committed_[hp] == kHostClosed) mprotect(at, host_page_, PROT_NONE);
+    void* made = mmap(nullptr, host_page_, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    void* file = mremap(at, 0, host_page_, MREMAP_MAYMOVE);
+    if (made != MAP_FAILED && file != MAP_FAILED) {
+        // Closed when every guest page in it is PROT_NONE.
+        mprotect(file, host_page_, PROT_READ);
+        std::memcpy(made, file, host_page_);
+        const std::vector<std::uint8_t> before(static_cast<std::uint8_t*>(made), static_cast<std::uint8_t*>(made) + host_page_);
+        const bool closed = committed_[hp] == kHostClosed;
+        if (closed) mprotect(made, host_page_, PROT_NONE);
+        if (mremap(made, host_page_, host_page_, MREMAP_MAYMOVE | MREMAP_FIXED, at) == at) {
+            from_file_[hp] = kNoFile;
+            made = MAP_FAILED;
+            // No thread reaches the file's page from here on. What was written to it meanwhile follows, where nothing newer is.
+            for (std::size_t i = 0; !closed && i < host_page_; ++i) {
+                const std::uint8_t late = static_cast<const volatile std::uint8_t*>(file)[i];
+                if (late != before[i] && at[i] == before[i]) at[i] = late;
+            }
+        }
+    }
+    if (made != MAP_FAILED) munmap(made, host_page_);
+    if (file != MAP_FAILED) munmap(file, host_page_);
+    return from_file_[hp] == kNoFile;
 }
 
 void Memory::release(gaddr start, gaddr end) {
@@ -160,11 +175,11 @@ void Memory::release(gaddr start, gaddr end) {
     auto give_back = [&](std::size_t to) {
         if (!in_run) return;
         const auto at = from_file_.begin() + static_cast<std::ptrdiff_t>(run), past = from_file_.begin() + static_cast<std::ptrdiff_t>(to);
-        if (std::find(at, past, true) != past) {
+        if (std::any_of(at, past, [](std::uint8_t f) { return f != kNoFile; })) {
             // A file's pages among them: fresh memory takes the place of the whole run, in one step, so that no other thread
             // of the host can be given the addresses in between.
             mmap(base_ + run * host_page_, (to - run) * host_page_, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
-            std::fill(at, past, false);
+            std::fill(at, past, std::uint8_t{kNoFile});
         } else {
             madvise(base_ + run * host_page_, (to - run) * host_page_, MADV_DONTNEED);
         }
@@ -182,8 +197,8 @@ void Memory::release(gaddr start, gaddr end) {
             continue;
         }
         give_back(hp);
-        // What stays of a file's host page is memory from here on: clearing the rest of it would clear the file.
-        if (from_file_[hp]) detach(hp);
+        // What stays of a file's own host page is memory from here on: clearing the rest of it would clear the file.
+        if (from_file_[hp] == kSharedFile && !detach(hp)) continue;
         // Shared: clear only the guest pages of this host page that were released, opening it
         // first when the guest pages left in it are all PROT_NONE (closed).
         if (committed_[hp] == kHostClosed) set_host(hp, hp + 1, PROT_READ | PROT_WRITE, kHostOpen);
@@ -360,7 +375,7 @@ std::int64_t Memory::place_file(void* pages, gaddr hint, std::uint64_t asked, st
         return -error;
     }
     const auto first = from_file_.begin() + static_cast<std::ptrdiff_t>(static_cast<std::uint64_t>(at) / host_page_);
-    std::fill(first, first + static_cast<std::ptrdiff_t>(whole / host_page_), true);
+    std::fill(first, first + static_cast<std::ptrdiff_t>(whole / host_page_), std::uint8_t{shared ? kSharedFile : kPrivateFile});
     Vma& v = vmas_[static_cast<gaddr>(at)];
     v.file = shared;
     v.padding = static_cast<std::uint32_t>(whole - asked);

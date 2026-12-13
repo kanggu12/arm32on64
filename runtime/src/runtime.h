@@ -154,8 +154,8 @@ private:
     // asked for. They are unmapped where they were, also when it fails. The guest address, or a negative errno.
     std::int64_t place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
                             const std::string& name, std::uint64_t offset);
-    // Makes a host page of a file an ordinary one with the same contents.
-    void detach(std::size_t hp);
+    // Makes a host page of a file an ordinary one with the same contents; false when the host has no memory for it.
+    bool detach(std::size_t hp);
     // Where a range that ends with a file mapping's last byte asked for really ends: after its padding.
     std::uint64_t with_padding(std::uint64_t end) const;
     void insert(gaddr start, Vma vma);
@@ -169,9 +169,10 @@ private:
     // and write) or closed (no access, contents kept: every guest page in it is PROT_NONE).
     enum : std::uint8_t { kHostReleased = 0, kHostOpen = 1, kHostClosed = 2 };
     std::vector<std::uint8_t> committed_;
-    // Whether a host page is a file's (map_file): it is never cleared or given back as memory is, which would change the
-    // file or leave it mapped.
-    std::vector<bool> from_file_;
+    // Whether a host page is a file's (map_file): its own, which is never cleared, as that would change the file, or a
+    // private one, which can be. Neither is given back as memory is, which would leave the file mapped.
+    enum : std::uint8_t { kNoFile = 0, kSharedFile = 1, kPrivateFile = 2 };
+    std::vector<std::uint8_t> from_file_;
     // The host pages of committed_ that are not released, kept as set_host changes them (the stats read it any time).
     std::atomic<std::uint64_t> held_pages_{0};
     mutable std::recursive_mutex lock_;
