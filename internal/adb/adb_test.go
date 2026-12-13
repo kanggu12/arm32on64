@@ -89,27 +89,45 @@ func TestInstallFailures(t *testing.T) {
 	}
 }
 
-// TestEndedAtOnce tells an app whose process went away from one that runs, one that is not
-// seen at all and one that Android started again.
+// TestEndedAtOnce tells an app that crashed or ended from one that runs, one Android
+// started again and one with no events at all.
 func TestEndedAtOnce(t *testing.T) {
+	const (
+		began = "12-13 16:30:04.272   573   609 I am_proc_start: [0,3281,10209,org.example.app,next-top-activity,{org.example.app/org.example.app.Main}]\n"
+		crash = "12-13 16:30:04.324   573  1898 I am_crash: [3281,0,org.example.app,950582852,java.lang.ClassNotFoundException,none,App.java,2]\n"
+		died  = "12-13 16:30:04.337   573   908 I am_proc_died: [0,3281,org.example.app,0,2]\n"
+	)
 	for out, want := range map[string]bool{
-		"[]\n[4120]\n[4120]\n[]\n[]\n":           true,
-		"[]\r\n[4120]\r\n[]\r\n":                 true,
-		"[]\n[4120]\n[4120]\n[4120 4133]\n":      false,
-		"[4120]\n[]\n[4188]\n":                   false,
-		"[]\n[]\n[]\n":                           false,
-		"":                                       false,
-		"/system/bin/sh: pidof: not found\n[]\n": false,
+		began + crash:                true, // Android keeps its process while it says so on the screen
+		began + crash + died + began: true,
+		began + died:                 true,
+		strings.ReplaceAll(began+died, "\n", "\r\n"): true,
+		began + died + began:                         false,
+		began:                                        false,
 	} {
-		c, f := client(t, adbtest.Rule{Match: `shell i=0; while`, Out: out})
-		got, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app")
-		if err != nil || got != want || !f.Called(`pidof org\.example\.app`) {
+		c, f := client(t, adbtest.Rule{Match: `shell events\(\)`, Out: out})
+		got, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app", "12-13 16:30:04.000")
+		if err != nil || got != want || !f.Called(`-T '12-13 16:30:04\.000' .*grep -F ',org\.example\.app,'`) {
 			t.Errorf("%q: ended %v, %v", out, got, err)
 		}
 	}
-	c, _ := client(t)
-	if _, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app; reboot"); err == nil {
+	// No event: grep fails, with nothing to say.
+	c, _ := client(t, adbtest.Rule{Match: `shell events\(\)`, Code: 1})
+	if ended, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app", "12-13 16:30:04.000"); ended || err != nil {
+		t.Errorf("no event: ended %v, %v", ended, err)
+	}
+	if _, err := c.EndedAtOnce(context.Background(), "emulator-5554", "org.example.app; reboot", "12-13 16:30:04.000"); err == nil {
 		t.Error("a package name with a command in it")
+	}
+}
+
+// TestNow takes a time from the device and nothing else.
+func TestNow(t *testing.T) {
+	for out, want := range map[string]string{"12-13 16:30:04.000\r\n": "12-13 16:30:04.000", "date: bad format\n": "", "12-13 16:30:04.000'; reboot '\n": ""} {
+		c, _ := client(t, adbtest.Rule{Match: `shell date `, Out: out})
+		if got, err := c.Now(context.Background(), "emulator-5554"); got != want || (err == nil) != (want != "") {
+			t.Errorf("%q: %q, %v", out, got, err)
+		}
 	}
 }
 

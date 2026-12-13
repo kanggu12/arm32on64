@@ -512,12 +512,16 @@ func (s *Service) Start(ctx context.Context, serial, pkg string) error {
 	if _, err := s.device(ctx, c, serial); err != nil {
 		return err
 	}
+	since, timeErr := c.Now(ctx, serial)
 	if err := c.Start(ctx, serial, pkg); err != nil {
 		return err
 	}
-	ended, err := c.EndedAtOnce(ctx, serial, pkg)
-	// The app was started all the same: only the person stopping the look, or the device
-	// leaving, is worth an error.
+	// Without the device's time there is nothing to look from; the app was started all the same.
+	if timeErr != nil {
+		return nil
+	}
+	ended, err := c.EndedAtOnce(ctx, serial, pkg, since)
+	// Only the person stopping the look, or the device leaving, is worth an error.
 	if err != nil && (ctx.Err() != nil || adb.Lost(err)) {
 		return err
 	}

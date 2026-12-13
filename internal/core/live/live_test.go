@@ -263,7 +263,8 @@ func TestStart(t *testing.T) {
 		t.Fatalf("calls %q", f.Calls())
 	}
 	// An app that ends at once was not started well, whatever am says.
-	adbtest.New(t, append([]adbtest.Rule{{Match: `pidof org\.example\.app`, Out: "[]\n[4120]\n[]\n"}}, rules...)...)
+	adbtest.New(t, append([]adbtest.Rule{{Match: `shell date `, Out: "12-13 16:30:04.000\n"},
+		{Match: `shell events\(\) .*org\.example\.app`, Out: "12-13 16:30:04.324   573  1898 I am_crash: [3281,0,org.example.app,950582852,x]\n"}}, rules...)...)
 	if err := New(Options{}).Start(context.Background(), "emulator-5554", "org.example.app"); err == nil || !strings.Contains(err.Error(), "stopped right after it started") {
 		t.Fatalf("an app that ends at once: %v", err)
 	}

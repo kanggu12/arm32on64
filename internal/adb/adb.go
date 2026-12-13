@@ -531,27 +531,53 @@ func (c *Client) Start(ctx context.Context, serial, pkg string) error {
 	return nil
 }
 
-// EndedAtOnce looks at an app just started for two and a half seconds, and reports whether
-// its process was there and is gone: am start says that Android began to start the app, not
-// that it runs. An app whose main process has a name of its own is not seen, and not said
-// to have ended.
-func (c *Client) EndedAtOnce(ctx context.Context, serial, pkg string) (bool, error) {
+// Now is the device's own time, as its log writes it: what EndedAtOnce counts from.
+func (c *Client) Now(ctx context.Context, serial string) (string, error) {
+	out, err := c.Shell(ctx, serial, "date '+%m-%d %H:%M:%S.000'")
+	if err != nil {
+		return "", err
+	}
+	now := strings.TrimSpace(out)
+	// It goes into a command again: only a time is let through.
+	if !logTime.MatchString(now) {
+		return "", fmt.Errorf("%s gave no time: %q", serial, now)
+	}
+	return now, nil
+}
+
+// logTime is a time as Android's log writes it.
+var logTime = regexp.MustCompile(`^[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}$`)
+
+// EndedAtOnce reports whether an app started since a time of the device (Now) crashed or
+// ended in its first two and a half seconds: am start says that Android began to start the
+// app, not that it runs. Android's own list of events tells, where a look at the app's
+// process would not: one that crashed stays while Android shows that it did.
+func (c *Client) EndedAtOnce(ctx context.Context, serial, pkg, since string) (bool, error) {
 	if err := CheckPackage(pkg); err != nil {
 		return false, err
 	}
-	// The device looks, ten times a second, and answers at the end: asked from here, a look
-	// takes long enough over a wireless connection to miss an app that ends at once.
-	out, err := c.Shell(ctx, serial, "i=0; while [ $i -lt 25 ]; do echo \"[$(pidof "+pkg+")]\"; sleep 0.1; i=$((i+1)); done")
+	// The device waits, half a second at a time, and answers as soon as the app crashed.
+	out, err := c.Shell(ctx, serial, "events() { logcat -b events -d -T '"+since+"' -s am_crash:I am_proc_start:I am_proc_died:I | grep -F ',"+pkg+",'; }; "+
+		"i=0; while [ $i -lt 5 ]; do sleep 0.5; events | grep -q am_crash && break; i=$((i+1)); done; events")
+	var ae *Error
+	// grep's way to say that there was no event, as on an Android that names them differently.
+	if errors.As(err, &ae) && ae.Msg == "" && out == "" {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	// A look a line, "[1234]" with its process there and "[]" without.
-	seen, there := false, false
-	for _, look := range strings.Fields(out) {
-		if strings.HasPrefix(look, "[") {
-			there = look != "[]"
-			seen = seen || there
+	// Ended, unless Android started it again since, as it does for an app that restarts itself.
+	ended := false
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.Contains(line, " am_crash: "):
+			return true, nil
+		case strings.Contains(line, " am_proc_died: "):
+			ended = true
+		case strings.Contains(line, " am_proc_start: "):
+			ended = false
 		}
 	}
-	return seen && !there, nil
+	return ended, nil
 }
