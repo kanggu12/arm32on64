@@ -359,6 +359,10 @@ func (c *Client) Installed(ctx context.Context, serial, pkg string) (bool, error
 	}
 	out, err := c.Shell(ctx, serial, "pm path "+pkg)
 	if err != nil {
+		// A device that went away says nothing about the package.
+		if Lost(err) {
+			return false, err
+		}
 		// pm path ends with an error when there is no such package.
 		var ae *Error
 		if errors.As(err, &ae) && !strings.Contains(ae.Msg, "package:") {
