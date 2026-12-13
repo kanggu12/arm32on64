@@ -291,6 +291,8 @@ int main(void) {
     CHECK("madvise(MADV_DONTNEED) zeroes anonymous memory", z != MAP_FAILED && r == 0 && z[0] == 0 && z[big - 1] == 0);
     printf("     resident before %ld KB, after %ld KB\n", before >> 10, after >> 10);
     CHECK("madvise(MADV_DONTNEED) gives anonymous memory back", before - after >= (long)(big / 2));
+    // In pages of the size the program knows, also where the kernel's own are larger.
+    CHECK("/proc/self/statm counts all of it", before - after >= (long)(big / 4 * 3) && before - after <= (long)(big / 4 * 5));
 
     // A private file mapping keeps the file's contents (it reads them again; it never reads zeros).
     int fd = open("madvise.tmp", O_RDWR | O_CREAT | O_TRUNC, 0600);

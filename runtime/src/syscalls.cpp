@@ -15,6 +15,8 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
@@ -464,6 +466,29 @@ int text_fd(const std::string& text, int flags) {
     }
     lseek(fd, 0, SEEK_SET);
     return fd;
+}
+
+// /proc/self/statm in the guest's pages of 4 KB. The host's counts its own, of 16 KB where those are larger, and a program
+// that multiplies by the page size it knows would find a quarter of its memory. Made from /proc/self/status, which has the
+// same numbers in kilobytes.
+std::string statm_text() {
+    // VmLib is 0 in statm since Linux 2.6, as is the last number.
+    long size = 0, resident = 0, file = 0, shared = 0, text = 0, data = 0, stack = 0;
+    const std::pair<const char*, long*> wanted[] = {{"VmSize:", &size}, {"VmRSS:", &resident}, {"RssFile:", &file}, {"RssShmem:", &shared},
+                                                    {"VmExe:", &text}, {"VmData:", &data}, {"VmStk:", &stack}};
+    if (FILE* f = std::fopen("/proc/self/status", "re")) {
+        char line[256];
+        while (std::fgets(line, sizeof line, f)) {
+            for (const auto& [name, value] : wanted) {
+                const std::size_t n = std::strlen(name);
+                if (std::strncmp(line, name, n) == 0) *value = std::strtol(line + n, nullptr, 10) / 4;
+            }
+        }
+        std::fclose(f);
+    }
+    char out[160];
+    std::snprintf(out, sizeof out, "%ld %ld %ld %ld 0 %ld 0\n", size, resident, file + shared, text, data + stack);
+    return out;
 }
 
 // The CPUs the guest is told of: the host's, or fewer when the process says so (Process::max_cpus).
@@ -1185,6 +1210,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         // Generated files describing the guest rather than the host.
         if (is_self_proc(p, guest, "maps") || is_self_proc(p, guest, "smaps")) return res(text_fd(m.maps_text(), hflags));
         if (guest == "/proc/cpuinfo") return res(text_fd(cpuinfo_text(p), hflags));
+        if (m.host_page() > kPageSize && is_self_proc(p, guest, "statm")) return res(text_fd(statm_text(), hflags));
         // With fewer CPUs than the host's, the lists the C library counts them by say so too.
         if (p.max_cpus > 0 && (guest == "/sys/devices/system/cpu/possible" || guest == "/sys/devices/system/cpu/present" || guest == "/sys/devices/system/cpu/online")) {
             long cpus = guest_cpus(p);
