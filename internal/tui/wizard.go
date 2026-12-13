@@ -1408,7 +1408,7 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 func (m model) settingsPage(w int, panel bool) ([]string, []hit) {
 	t := m.th
 	list := shownSettings(true, m.wiz.info.Engine)
-	lines := []string{bold(t.ink).Render("Settings"), fg(t.muted).Render(fit("Packed into the app; each can be changed later on its device", w)), ""}
+	lines := []string{bold(t.ink).Render("Settings"), fg(t.muted).Render(fit("Packed into the app; all but Target SDK can change later", w)), ""}
 	top := len(lines)
 	sf := surface{t: t, on: panel}
 	lines = append(lines, t.tiles(list, m.wiz.settings, nil, nil, m.wiz.tile, w, sf)...)

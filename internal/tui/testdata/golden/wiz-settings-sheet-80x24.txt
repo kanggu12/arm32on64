@@ -2,7 +2,7 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪                                 
                                                                                 
   Settings                                        Frame rate                    
-  Packed into the app; each can be changed late   How often the app may draw a  
+  Packed into the app; all but Target SDK can c   How often the app may draw a  
                                                   frame. Automatic is 60 fps,   
   ▌ Frame rate                Frame pacing        or the display's own rate in  
   ▌ Automatic                 On                  a Unity game set to match     
@@ -11,7 +11,7 @@
     Fast                      Off                 ▌ ● Automatic                 
                                                     ○ 30 fps                    
     Trace log                 Target SDK            ○ 60 fps                    
-    Off                       Raise to 24           ○ 90 fps                    
+    Off                       At least 24           ○ 90 fps                    
                                                     ○ 120 fps                   
                                                     ○ As the app sets           
                                                                                 

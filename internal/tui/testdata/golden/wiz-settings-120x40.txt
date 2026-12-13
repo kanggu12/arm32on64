@@ -3,7 +3,7 @@
                                                                                                                         
   ✓ File                                                                                                                
   ✓ The app       Settings                                                                                              
-  ✓ Device        Packed into the app; each can be changed later on its device                                          
+  ✓ Device        Packed into the app; all but Target SDK can change later                                              
   ▪ Settings                                                                                                            
   ▪ Packing       ▌ Frame rate                        Frame pacing                      Unity frame rate                
   ▪ Done          ▌ Automatic                         On                                As the game sets                
@@ -12,7 +12,7 @@
                     Fast                              Off                               Off                             
                                                                                                                         
                     Trace log                         Target SDK                                                        
-                    Off                               Raise to 24                                                       
+                    Off                               At least 24                                                       
                                                                                                                         
                                                                                                                         
                                                                                                                         

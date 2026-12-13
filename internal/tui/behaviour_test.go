@@ -176,6 +176,21 @@ func TestThePlanIsNotYetDone(t *testing.T) {
 	}
 }
 
+// TestWhatCanChangeLaterIsTrue holds the settings page's word on what can be
+// changed once the app is installed to the settings an installed app has.
+func TestWhatCanChangeLaterIsTrue(t *testing.T) {
+	later := map[string]bool{}
+	for _, c := range shownSettings(false, "unity-il2cpp") {
+		later[c.name] = true
+	}
+	page := ansi.Strip(press(start(newTestService(), 60, 18), strings.Fields(toSettings)...).render())
+	for _, c := range shownSettings(true, "unity-il2cpp") {
+		if said := strings.Contains(page, "all but "+c.name+" can change later"); said == later[c.name] {
+			t.Errorf("%s: changes later %v, the page says not %v:\n%s", c.name, later[c.name], said, page)
+		}
+	}
+}
+
 // TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
 // the device: it asks about the changes made since, not about those on
 // their way.
