@@ -101,6 +101,20 @@ func TestAnAppsPageNamesADeviceThatWentAway(t *testing.T) {
 	}
 }
 
+// TestExportNeedsAFileName holds what the export box says of a path where
+// something is already: a folder is not called a file.
+func TestExportNeedsAFileName(t *testing.T) {
+	for path, want := range map[string]string{
+		"~/Documents":                  "That is a folder: add a file name.",
+		"~/arm32on64-signing-key.json": "A file is there already: choose another name.",
+	} {
+		m := press(start(newTestService(), 80, 24), "k", "e", "ctrl+u", "type:"+path, "tab", "type:password1", "tab", "type:password1", "enter")
+		if m.dlg == nil || m.dlg.err != want || m.dlg.focus != 0 {
+			t.Errorf("%s: box %+v", path, m.dlg)
+		}
+	}
+}
+
 // TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
 // the device: it asks about the changes made since, not about those on
 // their way.

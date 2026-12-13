@@ -68,8 +68,11 @@ func (m model) exportBox() *dialog {
 				m.dlg.err, m.dlg.focus = "The two passwords differ.", 2
 				return m, nil
 			}
-			if _, err := m.fs.stat(path); err == nil {
+			if e, err := m.fs.stat(path); err == nil {
 				m.dlg.err, m.dlg.focus = "A file is there already: choose another name.", 0
+				if e.dir {
+					m.dlg.err = "That is a folder: add a file name."
+				}
 				return m, nil
 			}
 			pass, ctx := f[1].text(), m.ctx
