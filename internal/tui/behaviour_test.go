@@ -59,6 +59,27 @@ func TestApplySetsOnlyWhatChanged(t *testing.T) {
 	}
 }
 
+// TestOneAnimationRuns holds the animation's steps to one chain: work begun
+// while one is on its way starts no second one, at the start too, and the
+// next work after a rest starts it again.
+func TestOneAnimationRuns(t *testing.T) {
+	m := newModel(context.Background(), newTestService(), newMemFS(), true)
+	if _, tick := m.animate(); tick != nil {
+		t.Error("a second animation starts beside the first")
+	}
+	next, tick := m.Update(tickMsg{})
+	if tick == nil {
+		t.Error("the animation stops while the devices are read")
+	}
+	next, _ = next.Update(devicesMsg{})
+	if next, tick = next.Update(tickMsg{}); tick != nil {
+		t.Error("the animation goes on with nothing under way")
+	}
+	if _, tick = next.(model).animate(); tick == nil {
+		t.Error("the animation does not start again")
+	}
+}
+
 // TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
 // the device: it asks about the changes made since, not about those on
 // their way.

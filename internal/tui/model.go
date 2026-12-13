@@ -207,6 +207,9 @@ func newModel(ctx context.Context, svc core.Service, fs fileSystem, dark bool) m
 		ctx: ctx, svc: svc, fs: fs, th: newTheme(dark, noColor()),
 		width: 80, height: 24, now: time.Now(),
 		loading: true,
+		// The animation's first step is on its way from Init: work begun
+		// before it comes must not start a second one beside it.
+		ticking: true,
 		apps:    map[string][]core.InstalledApp{},
 		appsErr: map[string]error{},
 	}
