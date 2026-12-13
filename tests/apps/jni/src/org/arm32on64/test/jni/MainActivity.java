@@ -1,6 +1,7 @@
 package org.arm32on64.test.jni;
 
 import android.app.Activity;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.TextView;
@@ -11,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStream;
+import java.util.Arrays;
 
 /**
  * Calls the app's 32-bit JNI library and shows what came back. Every line also goes to
@@ -41,6 +43,8 @@ public class MainActivity extends Activity {
         line(out, "add 2 + 3 = " + add(2, 3));
         line(out, "library: " + describe());
         line(out, "obb: " + readObb());
+        // What apps look at before they load 32-bit code of their own.
+        line(out, "names armeabi-v7a: " + Arrays.asList(Build.SUPPORTED_ABIS).contains("armeabi-v7a"));
         line(out, "runs: " + countRun());
         TextView view = new TextView(this);
         view.setText(out);

@@ -31,6 +31,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -49,7 +50,8 @@ import java.util.zip.ZipFile;
  * changes: file:// links to other apps work again, and the dangerous permissions the app
  * used to get at install are asked for once, on its first screen. And a game made with Godot 4
  * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, and the
- * runtime does not.
+ * runtime does not. And Build names 32-bit ARM among what the phone runs, as apps look there for
+ * the code they may load.
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
  * manifest asks of callers) reach what Android keeps from the shell: the report folder and
@@ -116,6 +118,7 @@ public final class Bootstrap extends ContentProvider {
                 return true;
             }
             makeReportFolder(context);
+            nameArm32();
             drawWithOpenGL(context);
             int originalTarget = originalTarget(context);
             // Only an app whose target was raised needs the rest.
@@ -147,6 +150,41 @@ public final class Bootstrap extends ContentProvider {
         } catch (Throwable t) {
             Log.w(TAG, "report folder", t);
         }
+    }
+
+    /**
+     * Names 32-bit ARM among what the phone runs, in this app alone, as Build does on a phone
+     * that runs both: after the phone's own names. An app looks there for the code it may load,
+     * and takes a phone without it for one it cannot run on: the screen of an app made with
+     * Qt 5 closes at once.
+     */
+    private static void nameArm32() {
+        try {
+            // Android names it itself where it runs the 32-bit code.
+            if (!android.os.Process.is64Bit() || Arrays.asList(Build.SUPPORTED_ABIS).contains("armeabi-v7a")) {
+                return;
+            }
+            String[] arm32 = {"armeabi-v7a", "armeabi"};
+            String[] all = Arrays.copyOf(Build.SUPPORTED_ABIS, Build.SUPPORTED_ABIS.length + arm32.length);
+            System.arraycopy(arm32, 0, all, Build.SUPPORTED_ABIS.length, arm32.length);
+            setBuild("SUPPORTED_ABIS", all);
+            setBuild("SUPPORTED_32_BIT_ABIS", arm32);
+            // What an app from before Android 5 reads: the second name is empty on such a phone.
+            if (Build.CPU_ABI2.isEmpty()) {
+                setBuild("CPU_ABI2", arm32[0]);
+            }
+        } catch (Throwable t) {
+            // Android 17 keeps its constants from an app made for it: that one goes without.
+            Log.w(TAG, "names of 32-bit ARM", t);
+        }
+    }
+
+    /** Sets a constant of Build, which is this process's own copy. */
+    private static void setBuild(String name, Object value) throws Exception {
+        Field field = Build.class.getField(name);
+        // Lifts the check that a final field is not written to.
+        field.setAccessible(true);
+        field.set(null, value);
     }
 
     /**

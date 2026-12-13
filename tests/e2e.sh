@@ -179,6 +179,7 @@ check "jni-test calls its library" has "$log" "add 2 + 3 = 5"
 check "jni-test's library is ARMv7" has "$log" "library: armv7-a"
 check "jni-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
 check "the runtime reads the packed setting" has "$log" "hud=on (file)"
+check "jni-test finds its ABI among the phone's" has "$log" "names armeabi-v7a: true"
 check "the packed app asks for the permission it had at install" has "$asked" "permissioncontroller"
 
 # set: kept in the app's data, read by the runtime at the next start, shown by list.
