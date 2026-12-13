@@ -432,10 +432,26 @@ func TestOutputFolder(t *testing.T) {
 func TestPackRefuses(t *testing.T) {
 	dir := t.TempDir()
 	manifest := read(t, "../axml/testdata/sample-manifest.bin")
+	// The base of an app in several APKs, as bundletool marks one.
+	d, err := axml.Parse(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := d.NewElement("meta-data")
+	d.SetString(mark, axml.AttrName, "com.android.vending.splits.required")
+	d.SetBool(mark, axml.AttrValue, true)
+	if err := d.AddChild(d.First("application"), mark); err != nil {
+		t.Fatal(err)
+	}
+	base, err := d.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := map[string][]file{
-		"no native code":    {{"AndroidManifest.xml", manifest, zipx.Deflate}},
-		"no 32-bit ARM":     {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/x86/liba.so", []byte("x"), zipx.Deflate}},
-		"already has arm64": {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/armeabi-v7a/liba.so", []byte("x"), zipx.Deflate}, {"lib/arm64-v8a/liba.so", []byte("x"), zipx.Deflate}},
+		"give them all as one": {{"AndroidManifest.xml", base, zipx.Deflate}},
+		"no native code":       {{"AndroidManifest.xml", manifest, zipx.Deflate}},
+		"no 32-bit ARM":        {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/x86/liba.so", []byte("x"), zipx.Deflate}},
+		"already has arm64":    {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/armeabi-v7a/liba.so", []byte("x"), zipx.Deflate}, {"lib/arm64-v8a/liba.so", []byte("x"), zipx.Deflate}},
 	}
 	for want, files := range cases {
 		p := filepath.Join(dir, strings.ReplaceAll(want, " ", "-")+".apk")

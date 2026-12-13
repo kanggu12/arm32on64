@@ -419,6 +419,10 @@ func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 	p := &plan{in: in, host: hostABI, onlyHost: OnlyHost(hostABI), runtime: -1}
 	p.guestABI = in.GuestABI()
 	if p.guestABI == "" {
+		if len(in.ABIs()) == 0 && !in.Bundle && in.Base().Info.NamesSplits {
+			return nil, fmt.Errorf("%s has no native code, but was made as the base of an app in several APKs, and that code may be in another of them: "+
+				"give them all as one .apks, .xapk or .apkm file", filepath.Base(in.Path))
+		}
 		if len(in.ABIs()) == 0 {
 			return nil, fmt.Errorf("%s has no native code and needs no packing: install it as it is with `arm32on64 install --as-is %s`",
 				filepath.Base(in.Path), in.Path)

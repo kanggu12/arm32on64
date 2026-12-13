@@ -7,6 +7,7 @@ type Info struct {
 	Package     string            // the package name (plain attribute "package")
 	Split       string            // the split's name for a split APK, "" for a base APK
 	NeedsSplits bool              // whether Android refuses the APK without its splits
+	NamesSplits bool              // whether an app store's tools marked it as the base of an app in several APKs
 	VersionCode int64             // android:versionCode, 0 when missing
 	VersionName string            // android:versionName when it is text
 	MinSDK      int               // android:minSdkVersion, 1 when missing (Android's default)
@@ -76,6 +77,10 @@ func (d *Document) Info() (Info, error) {
 		}
 		for _, md := range d.Children(app, "meta-data") {
 			name, _ := d.String(md, AttrName)
+			// A truth value here, and a list of them under the name without .required.
+			if name == "com.android.vending.splits.required" {
+				info.NamesSplits = true
+			}
 			value, ok := d.String(md, AttrValue)
 			// Only text values: numbers and references are not markers.
 			if name != "" && ok {
