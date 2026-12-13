@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -146,7 +147,7 @@ func password(cmd *cobra.Command, file string, confirm bool) (string, error) {
 	ask := func(prompt string) (string, error) {
 		fmt.Fprint(cmd.ErrOrStderr(), prompt)
 		// Not echoed: the password does not stay on the screen.
-		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		b, err := readPassword(cmd.Context(), int(os.Stdin.Fd()))
 		// The newline the unechoed Enter did not print.
 		fmt.Fprintln(cmd.ErrOrStderr())
 		return string(b), err
@@ -165,4 +166,30 @@ func password(cmd *cobra.Command, file string, confirm bool) (string, error) {
 		}
 	}
 	return pw, nil
+}
+
+// readPassword reads a line without showing it, or gives up when ctx ends: ctrl+c ends the
+// context, and the read itself knows nothing of it.
+func readPassword(ctx context.Context, fd int) ([]byte, error) {
+	// How the terminal was, to put it back: a read given up leaves it without an echo.
+	was, err := term.GetState(fd)
+	if err != nil {
+		return nil, err
+	}
+	type line struct {
+		b   []byte
+		err error
+	}
+	read := make(chan line, 1)
+	go func() {
+		b, err := term.ReadPassword(fd)
+		read <- line{b, err}
+	}()
+	select {
+	case l := <-read:
+		return l.b, l.err
+	case <-ctx.Done():
+		term.Restore(fd, was)
+		return nil, ctx.Err()
+	}
 }

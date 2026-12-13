@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -46,9 +47,20 @@ type usageError struct{ error }
 
 // Execute runs the command line and returns the exit status.
 func Execute() int {
-	// ctrl+c cancels the context: adb calls and packing stop and clean up their files.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// ctrl+c cancels the context: adb calls and packing stop and clean up their files. So
+	// does a request to end, and the terminal going away, unless the person asked for the
+	// command to outlive it (nohup).
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
+	// Asked twice, it ends at once, whatever it is in the middle of.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 	root := newRoot(&globals{})
 	// Results on stdout, messages on stderr, so a result can be piped.
 	root.SetOut(os.Stdout)
