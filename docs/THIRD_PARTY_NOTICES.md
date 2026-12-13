@@ -26,11 +26,11 @@ packing adds to an app, carries the licenses of its own parts: they go into ever
 | `github.com/spf13/cobra` | v1.10.2 | Apache-2.0 | https://pkg.go.dev/github.com/spf13/cobra |
 | `github.com/spf13/pflag` | v1.0.9 | BSD-3-Clause | https://pkg.go.dev/github.com/spf13/pflag |
 | `github.com/xo/terminfo` | v1.0.0 | MIT | https://pkg.go.dev/github.com/xo/terminfo |
-| `golang.org/x/image` | v0.41.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/image |
+| `golang.org/x/image` | v0.49.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/image |
 | `golang.org/x/sync` | v0.22.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/sync |
-| `golang.org/x/sys` | v0.47.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/sys |
-| `golang.org/x/term` | v0.43.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/term |
-| Go standard library | 1.26.0 | BSD-3-Clause | https://go.dev |
+| `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/sys |
+| `golang.org/x/term` | v0.49.0 | BSD-3-Clause | https://pkg.go.dev/golang.org/x/term |
+| Go standard library | 1.26.12 | BSD-3-Clause | https://go.dev |
 
 ## charm.land/bubbletea/v2 v2.1.1
 
@@ -826,7 +826,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## golang.org/x/image v0.41.0
+## golang.org/x/image v0.49.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -890,7 +890,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## golang.org/x/sys v0.47.0
+## golang.org/x/sys v0.51.0
 
 ```text
 Copyright 2009 The Go Authors.
@@ -922,7 +922,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## golang.org/x/term v0.43.0
+## golang.org/x/term v0.49.0
 
 ```text
 Copyright 2009 The Go Authors.

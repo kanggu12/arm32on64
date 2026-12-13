@@ -1,6 +1,6 @@
 module github.com/kanggu12/arm32on64
 
-go 1.26.0
+go 1.26.12
 
 require (
 	charm.land/bubbletea/v2 v2.1.1
@@ -8,9 +8,9 @@ require (
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/x/ansi v0.11.9
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/image v0.41.0
-	golang.org/x/sys v0.47.0
-	golang.org/x/term v0.43.0
+	golang.org/x/image v0.49.0
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 )
 
 require (
