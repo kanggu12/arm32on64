@@ -80,6 +80,27 @@ func TestOneAnimationRuns(t *testing.T) {
 	}
 }
 
+// TestAnAppsPageNamesADeviceThatWentAway holds an open app's page when its
+// device is gone from the list, and when the list cannot be read: the page
+// still names the device and says it is not connected.
+func TestAnAppsPageNamesADeviceThatWentAway(t *testing.T) {
+	for _, w := range []int{80, 120} {
+		for _, gone := range []func(*testService){
+			func(s *testService) { s.devices = phones("Beta") },
+			func(s *testService) { s.Fail["Devices"] = "adb stopped" },
+		} {
+			s := newTestService()
+			m := press(start(s, w, 40), "tab", "enter")
+			gone(s)
+			m = m.settle(m.loadDevices())
+			page := ansi.Strip(m.render())
+			if !strings.Contains(page, "Example Phone X9") || !strings.Contains(page, "Not connected") || !strings.Contains(page, "R5CX10ABCDE") {
+				t.Errorf("%d columns:\n%s", w, page)
+			}
+		}
+	}
+}
+
 // TestLeavingWhileApplyingAsksNothing holds esc while Apply is on its way to
 // the device: it asks about the changes made since, not about those on
 // their way.

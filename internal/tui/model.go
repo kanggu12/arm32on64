@@ -415,6 +415,9 @@ func (m model) gotDevices(msg devicesMsg) model {
 	if len(m.appsOn()) == 0 {
 		m.focus = 0
 	}
+	if d, ok := m.deviceBySerial(m.ap.serial); ok && ready(d) {
+		m.ap.dev = d
+	}
 	// An open app's page with nothing waiting to be applied shows the
 	// device's own values again, and where each comes from: after Apply,
 	// a value a property still overrides shows as the property's.

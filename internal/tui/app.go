@@ -15,7 +15,9 @@ import (
 type appPage struct {
 	opened int // which opening of a page this is, counted from 1
 	serial string
-	app    core.InstalledApp
+	// dev is the device as last read: it is named also once it is gone.
+	dev core.Device
+	app core.InstalledApp
 	// settings are what the tiles show: the app's, with the changes not
 	// applied yet.
 	settings core.Settings
@@ -51,7 +53,7 @@ const nativeWords = "This device runs the app's 32-bit code itself, without the 
 func (m model) openApp() (tea.Model, tea.Cmd) {
 	d, _ := m.device()
 	a := m.appsOn()[m.app]
-	m.ap = appPage{opened: m.ap.opened + 1, serial: d.Serial, app: a, settings: maps.Clone(a.Settings)}
+	m.ap = appPage{opened: m.ap.opened + 1, serial: d.Serial, dev: d, app: a, settings: maps.Clone(a.Settings)}
 	if m.ap.settings == nil {
 		m.ap.settings = core.Settings{}
 	}
@@ -233,6 +235,12 @@ func (m model) gotReport(msg reportMsg) model {
 	return m.tell(d)
 }
 
+// appReady reports whether the open app's device can be reached now.
+func (m model) appReady() bool {
+	d, ok := m.deviceBySerial(m.ap.serial)
+	return ok && ready(d)
+}
+
 // appTilesWidth is the width the page's tiles are laid out in.
 func (m model) appTilesWidth() int {
 	if m.width >= wide {
@@ -246,8 +254,11 @@ func (m model) appTilesWidth() int {
 func (m model) appView() string {
 	t := m.th
 	p := m.ap
-	d, _ := m.deviceBySerial(p.serial)
-	head := m.header(p.app.Label, t.dot(catNeeds)+" "+fg(t.muted).Render(deviceName(d)))
+	d, dot := p.dev, t.dot(catNeeds)
+	if !m.appReady() {
+		dot = t.dot(catOff)
+	}
+	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(deviceName(d)))
 	body, _ := m.appBody()
 	keys := [][2]string{{"⏎", "Change"}}
 	if p.app.Native {
@@ -320,7 +331,14 @@ func (m model) appBody() ([]string, []hit) {
 		x := 2 + cx
 		hits = append(hits, hit{y: y, x0: x, x1: x + cw, kind: "tile", i: i}, hit{y: y + 1, x0: x, x1: x + cw, kind: "tile", i: i})
 	}
-	d, _ := m.deviceBySerial(p.serial)
+	d := p.dev
+	about := "Android " + clean(d.Android)
+	if !m.appReady() {
+		about = "Not connected"
+		if _, there := m.deviceBySerial(p.serial); there {
+			about = "Not ready"
+		}
+	}
 	if m.width < wide {
 		// Narrow: what the app is, in a line over the tiles.
 		parts := []string{p.app.Package, p.app.VersionName}
@@ -328,8 +346,8 @@ func (m model) appBody() ([]string, []hit) {
 			parts = append(parts, e)
 		}
 		parts = append(parts, "packed with arm32on64 "+p.app.RuntimeVersion)
-		about := fg(t.muted).Render(fit(strings.Join(parts, " "+sep()+" "), m.width-4))
-		out := []string{"  " + about, ""}
+		what := fg(t.muted).Render(fit(strings.Join(parts, " "+sep()+" "), m.width-4))
+		out := []string{"  " + what, ""}
 		// On a short screen that line gives way to the last row of tiles.
 		if tiles := len(left) - len(words); len(out)+tiles > h {
 			out = nil
@@ -342,7 +360,7 @@ func (m model) appBody() ([]string, []hit) {
 		}
 		out = cutLines(out, h, m.width-2)
 		// Where it is and its report, where there is room under the tiles.
-		facts := m.facts(m.width-4, [2]string{"Device", fmt.Sprintf("%s %s Android %s %s %s", deviceName(d), sep(), d.Android, sep(), d.Serial)},
+		facts := m.facts(m.width-4, [2]string{"Device", strings.Join([]string{deviceName(d), about, d.Serial}, " "+sep()+" ")},
 			[2]string{"Report", m.reportWords()})
 		if len(out)+1+len(facts) <= h {
 			out = append(out, "")
@@ -354,11 +372,14 @@ func (m model) appBody() ([]string, []hit) {
 	}
 	lw := m.listWidth()
 	rw := m.width - lw - 1
+	state := [2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}
+	if !m.appReady() {
+		state = [2]string{"State", about}
+	}
 	right := [][]string{
 		{bold(t.ink).Render(trunc(p.app.Label, rw-4)), bold(t.brand).Render(trunc("Packed with arm32on64 "+p.app.RuntimeVersion, rw-4))},
 		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, appFacts(p.app)...)...),
-		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)},
-			[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}, [2]string{"Serial", d.Serial})...),
+		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),
 	}
 	rep := []string{bold(t.ink).Render("Report"), fg(t.ink).Render(middle(m.reportWords(), rw-4))}
 	if p.report == "" {
