@@ -55,7 +55,11 @@ void mark_page(PageMap& map, gaddr vaddr) {
     auto& word = map[page / 64];
     std::uint64_t bit = std::uint64_t{1} << (page % 64);
     // Checked first: translation reads every instruction, and the bit is nearly always set already.
-    if (!(word.load(std::memory_order_relaxed) & bit)) word.fetch_or(bit, std::memory_order_relaxed);
+    if (word.load(std::memory_order_acquire) & bit) return;
+    word.fetch_or(bit, std::memory_order_relaxed);
+    // The mark before the instructions are read, and in invalidate_code the new instructions before the marks: whichever
+    // comes first, either this thread reads the new ones or the other one sees the mark and has them translated again.
+    std::atomic_thread_fence(std::memory_order_seq_cst);
 }
 
 void mark_translated(gaddr vaddr) { mark_page(g_translated, vaddr); }
@@ -736,6 +740,8 @@ std::uint32_t Thread::sigreturn() {
 void invalidate_code(gaddr start, std::uint32_t length) {
     if (!length) return;
     Thread* self = current_thread();
+    // The new instructions have to be visible before the marks are read (mark_page).
+    std::atomic_thread_fence(std::memory_order_seq_cst);
     // A constant folded from the range may sit in any block, wherever its code is: then every
     // cache goes, not just the range.
     const bool all = any_page(g_folded, start, length);
