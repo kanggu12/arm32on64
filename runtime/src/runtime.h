@@ -104,6 +104,8 @@ public:
     // True when every page of [addr, addr + length) belongs to some mapping, inaccessible ones
     // (PROT_NONE) included, as mincore and madvise see it.
     bool mapped(gaddr addr, std::uint32_t length) const;
+    // True when any page of it is.
+    bool any_mapped(gaddr addr, std::uint32_t length) const;
     // madvise(MADV_DONTNEED): anonymous memory in the range reads as zero afterwards and its host
     // pages go back to the system; memory copied from a file keeps the file's contents. 0 or a
     // negative errno.

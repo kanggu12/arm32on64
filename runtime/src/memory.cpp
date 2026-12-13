@@ -591,6 +591,14 @@ int Memory::discard(gaddr addr, std::uint32_t length) {
     return 0;
 }
 
+bool Memory::any_mapped(gaddr addr, std::uint32_t length) const {
+    std::lock_guard<std::recursive_mutex> g(lock_);
+    const std::uint64_t end = page_up(std::uint64_t{addr} + length);
+    // The last mapping that starts before the end of the range: when it does not reach into it, none does.
+    auto it = vmas_.lower_bound(static_cast<gaddr>(std::min<std::uint64_t>(end, UINT32_MAX)));
+    return it != vmas_.begin() && end_of(std::prev(it)->second) > page_down(addr);
+}
+
 bool Memory::readable(gaddr addr, std::uint32_t length) const {
     if (length == 0) return true;
     std::uint64_t end = std::uint64_t{addr} + length;

@@ -298,7 +298,7 @@ void Thread::renew(int id) {
     clear_child_tid = 0;
     sigmask = 0;
     altstack_sp = 0;
-    altstack_size = altstack_flags = 0;
+    altstack_size = 0;
     exited = parked = false;
     host_thread = pthread_self();
     pending.store(0);
@@ -655,10 +655,8 @@ void Thread::enter_handler(int sig, const Process::SigAction& act, const SigInfo
     auto& r = jit_->Regs();
     gaddr sp = r[13];
     // SA_ONSTACK runs the handler on the alternate stack, unless already on it.
-    bool on_alt = altstack_size && sp - altstack_sp < altstack_size;
-    if ((act.flags & kSaOnstack) && altstack_size && !(altstack_flags & 2 /* SS_DISABLE */) && !on_alt) {
-        sp = altstack_sp + altstack_size;
-    }
+    const std::uint32_t altstack = altstack_state(sp);
+    if ((act.flags & kSaOnstack) && altstack == 0) sp = altstack_sp + altstack_size;
     gaddr frame = (sp - kFrameSize) & ~gaddr{7};
     if (!proc.mem.readable(frame, kFrameSize)) fatal("no stack room for a signal frame", frame);
     std::memset(proc.mem.host(frame), 0, kFrameSize);
@@ -669,7 +667,7 @@ void Thread::enter_handler(int sig, const Process::SigAction& act, const SigInfo
     for (std::uint32_t i = 0; i < info.words.size(); ++i) put(frame + 12 + i * 4, info.words[i]);
     gaddr uc = frame + kUcOffset;
     put(uc + kUcStack + 0, altstack_sp);
-    put(uc + kUcStack + 4, altstack_flags);
+    put(uc + kUcStack + 4, altstack);
     put(uc + kUcStack + 8, altstack_size);
     for (int i = 0; i < 16; ++i) put(uc + kUcMcontext + kMcRegs + i * 4, r[i]);
     put(uc + kUcMcontext + kMcCpsr, jit_->Cpsr());

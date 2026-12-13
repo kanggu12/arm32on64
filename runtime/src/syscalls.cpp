@@ -1627,12 +1627,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 192: {  // mmap2(addr, length, prot, flags, fd, pgoffset)
         int flags = static_cast<int>(a3);
         bool fixed = flags & (MAP_FIXED | 0x100000 /* MAP_FIXED_NOREPLACE */);
-        if ((flags & 0x100000) && !(flags & MAP_FIXED)) {
-            // MAP_FIXED_NOREPLACE fails when anything is mapped in the range.
-            for (gaddr g = a0; g < a0 + page_up(a1); g += kPageSize) {
-                if (m.readable(g, 1)) return err(EEXIST);
-            }
-        }
+        // MAP_FIXED_NOREPLACE fails when anything is mapped in the range, with access or without.
+        if ((flags & 0x100000) && m.any_mapped(a0, a1)) return err(EEXIST);
         std::uint64_t offset = std::uint64_t{a5} * 4096;
         std::string name;
         if (!(flags & MAP_ANONYMOUS)) {
@@ -2035,22 +2031,24 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
 
     // ----------------------------------------------------------------- signals (bookkeeping only so far)
     case 174: {  // rt_sigaction(sig, act, oact, sigsetsize)
-        if (a0 == 0 || a0 > 64) return err(EINVAL);
+        // The new one is read before the old one is written: they may be the same structure. So in the calls below.
+        SigactionArm n{};
+        if (a1) {
+            if (!mem_ok(a1, sizeof n)) return err(EFAULT);
+            std::memcpy(&n, m.host(a1), sizeof n);
+        }
+        if (a0 == 0 || a0 > 64 || (a1 && (a0 == SIGKILL || a0 == SIGSTOP))) return err(EINVAL);
+        if (a2 && !mem_ok(a2, sizeof n)) return err(EFAULT);
         std::lock_guard<std::mutex> g(p.sig_lock);
         auto& slot = p.sigactions[a0];
-        if (a2) {
-            SigactionArm o{slot.handler, slot.flags, slot.restorer, slot.mask};
-            std::memcpy(m.host(a2), &o, sizeof o);
-        }
-        if (a1) {
-            SigactionArm n;
-            std::memcpy(&n, m.host(a1), sizeof n);
-            slot = Process::SigAction{n.handler, n.flags, n.restorer, n.mask};
-        }
+        const SigactionArm o{slot.handler, slot.flags, slot.restorer, slot.mask};
+        if (a1) slot = Process::SigAction{n.handler, n.flags, n.restorer, n.mask};
+        if (a2) std::memcpy(m.host(a2), &o, sizeof o);
         return 0;
     }
     case 175: {  // rt_sigprocmask(how, set, oset, sigsetsize)
         std::uint64_t old = t.sigmask;
+        if ((a1 && !mem_ok(a1, 8)) || (a2 && !mem_ok(a2, 8))) return err(EFAULT);
         if (a1) {
             std::uint64_t s;
             std::memcpy(&s, m.host(a1), sizeof s);
@@ -2063,17 +2061,21 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return 0;
     }
     case 186: {  // sigaltstack(ss, old_ss): stack_t is { void* sp; int flags; size_t size; }
-        if (a1) {
-            std::uint32_t o[3] = {t.altstack_sp, t.altstack_flags ? t.altstack_flags : 2 /* SS_DISABLE */, t.altstack_size};
-            std::memcpy(m.host(a1), o, sizeof o);
-        }
+        const std::uint32_t state = t.altstack_state(t.regs()[13]);
+        const std::uint32_t o[3] = {t.altstack_sp, state, t.altstack_size};
+        if ((a0 && !mem_ok(a0, sizeof o)) || (a1 && !mem_ok(a1, sizeof o))) return err(EFAULT);
         if (a0) {
             std::uint32_t n[3];
             std::memcpy(n, m.host(a0), sizeof n);
-            t.altstack_sp = n[0];
-            t.altstack_flags = n[1];
-            t.altstack_size = n[2];
+            constexpr std::uint32_t kOnStack = 1, kDisable = 2, kLeast = 2048;  // SS_ONSTACK, SS_DISABLE, MINSIGSTKSZ
+            // Not under the feet of the handler that runs on it.
+            if (state == kOnStack) return err(EPERM);
+            if (n[1] > kDisable) return err(EINVAL);
+            if (n[1] != kDisable && n[2] < kLeast) return err(ENOMEM);
+            t.altstack_sp = n[1] == kDisable ? 0 : n[0];
+            t.altstack_size = n[1] == kDisable ? 0 : n[2];
         }
+        if (a1) std::memcpy(m.host(a1), o, sizeof o);
         return 0;
     }
     case 37: {  // kill(pid, sig): only this process can be signalled
@@ -2103,18 +2105,18 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return static_cast<std::uint32_t>(p.send_signal(tid, sig));
     }
     case 67: {  // sigaction (old): handler, 32-bit mask, flags, restorer
-        if (a0 == 0 || a0 > 64) return err(EINVAL);
+        std::uint32_t n[4] = {};
+        if (a1) {
+            if (!mem_ok(a1, sizeof n)) return err(EFAULT);
+            std::memcpy(n, m.host(a1), sizeof n);
+        }
+        if (a0 == 0 || a0 > 64 || (a1 && (a0 == SIGKILL || a0 == SIGSTOP))) return err(EINVAL);
+        if (a2 && !mem_ok(a2, sizeof n)) return err(EFAULT);
         std::lock_guard<std::mutex> g(p.sig_lock);
         auto& slot = p.sigactions[a0];
-        if (a2) {
-            std::uint32_t o[4] = {slot.handler, static_cast<std::uint32_t>(slot.mask), slot.flags, slot.restorer};
-            std::memcpy(m.host(a2), o, sizeof o);
-        }
-        if (a1) {
-            std::uint32_t n[4];
-            std::memcpy(n, m.host(a1), sizeof n);
-            slot = Process::SigAction{n[0], n[2], n[3], n[1]};
-        }
+        const std::uint32_t o[4] = {slot.handler, static_cast<std::uint32_t>(slot.mask), slot.flags, slot.restorer};
+        if (a1) slot = Process::SigAction{n[0], n[2], n[3], n[1]};
+        if (a2) std::memcpy(m.host(a2), o, sizeof o);
         return 0;
     }
     // The timers that end in a signal (timers.cpp).
@@ -2169,6 +2171,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return t.sigreturn();
     case 179: {  // rt_sigsuspend(mask, size): sleep with this mask until a signal is delivered
         std::uint64_t mask;
+        if (!mem_ok(a0, sizeof mask)) return err(EFAULT);
         std::memcpy(&mask, m.host(a0), sizeof mask);
         t.suspend_saved_mask = t.sigmask;
         t.sigmask = mask;
@@ -2178,12 +2181,14 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return err(EINTR);  // the handler runs on the way out; its return restores the old mask
     }
     case 176: {  // rt_sigpending
+        if (!mem_ok(a0, 8)) return err(EFAULT);
         std::uint64_t s = t.pending.load() & t.sigmask;
         std::memcpy(m.host(a0), &s, sizeof s);
         return 0;
     }
     case 177: {  // rt_sigtimedwait(set, info, timeout, size): take a blocked signal from the set
         std::uint64_t set;
+        if (!mem_ok(a0, sizeof set) || (a1 && !mem_ok(a1, 128))) return err(EFAULT);
         std::memcpy(&set, m.host(a0), sizeof set);
         auto deadline = std::chrono::steady_clock::time_point::max();
         if (a2) {
@@ -2283,8 +2288,10 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     }
     case 252:    // epoll_wait
     case 346: {  // epoll_pwait
-        int max = static_cast<int>(a2);
-        if (max <= 0 || max > 4096) return err(EINVAL);
+        // The kernel's limit. A program gives the room it has, which may be more than is worth a copy: what does not fit
+        // comes with the next call, as if it had happened later.
+        if (a2 == 0 || a2 > INT_MAX / sizeof(EpollEventArm)) return err(EINVAL);
+        const int max = static_cast<int>(std::min<std::uint32_t>(a2, 4096));
         if (!mem_ok(a1, static_cast<std::uint32_t>(max) * sizeof(EpollEventArm))) return err(EFAULT);
         std::vector<epoll_event> evs(static_cast<std::size_t>(max));
         long n = blocking(t, kNoRestart, __NR_epoll_pwait, sint(a0), reinterpret_cast<std::intptr_t>(evs.data()), max, sint(a3), 0, 8);
@@ -2337,12 +2344,16 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         // A Unix socket's name is a file name: it goes where the guest's files go (host_path).
         sockaddr_un moved;
         socklen_t len = a2;
+        if (a2 > sizeof(sockaddr_storage)) return err(EINVAL);
+        if (a2 && !mem_ok(a1, a2)) return err(EFAULT);
         const sockaddr* at = unix_address(p, static_cast<const sockaddr*>(H(a1)), len, moved);
         return res(bind(static_cast<int>(a0), at, len));
     }
     case 283: {  // connect
         sockaddr_un moved;
         socklen_t moved_len = a2;
+        if (a2 > sizeof(sockaddr_storage)) return err(EINVAL);
+        if (a2 && !mem_ok(a1, a2)) return err(EFAULT);
         const auto* to = unix_address(p, static_cast<const sockaddr*>(H(a1)), moved_len, moved);
         const bool was_moved = to == reinterpret_cast<const sockaddr*>(&moved);
         // Setting a system property: apps may not since Android 8, and the host refuses it with an

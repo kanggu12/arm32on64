@@ -22,6 +22,8 @@ static volatile int handled = 0;
 
 static void on_signal(int s) { handled += s == SIGUSR1; }
 
+static char stack_room[65536];
+
 // What a thread finds as it starts, one bit for each thing that is not as it should be.
 static int found(void) {
     int wrong = 0;
@@ -29,14 +31,13 @@ static int found(void) {
     pthread_sigmask(SIG_SETMASK, NULL, &mask);
     if (sigismember(&mask, SIGUSR2)) wrong |= 1;
     stack_t stack;
-    if (sigaltstack(NULL, &stack) != 0 || !(stack.ss_flags & SS_DISABLE)) wrong |= 2;
+    // The C library gives each thread a small one of its own; not the one set by the thread before.
+    if (sigaltstack(NULL, &stack) != 0 || stack.ss_sp == stack_room) wrong |= 2;
     sigset_t pending;
     if (sigpending(&pending) != 0 || sigismember(&pending, SIGUSR2)) wrong |= 4;
     if (own != 0 || pthread_getspecific(key) != NULL) wrong |= 8;
     return wrong;
 }
-
-static char stack_room[65536];
 
 // Leaves as much behind as a thread can: a blocked signal that is pending, a signal stack, thread data.
 static void* untidy(void* arg) {
@@ -157,7 +158,7 @@ int main(int argc, char** argv) {
     int wrong = 0;
     for (int i = 0; i < 12; i++) wrong |= (int)(intptr_t)run(untidy, NULL);
     CHECK("a thread after one that ended has its maker's mask", !(wrong & 1));
-    CHECK("no signal stack", !(wrong & 2));
+    CHECK("not its signal stack", !(wrong & 2));
     CHECK("no signal waiting", !(wrong & 4));
     CHECK("and its own data at zero", !(wrong & 8));
     CHECK("a signal reaches it", (int)(intptr_t)run(signalled, NULL) == 1 && (int)(intptr_t)run(signalled, NULL) == 2);

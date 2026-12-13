@@ -112,8 +112,12 @@ public:
     gaddr clear_child_tid = 0;        // set_tid_address / CLONE_CHILD_CLEARTID
     std::uint64_t sigmask = 0;        // blocked signals
     gaddr altstack_sp = 0;            // sigaltstack
-    std::uint32_t altstack_size = 0;
-    std::uint32_t altstack_flags = 0;
+    std::uint32_t altstack_size = 0;  // 0: none
+    // What the kernel says of that stack to one whose stack pointer is sp: none, in use, or there for the next signal.
+    std::uint32_t altstack_state(gaddr sp) const {
+        if (!altstack_size) return 2;  // SS_DISABLE
+        return sp - altstack_sp < altstack_size ? 1 /* SS_ONSTACK */ : 0;
+    }
     bool exited = false;
     pthread_t host_thread = pthread_self();
 

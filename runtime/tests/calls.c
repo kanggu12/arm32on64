@@ -15,9 +15,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/auxv.h>
+#include <sys/epoll.h>
 #include <sys/mman.h>
 #include <sys/select.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/time.h>
@@ -26,6 +29,7 @@
 #include <time.h>
 #include <unistd.h>
 
+enum { kPage = 4096 };
 static int failures = 0;
 #define CHECK(name, cond) do { int ok_ = (cond); printf("%s %s\n", ok_ ? "ok  " : "FAIL", name); if (!ok_) failures++; } while (0)
 
@@ -35,8 +39,107 @@ static long ms_since(const struct timespec* t0) {
     return (t1.tv_sec - t0->tv_sec) * 1000 + (t1.tv_nsec - t0->tv_nsec) / 1000000;
 }
 
+// What sigaltstack says of the thread's stack for signals, from a handler that runs on it and from one that does not.
+static stack_t in_handler;
+static int change_there;
+static void on_alternate(int sig) {
+    (void)sig;
+    stack_t none = {.ss_flags = SS_DISABLE};
+    sigaltstack(NULL, &in_handler);
+    errno = 0;
+    change_there = sigaltstack(&none, NULL) == -1 && errno == EPERM;
+}
+
+static void signal_calls(void) {
+    static char room[32768];
+    stack_t old, now, mine = {.ss_sp = room, .ss_size = sizeof room};
+    // The same structure for the new one and the old one: the new one is read before the old one is written.
+    sigaltstack(NULL, &old);
+    int r = sigaltstack(&mine, &mine);
+    int same = !memcmp(&mine, &old, sizeof old);
+    sigaltstack(NULL, &now);
+    CHECK("sigaltstack reads back as set", r == 0 && same && now.ss_sp == room && now.ss_flags == 0 && now.ss_size == sizeof room);
+    struct sigaction sa, before;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_alternate;
+    sa.sa_flags = SA_ONSTACK;
+    sigaction(SIGUSR1, &sa, &before);
+    raise(SIGUSR1);
+    CHECK("as in use while a handler is on it, when it cannot be changed", in_handler.ss_flags == SS_ONSTACK && in_handler.ss_sp == room && change_there);
+    stack_t small = {.ss_sp = room, .ss_size = 100}, off = {.ss_flags = SS_DISABLE};
+    errno = 0;
+    r = sigaltstack(&small, NULL);
+    int why = errno;
+    sigaltstack(&off, NULL);
+    sigaltstack(NULL, &now);
+    CHECK("too small a one is refused, and none is SS_DISABLE", r == -1 && why == ENOMEM && now.ss_flags == SS_DISABLE);
+    sigaltstack(&old, NULL);
+
+    // sigaction in place, as with the stack.
+    sa = before;
+    sigaction(SIGUSR1, &sa, &sa);
+    CHECK("sigaction in place", sa.sa_handler == on_alternate);
+    sigaction(SIGUSR1, NULL, &sa);
+    CHECK("and the new one is set", sa.sa_handler == before.sa_handler);
+
+    // Pointers nothing is at.
+    void* bad = mmap(NULL, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    munmap(bad, kPage);
+    uint64_t set = 0;
+    struct timespec soon = {0, 1000000};
+    int wrong = 0;
+#define FAULTS(call) do { errno = 0; if ((call) != -1 || errno != EFAULT) wrong++, printf("     not EFAULT: %s\n", #call); } while (0)
+    FAULTS(syscall(__NR_rt_sigpending, bad, 8));
+    FAULTS(syscall(__NR_rt_sigprocmask, SIG_BLOCK, bad, NULL, 8));
+    FAULTS(syscall(__NR_rt_sigprocmask, SIG_BLOCK, &set, bad, 8));
+    FAULTS(syscall(__NR_rt_sigaction, SIGUSR1, bad, NULL, 8));
+    FAULTS(syscall(__NR_rt_sigaction, SIGUSR1, NULL, bad, 8));
+    FAULTS(syscall(__NR_sigaltstack, bad, NULL));
+    FAULTS(syscall(__NR_sigaltstack, NULL, bad));
+    FAULTS(syscall(__NR_rt_sigsuspend, bad, 8));
+    FAULTS(syscall(__NR_rt_sigtimedwait, bad, NULL, &soon, 8));
+    const int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    FAULTS(bind(s, bad, 20));
+    FAULTS(connect(s, bad, 20));
+    close(s);
+    CHECK("signal calls and socket addresses with a pointer to nothing", wrong == 0);
+    errno = 0;
+    struct sigaction ignore = {.sa_handler = SIG_IGN};
+    CHECK("SIGKILL has no handler", syscall(__NR_rt_sigaction, SIGKILL, &ignore, NULL, 8) == -1 && errno == EINVAL);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
+    signal_calls();
+
+    // More events than any program has descriptors: a program gives the room it has, however much.
+    {
+        static struct epoll_event events[5000];
+        const int ep = epoll_create1(0);
+        int ends[2];
+        pipe(ends);
+        struct epoll_event want = {.events = EPOLLIN, .data.u64 = 0x1122334455667788};
+        epoll_ctl(ep, EPOLL_CTL_ADD, ends[0], &want);
+        write(ends[1], "x", 1);
+        const int n = epoll_wait(ep, events, 5000, 1000);
+        CHECK("epoll_wait with room for 5000", n == 1 && events[0].data.u64 == want.data.u64);
+        close(ep), close(ends[0]), close(ends[1]);
+    }
+
+    // A range reserved with no access is taken as any other.
+    {
+        char* reserved = mmap(NULL, 4 * kPage, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        munmap(reserved, kPage);
+        errno = 0;
+        void* at = mmap(reserved, 2 * kPage, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | 0x100000 /* MAP_FIXED_NOREPLACE */, -1, 0);
+        const int taken = at == MAP_FAILED && errno == EEXIST;
+        errno = 0;
+        at = mmap(reserved, 2 * kPage, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | 0x100000, -1, 0);
+        const int still = at == MAP_FAILED && errno == EEXIST;
+        at = mmap(reserved, kPage, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | 0x100000, -1, 0);
+        CHECK("MAP_FIXED_NOREPLACE keeps a reservation, and takes what is free", taken && still && at == reserved);
+        munmap(reserved, 4 * kPage);
+    }
 
     // select with nothing to watch is a sleep: it times out and counts the timeout down.
     struct timeval tv = {0, 30000};
