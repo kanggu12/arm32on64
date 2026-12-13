@@ -233,7 +233,12 @@ both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PACKAGE\tNAME\tVERSION\tPACKED BY\tSETTINGS")
 			for _, a := range apps {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Package, a.Label, orDash(a.VersionName), orDash(a.RuntimeVersion), settingsWords(a.Settings))
+				set := settingsWords(a.Settings)
+				// The device runs the app's own code: settings are the runtime's.
+				if a.Native {
+					set = "none apply: the device runs its 32-bit code itself"
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Package, a.Label, orDash(a.VersionName), orDash(a.RuntimeVersion), set)
 			}
 			return tw.Flush()
 		},

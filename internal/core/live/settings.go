@@ -36,6 +36,12 @@ type appState struct {
 	props       map[string]string // debug.arm32on64.<package>.<key> properties, for this app
 }
 
+// native reports whether Android runs the app's 32-bit code itself, as a device that can
+// does with a packed app: the runtime is not loaded, and no setting is read.
+func (st appState) native() bool {
+	return st.abi == "armeabi-v7a" || st.abi == "armeabi"
+}
+
 // effective is what the runtime runs the app with, the last source winning: the packed
 // settings, the ones set on the device, then the properties for every app and for this one.
 func (st appState) effective() core.Settings {
@@ -65,25 +71,8 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState, error) {
 	// Empty maps, not nil: callers write into them and read them without checks.
 	st := appState{packed: core.Settings{}, device: core.Settings{}, global: map[string]string{}, props: map[string]string{}}
-	// The name goes into shell commands: only a package name is let through.
-	if err := adb.CheckPackage(pkg); err != nil {
+	if err := st.readPackage(ctx, c, serial, pkg); err != nil {
 		return st, err
-	}
-	// The version and ABI, which only the package manager knows.
-	out, err := c.Shell(ctx, serial, "dumpsys package "+pkg)
-	if err != nil {
-		return st, err
-	}
-	// Older adb gives \r\n line ends through shell.
-	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
-		line = strings.TrimSpace(line)
-		// The first of each: a package can list an older, hidden version after.
-		if v, ok := strings.CutPrefix(line, "versionName="); ok && st.versionName == "" {
-			st.versionName = v
-		}
-		if v, ok := strings.CutPrefix(line, "primaryCpuAbi="); ok && st.abi == "" {
-			st.abi = v
-		}
 	}
 	// The provider reads both settings files, which the shell may not read itself.
 	rows, err := providerRows(ctx, c, serial, settingsURI(pkg), "name", "value", "source")
@@ -138,6 +127,30 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 		}
 	}
 	return st, nil
+}
+
+// readPackage reads an app's version and ABI, which only the package manager knows.
+func (st *appState) readPackage(ctx context.Context, c *adb.Client, serial, pkg string) error {
+	// The name goes into shell commands: only a package name is let through.
+	if err := adb.CheckPackage(pkg); err != nil {
+		return err
+	}
+	out, err := c.Shell(ctx, serial, "dumpsys package "+pkg)
+	if err != nil {
+		return err
+	}
+	// Older adb gives \r\n line ends through shell.
+	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		// The first of each: a package can list an older, hidden version after.
+		if v, ok := strings.CutPrefix(line, "versionName="); ok && st.versionName == "" {
+			st.versionName = v
+		}
+		if v, ok := strings.CutPrefix(line, "primaryCpuAbi="); ok && st.abi == "" {
+			st.abi = v
+		}
+	}
+	return nil
 }
 
 // providerRows runs a content query and returns its rows by column. Rows print as
@@ -234,6 +247,15 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 			return fmt.Errorf("%s on %s was not packed by arm32on64: pack it and install it again", pkg, serial)
 		}
 		return fmt.Errorf("%s is not installed on %s", pkg, serial)
+	}
+	// Where the runtime is not loaded nothing reads the settings: saying they were set
+	// would have the person look for a change that cannot come.
+	var app appState
+	if err := app.readPackage(ctx, c, serial, pkg); err != nil {
+		return err
+	}
+	if app.native() {
+		return fmt.Errorf("%s runs %s's 32-bit code itself, without the runtime: settings change nothing there", serial, pkg)
 	}
 	uri := settingsURI(pkg)
 	var binds []string

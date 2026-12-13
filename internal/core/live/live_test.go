@@ -65,8 +65,10 @@ ContentProvider Authorities:
 		"Row: 4 name=engine, value=unity-il2cpp, source=about\n" +
 		"Row: 5 name=hud, value=on, source=packed\n" +
 		"Row: 6 name=stats, value=on, source=device\n"
-	// An app Android runs as 32-bit code: no packed file in its library folder.
-	nativeSettingsOut = "Row: 0 name=label, value=Native Example, source=about\n"
+	// An app Android runs as 32-bit code: what packed it comes from its APK all the same.
+	nativeSettingsOut = "Row: 0 name=label, value=Native Example, source=about\n" +
+		"Row: 1 name=packer, value=0.1.0, source=about\n" +
+		"Row: 2 name=hud, value=on, source=packed\n"
 	// What the content tool prints on stderr when the provider refuses, with status 0.
 	refusedOut = "Error while accessing provider:org.example.app.arm32on64\n" +
 		"java.lang.IllegalArgumentException: framerate cannot be fast\n" +
@@ -105,9 +107,9 @@ func TestList(t *testing.T) {
 			Sources: map[string]string{core.KeyHUD: core.SourcePacked, core.KeyStats: core.SourceDevice,
 				core.KeyAccuracy: core.SourceProperty, core.KeyFrameRate: core.SourceProperty}},
 		// Packed before the engine was kept: none to say.
-		{Package: "org.example.native", Label: "Native Example", VersionName: "1.0",
-			Settings: core.Settings{core.KeyAccuracy: "exact"},
-			Sources:  map[string]string{core.KeyAccuracy: core.SourceProperty}},
+		// The device runs it without the runtime, so none of its settings is in effect.
+		{Package: "org.example.native", Label: "Native Example", VersionName: "1.0", RuntimeVersion: "0.1.0", Native: true,
+			Settings: core.Settings{}, Sources: map[string]string{}},
 	}
 	if !reflect.DeepEqual(apps, want) {
 		t.Fatalf("list\n got %+v\nwant %+v", apps, want)
@@ -164,6 +166,8 @@ func TestSetRefused(t *testing.T) {
 		{"org.example.app", core.Settings{core.KeyFrameRate: "fast"}, appSettingsOut, "framerate"},
 		{"org.example.plain", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "not packed"},
 		{"org.example.none", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "not installed"},
+		// Where the device runs the app's own code, nothing would read the setting.
+		{"org.example.native", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "without the runtime"},
 		// An app packed before set kept settings in its data takes the insert and keeps nothing.
 		{"org.example.app", core.Settings{core.KeyHUD: "off"}, appSettingsOut, "pack and install it again"},
 		// A property for every app goes over what was set.

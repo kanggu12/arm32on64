@@ -259,6 +259,12 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 			return core.InstallResult{}, err
 		}
 	}
+	// A device that runs 32-bit code itself does so with a packed app too.
+	native := false
+	devices, _ := s.Devices(ctx)
+	for _, d := range devices {
+		native = native || (d.Serial == serial && d.Supports32)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// An app already there is updated in place and keeps its settings.
@@ -271,7 +277,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	if !updated {
 		s.apps[serial] = append(s.apps[serial], core.InstalledApp{
-			Package: pack.Info.Package, Label: pack.Info.Label, VersionName: pack.Info.VersionName,
+			Package: pack.Info.Package, Label: pack.Info.Label, VersionName: pack.Info.VersionName, Native: native,
 			RuntimeVersion: "0.1.0", Engine: pack.Info.Engine, Settings: core.Settings{}, Sources: map[string]string{},
 		})
 	}
@@ -303,6 +309,10 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	for i, a := range s.apps[serial] {
 		if a.Package != pkg {
 			continue
+		}
+		// As the real service refuses: nothing there reads a setting.
+		if a.Native {
+			return fmt.Errorf("%s runs %s's 32-bit code itself, without the runtime: settings change nothing there", serial, pkg)
 		}
 		// The app's maps may be nil for one installed with no settings.
 		if a.Settings == nil {

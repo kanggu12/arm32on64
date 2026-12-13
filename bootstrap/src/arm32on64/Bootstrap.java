@@ -27,12 +27,15 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * Runs first in a packed app, before the app's own code: Android starts an app's content
@@ -405,26 +408,54 @@ public final class Bootstrap extends ContentProvider {
             ApplicationInfo ai = context.getApplicationInfo();
             // The name a person knows the app by, whatever ABI Android runs it with.
             out.addRow(new Object[] {"label", String.valueOf(ai.loadLabel(context.getPackageManager())), "about"});
-            // Only in the 64-bit library folder: where Android runs the app with the runtime.
-            if (ai.nativeLibraryDir != null) {
-                addFile(new File(ai.nativeLibraryDir, PACKED_FILE), "packed", out);
+            // In the 64-bit library folder where Android runs the app with the runtime. Where it
+            // runs the 32-bit code itself it unpacks only that, and the file is in the APK alone.
+            File baked = ai.nativeLibraryDir == null ? null : new File(ai.nativeLibraryDir, PACKED_FILE);
+            if (baked != null && baked.isFile()) {
+                addLines(new FileInputStream(baked), "packed", out);
+            } else {
+                addFromApk(ai, out);
             }
-            addFile(settingsFile(context), "device", out);
+            File set = settingsFile(context);
+            if (set.isFile()) {
+                addLines(new FileInputStream(set), "device", out);
+            }
         } catch (Throwable t) {
             Log.w(TAG, "listing settings", t);
         }
         return out;
     }
 
+    /** Adds the packed settings file as it is in the app's APK, or in the split with its libraries. */
+    private static void addFromApk(ApplicationInfo ai, MatrixCursor out) throws IOException {
+        List<String> apks = new ArrayList<String>();
+        apks.add(ai.sourceDir);
+        if (ai.splitSourceDirs != null) {
+            for (String split : ai.splitSourceDirs) {
+                apks.add(split);
+            }
+        }
+        for (String apk : apks) {
+            ZipFile zip = new ZipFile(apk);
+            try {
+                // Only an app packed for phones keeps its 32-bit code where Android can run it.
+                ZipEntry e = zip.getEntry("lib/arm64-v8a/" + PACKED_FILE);
+                if (e != null) {
+                    addLines(zip.getInputStream(e), "packed", out);
+                    return;
+                }
+            } finally {
+                zip.close();
+            }
+        }
+    }
+
     /**
      * Adds a settings file's lines to the rows: key=value as settings, and the "# name: value"
-     * comments packing writes (app, packer, runtime, engine) as "about" rows. A missing file adds none.
+     * comments packing writes (app, packer, runtime, engine) as "about" rows. Closes the file.
      */
-    private static void addFile(File file, String source, MatrixCursor out) throws IOException {
-        if (!file.isFile()) {
-            return;
-        }
-        BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+    private static void addLines(InputStream file, String source, MatrixCursor out) throws IOException {
+        BufferedReader in = new BufferedReader(new InputStreamReader(file, "UTF-8"));
         try {
             String line;
             while ((line = in.readLine()) != null) {

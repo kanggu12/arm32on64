@@ -67,8 +67,12 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 			return nil, err
 		}
 		settings, sources := st.withSources()
+		// None is in effect where nothing reads them.
+		if st.native() {
+			settings, sources = core.Settings{}, map[string]string{}
+		}
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
-			RuntimeVersion: st.facts.Packer, Engine: st.facts.Engine, Settings: settings, Sources: sources}
+			RuntimeVersion: st.facts.Packer, Engine: st.facts.Engine, Native: st.native(), Settings: settings, Sources: sources}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
 			app.Label = st.facts.App
@@ -198,7 +202,11 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	fmt.Fprintf(&sum, "made: %s by arm32on64 %s\n", made.Format(time.RFC3339), s.opts.Version)
 	fmt.Fprintf(&sum, "app: %s %s, packed by %s, runtime %s\n", pkg, st.versionName, orNone(facts.Packer), orNone(facts.Runtime))
 	fmt.Fprintf(&sum, "engine: %s\n", orNone(facts.Engine))
-	fmt.Fprintf(&sum, "runs as: %s\n", orNone(st.abi))
+	how := ""
+	if st.native() {
+		how = ", by the device itself, without the runtime"
+	}
+	fmt.Fprintf(&sum, "runs as: %s%s\n", orNone(st.abi), how)
 	fmt.Fprintf(&sum, "device: %s, Android %s (SDK %d), ABIs %s\n", d.Model, d.Android, d.SDK, strings.Join(d.ABIs, ","))
 	fmt.Fprintf(&sum, "settings packed: %s\n", settingsLine(st.packed))
 	fmt.Fprintf(&sum, "settings set on the device: %s\n", settingsLine(st.device))
