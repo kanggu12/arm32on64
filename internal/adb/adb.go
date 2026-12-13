@@ -336,6 +336,14 @@ func splitList(s string) []string {
 // pkgPattern is what a package name may be: it goes into shell commands.
 var pkgPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
 
+// Quote makes one word of s in a command for the device's shell: adb hands the whole
+// command to a shell there, whichever way it is sent.
+func Quote(s string) string {
+	// Nothing is special inside single quotes but the quote itself, which is closed,
+	// escaped and opened again.
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // CheckPackage refuses a string that is not a package name.
 func CheckPackage(pkg string) error {
 	if !pkgPattern.MatchString(pkg) {

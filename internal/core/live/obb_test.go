@@ -80,7 +80,7 @@ func bundle(t *testing.T, files map[string][]byte) []byte {
 func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 	t.Helper()
 	fake := adbtest.New(t,
-		adbtest.Rule{Match: `exec-in content write --uri content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb$`},
+		adbtest.Rule{Match: `exec-in content write --uri 'content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb'$`},
 		// The app lists the file with its whole size: the copy counts.
 		adbtest.Rule{Match: `shell content query --uri content://org\.example\.sample\.arm32on64/obb$`,
 			Out: "Row: 0 name=main.7.org.example.sample.obb, size=3145732\n"},

@@ -400,7 +400,11 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 	base := "content://" + pkg + bootstrap.AuthoritySuffix
 	// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
 	in := &counter{r: rc, report: sent}
-	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+base+"/obb/"+o.Name, in)
+	out, viaProvider := c.ExecIn(ctx, serial, "content write --uri "+adb.Quote(base+"/obb/"+o.Name), in)
+	// Stopped by the person: no other way of copying is tried.
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	// A file that cannot be read stops here: no other way of copying it reads more.
 	if in.err != nil {
 		return fmt.Errorf("reading %s: %w", o.Name, in.err)

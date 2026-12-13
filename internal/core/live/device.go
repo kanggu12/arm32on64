@@ -112,6 +112,10 @@ func scrub(text, serial string) string {
 	return text
 }
 
+// reportName is what a file in the report folder is called: words of letters, digits, "-",
+// "_" and inner dots, in folders named the same way.
+var reportName = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)*$`)
+
 // pullReports copies the app's report folder into work and returns where it is, "" when
 // there are no reports. Android 11 and later keep the folder from the shell, so the files
 // come through the app's bootstrap provider; older Android takes a plain copy.
@@ -123,11 +127,13 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 	files, err := providerFiles(ctx, c, serial, base)
 	if err == nil && len(files) > 0 {
 		for name := range files {
-			// Names come from the device: no way out of the folder.
-			local := filepath.Join(dir, filepath.FromSlash(name))
-			if rel, err := filepath.Rel(dir, local); err != nil || strings.HasPrefix(rel, "..") {
+			// The folder is the app's, which may put any file there: only names the
+			// runtime makes are taken, so none leads out of the folder or means
+			// something to a shell or to this computer's file system.
+			if !reportName.MatchString(name) {
 				continue
 			}
+			local := filepath.Join(dir, filepath.FromSlash(name))
 			// Private to this user until they choose to share the zip.
 			if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
 				return "", err
@@ -137,7 +143,7 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 				return "", err
 			}
 			// exec-out: the bytes as they are, with no terminal to change line ends.
-			err = c.ExecOut(ctx, serial, "content read --uri "+base+"/"+name, f)
+			err = c.ExecOut(ctx, serial, "content read --uri "+adb.Quote(base+"/"+name), f)
 			f.Close()
 			if err != nil {
 				return "", fmt.Errorf("reading the report %s: %w", name, err)

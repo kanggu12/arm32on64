@@ -201,7 +201,7 @@ func TestReport(t *testing.T) {
 	f := adbtest.New(t, append(deviceRules(appSettingsOut),
 		adbtest.Rule{Match: `shell content query --uri content://org\.example\.app\.arm32on64/report$`,
 			Out: "Row: 0 name=session-1.log, size=48\n"},
-		adbtest.Rule{Match: `exec-out content read --uri content://org\.example\.app\.arm32on64/report/session-1\.log$`,
+		adbtest.Rule{Match: `exec-out content read --uri 'content://org\.example\.app\.arm32on64/report/session-1\.log'$`,
 			Out: "signed in as someone@example.com on emulator-5554\n"},
 		adbtest.Rule{Match: `shell logcat`, Out: "12-09 21:37:44.842  6998  6998 I arm32   : arm32: settings: all defaults\n"},
 	)...)
