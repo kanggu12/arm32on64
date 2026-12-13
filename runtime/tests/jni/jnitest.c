@@ -21,6 +21,8 @@ jint media_gles1(JNIEnv* e, jclass c);
 jint pixels_bitmap(JNIEnv* e, jclass c, jobject bitmap);
 jint pixels_window(JNIEnv* e, jclass c, jobject surface);
 jint android_rest(JNIEnv* e, jclass c, jobject assets);
+jint aaudio_play(JNIEnv* e, jclass c, jint want, jboolean record);
+jint aaudio_write(JNIEnv* e, jclass c);
 
 static JavaVM* vm;
 static jclass test_class;
@@ -306,6 +308,8 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"bitmap", "(Landroid/graphics/Bitmap;)I", (void*)pixels_bitmap},
         {"window", "(Landroid/view/Surface;)I", (void*)pixels_window},
         {"androidRest", "(Landroid/content/res/AssetManager;)I", (void*)android_rest},
+        {"aaudioPlay", "(IZ)I", (void*)aaudio_play},
+        {"aaudioWrite", "()I", (void*)aaudio_write},
         {"prepareSignal", "()V", (void*)prepare_signal},
         {"signalPrepared", "(I)I", (void*)signal_prepared},
         {"stackCheck", "()I", (void*)stack_check},

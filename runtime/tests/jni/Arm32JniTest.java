@@ -32,6 +32,8 @@ public class Arm32JniTest {
     static native int threads(int n);
     static native int gl();
     static native int audio(int callbacks);
+    static native int aaudioPlay(int callbacks, boolean record);
+    static native int aaudioWrite();
     static native int hud();
     static native int gles1();
     static native int bitmap(android.graphics.Bitmap b);
@@ -150,6 +152,17 @@ public class Arm32JniTest {
         // objects must not be taken for the new ones.
         a = audio(10);
         check("OpenSL ES again after Destroy (" + a + ")", a >= 10);
+        // Twice, as above: the second stream must not get the first one's state.
+        a = aaudioPlay(20, false);
+        check("AAudio data callbacks on the audio thread (" + a + ")", a >= 20);
+        a = aaudioPlay(10, false);
+        check("AAudio again after the stream was closed (" + a + ")", a >= 10);
+        // Recording, where this process may record.
+        a = aaudioPlay(10, true);
+        if (a == -2) System.out.println("skip AAudio recording (the device gives this process no recording stream)");
+        else check("AAudio recording callbacks (" + a + ")", a >= 10);
+        a = aaudioWrite();
+        check("AAudio written to without a callback (" + a + "/31)", a == 31);
         // This is the process's main thread (its thread id is the process id), as an app's UI
         // thread is: pthread_getattr_np must describe its own stack, which the garbage collector
         // scans from the stack pointer up to the top it reports.
