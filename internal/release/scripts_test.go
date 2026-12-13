@@ -100,6 +100,54 @@ func TestReleaseNotes(t *testing.T) {
 	}
 }
 
+// TestReleaseNotesLines joins what the changelog breaks over several lines, as a release
+// page shows each line end as a break, and leaves lists, tables, headings and code alone.
+func TestReleaseNotesLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "CHANGELOG.md")
+	if err := os.WriteFile(path, []byte(`## [1.0.0] - 2026-12-09
+
+A release that
+does things.
+
+### Added
+- one thing, told
+  over **three**
+  *long* lines
+  - a part
+    of it
+- another
+
+1. first
+2. second
+
+| a | b |
+|:--|:--|
+| 1 | 2 |
+
+`+"```sh\nrun this\n  and this\n```\nAfter the\ncode.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := script(t, []string{"CHANGELOG=" + path}, "release-notes.sh", "1.0.0")
+	want := `A release that does things.
+
+### Added
+- one thing, told over **three** *long* lines
+  - a part of it
+- another
+
+1. first
+2. second
+
+| a | b |
+|:--|:--|
+| 1 | 2 |
+
+` + "```sh\nrun this\n  and this\n```\nAfter the code.\n"
+	if code != 0 || out != want {
+		t.Fatalf("%d\n%s\nwant\n%s", code, out, want)
+	}
+}
+
 // TestInstallers writes the installers for a release: each installs that release and shows
 // the commands that fetch it, and a version that could break out of the scripts' quotes is
 // refused.

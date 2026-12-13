@@ -6,6 +6,9 @@
 #   scripts/release-notes.sh 0.1.0       (v0.1.0 is the same)
 #   scripts/release-notes.sh Unreleased  (what the next release says so far)
 #
+# A paragraph or list item that the file breaks over several lines comes out as one line:
+# a release page shows each line end as a break, unlike the file's own page.
+#
 # CHANGELOG is the file to read (default: the repository's CHANGELOG.md), for the tests.
 set -eu
 
@@ -35,7 +38,19 @@ notes=$(awk -v want="$want" '
   END {
     first = 1; while (first <= n && lines[first] ~ /^[ \t]*$/) first++
     last = n; while (last >= first && lines[last] ~ /^[ \t]*$/) last--
-    for (i = first; i <= last; i++) print lines[i]
+    for (i = first; i <= last; i++) {
+      line = lines[i]
+      fence = line ~ /^[ \t]*```/
+      # A line goes on with the one before it, when that one can go on, unless it is blank
+      # or code, or begins a list item, a table row, a quote or a heading.
+      joins = open && !fence && line !~ /^[ \t]*$/ && line !~ /^[ \t]*([-*+] |[0-9]+\. |[|>#])/
+      if (joins) { sub(/^[ \t]+/, "", line); printf " %s", line }
+      else printf "%s%s", (i > first ? "\n" : ""), line
+      if (fence) code = !code
+      # Nothing goes on after a blank line, a heading, or the marks around code and in it.
+      open = !code && !fence && line !~ /^[ \t]*$/ && (joins || line !~ /^#/)
+    }
+    if (n >= first) printf "\n"
   }
 ' "$file")
 
