@@ -70,6 +70,9 @@ func (s *Service) client(ctx context.Context) (*adb.Client, error) {
 		if err := c.Check(ctx); err != nil {
 			return nil, err
 		}
+		if err := c.EnsureServer(ctx); err != nil {
+			return nil, err
+		}
 		s.adb = c
 	}
 	return s.adb, nil

@@ -96,6 +96,8 @@ func New(t *testing.T, rules ...Rule) *Fake {
 	}
 	t.Setenv(dirEnv, f.dir)
 	t.Setenv("ARM32ON64_ADB", exe)
+	// A server named here is adb's to reach: the tests look for none on this computer.
+	t.Setenv("ADB_SERVER_SOCKET", "tcp:localhost:1")
 	return f
 }
 
