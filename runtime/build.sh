@@ -50,12 +50,21 @@ run() {
 # Dynarmic at a known commit. A clone or fetch that stalls (under 1 KB/s for a minute) stops rather than waiting for ever.
 export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
 [ -d "$cache/dynarmic/.git" ] || git clone -q --recursive "$dynarmic_url" "$cache/dynarmic"
-git -C "$cache/dynarmic" checkout -q "$dynarmic_commit"
-git -C "$cache/dynarmic" submodule update -q --init --recursive
-# Local changes to Dynarmic (patches/dynarmic/README.md says what each does), each applied once.
-for patch in "$here"/patches/dynarmic/*.patch; do
-    git -C "$cache/dynarmic" apply --check -R "$patch" 2>/dev/null || git -C "$cache/dynarmic" apply "$patch"
-done
+# Local changes to Dynarmic (patches/dynarmic/README.md says what each does). The tree is put back to the commit and
+# patched again only when the commit or a patch changed since: a patch edited or taken out leaves nothing of the old one
+# behind, and an unchanged tree keeps its times, so that nothing is built again.
+patched=$(echo "$dynarmic_commit" | cat - "$here"/patches/dynarmic/*.patch | git hash-object --stdin)
+if [ "$(cat "$cache/dynarmic/.git/arm32on64-patched" 2>/dev/null)" != "$patched" ]; then
+    rm -f "$cache/dynarmic/.git/arm32on64-patched"
+    git -C "$cache/dynarmic" cat-file -e "$dynarmic_commit^{commit}" 2>/dev/null || git -C "$cache/dynarmic" fetch -q origin
+    git -C "$cache/dynarmic" checkout -q -f "$dynarmic_commit"
+    git -C "$cache/dynarmic" clean -q -fd
+    git -C "$cache/dynarmic" submodule update -q --init --recursive
+    for patch in "$here"/patches/dynarmic/*.patch; do
+        git -C "$cache/dynarmic" apply "$patch"
+    done
+    echo "$patched" > "$cache/dynarmic/.git/arm32on64-patched"
+fi
 
 # Guest system libraries: the 32-bit linker and libraries of the AOSP Android 6.0 image, with their licenses.
 if [ ! -f "$out/sysroot/lib/libc.so" ] || [ ! -f "$out/sysroot/NOTICE.html.gz" ]; then
