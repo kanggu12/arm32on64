@@ -329,6 +329,24 @@ bool get_iovecs(Process& p, gaddr iov, std::uint32_t count, std::vector<iovec>& 
     return true;
 }
 
+// Ends a list of get_iovecs before the first byte the guest may not reach; false when that leaves nothing of it.
+bool cut_to_readable(Process& p, std::vector<iovec>& list) {
+    std::size_t before = 0;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const gaddr from = p.mem.guest(list[i].iov_base);
+        std::uint64_t reached = 0;
+        // Page by page, the first of them from where the range starts in it.
+        while (reached < list[i].iov_len && p.mem.readable(static_cast<gaddr>(from + reached), 1)) reached = page_up(from + reached + 1) - from;
+        if (reached < list[i].iov_len) {
+            list[i].iov_len = reached;
+            list.resize(i + 1);
+            return before + reached > 0;
+        }
+        before += list[i].iov_len;
+    }
+    return true;
+}
+
 // The control messages of a guest sendmsg as the host lays them out; false when they run out of their buffer.
 bool control_to_host(Process& p, gaddr at, std::uint32_t size, std::vector<std::uint64_t>& out, std::size_t& out_size) {
     if (!p.mem.readable(at, size)) return false;
@@ -1761,6 +1779,9 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (!is_own_pid(p, static_cast<int>(a0))) return err(static_cast<std::int32_t>(a0) <= 0 ? ESRCH : EPERM);
         std::vector<iovec> here, there;
         if (!get_iovecs(p, a1, a2, here) || !get_iovecs(p, a3, a4, there)) return err(EFAULT);
+        // Where the host's pages are larger than the guest's, one can be there for a guest page beside: each list ends at
+        // the first byte that is not the guest's, and with nothing before it there is nothing to copy.
+        if (!cut_to_readable(p, here) || !cut_to_readable(p, there)) return err(EFAULT);
         return res(syscall(nr == 376 ? __NR_process_vm_readv : __NR_process_vm_writev, getpid(), here.data(), static_cast<unsigned long>(here.size()),
                            there.data(), static_cast<unsigned long>(there.size()), static_cast<unsigned long>(a5)));
     }
