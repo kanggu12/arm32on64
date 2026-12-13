@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -325,6 +326,21 @@ static jint kept_swap(JNIEnv* e, jclass c, jint slot, jint at, jint v) {
     memcpy(kept[slot] + at, &v, 4);
     return was;
 }
+// Whether the program can have that many addresses in pieces of 256 MB.
+static jboolean room_for(JNIEnv* e, jclass c, jint megabytes) {
+    (void)e, (void)c;
+    enum { kPiece = 256 << 20, kMost = 12 };
+    void* pieces[kMost];
+    int n = 0;
+    while (n < kMost && n * (kPiece >> 20) < megabytes) {
+        pieces[n] = mmap(NULL, kPiece, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (pieces[n] == MAP_FAILED) break;
+        n++;
+    }
+    const jboolean all = n * (kPiece >> 20) >= megabytes;
+    while (n > 0) munmap(pieces[--n], kPiece);
+    return all;
+}
 // The int at `at` copied 8 bytes on by the kernel, then counted up in one step; and a 5 put 16 bytes on by another thread.
 static void* put_five(void* p) {
     *(volatile int*)p = 5;
@@ -390,6 +406,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"keepBuffer", "(ILjava/nio/ByteBuffer;)V", (void*)keep_buffer},
         {"keptSwap", "(III)I", (void*)kept_swap},
         {"keptElsewhere", "(II)Z", (void*)kept_elsewhere},
+        {"roomFor", "(I)Z", (void*)room_for},
         {"swapAtPosition", "(Ljava/nio/FloatBuffer;F)F", (void*)swap_at_position},
         {"heapInUse", "()I", (void*)heap_in_use},
     };

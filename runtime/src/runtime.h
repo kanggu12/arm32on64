@@ -256,6 +256,10 @@ struct Process {
     // to have it run on a new host thread as usual.
     int (*clone_hook)(Process&, const CloneState&) = nullptr;
 
+    // Called when no free range is left for a mapping, without any of the runtime's locks held: whether some of what the
+    // guest was lent was given back for it.
+    bool (*make_room)() = nullptr;
+
     // Live guest threads by host thread id.
     std::map<int, Thread*> threads;
     std::mutex threads_lock;

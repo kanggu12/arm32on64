@@ -63,6 +63,7 @@ public class Arm32JniTest {
     static native void keepBuffer(int slot, ByteBuffer b);
     static native int keptSwap(int slot, int at, int v);
     static native boolean keptElsewhere(int slot, int at);
+    static native boolean roomFor(int megabytes);
     static native int heapInUse();
     // Not registered: the VM finds these by their Java_ names.
     static native int byName(int v);
@@ -151,6 +152,54 @@ public class Arm32JniTest {
         }
         if (wrong[0] != 0) System.out.println("     " + wrong[0] + " values wrong");
         return wrong[0] == 0;
+    }
+
+    // A buffer whose address the native code was given by way of a view that is gone by now, and for the buffer itself only
+    // after that. Gone: the collector has taken it.
+    static boolean keepThroughView(int slot, ByteBuffer b) {
+        ByteBuffer view = b.slice();
+        keepBuffer(slot, view);
+        final java.lang.ref.WeakReference<ByteBuffer> left = new java.lang.ref.WeakReference<>(view);
+        view = null;
+        keepBuffer(slot, b);
+        for (int i = 0; i < 100 && left.get() != null; i++) {
+            Runtime.getRuntime().gc();
+            android.os.SystemClock.sleep(10);
+        }
+        return left.get() == null;
+    }
+
+    // More direct buffers, one after the other, than a 32-bit program has addresses for. The ones still in use keep theirs.
+    static boolean moreThanFits() throws Exception {
+        final int size = 64 << 20, rounds = 100;
+        final ByteBuffer first = ByteBuffer.allocateDirect(8192).order(ByteOrder.nativeOrder());
+        boolean right = keepThroughView(0, first);
+        // Memory of one size and the same every time, which each mapping shows at another address.
+        final android.os.SharedMemory memory = android.os.SharedMemory.create("test", size);
+        final ByteBuffer[] held = new ByteBuffer[4];
+        for (int i = 0; i < rounds && right; i++) {
+            // The last element is each time another's.
+            final int slot = Math.min(i, held.length - 1);
+            held[slot] = memory.mapReadWrite().order(ByteOrder.nativeOrder());
+            keepBuffer(1 + slot, held[slot]);
+            held[slot].putInt(4 * i, i);
+            right = keptSwap(1 + slot, 4 * i, ~i) == i && held[0].getInt(4 * i) == ~i;
+            first.putInt(4 * i, i);
+            right &= keptSwap(0, 4 * i, -i) == i && first.getInt(4 * i) == -i;
+            if (!right) System.out.println("     wrong at the buffer number " + i);
+        }
+        // What the buffers had is there for the 32-bit code as well, once they are gone.
+        held[held.length - 1] = null;
+        Runtime.getRuntime().gc();
+        final boolean room = roomFor(2048);
+        if (!room) System.out.println("     no room for 2 GB");
+        for (int slot = 0; slot < held.length - 1 && right; slot++) {
+            held[slot].putInt(4096, slot);
+            right = keptSwap(1 + slot, 4096, 7) == slot && held[0].getInt(4096) == 7;
+        }
+        memory.close();
+        first.putInt(0, 5);
+        return right && room && keptSwap(0, 0, 6) == 5 && first.getInt(0) == 6;
     }
 
     // The size in KB of the 32-bit stack of a thread made with this much of Java's (0: the usual).
@@ -299,6 +348,13 @@ public class Arm32JniTest {
         int grown = heapInUse() - heapBefore;
         check("32 threads with a direct buffer each leave nothing behind (" + (grown >> 10) + " KB)", grown < (2 << 20));
         check("a direct buffer's memory through an address kept from an earlier call", keptBuffers());
+        boolean fits = false;
+        try {
+            fits = moreThanFits();
+        } catch (Exception e) {
+            System.out.println("     " + e);
+        }
+        check("6 GB of direct buffers, one after the other, and those in use keep their addresses", fits);
         // A float view of a direct buffer: its capacity counts floats, of four bytes each.
         FloatBuffer fb = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
         fillFloats(fb, 2.5f);

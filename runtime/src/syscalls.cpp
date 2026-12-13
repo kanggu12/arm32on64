@@ -493,6 +493,14 @@ bool is_own_pid(const Process& p, int pid) {
     return pid == getpid() || (guest && pid == guest);
 }
 
+// What `map` gives, the address of a new mapping; once more when there was no room and some could be made. Not for a
+// mapping that has to be at one place (`anywhere` is false), which fails with the same error for other causes.
+template <class Map>
+std::int64_t with_room(Process& p, bool anywhere, Map map) {
+    const std::int64_t at = map();
+    return at == -ENOMEM && anywhere && p.make_room && p.make_room() ? map() : at;
+}
+
 bool is_self_proc(const Process& p, const std::string& path, const char* leaf) {
     // /proc/self/<leaf>, /proc/<our pid>/<leaf> (either pid) and /proc/self/task/<tid>/<leaf>.
     std::string pid = "/proc/" + std::to_string(getpid()) + "/";
@@ -1661,12 +1669,14 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         int prot = static_cast<int>(a2);
         // The file's own pages, where the host can place them so.
         if (file) {
-            const std::int64_t own = m.map_file(a0, a1, prot, fixed, (flags & MAP_TYPE) == MAP_SHARED, name, offset, static_cast<int>(a4));
+            const std::int64_t own = with_room(p, !fixed, [&] {
+                return m.map_file(a0, a1, prot, fixed, (flags & MAP_TYPE) == MAP_SHARED, name, offset, static_cast<int>(a4));
+            });
             if (own != -ENOTSUP) return static_cast<std::uint32_t>(own);
         }
         // Otherwise it is copied in below; with no access at all its host pages could be closed (Memory::host_guards), so it
         // is made readable for the copy and closed after.
-        std::int64_t at = m.map(a0, a1, file && prot == 0 ? kProtRead : prot, fixed, name, offset);
+        std::int64_t at = with_room(p, !fixed, [&] { return m.map(a0, a1, file && prot == 0 ? kProtRead : prot, fixed, name, offset); });
         if (at < 0) return static_cast<std::uint32_t>(at);
         // The file's contents, where its pages cannot be had: on a host with larger pages than the guest's 4 KB, for one.
         if (file) {
@@ -1693,7 +1703,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return static_cast<std::uint32_t>(m.protect(a0, a1, static_cast<int>(a2)));
     case 163: {  // mremap(old, old_len, new_len, flags, new_addr)
         if (a3 & 2 /* MREMAP_FIXED */) return err(EINVAL);
-        return static_cast<std::uint32_t>(m.remap(a0, a1, a2, a3 & 1 /* MREMAP_MAYMOVE */));
+        const bool may_move = a3 & 1 /* MREMAP_MAYMOVE */;
+        return static_cast<std::uint32_t>(with_room(p, may_move, [&] { return m.remap(a0, a1, a2, may_move); }));
     }
     case 220:  // madvise: MADV_DONTNEED frees anonymous memory (it reads as zero after), the rest
                // are hints

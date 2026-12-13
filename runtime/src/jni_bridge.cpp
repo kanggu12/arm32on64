@@ -776,27 +776,72 @@ struct LentBuffer {
     // The host pages the guest was lent, and where it sees them.
     std::uint8_t *begin, *end;
     gaddr guest;
-    // The buffer last asked about that lies in them, to tell whether they are still in use.
-    jweak buffer;
+    // The objects asked about that lie in them, to tell whether the memory is still in use: a buffer, and the views of it
+    // (slice, asFloatBuffer) that are objects of their own and may be gone long before it, all of one memory.
+    std::vector<jweak> askers;
+    // There were more at one time than are kept here: whether all are gone is not known.
+    bool more;
     std::uint64_t last_use;
 };
 std::mutex g_lent_lock;
 std::vector<LentBuffer> g_lent;  // the oldest first
-std::uint64_t g_lent_bytes = 0, g_lent_clock = 0;
-// They take none of the device's memory, only addresses, of which a 32-bit program has few. Above this many bytes of them
-// those of buffers that are gone are taken back when another is lent.
-constexpr std::uint64_t kMostLent = 256 << 20;
+std::uint64_t g_lent_clock = 0;
+// Every call for an address compares its object with the ones known, so only a few of them are.
+constexpr std::size_t kMostAskers = 8;
+// What was lent takes none of the device's memory, only addresses, and so is taken back only when the guest has none left
+// (the code may still know an address from a view that is gone, of a buffer that is not and never asked itself). Or when
+// there are this many pieces: each is looked at for every address asked for, and holds references, of which the VM has
+// 51200. The next time, it is twice as many as were left.
+constexpr std::size_t kMostLent = 2048;
+std::size_t g_lent_limit = kMostLent;
 
-// Takes back what the guest was lent wherever `gone` says so. g_lent_lock is held.
+// Takes back what the guest was lent wherever `gone` says so; whether anything was. g_lent_lock is held.
 template <class Gone>
-void take_back(JNIEnv* e, Gone gone) {
+bool take_back(JNIEnv* e, Gone gone) {
+    const std::size_t before = g_lent.size();
     std::erase_if(g_lent, [&](const LentBuffer& l) {
         if (!gone(l)) return false;
         mem().unmap(l.guest, static_cast<std::uint32_t>(l.end - l.begin));
-        g_lent_bytes -= static_cast<std::uint64_t>(l.end - l.begin);
-        e->DeleteWeakGlobalRef(l.buffer);
+        for (jweak a : l.askers) e->DeleteWeakGlobalRef(a);
         return true;
     });
+    return g_lent.size() < before;
+}
+
+// Drops the objects that are gone from those a piece is known to be asked for by.
+void drop_gone(JNIEnv* e, LentBuffer& l) {
+    std::erase_if(l.askers, [e](jweak a) {
+        if (!e->IsSameObject(a, nullptr)) return false;
+        e->DeleteWeakGlobalRef(a);
+        return true;
+    });
+}
+
+bool take_back_gone(JNIEnv* e) {
+    for (LentBuffer& l : g_lent) drop_gone(e, l);
+    return take_back(e, [](const LentBuffer& l) { return l.askers.empty() && !l.more; });
+}
+
+// Notes that `buffer` is one of the objects in the memory of l.
+void note_asker(JNIEnv* e, LentBuffer& l, jobject buffer) {
+    for (jweak a : l.askers) {
+        if (e->IsSameObject(a, buffer)) return;
+    }
+    if (l.askers.size() >= kMostAskers) drop_gone(e, l);
+    if (l.askers.size() < kMostAskers) l.askers.push_back(e->NewWeakGlobalRef(buffer));
+    else l.more = true;
+}
+
+// Has the VM look for objects that are gone, as Java does itself when it has no address for a buffer.
+void collect(JNIEnv* e) {
+    // No Java can be called with an exception pending.
+    if (e->ExceptionCheck()) return;
+    static const jclass runtime = global_class(e, "java/lang/Runtime");
+    static const jmethodID get = e->GetStaticMethodID(runtime, "getRuntime", "()Ljava/lang/Runtime;");
+    static const jmethodID gc = e->GetMethodID(runtime, "gc", "()V");
+    const jobject r = e->CallStaticObjectMethod(runtime, get);
+    e->CallVoidMethod(r, gc);
+    e->DeleteLocalRef(r);
 }
 
 // The guest address of the `size` bytes at `host`, the memory of the Java object `buffer`. 0 when there is no room.
@@ -807,16 +852,22 @@ gaddr lent_address(JNIEnv* e, jobject buffer, std::uint8_t* host, std::size_t si
     for (LentBuffer& l : g_lent) {
         if (host < l.begin || host + size > l.end) continue;
         l.last_use = g_lent_clock;
-        if (e->IsSameObject(l.buffer, nullptr)) {
-            e->DeleteWeakGlobalRef(l.buffer);
-            l.buffer = e->NewWeakGlobalRef(buffer);
-        }
+        note_asker(e, l, buffer);
         return l.guest + static_cast<gaddr>(host - l.begin);
     }
-    if (g_lent_bytes > kMostLent) take_back(e, [e](const LentBuffer& l) { return e->IsSameObject(l.buffer, nullptr) == JNI_TRUE; });
+    if (g_lent.size() >= g_lent_limit) {
+        take_back_gone(e);
+        g_lent_limit = std::max(kMostLent, 2 * g_lent.size());
+    }
     std::int64_t at = mem().lend(host, size, "[direct buffer]");
+    // No addresses left. On a phone that runs the app itself Java would have been the one to find none, for the buffer.
+    if (at < 0 && take_back_gone(e)) at = mem().lend(host, size, "[direct buffer]");
     if (at < 0 && !g_lent.empty()) {
-        // No addresses left: the half not asked for the longest goes, whether or not its buffers are still there.
+        collect(e);
+        if (take_back_gone(e)) at = mem().lend(host, size, "[direct buffer]");
+    }
+    if (at < 0 && !g_lent.empty()) {
+        // The half not asked for the longest goes, whether or not its buffers are still there.
         std::vector<std::uint64_t> uses;
         for (const LentBuffer& l : g_lent) uses.push_back(l.last_use);
         const auto middle = uses.begin() + static_cast<std::ptrdiff_t>(uses.size() / 2);
@@ -833,9 +884,21 @@ gaddr lent_address(JNIEnv* e, jobject buffer, std::uint8_t* host, std::size_t si
     const std::size_t whole = (before + std::max<std::size_t>(size, 1) + page - 1) / page * page;
     const gaddr start = static_cast<gaddr>(at) - static_cast<gaddr>(before);
     if (g_trace) log("trace: direct buffer %p (%zu bytes) lent at %#x", static_cast<void*>(host), size, static_cast<gaddr>(at));
-    g_lent.push_back({host - before, host - before + whole, start, e->NewWeakGlobalRef(buffer), g_lent_clock});
-    g_lent_bytes += whole;
+    g_lent.push_back({host - before, host - before + whole, start, {e->NewWeakGlobalRef(buffer)}, false, g_lent_clock});
     return static_cast<gaddr>(at);
+}
+
+// Process::make_room: the guest found no address for a mapping of its own. Whether any became free.
+bool take_back_unused() {
+    std::lock_guard<std::mutex> g(g_lent_lock);
+    if (g_lent.empty()) return false;
+    // The thread may be one of the guest's own that the VM does not know.
+    JNIEnv* e = env();
+    const bool unknown = !e;
+    if (unknown && g_vm->AttachCurrentThreadAsDaemon(&e, nullptr) != JNI_OK) return false;
+    const bool freed = take_back_gone(e);
+    if (unknown) g_vm->DetachCurrentThread();
+    return freed;
 }
 
 // Guest::thread_init: constructs this host thread's local references now, before
@@ -1883,6 +1946,7 @@ void jni_init(JavaVM* vm) {
     g_vm = vm;
     // Every guest thread's start, for the handle table (the function above says why).
     Guest::get().thread_init = &touch_thread_state;
+    Guest::get().proc.make_room = &take_back_unused;
     Memory& m = mem();
     // Stubs: one per JNIEnv function, then one per JavaVM function.
     std::uint32_t stub_bytes = static_cast<std::uint32_t>((kEnvCount + kVmCount) * kStubSize);
