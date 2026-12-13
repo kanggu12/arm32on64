@@ -408,7 +408,7 @@ func (m model) quit() (tea.Model, tea.Cmd) {
 			text: []string{m.stopWords()}, run: r,
 			yes: "Stop and quit",
 			ok: func(m model) (model, tea.Cmd) {
-				r.cancel()
+				r.stop()
 				m.dlg = nil
 				return m, tea.Quit
 			},
@@ -426,7 +426,9 @@ type runState struct {
 	serial  string // the device installed on; "" to only pack
 	device  string // its name, as the screen says it
 	steps   []core.Step
-	ended   bool
+	// stopping is set once the person stopped it; ended once it has.
+	stopping bool
+	ended    bool
 
 	// The service reports steps from its own goroutine: the last of each
 	// is kept here, and one wake-up waits for the screen, so a service that
@@ -435,6 +437,12 @@ type runState struct {
 	latest []core.Step
 	wake   chan struct{}
 	done   chan runDoneMsg
+}
+
+// stop tells the work to stop, and the screen that it will.
+func (r *runState) stop() {
+	r.stopping = true
+	r.cancel()
 }
 
 // record keeps a step's progress and wakes the screen.

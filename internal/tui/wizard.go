@@ -492,9 +492,13 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.help()
 	case "esc":
 		if r := w.run; r != nil && !r.ended {
+			if r.stopping {
+				// Asked and answered: it ends once it has cleaned up.
+				return m, nil
+			}
 			m.dlg = &dialog{cat: catWarn, mark: "?", title: "Stop " + m.doing() + "?",
 				text: []string{m.stopWords()}, run: r, yes: "Stop",
-				ok: func(m model) (model, tea.Cmd) { r.cancel(); m.dlg = nil; return m, nil }}
+				ok: func(m model) (model, tea.Cmd) { r.stop(); m.dlg = nil; return m, nil }}
 			return m, nil
 		}
 		m.screen = scrHome
@@ -992,6 +996,9 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		}
 		return lines, [][2]string{{"p", do}, {"⏎", "Change"}, {"←→↑↓", "Choose"}, back, closeKey}, hits
 	case wPacking:
+		if m.wiz.run.stopping {
+			return m.packingPage(w), nil, nil
+		}
 		return m.packingPage(w), [][2]string{{"esc", "Stop"}}, nil
 	}
 	lines, hits := m.donePage(w)
@@ -1372,6 +1379,11 @@ func (m model) packingPage(w int) []string {
 			amount = "done"
 		}
 		lines = append(lines, mark+" "+name+"  "+bar+"  "+fg(t.muted).Render(fit(amount, amountW)))
+	}
+	if r.stopping {
+		// The work ends at its own next stopping place and deletes its
+		// files first, which takes a moment.
+		lines = append(lines, "", m.spinner()+" "+fg(t.ink).Render("Stopping"))
 	}
 	return lines
 }

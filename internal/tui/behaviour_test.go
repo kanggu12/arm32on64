@@ -581,6 +581,15 @@ func TestStoppingAPackCancelsIt(t *testing.T) {
 	m = next.(model)
 	next, _ = m.Update(snapshotKey("enter"))
 	m = next.(model)
+	// Until the work has ended the page says it is stopping, and esc asks
+	// nothing more.
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Stopping") || strings.Contains(page, "esc") {
+		t.Errorf("the page does not say it is stopping:\n%s", page)
+	}
+	next, _ = m.Update(snapshotKey("esc"))
+	if m = next.(model); m.dlg != nil {
+		t.Errorf("esc asks again while it stops: %+v", m.dlg)
+	}
 	done := make(chan tea.Msg, 1)
 	go func() { done <- r.wait()() }()
 	select {
