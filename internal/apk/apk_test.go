@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
@@ -116,6 +117,45 @@ func TestPlainAPK(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(info.IconPNG))
 	if err != nil || img.Bounds().Dx() != iconSize {
 		t.Fatalf("icon: %v", err)
+	}
+}
+
+// TestEngine names an app's engine by the library that engine always ships, in the names
+// real builds give them.
+func TestEngine(t *testing.T) {
+	for _, c := range []struct {
+		want string
+		libs []string
+	}{
+		{core.EngineUnityIL2CPP, []string{"libunity.so", "libil2cpp.so", "libmain.so"}},
+		{core.EngineUnityMono, []string{"libunity.so", "libmonobdwgc-2.0.so"}},
+		// Xamarin ships the same Mono without Unity.
+		{core.EngineNative, []string{"libmonosgen-2.0.so"}},
+		{core.EngineUnreal, []string{"libUE4.so"}},
+		{core.EngineGodot, []string{"libgodot_android.so"}},
+		{core.EngineCocos, []string{"libcocos2dcpp.so"}},
+		{core.EngineLibGDX, []string{"libgdx.so", "libgdx-freetype.so"}},
+		{core.EngineFlutter, []string{"libapp.so", "libflutter.so"}},
+		// Qt puts the ABI in the name from 5.14 on.
+		{core.EngineQt, []string{"libQt5Core_armeabi-v7a.so"}},
+		{core.EngineQt, []string{"libQt5Core.so", "libgnustl_shared.so"}},
+		{core.EngineSDL, []string{"libSDL2.so", "libmain.so"}},
+		{core.EngineSDL, []string{"libsdl-1.2.so", "libapplication.so"}},
+		// An engine over SDL is named, not SDL.
+		{core.EngineCocos, []string{"libSDL2.so", "libcocos2djs.so"}},
+		{core.EngineNative, []string{"libgame.so"}},
+		{"", nil},
+	} {
+		p := filepath.Join(t.TempDir(), "sample.apk")
+		libs := make([]string, 0, len(c.libs))
+		for _, l := range c.libs {
+			libs = append(libs, "lib/armeabi-v7a/"+l)
+		}
+		writeZip(t, p, baseEntries(t, libs...))
+		info, err := Inspect(p)
+		if err != nil || info.Engine != c.want {
+			t.Errorf("%v: engine %q, want %q (%v)", c.libs, info.Engine, c.want, err)
+		}
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/kanggu12/arm32on64/internal/axml"
+	"github.com/kanggu12/arm32on64/internal/core"
 )
 
 // MarkerKey is the <meta-data> name packing adds to the manifest, with the packing tool's
@@ -444,8 +445,8 @@ func (in *Input) Packed() (bool, string) {
 	return false, ""
 }
 
-// Engine names the game engine or framework the native code comes from: "unity-il2cpp",
-// "unity-mono", "unreal", "cocos2d", "native" for other native code, "" for none.
+// Engine names the game engine or framework the native code comes from, by the library
+// each one always ships: one of core's Engine names, "" for an app with no native code.
 func (in *Input) Engine() string {
 	has := map[string]bool{}
 	native := false
@@ -459,20 +460,36 @@ func (in *Input) Engine() string {
 	}
 	switch {
 	case has["libil2cpp.so"]:
-		return "unity-il2cpp"
+		return core.EngineUnityIL2CPP
 	// Unity's Mono; libmonosgen alone is also Xamarin's, so it counts only beside Unity.
 	case has["libmono.so"] || has["libmonobdwgc-2.0.so"] || (has["libmonosgen-2.0.so"] && has["libunity.so"]):
-		return "unity-mono"
+		return core.EngineUnityMono
 	case has["libUE4.so"] || has["libUnreal.so"]:
-		return "unreal"
+		return core.EngineUnreal
+	case has["libgodot_android.so"]:
+		return core.EngineGodot
+	case has["libgdx.so"]:
+		return core.EngineLibGDX
+	case has["libflutter.so"]:
+		return core.EngineFlutter
 	}
-	for l := range has {
-		if strings.HasPrefix(l, "libcocos2d") || l == "libcocos.so" {
-			return "cocos2d"
+	// The rest put a version or an ABI in the library's name. SDL comes last: it is a
+	// layer other engines are built on, so it names an app only when nothing else does.
+	for _, e := range []struct{ prefix, engine string }{
+		{"libcocos", core.EngineCocos}, // libcocos2dcpp.so, libcocos2djs.so, libcocos.so
+		{"libQt5Core", core.EngineQt},  // libQt5Core.so, libQt5Core_armeabi-v7a.so
+		{"libQt6Core", core.EngineQt},  // libQt6Core_armeabi-v7a.so
+		{"libSDL", core.EngineSDL},     // libSDL2.so, libSDL3.so
+		{"libsdl-1.2", core.EngineSDL}, // the name SDL 1.2's Android port gives it
+	} {
+		for l := range has {
+			if strings.HasPrefix(l, e.prefix) {
+				return e.engine
+			}
 		}
 	}
 	if native {
-		return "native"
+		return core.EngineNative
 	}
 	return ""
 }

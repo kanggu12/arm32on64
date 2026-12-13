@@ -72,12 +72,27 @@ type ApkInfo struct {
 	ABIs        []string `json:"abis"`             // native code folders found, such as "armeabi-v7a"
 	Has64       bool     `json:"has64"`            // true when the app already has arm64-v8a code and needs no packing
 	Packed      bool     `json:"packed"`           // true when the file was already packed by this tool
-	Engine      string   `json:"engine"`           // "unity-il2cpp", "unity-mono", "unreal", "cocos2d", "native" or ""
+	Engine      string   `json:"engine"`           // what its native code was made with: one of the Engine names below, or ""
 	Splits      []string `json:"splits,omitempty"` // the split APKs of a bundle, base first
 	OBBs        []string `json:"obbs,omitempty"`   // the expansion files a bundle carries
 	SizeBytes   int64    `json:"size_bytes"`       // the size of everything that gets installed
 	IconPNG     []byte   `json:"-"`                // the launcher icon, when one can be read as PNG
 }
+
+// What an app's native code was made with, as ApkInfo.Engine names it. The settings for
+// Unity depend on it; the others tell people what they are looking at.
+const (
+	EngineUnityIL2CPP = "unity-il2cpp" // Unity, its scripts compiled to native code
+	EngineUnityMono   = "unity-mono"   // Unity, its scripts run by Mono
+	EngineUnreal      = "unreal"       // Unreal Engine
+	EngineGodot       = "godot"        // Godot
+	EngineCocos       = "cocos2d"      // Cocos2d-x and Cocos Creator
+	EngineLibGDX      = "libgdx"       // libGDX, a Java framework with native parts
+	EngineFlutter     = "flutter"      // Flutter
+	EngineQt          = "qt"           // Qt
+	EngineSDL         = "sdl"          // SDL, under many ports of desktop games
+	EngineNative      = "native"       // native code none of the above is known by
+)
 
 // Settings are the runtime's switches for one app. Keys are the names below; a value of ""
 // means "the default". Packing writes them into the app; Set changes them on a device
