@@ -251,6 +251,7 @@ static jint signal_prepared(JNIEnv* e, jclass c, jint tid) {
 // thread (thread id = process id, like an app's UI thread). The guest C library takes a thread
 // for the main one when its id equals getpid(), and then reads the "[stack]" line of
 // /proc/self/maps; its getpid() is the agent's thread id, so this thread must get its own stack.
+// Its size in KB, or what is wrong with it.
 static jint stack_check(JNIEnv* e, jclass c) {
     (void)e, (void)c;
     pthread_attr_t attr;
@@ -262,7 +263,7 @@ static jint stack_check(JNIEnv* e, jclass c) {
     char here;
     uintptr_t p = (uintptr_t)&here;
     if (p < (uintptr_t)base || p >= (uintptr_t)base + size) return -2;
-    return 1;
+    return (jint)(size >> 10);
 }
 
 // The plugin library binds its weak reference to this only if this library is global.

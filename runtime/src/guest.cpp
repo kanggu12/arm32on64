@@ -2,6 +2,7 @@
 // guest threads, and the guest linker and heap as host calls.
 #include "guest.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -25,8 +26,8 @@ thread_local std::chrono::steady_clock::time_point t_adopt_retry{};
 
 // Ends the guest thread of a host thread that exits, as the 32-bit C library ends a thread whose
 // start routine returned (Guest::retire). Without it every Java or audio thread that ever called
-// guest code would leave its guest thread behind for good: an 8 MB guest stack, one of the
-// monitor's 256 processor slots, a stale entry under a thread id the kernel hands out again, and,
+// guest code would leave its guest thread behind for good: its guest stack, one of the
+// monitor's processor slots, a stale entry under a thread id the kernel hands out again, and,
 // when it ran managed code, a registration the garbage collector keeps stopping and waiting for.
 struct Retirement {
     Thread* thread = nullptr;
@@ -42,6 +43,20 @@ void retire_with_host_thread(Thread* t) { t_retirement.thread = t; }
 
 // Kinds of request the agent's main thread serves.
 constexpr std::uint32_t kRequestAdopt = 1;
+
+// The stack a guest thread for this host thread gets, in pages: as large as the host thread's own, which is what its native
+// code would have on a phone that runs it (8 MB on the main thread, 1 MB on a Java thread unless the app asked for more).
+// With 8 MB for each, some three hundred and fifty threads filled the guest's address space.
+std::uint32_t stack_pages() {
+    constexpr std::size_t kLeast = 1 << 20, kMost = 8 << 20;
+    std::size_t size = kLeast;
+    pthread_attr_t attr;
+    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
+        pthread_attr_getstacksize(&attr, &size);
+        pthread_attr_destroy(&attr);
+    }
+    return static_cast<std::uint32_t>(page_up(std::clamp(size, kLeast, kMost)) >> kPageShift);
+}
 
 // kTrapReady(table): the agent's table of { dlopen, dlsym, dlerror, dlclose, malloc, free,
 // pthread_exit } (the agent is built and shipped with this runtime, so the table always has all).
@@ -59,7 +74,8 @@ std::uint64_t trap_ready(Thread& t) {
     return 0;
 }
 
-// kTrapNextRequest(): the agent's main thread waits here for work and gets its kind back.
+// kTrapNextRequest(): the agent's main thread waits here for work and gets its kind back, with the stack size for a new
+// thread (agent.c).
 std::uint64_t trap_next_request(Thread&) {
     Guest& g = Guest::get();
     std::unique_lock<std::mutex> l(g.requests_lock);
@@ -69,7 +85,7 @@ std::uint64_t trap_next_request(Thread&) {
     g.requests.pop_front();
     // The thread the agent creates next is this host thread's.
     if (r.kind == kRequestAdopt) g.adopting.store(r.adoption);
-    return r.kind;
+    return r.kind | (r.adoption ? r.adoption->stack_pages << 8 : 0);
 }
 
 // kTrapCreated(error): the agent's pthread_create for an adoption returned. Its clone took the
@@ -184,6 +200,7 @@ Thread* Guest::try_current() {
     // say it could not make one.
     Adoption a;
     a.tid = static_cast<int>(gettid());
+    a.stack_pages = stack_pages();
     {
         std::lock_guard<std::mutex> l(requests_lock);
         requests.push_back(Request{kRequestAdopt, &a});

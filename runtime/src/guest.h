@@ -58,6 +58,7 @@ public:
     // Filled in by the clone of an adoption request, picked up by the waiting host thread.
     struct Adoption {
         int tid = 0;                      // the host thread that becomes the guest thread
+        std::uint32_t stack_pages = 0;    // how large its guest stack is to be
         bool ready = false;               // the clone arrived, or the agent gave up (error)
         int error = 0;                    // pthread_create's error in the agent, 0 when it worked
         std::array<std::uint32_t, 16> regs{};

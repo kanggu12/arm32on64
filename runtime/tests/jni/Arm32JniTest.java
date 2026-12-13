@@ -153,6 +153,19 @@ public class Arm32JniTest {
         return wrong[0] == 0;
     }
 
+    // The size in KB of the 32-bit stack of a thread made with this much of Java's (0: the usual).
+    static int stackOf(long size) {
+        int[] got = {0};
+        Thread t = new Thread(null, () -> got[0] = stackCheck(), "stack", size);
+        t.start();
+        try {
+            t.join();
+        } catch (InterruptedException e) {
+            return -3;
+        }
+        return got[0];
+    }
+
     public static void main(String[] args) {
         System.load(args[0] + "/libarm32.so");
         System.load(args[0] + "/libjnitest.so");
@@ -225,7 +238,12 @@ public class Arm32JniTest {
         // thread is: pthread_getattr_np must describe its own stack, which the garbage collector
         // scans from the stack pointer up to the top it reports.
         int s = stackCheck();
-        check("pthread_getattr_np on the main thread gives its own stack (" + s + ")", s == 1);
+        check("pthread_getattr_np on the main thread gives its own stack (" + s + " KB)", s >= 7 * 1024);
+        // Other threads have as much stack as their Java thread: the guest's 4 GB do not hold 8 MB for each of hundreds.
+        // (The VM itself adds about one to what is asked for.)
+        int[] sizes = {stackOf(0), stackOf(3 << 20)};
+        check("a thread's stack is as large as Java's (" + sizes[0] + " KB, and " + sizes[1] + " KB for 3 MB)",
+                sizes[0] >= 1024 && sizes[0] < 2048 && sizes[1] >= 3072 && sizes[1] < 6144);
         // A library loaded later binds nothing of this one's (Android 6's linker keeps
         // System.loadLibrary's libraries out of other libraries' symbol lookups).
         int l = localSymbols(args[0] + "/libplugin.so");

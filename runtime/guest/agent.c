@@ -10,7 +10,7 @@
 
 // Traps into the host runtime (traps.S).
 void arm32_ready(const void* const* table);
-int arm32_next_request(void);
+unsigned arm32_next_request(void);  // the kind in the low 8 bits, and above them the pages of stack for a thread
 void arm32_park(void);
 void arm32_created(int error);
 
@@ -30,13 +30,13 @@ int main(void) {
     arm32_ready(table);
     pthread_attr_t attr;
     pthread_attr_init(&attr);
-    // Java threads run deep app code (a game engine's, for one) on these stacks.
-    pthread_attr_setstacksize(&attr, 8 << 20);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
     for (;;) {
-        int kind = arm32_next_request();
-        if (kind == 1) {
+        const unsigned request = arm32_next_request();
+        if ((request & 0xff) == 1) {
             pthread_t t;
+            // As much as the host thread itself has.
+            pthread_attr_setstacksize(&attr, (request >> 8) * 4096);
             // The host thread that asked waits for this thread's clone; when there is none (no
             // room for another stack, for one) it is told so instead of waiting for good.
             arm32_created(pthread_create(&t, &attr, thread_entry, NULL));
