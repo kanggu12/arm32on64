@@ -44,7 +44,7 @@ The packer also adds, from the app itself and from the user's choices:
 | What | In the APK |
 | --- | --- |
 | each 32-bit library, unchanged | `lib/{abi}/libarm32g-{name}` |
-| the settings file (README.md, "Settings"), when any setting is not its default | `lib/{abi}/libarm32on64-settings.so` |
+| the settings file (README.md, "Settings"), in every packed app: comments that say what packed it, and the settings chosen | `lib/{abi}/libarm32on64-settings.so` |
 
 The runtime also reads the app's saved settings, `files/arm32on64/settings` in the app's private data folder, in the
 same `key=value` format: the packed app's own code writes them there (its bootstrap, on `arm32on64 set`), and they come
