@@ -76,13 +76,11 @@ type silentApp string
 
 // Error says what is wrong and where to look next.
 func (pkg silentApp) Error() string {
-	return fmt.Sprintf("%s does not answer: %s", string(pkg), pkg.problem())
+	return fmt.Sprintf("%s does not answer: %s, and `arm32on64 report %s` collects what its log says", string(pkg), silentProblem, string(pkg))
 }
 
-// problem is the same beside the app's name, in a list.
-func (pkg silentApp) problem() string {
-	return fmt.Sprintf("it stops when it starts, and `arm32on64 report %s` collects what its log says", string(pkg))
-}
+// silentProblem is the same beside the app's name, in a list.
+const silentProblem = "it stops when it starts"
 
 // readState reads one packed app's version, its settings from every source, and its name.
 // With a silentApp error, what the device knows of the app is still filled in.

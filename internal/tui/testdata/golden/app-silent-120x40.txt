@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ───────────────────────────────────────────────────────────┬────────────────────────────────────────────────────────── 
+  Settings                                                  │  Field Notes                                              
+                                                            │  Packed with arm32on64                                    
+  It stops when it starts. Its settings could not be read;  │                                                           
+  a report collects what its log says.                      │  App                                                      
+                                                            │  Package  com.example.fieldnotes                          
+                                                            │  Version  2.4                                             
+                                                            │                                                           
+                                                            │  Device                                                   
+                                                            │  Model    Example Phone X9                                
+                                                            │  Android  17 · SDK 37                                     
+                                                            │  Serial   R5CX10ABCDE                                     
+                                                            │                                                           
+                                                            │  Report                                                   
+                                                            │  None saved yet                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                            │                                                           
+                                                                                                                        
+  r  Report   s  Start   esc  Back   ?  Help                                                                            

@@ -76,6 +76,9 @@ var scenes = []scene{
 	// A packed app on a phone that runs 32-bit code itself: nothing to set there.
 	{name: "home-app-native", keys: "down tab", setup: packedOnOldPhone},
 	{name: "app-native", keys: "down tab enter", setup: packedOnOldPhone},
+	// An app that stops when it starts says nothing of its settings.
+	{name: "home-app-silent", keys: "tab", setup: func(s *testService) { s.silent = true }},
+	{name: "app-silent", keys: "tab enter", setup: func(s *testService) { s.silent = true }},
 	// A computer's first pack, which made its signing key.
 	{name: "wiz-installed-key", keys: "p down down down enter enter enter p", setup: func(s *testService) { s.noKey = true }},
 	// An app with 64-bit code goes on as it is, without the settings page.

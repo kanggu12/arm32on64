@@ -297,6 +297,10 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 		if a.Native {
 			set = "runs natively"
 		}
+		// Nothing is known of them: "defaults" would be a guess.
+		if a.Problem != "" {
+			set, setStyle = "not read", fg(t.cat[catFail])
+		}
 		row := t.dot(catNeeds) + " " + fg(t.ink).Render(fit(a.Label, appW)) + "  " + fg(t.muted).Render(fit(a.VersionName, verW)) +
 			"  " + fg(t.muted).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fit(set, setW))
 		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "app", i: i})
@@ -432,12 +436,12 @@ func (m model) appDetails(w int) [][]string {
 	apps := m.appsOn()
 	a := apps[min(m.app, len(apps)-1)]
 	d, _ := m.device()
-	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit("Packed with arm32on64 "+a.RuntimeVersion, w))}
+	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit(packedWith(a), w))}
 	app := append([]string{bold(t.ink).Render("App")}, m.facts(w, append(appFacts(a), [2]string{"Device", deviceName(d)})...)...)
 	set := []string{bold(t.ink).Render("Settings")}
-	if a.Native {
-		for _, l := range wrap(nativeWords, w) {
-			set = append(set, fg(t.muted).Render(l))
+	if why, ink := m.noSettings(a); why != "" {
+		for _, l := range wrap(why, w) {
+			set = append(set, fg(ink).Render(l))
 		}
 		return [][]string{title, app, set}
 	}

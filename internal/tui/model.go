@@ -399,7 +399,7 @@ func (m model) gotDevices(msg devicesMsg) model {
 	for _, apps := range m.apps {
 		for i := range apps {
 			a := &apps[i]
-			a.Label, a.VersionName, a.RuntimeVersion = clean(a.Label), clean(a.VersionName), clean(a.RuntimeVersion)
+			a.Label, a.VersionName, a.RuntimeVersion, a.Problem = clean(a.Label), clean(a.VersionName), clean(a.RuntimeVersion), clean(a.Problem)
 		}
 	}
 	// An app that is gone leaves the one now in its place selected; a device

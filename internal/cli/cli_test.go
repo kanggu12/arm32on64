@@ -109,6 +109,24 @@ func TestList(t *testing.T) {
 	}
 }
 
+// silentAppService is the made-up service with one app that stops when it starts.
+type silentAppService struct{ *fake.Service }
+
+// List lists that app alone.
+func (silentAppService) List(context.Context, string) ([]core.InstalledApp, error) {
+	return []core.InstalledApp{{Package: "org.example.app", Label: "Example", VersionName: "2.1", Problem: "it stops when it starts"}}, nil
+}
+
+// TestListSilentApp says of an app that stops when it starts what is wrong, not settings
+// that were never read, and what collects its log.
+func TestListSilentApp(t *testing.T) {
+	code, out, _ := runWith(t, silentAppService{fake.New()}, "list", "-s", "R5CX10ABCDE")
+	if code != 0 || !strings.Contains(out, "-          not read: it stops when it starts\n") ||
+		!strings.HasSuffix(out, "\n`arm32on64 report org.example.app` collects what the app's log says\n") {
+		t.Fatalf("list: %d\n%s", code, out)
+	}
+}
+
 // TestPackDryRun prints the plan in the packer's words, and refuses what pack refuses.
 func TestPackDryRun(t *testing.T) {
 	code, out, errOut := run(t, "pack", "marble-run.apk", "--dry-run", "--host-abi", "x86_64")

@@ -25,6 +25,9 @@ type testService struct {
 	// leaveAfter is how many times the devices are listed before the first
 	// one goes away; 0 keeps it.
 	leaveAfter, listed int
+	// silent makes the first app listed one that stops when it starts, of
+	// which only the device's own words are known.
+	silent bool
 	// holdAfter is how many progress reports a pack makes before it is
 	// held there; 0 lets it run to its end.
 	holdAfter int
@@ -62,6 +65,9 @@ func (s *testService) List(ctx context.Context, serial string) ([]core.Installed
 	apps, err := s.Service.List(ctx, serial)
 	for i := range apps {
 		apps[i].Settings, apps[i].Sources = maps.Clone(apps[i].Settings), maps.Clone(apps[i].Sources)
+	}
+	if s.silent && len(apps) > 0 {
+		apps[0] = core.InstalledApp{Package: apps[0].Package, Label: apps[0].Label, VersionName: apps[0].VersionName, Problem: "it stops when it starts"}
 	}
 	return apps, err
 }

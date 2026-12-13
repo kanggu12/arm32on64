@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
+	"image/color"
 	"maps"
 	"slices"
 	"strings"
@@ -48,6 +50,24 @@ func (p appPage) same(q appPage) bool {
 // nativeWords say why an app has no settings to change where the device runs
 // its 32-bit code itself.
 const nativeWords = "This device runs the app's 32-bit code itself, without the runtime, so there is nothing to set here."
+
+// noSettings says why an app's settings are not there to see or change, and
+// in what colour; "" for one that has them.
+func (m model) noSettings(a core.InstalledApp) (string, color.Color) {
+	switch {
+	case a.Problem != "":
+		return sentence(errors.New(a.Problem)) + " Its settings could not be read; a report collects what its log says.", m.th.cat[catFail]
+	case a.Native:
+		return nativeWords, m.th.muted
+	}
+	return "", nil
+}
+
+// packedWith says what packed an app: without a version where the app did
+// not get to say it.
+func packedWith(a core.InstalledApp) string {
+	return strings.TrimSpace("Packed with arm32on64 " + a.RuntimeVersion)
+}
 
 // openApp opens the selected app's page.
 func (m model) openApp() (tea.Model, tea.Cmd) {
@@ -101,7 +121,7 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	list := appSettings(p.app)
 	tw := m.appTilesWidth()
 	// Without settings to change, only the keys that are not about them.
-	if p.app.Native && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, keyName(k)) {
+	if why, _ := m.noSettings(p.app); why != "" && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, keyName(k)) {
 		return m, nil
 	}
 	switch keyName(k) {
@@ -261,14 +281,15 @@ func (m model) appView() string {
 	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(deviceName(d)))
 	body, _ := m.appBody()
 	keys := [][2]string{{"⏎", "Change"}}
-	if p.app.Native {
+	why, _ := m.noSettings(p.app)
+	if why != "" {
 		keys = nil
 	}
 	if len(p.pending()) > 0 {
 		keys = append(keys, [2]string{"a", "Apply"}, [2]string{"u", "Undo changes"})
 	}
 	keys = append(keys, [2]string{"r", "Report"}, [2]string{"s", "Start"})
-	if !p.app.Native {
+	if why == "" {
 		keys = append(keys, [2]string{"←→↑↓", "Choose"})
 	}
 	keys = append(keys, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
@@ -304,10 +325,10 @@ func (m model) appBody() ([]string, []hit) {
 	// What the chosen setting does, under the tiles.
 	var words []string
 	top := len(left)
-	if p.app.Native {
+	if why, ink := m.noSettings(p.app); why != "" {
 		list = nil
-		for _, l := range wrap(nativeWords, tw) {
-			left = append(left, fg(t.muted).Render(l))
+		for _, l := range wrap(why, tw) {
+			left = append(left, fg(ink).Render(l))
 		}
 	} else {
 		left = append(left, t.tiles(list, p.settings, p.app.Settings, p.app.Sources, p.tile, tw, surface{t: t})...)
@@ -345,7 +366,7 @@ func (m model) appBody() ([]string, []hit) {
 		if e := engineWords(p.app.Engine); e != "" {
 			parts = append(parts, e)
 		}
-		parts = append(parts, "packed with arm32on64 "+p.app.RuntimeVersion)
+		parts = append(parts, "p"+packedWith(p.app)[1:])
 		what := fg(t.muted).Render(fit(strings.Join(parts, " "+sep()+" "), m.width-4))
 		out := []string{"  " + what, ""}
 		// On a short screen that line gives way to the last row of tiles.
@@ -377,7 +398,7 @@ func (m model) appBody() ([]string, []hit) {
 		state = [2]string{"State", about}
 	}
 	right := [][]string{
-		{bold(t.ink).Render(trunc(p.app.Label, rw-4)), bold(t.brand).Render(trunc("Packed with arm32on64 "+p.app.RuntimeVersion, rw-4))},
+		{bold(t.ink).Render(trunc(p.app.Label, rw-4)), bold(t.brand).Render(trunc(packedWith(p.app), rw-4))},
 		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, appFacts(p.app)...)...),
 		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),
 	}

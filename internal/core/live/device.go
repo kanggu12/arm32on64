@@ -74,7 +74,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 		problem := ""
 		var silent silentApp
 		if errors.As(err, &silent) {
-			problem = silent.problem()
+			problem = silentProblem
 		} else if err != nil {
 			problem = err.Error()
 		}

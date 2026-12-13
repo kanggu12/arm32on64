@@ -233,6 +233,7 @@ both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 			// One line per app; the settings last, as they are the widest column.
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PACKAGE\tNAME\tVERSION\tPACKED BY\tSETTINGS")
+			trouble := ""
 			for _, a := range apps {
 				set := settingsWords(a.Settings)
 				// The device runs the app's own code: settings are the runtime's.
@@ -241,11 +242,18 @@ both the debug.arm32on64.* properties a developer may set with adb setprop.`,
 				}
 				// Nothing is known of them: "defaults" would be a guess.
 				if a.Problem != "" {
-					set = "not read: " + a.Problem
+					set, trouble = "not read: "+a.Problem, a.Package
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", a.Package, a.Label, orDash(a.VersionName), orDash(a.RuntimeVersion), set)
 			}
-			return tw.Flush()
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			// What to do about it, once and for a package there is.
+			if trouble != "" {
+				fmt.Fprintf(cmd.OutOrStdout(), "\n`arm32on64 report %s` collects what the app's log says\n", trouble)
+			}
+			return nil
 		},
 	}
 	addSerial(c, &serial)
