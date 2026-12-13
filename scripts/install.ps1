@@ -88,7 +88,10 @@
     try { $got = -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) } finally { $stream.Close() }
     if ($got -ne $want) { throw "arm32on64 install: checksum mismatch for ${archive}: the download is not the release's file" }
 
-    Expand-Archive -Path (Join-Path $tmp $archive) -DestinationPath (Join-Path $tmp 'x') -Force
+    # Unpacked by .NET itself. Expand-Archive is a script of PowerShell 5.1's, and where no
+    # script may run, as Windows is set up when new, it does not load.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp $archive), (Join-Path $tmp 'x'))
     # The executable, out of the archive's folder.
     $new = Join-Path $tmp "x\$name\arm32on64.exe"
     if (-not (Test-Path $new)) { throw "arm32on64 install: $archive holds no $name\arm32on64.exe" }

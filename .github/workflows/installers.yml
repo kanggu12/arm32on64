@@ -177,11 +177,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
+      # As on a new Windows, where no script may run: a step in powershell is a script
+      # itself, so PowerShell is started from cmd with the command alone.
       - name: install
-        shell: powershell
+        shell: cmd
         env:
           V: ${{ needs.release.outputs.version }}
-        run: irm "https://github.com/${{ github.repository }}/releases/download/$env:V/arm32on64-$($env:V.Substring(1))-windows-installer.ps1" | iex
+        run: powershell -NoProfile -ExecutionPolicy Restricted -Command "irm ('https://github.com/${{ github.repository }}/releases/download/' + $env:V + '/arm32on64-' + $env:V.Substring(1) + '-windows-installer.ps1') | iex"
       - name: check
         shell: powershell
         env:

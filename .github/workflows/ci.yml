@@ -236,20 +236,28 @@ jobs:
         with:
           name: dist
           path: rel
-      - name: install and run
+      - name: the build, laid out as a release
+        shell: bash
+        run: |
+          v=$(sed -n 's/^release="v\(.*\)"$/\1/p' rel/arm32on64-*-linux-installer.sh)
+          mkdir -p "mirror/v$v"
+          mv rel/* "mirror/v$v/"
+          {
+            echo "V=$v"
+            echo "ARM32ON64_BASE_URL=file:///$(cygpath -m "$PWD")/mirror"
+          } >>"$GITHUB_ENV"
+      # As on a new Windows, where no script may run: a step in powershell is a script
+      # itself, so PowerShell is started from cmd with the command alone.
+      - name: install
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Restricted -Command "Get-Content -Raw ('mirror\v' + $env:V + '\arm32on64-' + $env:V + '-windows-installer.ps1') | iex"
+      - name: run
         shell: powershell
         run: |
-          $script = Get-ChildItem rel\arm32on64-*-windows-installer.ps1
-          $v = $script.Name -replace '^arm32on64-(.+)-windows-installer\.ps1$', '$1'
-          New-Item -ItemType Directory "mirror\v$v" | Out-Null
-          Move-Item rel\* "mirror\v$v\"
-          # The folder as a file:// address; UriKind Absolute, as a path from / is not one by itself.
-          $env:ARM32ON64_BASE_URL = [Uri]::new((Join-Path $PWD 'mirror'), [UriKind]::Absolute).AbsoluteUri
-          Get-Content -Raw "mirror\v$v\$($script.Name)" | Invoke-Expression
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\arm32on64\arm32on64.exe'
           $version = (& $exe --version | Out-String).Trim()
           $version
-          if ($version -ne "arm32on64 $v") { 'not the build the script came with'; exit 1 }
+          if ($version -ne "arm32on64 $env:V") { 'not the build the script came with'; exit 1 }
           if (-not (([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') -contains (Split-Path $exe))) { 'not on PATH'; exit 1 }
           exit 0
 
