@@ -1,6 +1,6 @@
 // arm32run: runs a 32-bit ARM Android executable on a 64-bit host.
 //
-//   arm32run --sysroot DIR [--env NAME=VALUE]... [--fast-fp] [--fp-flags] [--fastmem] PROGRAM [ARGS]...
+//   arm32run --sysroot DIR [--env NAME=VALUE]... [--fast-fp] [--fp-flags] [--fastmem] [--host-page BYTES] PROGRAM [ARGS]...
 //   arm32run --sysroot DIR --agent AGENT --call LIBRARY SYMBOL [--threads N] [--stagger MS] [INT]...
 //
 // DIR holds the guest's bin/linker and lib/*.so (32-bit bionic). PROGRAM is a host path; the
@@ -21,6 +21,7 @@
 #include <dlfcn.h>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <unistd.h>
 
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
     settings_load("");
     Process proc;
     std::string agent;
+    std::size_t host_page = 0;
     int i = 1;
     for (; i < argc && argv[i][0] == '-'; ++i) {
         if (!std::strcmp(argv[i], "--sysroot") && i + 1 < argc) proc.sysroot = argv[++i];
@@ -85,6 +87,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fast-neon")) proc.fast_neon = true;
         else if (!std::strcmp(argv[i], "--fast-atomics")) proc.fast_atomics = true;
         else if (!std::strcmp(argv[i], "--fastmem")) proc.fastmem = true;
+        // As on a phone with pages of this size (16384), a multiple of this host's.
+        else if (!std::strcmp(argv[i], "--host-page") && i + 1 < argc) host_page = std::strtoul(argv[++i], nullptr, 10);
         else if (!std::strcmp(argv[i], "--agent") && i + 1 < argc) agent = argv[++i];
         else if (!std::strcmp(argv[i], "--call")) {
             ++i;
@@ -112,7 +116,7 @@ int main(int argc, char** argv) {
 
     // Without the page table in the way, guard pages fault only if the host closes them too.
     proc.mem.host_guards = proc.fastmem;
-    if (!proc.mem.init()) return 1;
+    if (!proc.mem.init(host_page)) return 1;
     proc.mem.on_code_change = &invalidate_code;
     EntryState entry;
     std::string error;

@@ -101,6 +101,13 @@ for test in $tests "dl $dir/libplugin.so" "newer $dir/libnewer.so"; do
 done
 echo "signals ran $runs times"
 
+# The guest's pages are 4 KB on hosts with larger ones too: the memory calls again as on a phone with 16 KB pages.
+for options in "--host-page 16384" "--host-page 16384 --fastmem"; do
+    text=$(on "$runner --sysroot $sysroot $options $dir/memory")
+    echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result $code "memory $options" "$text"
+done
+
 # With fastmem, a store into a PROT_NONE page (a thread's stack guard) must still fault: the
 # runtime ends the process there, so the line after the store never prints.
 text=$(on "$runner --sysroot $sysroot --fastmem $dir/guard")

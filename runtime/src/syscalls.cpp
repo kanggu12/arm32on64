@@ -1353,6 +1353,11 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         // (Memory::host_guards), so it is made readable for the copy and closed after.
         bool file = !(flags & MAP_ANONYMOUS);
         int prot = static_cast<int>(a2);
+        // Shared with the file: its own pages, where the host can place them so.
+        if (file && (flags & MAP_TYPE) == MAP_SHARED) {
+            const std::int64_t shared = m.map_shared(a0, a1, prot, fixed, name, offset, static_cast<int>(a4));
+            if (shared != -ENOTSUP) return static_cast<std::uint32_t>(shared);
+        }
         std::int64_t at = m.map(a0, a1, file && prot == 0 ? kProtRead : prot, fixed, name, offset);
         if (at < 0) return static_cast<std::uint32_t>(at);
         // File contents are copied in: the host page size may not match the guest's 4 KB.
@@ -1386,6 +1391,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
                // are hints
         return a2 == MADV_DONTNEED ? static_cast<std::uint32_t>(m.discard(a0, a1)) : 0;
     case 144:  // msync
+        return static_cast<std::uint32_t>(m.sync(a0, a1, static_cast<int>(a2)));
     case 150:  // mlock
     case 151:  // munlock
     case 152:  // mlockall

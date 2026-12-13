@@ -1,6 +1,7 @@
 // Memory system calls at their edges: mprotect of no bytes, mremap growing the start of a larger
-// mapping, madvise(MADV_DONTNEED) on anonymous and on file memory, mincore over a hole, and where
-// mmap puts a mapping whose hint is below the lowest guest address the runtime hands out.
+// mapping, madvise(MADV_DONTNEED) on anonymous and on file memory, mincore over a hole, files mapped
+// shared, whose mapping must be the file both ways, and where mmap puts a mapping whose hint is below
+// the lowest guest address the runtime hands out.
 // Prints one line per check.
 #define _GNU_SOURCE
 #include <errno.h>
@@ -48,6 +49,67 @@ static long resident(void) {
         fclose(f);
     }
     return rss * sysconf(_SC_PAGESIZE);
+}
+
+// Files mapped MAP_SHARED: the mapping is the file, both ways.
+static void shared_files(void) {
+    char name[] = "shared-XXXXXX", buf[8] = "";
+    int fd = mkstemp(name);
+    ftruncate(fd, 8 * kPage);
+    char* w = mmap(NULL, 8 * kPage, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    CHECK("a shared mapping reads the file's zeroes", w != MAP_FAILED && w[0] == 0 && w[8 * kPage - 1] == 0);
+    if (w == MAP_FAILED) return;
+    strcpy(w + 10, "mapped");
+    CHECK("what is written to it is in the file", pread(fd, buf, 7, 10) == 7 && !strcmp(buf, "mapped"));
+    pwrite(fd, "written", 8, 5 * kPage);
+    CHECK("what is written to the file is in it", !strcmp(w + 5 * kPage, "written"));
+    // A second mapping through a descriptor that only reads.
+    const int in = open(name, O_RDONLY);
+    char* r = mmap(NULL, 8 * kPage, PROT_READ, MAP_SHARED, in, 0);
+    close(in);
+    strcpy(w + 100, "seen");
+    CHECK("another mapping of the file, read only, sees it", r != MAP_FAILED && r != w && !strcmp(r + 100, "seen"));
+    CHECK("a mapping for writing needs a file open for it",
+          mmap(NULL, kPage, PROT_READ | PROT_WRITE, MAP_SHARED, open(name, O_RDONLY), 0) == MAP_FAILED && errno == EACCES);
+    CHECK("msync", msync(w, 8 * kPage, MS_SYNC) == 0 && msync(w, kPage, MS_ASYNC) == 0);
+    // Closed and opened again, it is still the file.
+    mprotect(w, 8 * kPage, PROT_NONE);
+    mprotect(w, 8 * kPage, PROT_READ | PROT_WRITE);
+    strcpy(w + 200, "again");
+    CHECK("still the file after PROT_NONE and back", !strcmp(r + 200, "again"));
+    CHECK("the mapping is listed as shared memory is", listed((uintptr_t)w, 8 * kPage));
+
+    // A part of it goes, and memory takes its place: neither changes the file.
+    munmap(w + 3 * kPage, kPage);
+    char* over = mmap(w + 3 * kPage, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    pwrite(fd, "kept", 5, 3 * kPage);
+    const int fresh = over == w + 3 * kPage && over[0] == 0;
+    memset(over, 'x', kPage);
+    CHECK("memory in the place of a part of it is memory", fresh && pread(fd, buf, 5, 3 * kPage) == 5 && !strcmp(buf, "kept") && !strcmp(r + 3 * kPage, "kept"));
+    // All of it goes: what comes in its place is empty, and what was written stays in the file.
+    strcpy(w + 7 * kPage, "last");
+    munmap(w, 8 * kPage);
+    char* fill = mmap(w, 8 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    const int empty = fill == w && fill[10] == 0 && fill[7 * kPage] == 0;
+    memset(fill, 'y', 8 * kPage);
+    CHECK("after munmap the file keeps what was written", empty && pread(fd, buf, 5, 7 * kPage) == 5 && !strcmp(buf, "last") && !strcmp(r + 10, "mapped"));
+    munmap(fill, 8 * kPage);
+
+    // From a place in the file, of a length that is no whole page, and grown with the file, its descriptor closed before.
+    char* part = mmap(NULL, kPage + 100, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 4 * kPage);
+    CHECK("from an offset", part != MAP_FAILED && !strcmp(part + kPage, "written"));
+    ftruncate(fd, 64 * kPage);
+    pwrite(fd, "far", 4, 60 * kPage);
+    close(fd);
+    part = mremap(part, 2 * kPage, 60 * kPage, MREMAP_MAYMOVE);
+    CHECK("mremap to more of the file", part != MAP_FAILED && !strcmp(part + kPage, "written") && !strcmp(part + 56 * kPage, "far"));
+    if (part != MAP_FAILED) strcpy(part + 56 * kPage, "new");
+    const int again = open(name, O_RDONLY);
+    CHECK("and it is still the file", pread(again, buf, 4, 60 * kPage) == 4 && !strcmp(buf, "new"));
+    close(again);
+    munmap(part, 60 * kPage);
+    munmap(r, 8 * kPage);
+    unlink(name);
 }
 
 int main(void) {
@@ -115,6 +177,8 @@ int main(void) {
     CHECK("a fixed mapping that ends at 0xfffff000 is made", last == (char*)0xffffe000);
     CHECK("a fixed mapping that reaches 4 GB is refused with ENOMEM, the page under it kept",
           past == MAP_FAILED && past_errno == ENOMEM && last != MAP_FAILED && last[0] == 'L');
+
+    shared_files();
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;

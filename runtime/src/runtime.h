@@ -49,13 +49,18 @@ struct Vma {
     int prot = 0;             // kProt* bits
     std::string name;         // file path or [stack]-style label, empty for anonymous memory
     std::uint64_t offset = 0; // file offset of the first byte
+    // A mapping of the file itself (map_shared), rather than memory or file contents copied into memory.
+    bool file = false;
+    // The bytes at the end nobody asked for: a file is mapped by whole host pages, which may be larger than the guest's.
+    std::uint32_t padding = 0;
 };
 
 // The guest's 4 GB address space.
 class Memory {
 public:
-    // Reserves the host address range. False if the host has no 4 GB hole left.
-    bool init();
+    // Reserves the host address range. False if the host has no 4 GB hole left. `host_page` is for tests: larger host pages
+    // than the host's own, as some phones have them.
+    bool init(std::size_t host_page = 0);
 
     // Host address of guest address g. Every guest address has one, mapped or not.
     std::uint8_t* host(gaddr g) const { return base_ + g; }
@@ -67,6 +72,12 @@ public:
     // near hint when possible. Returns the guest address, or a negative errno.
     std::int64_t map(gaddr hint, std::uint32_t length, int prot, bool fixed, const std::string& name,
                      std::uint64_t offset = 0);
+    // mmap with MAP_SHARED of a file: the file's own pages, so that what the guest writes reaches the file, and what is
+    // written to the file any other way shows in the mapping. -ENOTSUP where the host cannot (an offset or a fixed address
+    // off its page size, a file that cannot be mapped): the caller then copies the contents instead.
+    std::int64_t map_shared(gaddr hint, std::uint32_t length, int prot, bool fixed, const std::string& name, std::uint64_t offset, int fd);
+    // msync: the kernel's, for the files mapped in the range.
+    int sync(gaddr addr, std::uint32_t length, int flags) const;
     int unmap(gaddr addr, std::uint32_t length);
     int protect(gaddr addr, std::uint32_t length, int prot);
     // mremap with MREMAP_MAYMOVE; returns the new address or a negative errno.
@@ -120,6 +131,14 @@ private:
     void sync_host_access(gaddr start, gaddr end);
     void set_host(std::size_t first, std::size_t last, int prot, std::uint8_t state);
     bool host_page_in_use(std::size_t hp) const;
+    // Puts `whole` bytes of a file that the host has mapped at `pages` into the guest's memory instead, `asked` of them
+    // asked for. They are unmapped where they were, also when it fails. The guest address, or a negative errno.
+    std::int64_t place_file(void* pages, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, const std::string& name,
+                            std::uint64_t offset);
+    // Makes a host page of a file an ordinary one with the same contents.
+    void detach(std::size_t hp);
+    // Where a range that ends with a file mapping's last byte asked for really ends: after its padding.
+    std::uint64_t with_padding(std::uint64_t end) const;
     void insert(gaddr start, Vma vma);
     void erase(gaddr start, gaddr end);
 
@@ -131,6 +150,9 @@ private:
     // and write) or closed (no access, contents kept: every guest page in it is PROT_NONE).
     enum : std::uint8_t { kHostReleased = 0, kHostOpen = 1, kHostClosed = 2 };
     std::vector<std::uint8_t> committed_;
+    // Whether a host page is a file's (map_shared): it is never cleared or given back as memory is, which would change
+    // the file or leave it mapped.
+    std::vector<bool> from_file_;
     // The host pages of committed_ that are not released, kept as set_host changes them (the stats read it any time).
     std::atomic<std::uint64_t> held_pages_{0};
     mutable std::recursive_mutex lock_;
