@@ -36,8 +36,8 @@ var onOff = []choice{{"on", "On"}, {"off", "Off"}}
 // catalogue is every setting, in the order the tiles show them: those that
 // change how the app runs, then those that only record.
 var catalogue = []setting{
-	{key: core.KeyFrameRate, name: "Frame rate", about: "How often the app may draw a frame.",
-		choices: []choice{{"auto", "Match the display"}, {"30", "30 fps"}, {"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"0", "As the app sets"}},
+	{key: core.KeyFrameRate, name: "Frame rate", about: "How often the app may draw a frame. Automatic is 60 fps, or the display's own rate in a Unity game set to match it.",
+		choices: []choice{{"auto", "Automatic"}, {"30", "30 fps"}, {"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"0", "As the app sets"}},
 		same:    map[string]string{"off": "0"}},
 	{key: core.KeyPacing, name: "Frame pacing", about: "Holds each frame to whole display refreshes, so motion stays even.", choices: onOff},
 	{key: core.KeyUnityFPS, name: "Unity frame rate", about: "Raises the frame rate a Unity game caps itself at.", unity: true,
