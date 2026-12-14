@@ -112,7 +112,8 @@ out="$tmp/notices.md"
 | zycore, the same | 1.5.2 | MIT | https://github.com/zyantific/zycore-c |
 | Boost, headers only | 1.74 | BSL-1.0 | https://www.boost.org |
 | the NDK's libc++, linked into the runtime | r25c | Apache-2.0 WITH LLVM-exception | https://developer.android.com/ndk |
-| Android's 32-bit libm, libdl, libstdc++, libz and liblog, unchanged, and its linker and libc, changed by `add_needed.py` and `move_errno.py` in `runtime/tools` | 6.0 (API 23, r06) | Apache-2.0, BSD, MIT, ISC, Zlib | https://android.googlesource.com |
+| Android's 32-bit libm, libdl, libstdc++ and liblog, unchanged, and its linker and libc, changed by `add_needed.py` and `move_errno.py` in `runtime/tools` | 6.0 (API 23, r06) | Apache-2.0, BSD, MIT, ISC | https://android.googlesource.com |
+| zlib, the NDK's, as the guest's `libz.so` | 1.2.12 (r25c) | Zlib | https://developer.android.com/ndk |
 | the parts of the NDK's libc in `libarm32compat.so` | r25c | Apache-2.0, BSD | https://developer.android.com/ndk |
 | Android's 32-bit libc++, unchanged | 6.0 (API 23, r06) | NCSA or MIT | https://android.googlesource.com/platform/external/libcxx |
 TABLE
