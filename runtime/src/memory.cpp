@@ -376,22 +376,30 @@ std::int64_t Memory::place_file(void* pages, int fd, int access, gaddr hint, std
         return at;
     }
     const bool closed = prot == 0 && host_guards;
-    if (closed) mprotect(pages, whole, PROT_NONE);
     void* const place = base_ + at;
-    if (mremap(pages, whole, whole, MREMAP_MAYMOVE | MREMAP_FIXED, place) == MAP_FAILED) {
-        int error = errno;
-        munmap(pages, whole);
+    void* there;
+    if (fd >= 0 && host_page_ > kPageSize) {
         // The 16 KB pages of an x86_64 emulator are four of 4 KB, and where the file ends inside one the host keeps the rest
-        // as a mapping of its own, which does not move along. Mapped at the place itself, the file needs no move.
-        const int flags = MAP_FIXED | (shared ? MAP_SHARED : MAP_PRIVATE);
-        if (fd < 0 || mmap(place, whole, closed ? PROT_NONE : access, flags, fd, static_cast<off_t>(offset)) == MAP_FAILED) {
-            if (fd >= 0) error = errno;
-            // The host took the memory away before it failed: fresh memory in its place, or the next mapping the host makes
-            // for anyone would land in the middle of the guest's 4 GB.
-            mmap(place, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
-            unmap(static_cast<gaddr>(at), static_cast<std::uint32_t>(whole));
-            return -error;
-        }
+        // as a mapping of its own, which does not move along: the move fails, and until something is there again the host
+        // could give the place to another of its threads. A mapping of its own takes the place in one step too.
+        there = mmap(place, whole, closed ? PROT_NONE : access, MAP_FIXED | (shared ? MAP_SHARED : MAP_PRIVATE), fd, static_cast<off_t>(offset));
+        const int error = errno;
+        munmap(pages, whole);
+        errno = error;
+    } else {
+        if (closed) mprotect(pages, whole, PROT_NONE);
+        there = mremap(pages, whole, whole, MREMAP_MAYMOVE | MREMAP_FIXED, place);
+        const int error = errno;
+        if (there == MAP_FAILED) munmap(pages, whole);
+        errno = error;
+    }
+    if (there == MAP_FAILED) {
+        const int error = errno;
+        // The host took the memory away before it failed: fresh memory in its place, or the next mapping the host makes
+        // for anyone would land in the middle of the guest's 4 GB.
+        mmap(place, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+        unmap(static_cast<gaddr>(at), static_cast<std::uint32_t>(whole));
+        return -error;
     }
     const auto first = from_file_.begin() + static_cast<std::ptrdiff_t>(static_cast<std::uint64_t>(at) / host_page_);
     std::fill(first, first + static_cast<std::ptrdiff_t>(whole / host_page_), std::uint8_t{shared ? kSharedFile : kPrivateFile});
