@@ -1,8 +1,9 @@
 # libarm32absent.so: what libandroid, libnativewindow, libjnigraphics, libEGL and libaaudio of Android 4.1 to 11 have and the runtime has no bridge to.
 #
-# The functions are not in those libraries but in one that only the C library brings along (libarm32compat.so needs it):
-# an app that links to one is loaded, while one that asks the library for it by name (dlsym), as apps do that can do
-# without, does not find it and takes the way it has for an older Android.
+# The functions are not in those libraries but in one that only the C library brings along (libarm32compat.so needs it),
+# with those of the other lists here: an app that links to one is loaded, while one that asks the library for it by name
+# (dlsym with what dlopen gave for it), as apps do that can do without, does not find it and takes the way it has for an
+# older Android. One that asks all libraries at once (RTLD_DEFAULT) does find it.
 
 = object
 AStorageManager_new AObbInfo_getPackageName

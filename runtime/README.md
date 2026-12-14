@@ -39,10 +39,10 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   state and the rest) calls the guest's with guest handles for the window and the input queue.
 - **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv1_CM, libGLESv2/3,
   libandroid, libjnigraphics, libOpenSLES and libaaudio are stubs that trap into the runtime, which calls the phone's
-  own libraries with converted arguments. What else an app may link to is there without a bridge and answers as on a
-  phone without the part (`guest/absent/*.list`, `tools/gen_absent.py`). Sound callbacks run the app's code on the phone's audio thread. Pixels an app
-  draws with the CPU, into a locked window or a Java bitmap, go through a copy in guest memory. JNI goes through
-  `src/jni_bridge.cpp` in both directions.
+  own libraries with converted arguments. What else an app may link to is there without a bridge, in a library of its own
+  (`libarm32absent.so`), and answers as on a phone without the part (`guest/absent/*.list`, `tools/gen_absent.py`). Sound
+  callbacks run the app's code on the phone's audio thread. Pixels an app draws with the CPU, into a locked window or a
+  Java bitmap, go through a copy in guest memory. JNI goes through `src/jni_bridge.cpp` in both directions.
 - **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall

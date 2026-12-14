@@ -45,6 +45,8 @@ static void camera(void) {
     ACameraMetadata* about = NULL;
     CHECK("no camera of a name", ACameraManager_getCameraCharacteristics(manager, "0", &about) == ACAMERA_ERROR_INVALID_PARAMETER && !about);
     ACameraManager_delete(manager);
+    void* cameras = dlopen("libcamera2ndk.so", RTLD_NOW);
+    CHECK("no cameras by name", cameras && !dlsym(cameras, "ACameraManager_create"));
 }
 
 static void media(void) {
@@ -64,6 +66,9 @@ static void media(void) {
     AMediaFormat_delete(format);
     XAObjectItf engine = NULL;
     CHECK("no media engine", xaCreateEngine(&engine, 0, NULL, 0, NULL, NULL) == XA_RESULT_FEATURE_UNSUPPORTED);
+    // By name they are not there, so that an app that has another way, through Java, takes that one.
+    void* codecs = dlopen("libmediandk.so", RTLD_NOW);
+    CHECK("no codecs by name", codecs && !dlsym(codecs, "AMediaCodec_createDecoderByType") && !dlsym(codecs, "AMEDIAFORMAT_KEY_MIME"));
     CHECK("an interface ID of its own each", XA_IID_ENGINE && XA_IID_ENGINE != XA_IID_PLAY && memcmp(XA_IID_ENGINE, XA_IID_PLAY, sizeof *XA_IID_PLAY));
 }
 

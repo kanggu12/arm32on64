@@ -1,4 +1,4 @@
-# libOpenMAXAL.so for the guest: the media player and recorder of Android 4, whose only way in is the engine.
+# The functions of libOpenMAXAL.so: the media player and recorder of Android 4, whose only way in is the engine.
 
 # XA_RESULT_FEATURE_UNSUPPORTED
 = 12

@@ -1,4 +1,4 @@
-# libamidi.so for the guest: no MIDI device can be opened.
+# The functions of libamidi.so: no MIDI device can be opened.
 
 = 0
 AMidiInputPort_close AMidiOutputPort_close AMidiDevice_release

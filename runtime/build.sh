@@ -111,24 +111,20 @@ run gen "
   \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S
   \$cc -shared -nostdlib -Wl,-soname,libjnigraphics.so -o \$lib/libjnigraphics.so \$gen/jnigraphics.S
   \$cc -shared -nostdlib -Wl,-soname,libaaudio.so -o \$lib/libaaudio.so \$gen/aaudio.S
-  # What an app may link to and has nothing behind it here (guest/absent): libraries of their own, and for libandroid,
-  # libEGL and libaaudio one that libarm32compat brings along, where only the linker finds them and not dlsym.
+  # What an app may link to and has nothing behind it here (guest/absent), in a library that libarm32compat brings along:
+  # the linker finds the functions there, and an app that asks their own library for one by name (dlsym) does not. The
+  # libraries that have nothing else are there and empty, as one that an app links to has to be.
   newest=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang
+  rm -rf \$gen/absent && mkdir \$gen/absent
   for part in used camera storage; do
-    \$newest -O2 -fPIC -Wall -Wextra -Werror -c -o \$gen/absent_\$part.o runtime/guest/absent/\$part.c
+    \$newest -O2 -fPIC -Wall -Wextra -Werror -c -o \$gen/absent/\$part.o runtime/guest/absent/\$part.c
   done
-  absent() {
-    name=\$1
-    shift
-    python3 runtime/tools/gen_absent.py runtime/guest/absent/\$name.list \$gen/absent_\$name.S
-    \$cc -shared -nostdlib -Wl,-soname,\$name.so -Wl,--no-undefined -o \$lib/\$name.so \$gen/absent_\$name.S \$gen/absent_used.o \"\$@\" -ldl
-  }
-  absent libcamera2ndk \$gen/absent_camera.o
-  absent libmediandk
-  absent libOpenMAXAL
-  absent libamidi
-  absent libsync
-  absent libarm32absent \$gen/absent_storage.o
+  python3 runtime/tools/gen_absent.py runtime/guest/absent/libarm32absent.list \$gen/absent/libarm32absent.S
+  for name in libcamera2ndk libmediandk libOpenMAXAL libamidi libsync; do
+    python3 runtime/tools/gen_absent.py runtime/guest/absent/\$name.list \$gen/absent/\$name.S
+    \$cc -shared -nostdlib -Wl,-soname,\$name.so -o \$lib/\$name.so -x c /dev/null
+  done
+  \$cc -shared -nostdlib -Wl,-soname,libarm32absent.so -Wl,--no-undefined -o \$lib/libarm32absent.so \$gen/absent/*.S \$gen/absent/*.o -ldl
   # The windows of libandroid under another name: it only brings libandroid along.
   \$cc -shared -nostdlib -Wl,-soname,libnativewindow.so -Wl,--no-as-needed -o \$lib/libnativewindow.so \
     -x c /dev/null -x none \$lib/libandroid.so

@@ -1,4 +1,4 @@
-# libcamera2ndk.so for the guest: a phone without cameras. What lists them is in camera.c.
+# The functions of libcamera2ndk.so: a phone without cameras. What lists them is in camera.c.
 
 = object
 ACameraManager_create ACameraDevice_getId

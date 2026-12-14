@@ -1,4 +1,4 @@
-# libmediandk.so for the guest: a phone without a codec for any type, and without files it can read or write.
+# The functions of libmediandk.so: a phone without a codec for any type, and without files it can read or write.
 
 = object
 # What holds settings takes them and has none, and a source of data is only a name until something reads it.

@@ -89,10 +89,13 @@ the one an app calls:
 | `libcamera2ndk` | as a phone without cameras |
 | `libmediandk`, `libOpenMAXAL` | as a phone without a codec for any type, and without files it can read |
 | `libamidi` | no device can be opened |
-| of `libandroid`: hardware buffers, surface control, surface textures, fonts, the thermal service, expansion files mounted as disks, and a network of the app's choice | the call fails; to an app that looks for one by name they are not there, as on an older Android |
+| of `libandroid`: hardware buffers, surface control, surface textures, fonts, the thermal service, expansion files mounted as disks, and a network of the app's choice | the call fails |
 | of `libjnigraphics`: the image decoder of Android 11 | no format is supported |
 
-An app plays video and opens the camera from Java as before; only the native interfaces above are meant here.
+That is for an app that is linked to them. One that opens the library and looks for a function by name does not find it,
+as on an older Android, and takes the other way it has: a game engine that prefers the native codecs plays its video
+through Java. An app's Java code plays video and opens the camera as before; only the native interfaces above are meant
+here.
 
 The rest fails as it is asked for, and the log names that too:
 

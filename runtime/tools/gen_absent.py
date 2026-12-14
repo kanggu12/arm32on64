@@ -23,18 +23,28 @@ ASM = """    .arch armv7-a
     .balign 8
 absent_object:
     .space 256
+@ Whether the log was told of one of this list.
+absent_told:
+    .space 4
     .text
-@ A function that answers `value`. The first one called is told to the log (used.c). A 64-bit answer is the same number.
+@ Tells the log of the first function of the list that is called (used.c).
+.macro tells name
+    movw r0, #:lower16:(\\name\\()_text - (1f + 8))
+    movt r0, #:upper16:(\\name\\()_text - (1f + 8))
+1:  add r0, pc, r0
+    movw r1, #:lower16:(absent_told - (2f + 8))
+    movt r1, #:upper16:(absent_told - (2f + 8))
+2:  add r1, pc, r1
+    bl arm32_absent_used
+.endm
+@ A function that answers `value`. A 64-bit answer is the same number.
 .macro answers name, value
     .global \\name
     .type \\name, %function
     .balign 4
 \\name:
     push {r4, lr}
-    movw r0, #:lower16:(\\name\\()_text - (1f + 8))
-    movt r0, #:upper16:(\\name\\()_text - (1f + 8))
-1:  add r0, pc, r0
-    bl arm32_absent_used
+    tells \\name
     ldr r0, =\\value
     asr r1, r0, #31
     pop {r4, pc}
@@ -50,13 +60,10 @@ absent_object:
     .balign 4
 \\name:
     push {r4, lr}
-    movw r0, #:lower16:(\\name\\()_text - (1f + 8))
-    movt r0, #:upper16:(\\name\\()_text - (1f + 8))
-1:  add r0, pc, r0
-    bl arm32_absent_used
-    movw r0, #:lower16:(absent_object - (2f + 8))
-    movt r0, #:upper16:(absent_object - (2f + 8))
-2:  add r0, pc, r0
+    tells \\name
+    movw r0, #:lower16:(absent_object - (3f + 8))
+    movt r0, #:upper16:(absent_object - (3f + 8))
+3:  add r0, pc, r0
     pop {r4, pc}
     .size \\name, . - \\name
     .pushsection .rodata.str1.1, "aMS", %progbits, 1
