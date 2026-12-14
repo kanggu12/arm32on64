@@ -95,11 +95,11 @@ on_top() { "$adb" shell dumpsys activity activities | tr -d '\r' | sed -n 's/.*R
 answer_question() {
     question=$(on_top)
     case "$question" in
-        *permissioncontroller*)
+        */*.GrantPermissionsActivity)
             "$adb" shell input keyevent KEYCODE_BACK
             sleep 1
             # Newer Android keeps the question up until it is answered: its app is ended instead.
-            case "$(on_top)" in *permissioncontroller*) "$adb" shell am force-stop "${question%%/*}" ;; esac
+            case "$(on_top)" in */*.GrantPermissionsActivity) "$adb" shell am force-stop "${question%%/*}" ;; esac
             ;;
     esac
 }
@@ -184,7 +184,7 @@ check "jni-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc
 check "the runtime reads the packed setting" has "$log" "hud=on (file)"
 check "jni-test finds its ABI among the phone's" has "$log" "names armeabi-v7a: true"
 check "jni-test has its storage access at the first start" has "$log" "storage: true"
-check "the packed app asks for the other permission it had at install" has "$asked" "permissioncontroller"
+check "the packed app asks for the other permission it had at install" has "$asked" "GrantPermissionsActivity"
 # Newer Android splits the storage into more permissions, which the app has with it.
 check "and for that one alone" has "$log" "asking for [android.permission.READ_CALENDAR]"
 
