@@ -118,7 +118,9 @@ checks its own signature refuses to run. arm32on64 changes nothing about either.
 
 The end-to-end test packs the repository's own test apps, installs them on an emulator and runs them, with Android 11,
 with Android 15, and with Android 17, the last two with 16 KB memory pages: a Java app with a JNI library for ARMv7 and
-for ARMv6, the same app as a bundle with an expansion file, and a native app that draws with OpenGL ES.
+for ARMv6, the same app as a bundle with an expansion file, and a native app that draws with OpenGL ES. It also passes on
+Android 7.0, the oldest a packed app installs on; the runtime's own tests run on Android 11 and later, as no phone before
+that needs the runtime.
 
 Beside those, 24 open-source 32-bit apps were packed for this release and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its
