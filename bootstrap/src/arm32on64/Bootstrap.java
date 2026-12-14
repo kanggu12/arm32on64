@@ -89,6 +89,20 @@ public final class Bootstrap extends ContentProvider {
     private static final String GODOT_LIBRARY = "libgodot_android.so";
     /** Where Godot's activity looks for options of its command line in the intent that starts it. */
     private static final String GODOT_OPTIONS = "command_line_params";
+    /**
+     * Permissions that newer Android adds to an old app, which does not know of them, and that
+     * are not asked for: Android asks about notifications itself, and a second question would
+     * lie on top of its own; the rest are parts of READ_EXTERNAL_STORAGE, whose answer is
+     * theirs too. With the storage given at install, a question about them would come up for
+     * something the app has already, and a no would change nothing.
+     */
+    private static final List<String> ADDED = Arrays.asList(
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.READ_MEDIA_AUDIO",
+            "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+            "android.permission.ACCESS_MEDIA_LOCATION");
     /** The settings file in it, which the runtime reads before the one packing baked in. */
     private static final String SETTINGS_FILE = "settings";
     /** The settings file packing baked into the app's library folder. */
@@ -277,9 +291,7 @@ public final class Bootstrap extends ContentProvider {
             return new String[0];
         }
         for (String name : info.requestedPermissions) {
-            // Android 13 and later give every older app this one, which it does not know of,
-            // and ask for it themselves: a second question would lie on top of theirs.
-            if ("android.permission.POST_NOTIFICATIONS".equals(name)) {
+            if (ADDED.contains(name)) {
                 continue;
             }
             try {
@@ -413,6 +425,7 @@ public final class Bootstrap extends ContentProvider {
         public void run() {
             try {
                 if (!activity.isFinishing()) {
+                    Log.i(TAG, "asking for " + Arrays.toString(missing));
                     activity.requestPermissions(missing, REQUEST);
                 }
             } catch (Throwable t) {

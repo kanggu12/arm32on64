@@ -121,10 +121,12 @@ run_app() {
         sleep 1
         i=$((i + 1))
     done
-    last=$log
     # The question comes up just after the app's screen.
     sleep 2
     asked=$(on_top)
+    # The bootstrap's lines as well, which say what it asked for.
+    log=$("$adb" logcat -d -s a32test:I arm32:I arm32on64:I 2>/dev/null | tr -d '\r')
+    last=$log
     answer_question
 }
 
@@ -183,6 +185,8 @@ check "the runtime reads the packed setting" has "$log" "hud=on (file)"
 check "jni-test finds its ABI among the phone's" has "$log" "names armeabi-v7a: true"
 check "jni-test has its storage access at the first start" has "$log" "storage: true"
 check "the packed app asks for the other permission it had at install" has "$asked" "permissioncontroller"
+# Newer Android splits the storage into more permissions, which the app has with it.
+check "and for that one alone" has "$log" "asking for [android.permission.READ_CALENDAR]"
 
 # set: kept in the app's data, read by the runtime at the next start, shown by list.
 out=$("$bin" set $jni framerate=30 stats=on 2>&1)
