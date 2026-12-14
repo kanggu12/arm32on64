@@ -89,6 +89,45 @@ func TestInstallFailures(t *testing.T) {
 	}
 }
 
+// TestInstallSession installs a split app with the device's own commands where adb cannot
+// read the end of its own install, as on Android 7.0, and says what the device says.
+func TestInstallSession(t *testing.T) {
+	const dir = "/data/local/tmp/arm32on64-install"
+	for _, c := range []struct{ name, commit, want string }{
+		{"installed", "Success\n", ""},
+		{"refused", "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.example.app signatures do not match]\n", "arm32on64 key import"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cl, f := client(t,
+				adbtest.Rule{Match: `install-multiple`, Err: "adb: failed to finalize session\n", Code: 1},
+				adbtest.Rule{Match: `pm install-create`, Out: "Success: created install session [1262391184]\n"},
+				adbtest.Rule{Match: `pm install-write`, Out: "Success: streamed 207121 bytes\n"},
+				adbtest.Rule{Match: `pm install-commit`, Out: c.commit},
+				adbtest.Rule{Match: `push|rm -rf`})
+			err := cl.Install(context.Background(), "emulator-5554", []string{"a/base.apk", "b/base.apk"})
+			if c.want == "" && err != nil {
+				t.Fatal(err)
+			}
+			if c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Fatalf("%v, want %q", err, c.want)
+			}
+			// Both files under names of their own, and nothing left behind, however it ended.
+			calls := strings.Join(f.Calls(), "\n")
+			for _, want := range []string{
+				"pm install-write 1262391184 0.apk " + dir + "/0.apk",
+				"pm install-write 1262391184 1.apk " + dir + "/1.apk",
+			} {
+				if !strings.Contains(calls, want) {
+					t.Errorf("no %q in\n%s", want, calls)
+				}
+			}
+			if !strings.HasSuffix(calls, "rm -rf "+dir) {
+				t.Errorf("the copies stay:\n%s", calls)
+			}
+		})
+	}
+}
+
 // TestEndedAtOnce tells an app that crashed or ended from one that runs, one Android
 // started again and one with no events at all.
 func TestEndedAtOnce(t *testing.T) {

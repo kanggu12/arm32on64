@@ -382,11 +382,62 @@ func (c *Client) Install(ctx context.Context, serial string, apks []string) erro
 	}
 	out, err := c.run(ctx, serial, append(args, apks...)...)
 	if err != nil {
+		// Android 7.0 says nothing to adb at the end of such an install, which adb takes for a
+		// failure: its own commands tell how it went.
+		if said := fmt.Sprint(err); len(apks) > 1 && strings.Contains(said, "failed to finalize session") && !strings.Contains(said, "Failure [") {
+			return c.installSession(ctx, serial, apks)
+		}
 		return explainInstall(err)
 	}
 	// Old adb reported some failures on stdout with success.
 	if strings.Contains(out, "Failure [") {
 		return explainInstall(&Error{Args: args, Msg: out})
+	}
+	return nil
+}
+
+// sessionID is the number of a new install session in pm's answer:
+// "Success: created install session [1262391184]".
+var sessionID = regexp.MustCompile(`^Success.*\[(\d+)\]`)
+
+// installSession installs an app's APKs together with the device's own commands, from
+// copies in its folder for temporary files.
+func (c *Client) installSession(ctx context.Context, serial string, apks []string) error {
+	const dir = "/data/local/tmp/arm32on64-install"
+	// Each command says Success or why not; old Android ends with 0 either way.
+	shell := func(cmd string) (string, error) {
+		out, err := c.Shell(ctx, serial, cmd)
+		if err == nil && !strings.Contains(out, "Success") {
+			err = &Error{Args: []string{"shell", cmd}, Msg: out}
+		}
+		return strings.TrimSpace(out), err
+	}
+	// An earlier one that was cut short may have left its copies.
+	if _, err := c.Shell(ctx, serial, "rm -rf "+dir+" && mkdir "+dir); err != nil {
+		return err
+	}
+	// The copies go also when the install was cancelled, which ends ctx.
+	defer func() { _, _ = c.Shell(context.WithoutCancel(ctx), serial, "rm -rf "+dir) }()
+	out, err := shell("pm install-create -r")
+	if err != nil {
+		return explainInstall(err)
+	}
+	id := sessionID.FindStringSubmatch(out)
+	if id == nil {
+		return fmt.Errorf("%s gave no install session: %q", serial, out)
+	}
+	for i, file := range apks {
+		// Names of their own: two files may have the same one in different folders.
+		name := fmt.Sprintf("%d.apk", i)
+		if err := c.Push(ctx, serial, file, dir+"/"+name); err != nil {
+			return err
+		}
+		if _, err := shell("pm install-write " + id[1] + " " + name + " " + dir + "/" + name); err != nil {
+			return explainInstall(err)
+		}
+	}
+	if _, err := shell("pm install-commit " + id[1]); err != nil {
+		return explainInstall(err)
 	}
 	return nil
 }
