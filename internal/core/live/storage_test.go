@@ -50,7 +50,7 @@ func TestInstallGivesStorage(t *testing.T) {
 			}
 			f := adbtest.New(t, append(adbtest.DeviceRules(), there,
 				adbtest.Rule{Match: `^-s emulator-5554 install`, Out: "Success\n"},
-				adbtest.Rule{Match: `shell pm grant org\.example\.sample android\.permission\.(READ|WRITE)_EXTERNAL_STORAGE$`, Out: c.answer})...)
+				adbtest.Rule{Match: `shell pm grant --user \$\(am get-current-user\) org\.example\.sample android\.permission\.(READ|WRITE)_EXTERNAL_STORAGE$`, Out: c.answer})...)
 			res, err := New(opts).Install(context.Background(), "emulator-5554", c.pack, nil)
 			if err != nil {
 				t.Fatal(err)

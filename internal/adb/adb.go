@@ -398,7 +398,8 @@ func (c *Client) Grant(ctx context.Context, serial, pkg, permission string) bool
 	if CheckPackage(pkg) != nil || CheckPackage(permission) != nil {
 		return false
 	}
-	out, err := c.Shell(ctx, serial, "pm grant "+pkg+" "+permission)
+	// To the user who is at the device now: pm takes the first one when it is not told.
+	out, err := c.Shell(ctx, serial, "pm grant --user $(am get-current-user) "+pkg+" "+permission)
 	// pm says nothing when it is done; old Android ends with 0 after an exception too.
 	return err == nil && strings.TrimSpace(out) == ""
 }
