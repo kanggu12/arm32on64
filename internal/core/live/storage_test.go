@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
@@ -59,5 +60,24 @@ func TestInstallGivesStorage(t *testing.T) {
 				t.Fatalf("storage %v, calls %q", res.Storage, f.Calls())
 			}
 		})
+	}
+}
+
+// TestHostABI picks what to pack for, and sends the original app to a phone that runs it.
+func TestHostABI(t *testing.T) {
+	for _, c := range []struct {
+		d         core.Device
+		abi, says string
+	}{
+		{d: core.Device{Serial: "a", SDK: 37, PackABI: "arm64-v8a"}, abi: "arm64-v8a"},
+		{d: core.Device{Serial: "b", SDK: 24, PackABI: "arm64-v8a"}, abi: "arm64-v8a"},
+		// 64-bit, but from when every phone ran both.
+		{d: core.Device{Serial: "c", SDK: 23, Android: "6.0", PackABI: "arm64-v8a"}, says: "--as-is"},
+		{d: core.Device{Serial: "d", SDK: 28, ABIs: []string{"armeabi-v7a", "armeabi"}}, says: "32-bit device"},
+	} {
+		abi, err := hostABI(c.d)
+		if abi != c.abi || (c.says == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %q, %v", c.d.Serial, abi, err)
+		}
 	}
 }

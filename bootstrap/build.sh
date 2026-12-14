@@ -37,8 +37,8 @@ trap 'rm -rf "$work"' EXIT
 # Java 8 bytecode against Android's classes: what d8 takes for any Android version.
 javac --release 8 -nowarn -Xlint:-options -cp "$jar" -d "$work/classes" "$here"/src/arm32on64/*.java
 
-# Android 5 (API 21) is the first that loads a second dex file of an app by itself.
-"$d8" --release --min-api 21 --lib "$jar" --output "$work" "$work"/classes/arm32on64/*.class
+# Android 7 (API 24) is the oldest a packed app installs on (bootstrap.MinSDK).
+"$d8" --release --min-api 24 --lib "$jar" --output "$work" "$work"/classes/arm32on64/*.class
 
 mkdir -p "$root/internal/bootstrap"
 cp "$work/classes.dex" "$root/internal/bootstrap/bootstrap.dex"

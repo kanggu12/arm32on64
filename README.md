@@ -105,7 +105,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors
 ## What it runs on
 
 - **Computer**: Linux, macOS or Windows, on x64 or arm64, with adb 1.0.39 or later.
-- **Phone**: 64-bit ARM with Android 5.0 or later.
+- **Phone**: 64-bit ARM with Android 7.0 or later.
 - **Apps**: native code for 32-bit ARM, ARMv7 with NEON or ARMv6, drawing with OpenGL ES 1, 2 or 3.
 
 [Compatibility](docs/compatibility.md) has the kinds of apps and the system libraries covered, and what is not yet.

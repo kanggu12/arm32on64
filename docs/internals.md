@@ -55,7 +55,7 @@ the other.
 - **The packed file appears whole.** APKs are written and signed in a work folder beside the output and renamed at the
   end; then the result is read back, as `inspect` reads it. An install without `-o` writes no packed file: the signed
   APKs go to adb from the temporary folder.
-- **Signing** is the v1, v2 and v3 schemes in Go. v1 is there for Android 5 and 6, which know no other.
+- **Signing** is the v1, v2 and v3 schemes in Go. Android takes v2 or v3; v1 is for older tools that read no other.
 
 ## Talking to a device
 

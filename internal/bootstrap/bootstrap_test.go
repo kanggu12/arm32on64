@@ -16,8 +16,8 @@ import (
 
 // TestDexHasProvider checks the embedded dex is a dex with the provider class.
 func TestDexHasProvider(t *testing.T) {
-	if !bytes.HasPrefix(Dex, []byte("dex\n035\x00")) {
-		t.Fatalf("not a version 035 dex: % x", Dex[:8])
+	if !bytes.HasPrefix(Dex, []byte("dex\n037\x00")) {
+		t.Fatalf("not a version 037 dex: % x", Dex[:8])
 	}
 	// The class name as a dex type descriptor.
 	if !bytes.Contains(Dex, []byte("L"+strings.ReplaceAll(Class, ".", "/")+";")) {

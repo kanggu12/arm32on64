@@ -480,31 +480,22 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 		d.SetBool(app, axml.AttrHasCode, true)
 		p.changes = append(p.changes, "marked the app as having code, as the runtime adds some")
 	}
-	minSDK, target := info.MinSDK, info.TargetSDK
+	minSDK := info.MinSDK
 	if minSDK < bootstrap.MinSDK {
 		if err := d.SetMinSDK(bootstrap.MinSDK); err != nil {
 			return 0, err
 		}
-		p.changes = append(p.changes, fmt.Sprintf("minimum SDK %d raised to %d (the runtime needs Android 5)", minSDK, bootstrap.MinSDK))
+		p.changes = append(p.changes, fmt.Sprintf("minimum SDK %d raised to %d (older phones run the original app)", minSDK, bootstrap.MinSDK))
 		minSDK = bootstrap.MinSDK
-		// A target below the new minimum would change with it unnoticed: say it.
-		if target < minSDK {
-			if err := d.SetTargetSDK(minSDK); err != nil {
-				return 0, err
-			}
-			target = minSDK
-		} else if !info.TargetSet {
+		if !info.TargetSet {
 			// Without its own target, the app targeted its old minimum.
-			if err := d.SetTargetSDK(target); err != nil {
+			if err := d.SetTargetSDK(info.TargetSDK); err != nil {
 				return 0, err
 			}
 		}
 	}
-	raise := info.TargetSDK < MinTargetSDK && s[core.KeyRaiseTarget] != "off"
-	if !raise && target > info.TargetSDK {
-		p.changes = append(p.changes, fmt.Sprintf("target SDK %d raised to %d with it, as it may not be lower", info.TargetSDK, target))
-	}
-	if raise {
+	// Off, the app keeps its target, also below the new minimum: Android takes the two as they are.
+	if info.TargetSDK < MinTargetSDK && s[core.KeyRaiseTarget] != "off" {
 		if err := d.SetTargetSDK(MinTargetSDK); err != nil {
 			return 0, err
 		}

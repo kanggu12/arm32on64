@@ -16,9 +16,9 @@ that runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say
 | Phone | Packed apps |
 |:---|:---|
 | 64-bit only (`32-BIT no` in `devices`) | run through the runtime |
-| 64-bit that also runs 32-bit code, Android 7 and later | run their own libraries, without the runtime |
-| 64-bit that also runs 32-bit code, Android 5 and 6 | run through the runtime, as these versions pick the 64-bit code |
+| 64-bit that also runs 32-bit code | run their own libraries, without the runtime |
 | 32-bit | run their own libraries |
+| Android 6 and older | do not install: every phone of that time runs 32-bit code, so the original app is the one for it |
 
 Tablets count as phones here. Phones with 16 KB memory pages are covered.
 

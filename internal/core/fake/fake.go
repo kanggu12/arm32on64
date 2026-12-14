@@ -207,7 +207,7 @@ func planFor(info core.ApkInfo, opts core.PackOptions) (core.PackPlan, error) {
 	plan := core.PackPlan{HostABI: abi, MinSDK: info.MinSDK, TargetSDK: info.TargetSDK,
 		Changes: []string{"added the runtime 0.1.0 for " + abi + ", to run 2 libraries of 32-bit code"}}
 	if plan.MinSDK < bootstrap.MinSDK {
-		plan.Changes = append(plan.Changes, fmt.Sprintf("minimum SDK %d raised to %d (the runtime needs Android 5)", plan.MinSDK, bootstrap.MinSDK))
+		plan.Changes = append(plan.Changes, fmt.Sprintf("minimum SDK %d raised to %d (older phones run the original app)", plan.MinSDK, bootstrap.MinSDK))
 		plan.MinSDK = bootstrap.MinSDK
 		plan.TargetSDK = max(plan.TargetSDK, plan.MinSDK)
 	}

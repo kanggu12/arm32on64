@@ -138,6 +138,7 @@ func TestStart(t *testing.T) {
 		adbtest.Rule{Match: `resolve-activity .* org\.example\.app$`,
 			Out: "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\norg.example.app/.MainActivity\n"},
 		adbtest.Rule{Match: `resolve-activity .* org\.example\.inner$`, Out: "org.example.inner/.Main$Screen\n"},
+		adbtest.Rule{Match: `resolve-activity .* org\.example\.old$`, Out: "/system/bin/sh: cmd: not found\n", Code: 127},
 		adbtest.Rule{Match: `resolve-activity`, Out: "No activity found\n"},
 		adbtest.Rule{Match: `am start -a android\.intent\.action\.MAIN -c android\.intent\.category\.LAUNCHER -f 0x10200000 -n 'org\.example\.`,
 			Out: "Starting: Intent { act=android.intent.action.MAIN }\n"},
@@ -152,6 +153,10 @@ func TestStart(t *testing.T) {
 	// A class within a class reaches the device's shell with its $ as it is.
 	if err := c.Start(ctx, "emulator-5554", "org.example.inner"); err != nil || !f.Called(`am start .* -n 'org\.example\.inner/\.Main\$Screen'$`) {
 		t.Fatalf("start of a class within a class: %v %q", err, f.Calls())
+	}
+	// Android 5 and 6 cannot name the activity: that is said, and not that the app has none.
+	if err := c.Start(ctx, "emulator-5554", "org.example.old"); err == nil || !strings.Contains(err.Error(), "needs Android 7 or later") {
+		t.Fatalf("an older Android: %v", err)
 	}
 	if err := c.Start(ctx, "emulator-5554", "org.example.left"); err == nil || strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("device gone: %v", err)

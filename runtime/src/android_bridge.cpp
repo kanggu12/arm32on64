@@ -16,10 +16,10 @@
 #include <android/configuration.h>
 #include <android/native_window_jni.h>
 #include <android/sensor.h>
+#include <android/trace.h>
 #include <climits>
 #include <cstdlib>
 #include <mutex>
-#include <dlfcn.h>
 
 namespace arm32 {
 
@@ -521,23 +521,18 @@ std::uint64_t a_ASensor_isWakeUpSensor(Thread& t) {
     return ASensor_isWakeUpSensor(static_cast<const ASensor*>(H(kSensor, w.u32())));
 }
 
-// ---- system trace sections (Android 6): looked up, since the runtime runs on Android 5 too, where nothing is traced
+// ---- system trace sections
 
 std::uint64_t a_ATrace_beginSection(Thread& t) {
-    static auto fn = reinterpret_cast<void (*)(const char*)>(dlsym(RTLD_DEFAULT, "ATrace_beginSection"));
     Words w{t};
-    if (fn) fn(ptr<const char>(w.u32()));
+    ATrace_beginSection(ptr<const char>(w.u32()));
     return 0;
 }
 std::uint64_t a_ATrace_endSection(Thread&) {
-    static auto fn = reinterpret_cast<void (*)()>(dlsym(RTLD_DEFAULT, "ATrace_endSection"));
-    if (fn) fn();
+    ATrace_endSection();
     return 0;
 }
-std::uint64_t a_ATrace_isEnabled(Thread&) {
-    static auto fn = reinterpret_cast<bool (*)()>(dlsym(RTLD_DEFAULT, "ATrace_isEnabled"));
-    return fn && fn();
-}
+std::uint64_t a_ATrace_isEnabled(Thread&) { return ATrace_isEnabled(); }
 
 }  // namespace
 

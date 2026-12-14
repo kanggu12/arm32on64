@@ -225,6 +225,11 @@ func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (cor
 // hostABI is the 64-bit ABI to pack for, the one Devices names (core.PackABIFor). An
 // x86_64 emulator gets an x86_64 test build, which leaves the 32-bit folders out.
 func hostABI(d core.Device) (string, error) {
+	// Said before packing, which Android's own refusal would come after.
+	if d.SDK < bootstrap.MinSDK {
+		return "", fmt.Errorf("%s has Android %s, and every phone before Android 7 runs 32-bit apps itself: install the original app with --as-is",
+			d.Serial, d.Android)
+	}
 	if d.PackABI != "" {
 		return d.PackABI, nil
 	}

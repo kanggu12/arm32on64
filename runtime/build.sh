@@ -164,12 +164,11 @@ if [ "$abi" = linux ]; then
         -DBoost_INCLUDE_DIR=/opt/boost/include >/dev/null
       ninja -C build/runtime/linux arm32run > build/runtime/ninja-linux.log || { tail -n 40 build/runtime/ninja-linux.log >&2; exit 1; }"
 else
-    # The runner and the app libraries. API 21 is the oldest 64-bit Android: a universal APK lands on
-    # the runtime there too, since use32bitAbi (API 24) is what sends 32-bit-capable phones to the
-    # app's own libraries. Newer platform functions are looked up at run time.
+    # The runner and the app libraries, for the oldest Android a packed app installs on (bootstrap.MinSDK). Newer platform
+    # functions are looked up at run time.
     run "cmake-$abi" "
       cmake -S runtime -B build/runtime/$abi -G Ninja -DCMAKE_TOOLCHAIN_FILE=/ndk/build/cmake/android.toolchain.cmake \
-        -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-21 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version \
+        -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version \
         -DDYNARMIC_DIR=/r/build/cache/dynarmic -DARM32_GEN_DIR=/r/build/runtime/gen -DBoost_INCLUDE_DIR=/opt/boost/include \
         -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH >/dev/null
       ninja -C build/runtime/$abi arm32run arm32 arm32proxy > build/runtime/ninja-$abi.log || { tail -n 40 build/runtime/ninja-$abi.log >&2; exit 1; }"

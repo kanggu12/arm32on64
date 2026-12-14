@@ -27,17 +27,19 @@ The app's Java code, resources and libraries are copied byte for byte; nothing i
   packed settings. The names start with `lib` and end in `.so` because Android extracts only those when it installs. A
   data file that an app names that way for the same reason goes in under its own name.
 - **`lib/armeabi-v7a/`** (or `lib/armeabi/`) stays. The manifest asks Android for the 32-bit code where the phone has
-  a choice, so on Android 7 and later a phone that runs 32-bit code starts the packed app as a 32-bit process with the
-  app's own libraries, and nothing of the runtime is loaded.
+  a choice, so a phone that runs 32-bit code starts the packed app as a 32-bit process with the app's own libraries, and
+  nothing of the runtime is loaded.
 - **The bootstrap** is one more `classesN.dex` with a content provider, which Android starts before the app's own code.
   It makes the report folder, keeps the settings and takes in expansion files, and only the system and adb's shell can
   call it. On a phone without 32-bit support it also adds `armeabi-v7a` to the ABIs that Android names to this one app,
-  after the phone's own: an app made with Qt 5 looks for its libraries by that list.
-- **The manifest** gets the provider and the library flags, a minimum SDK of at least 21 (Android 5.0) and a target SDK
-  of at least 24 ([why](settings.md#target-sdk)). A higher target changes how Android treats an old app. Where it was
-  raised, the bootstrap makes `file://` links to other apps work again, and asks once, on the first screen, for the
-  permissions the app used to get at install. `install` gives a newly installed app the shared storage before that: an
-  old app may unpack its data there as it starts, ahead of any answer.
+  after the phone's own: an app made with Qt 5 looks for its libraries by that list. It does so in the app's main process,
+  and not for an app that targets Android 17, which keeps that list from being changed.
+- **The manifest** gets the provider and the library flags, a minimum SDK of at least 24 (Android 7.0, the first that
+  can be asked for an app's 32-bit code) and a target SDK of at least 24 ([why](settings.md#target-sdk)). A higher
+  target changes how Android treats an old app. Where it was raised, the bootstrap makes `file://` links to other apps
+  work again, and asks once, on the first screen, for the permissions the app used to get at install. `install` gives a
+  newly installed app the shared storage before that: an old app may unpack its data there as it starts, ahead of any
+  answer.
 
 A bundle keeps its splits. The base APK gets the manifest and the bootstrap, and the runtime goes into the first APK
 that has 32-bit libraries. Then every APK is signed again, with the v1, v2 and v3 schemes.

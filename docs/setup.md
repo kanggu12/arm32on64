@@ -14,7 +14,7 @@
 |:---|:---|
 | Computer | Linux, macOS or Windows, on x64 or arm64 |
 | adb | 1.0.39 or later, for everything that talks to a phone; `inspect` and `pack` work without it |
-| Phone | 64-bit ARM with Android 5.0 or later ([which phones gain what](compatibility.md#phones)) |
+| Phone | 64-bit ARM with Android 7.0 or later ([which phones gain what](compatibility.md#phones)) |
 | Interface | a terminal of at least 60 by 18 cells |
 | Install script | `curl` and `tar`; on Windows, PowerShell 5.1 or later |
 

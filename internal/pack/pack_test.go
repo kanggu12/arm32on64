@@ -154,11 +154,11 @@ func TestPackPlain(t *testing.T) {
 	if res.Output != filepath.Join(dir, "sample-arm32on64.apk") || len(res.Files) != 1 {
 		t.Fatalf("output %s files %v", res.Output, res.Files)
 	}
-	if !res.Info.Packed || res.Info.Has64 || res.Info.TargetSDK != 24 || res.Info.MinSDK != 21 {
+	if !res.Info.Packed || res.Info.Has64 || res.Info.TargetSDK != 24 || res.Info.MinSDK != 24 {
 		t.Fatalf("info %+v", res.Info)
 	}
 	joined := strings.Join(res.Changes, "\n")
-	for _, want := range []string{"to run 2 libraries of 32-bit code", "target SDK 19 raised to 24", "minimum SDK 9 raised to 21", "signed with the key"} {
+	for _, want := range []string{"to run 2 libraries of 32-bit code", "target SDK 19 raised to 24", "minimum SDK 9 raised to 24", "signed with the key"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("changes lack %q:\n%s", want, joined)
 		}
@@ -261,7 +261,7 @@ func checkWithSDK(t *testing.T, path string, nativeCode ...string) {
 	if err != nil {
 		t.Fatalf("aapt2: %v\n%s", err, out)
 	}
-	for _, want := range append([]string{"sdkVersion:'21'", "targetSdkVersion:'24'"}, nativeCode...) {
+	for _, want := range append([]string{"sdkVersion:'24'", "targetSdkVersion:'24'"}, nativeCode...) {
 		if !strings.Contains(string(out), want) {
 			t.Fatalf("badging lacks %s:\n%s", want, out)
 		}
@@ -469,8 +469,7 @@ func TestPackRefuses(t *testing.T) {
 	}
 }
 
-// TestRaiseTargetOff keeps the target the app had, except where the bootstrap's own
-// minimum lifts it.
+// TestRaiseTargetOff keeps the target the app had, though its minimum is raised past it.
 func TestRaiseTargetOff(t *testing.T) {
 	dir := t.TempDir()
 	o := options(t, sampleAPK(t, dir))
@@ -479,12 +478,13 @@ func TestRaiseTargetOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Info.TargetSDK != 21 {
-		t.Fatalf("target %d", res.Info.TargetSDK)
+	if res.Info.TargetSDK != 19 || res.Info.MinSDK != 24 {
+		t.Fatalf("target %d, minimum %d", res.Info.TargetSDK, res.Info.MinSDK)
 	}
-	// Off, and changed all the same: that is for the person to know.
-	if !slices.Contains(res.Changes, "target SDK 19 raised to 21 with it, as it may not be lower") {
-		t.Fatalf("changes %q", res.Changes)
+	for _, change := range res.Changes {
+		if strings.Contains(change, "target SDK") {
+			t.Fatalf("changes %q", res.Changes)
+		}
 	}
 	es := entries(t, res.Output)
 	info, _ := axml.ReadInfo(content(t, es["AndroidManifest.xml"]))

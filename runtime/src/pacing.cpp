@@ -137,7 +137,7 @@ const Egl& egl() {
 }
 
 // The performance hint API (libandroid, Android 13 and later), looked up at run time: the runtime
-// is built for Android 5.
+// is built for Android 7.
 struct Hints {
     void* (*get_manager)();
     void* (*create_session)(void*, const std::int32_t*, std::size_t, std::int64_t);

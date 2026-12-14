@@ -68,7 +68,7 @@ import java.util.zip.ZipFile;
  *
  * Whatever goes wrong here is logged and ignored: this must never stop its app.
  *
- * The package manager calls used are the ones every Android since 5 has; newer Android
+ * The package manager calls used are the ones every Android since 7 has; newer Android
  * marks some of them deprecated, which changes nothing here.
  */
 @SuppressWarnings("deprecation")
@@ -125,7 +125,7 @@ public final class Bootstrap extends ContentProvider {
             if (originalTarget > 0) {
                 Log.i(TAG, "target SDK raised from " + originalTarget + " at packing");
                 relaxFileUris();
-                if (originalTarget < 23 && Build.VERSION.SDK_INT >= 23) {
+                if (originalTarget < 23) {
                     askOnFirstScreen(context);
                 }
             }
@@ -238,10 +238,8 @@ public final class Bootstrap extends ContentProvider {
      */
     private static void relaxFileUris() {
         try {
-            if (Build.VERSION.SDK_INT >= 24) {
-                // A policy that detects nothing: the app's own code may set a stricter one after.
-                StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
-            }
+            // A policy that detects nothing: the app's own code may set a stricter one after.
+            StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
         } catch (Throwable t) {
             Log.w(TAG, "file links", t);
         }

@@ -5,7 +5,7 @@ package bootstrap
 
 import _ "embed"
 
-// Dex is the bootstrap provider, compiled for Android 5 and later.
+// Dex is the bootstrap provider, compiled for Android 7 and later (MinSDK).
 //
 //go:embed bootstrap.dex
 var Dex []byte
@@ -22,6 +22,8 @@ const AuthoritySuffix = ".arm32on64"
 // which Android 11 and later keep from the shell.
 const Permission = "android.permission.DUMP"
 
-// MinSDK is the oldest Android that loads the dex: Android 5 is the first to load an
-// app's second dex file by itself.
-const MinSDK = 21
+// MinSDK is the oldest Android a packed app installs on, 7.0. From there on Android starts
+// an app with its 32-bit code where the phone runs that, as the manifest asks
+// (use32bitAbi). Every phone with an older Android runs 32-bit code, but would pick the
+// runtime's 64-bit code over it: there the app as it came is the better one.
+const MinSDK = 24

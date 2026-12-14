@@ -513,8 +513,12 @@ func (c *Client) Start(ctx context.Context, serial, pkg string) error {
 	if err := CheckPackage(pkg); err != nil {
 		return err
 	}
-	// The launcher activity as the package manager resolves it (Android 7 and later).
+	// The launcher activity as the package manager resolves it.
 	out, err := c.Shell(ctx, serial, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "+pkg)
+	// Older Android has no such command, and no other that names the activity.
+	if said := out + fmt.Sprint(err); strings.Contains(said, "cmd: not found") {
+		return fmt.Errorf("starting an app from here needs Android 7 or later: open %s on the device", pkg)
+	}
 	activity := ""
 	if err == nil {
 		for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
