@@ -7,11 +7,18 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-A new drawing of the logo. How apps are packed and run is as in 0.2.0.
+A small release: one fix to the interface, a new logo, and guides with new pictures. How apps are packed and run is as
+in 0.2.0.
 
 ### Changed
 
 - The logo: the 32-bit tile now sits in a seat of the 64-bit slab, in the interface as in the guides.
+- The README and the guides: what packing changes, what happens as an app starts, how frames are paced and which value
+  of a setting wins each have a picture, and the performance HUD's parts are named.
+
+### Fixed
+
+- The interface shows how much of an expansion file is copied with its unit: an amount of 100 MB and more was cut short.
 
 ## [0.2.0] - 2026-12-15
 

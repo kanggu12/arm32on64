@@ -1670,11 +1670,15 @@ func (m model) packingPage(w int) []string {
 }
 
 // ofSize is how much of a size is done, both in the whole's unit: "0.4 of
-// 2.1 GB".
+// 2.1 GB", and of a hundred or more without a decimal, "41 of 175 MB", which
+// is as long at most.
 func ofSize(done, total int64) string {
 	whole := humanSize(total)
 	unit := whole[strings.LastIndex(whole, " ")+1:]
 	per := map[string]float64{"GB": 1 << 30, "MB": 1 << 20, "KB": 1 << 10, "B": 1}[unit]
+	if n := float64(total) / per; n >= 99.95 {
+		return fmt.Sprintf("%d of %d %s", int64(float64(done)/per), int64(n), unit)
+	}
 	if unit == "GB" || unit == "MB" {
 		return fmt.Sprintf("%.1f of %s", float64(done)/per, whole)
 	}

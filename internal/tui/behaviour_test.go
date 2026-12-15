@@ -1015,6 +1015,29 @@ func TestFailuresNameTheirPart(t *testing.T) {
 	}
 }
 
+// TestAnAmountIsShownWhole holds that how much of a copy is done fits its column, unit and all, whatever the size.
+func TestAnAmountIsShownWhole(t *testing.T) {
+	const mb = 1 << 20
+	for total, want := range map[int64]string{
+		80 * mb:              "40.0 of 80.0 MB",
+		99*mb + 99*mb/100:    "49 of 99 MB",
+		175 * mb:             "87 of 175 MB",
+		1024*mb - 1:          "511 of 1023 MB",
+		2253 * mb:            "1.1 of 2.2 GB",
+		120 * 1024 * mb:      "60 of 120 GB",
+		1024 * 1024 * mb / 2: "256 of 512 GB",
+	} {
+		if got := ofSize(total/2, total); got != want {
+			t.Errorf("half of %d is %q, want %q", total, got, want)
+		}
+		m := model{width: 100, height: 27, wiz: wizard{step: wPacking, info: core.ApkInfo{OBBs: []string{"main.1.org.example.obb"}},
+			run: &runState{serial: "R5CX10ABCDE", steps: []core.Step{{Name: "Copying expansion files", Done: total / 2, Total: total, Bytes: true}}}}}
+		if page := ansi.Strip(strings.Join(m.packingPage(80), "\n")); !strings.Contains(page, want) {
+			t.Errorf("the page does not say %q:\n%s", want, page)
+		}
+	}
+}
+
 // TestTypedPathsOpenFoldersAndRefuseOtherFiles holds the path box: a folder
 // opens, a file that is not an app is refused in the box.
 func TestTypedPathsOpenFoldersAndRefuseOtherFiles(t *testing.T) {
