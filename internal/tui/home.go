@@ -251,9 +251,10 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	nameW := min(longest+4, w-2-2-2-verW-2-rtW-2-setW-1)
 	head := func(cols ...string) string { return "  " + fg(t.muted).Render(strings.Join(cols, "")) }
 	lines = append(lines, head(fit("  DEVICES", nameW+2)+"  ", fit("ANDROID", androidW)+"  ", "32-BIT APPS"))
-	// The rows the titles and a few of the apps leave the devices, the
-	// selected one in sight.
-	devRoom := max(3, h-3-4-min(max(1, len(m.appsOn())), 4))
+	// The rows the two tables share, the selected rows in sight: what the
+	// titles and the blank row between leave, and in one column what the
+	// details under the tables keep.
+	devRoom, appRoom := m.tableRooms(h)
 	first := window(len(m.devices), m.dev, devRoom)
 	for i := first; i < len(m.devices) && i < first+devRoom; i++ {
 		d := m.devices[i]
@@ -284,8 +285,12 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	case len(apps) == 0:
 		lines = append(lines, "    "+fg(t.faint).Render("Nothing packed on this device yet"))
 	}
-	// As many apps as there is room for, the selected one in sight.
-	room := max(1, h-len(lines)-4)
+	// As many apps as there is room for, the selected one in sight; a line
+	// that says why there are none takes the first row.
+	room := appRoom
+	if len(apps) == 0 || !ready(d) || m.appsErr[d.Serial] != nil {
+		room = 0
+	}
 	from := window(len(apps), m.app, room)
 	for i := from; i < len(apps) && i < from+room; i++ {
 		a := apps[i]
@@ -307,6 +312,35 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 		lines = append(lines, m.row(row, i == m.app && m.focus == 1, true, w))
 	}
 	return lines, hits
+}
+
+// detailRows are the rows the one-column home screen keeps under its
+// tables for the details of the selected row.
+const detailRows = 4
+
+// tableRooms are the rows of the devices and the apps tables in h rows. Each gets what it needs; when both need more than there is, they
+// get half each, the odd row to the table with the keys.
+func (m model) tableRooms(h int) (int, int) {
+	// The two titles and the blank row between the tables.
+	avail := h - 3
+	// Only one column has the details under the tables.
+	if m.width < wide {
+		avail -= detailRows
+	}
+	// The apps table has a row even with no app: it says why there is none.
+	needDev, needApps := len(m.devices), max(1, len(m.appsOn()))
+	half := avail / 2
+	switch {
+	case needDev+needApps <= avail:
+		return needDev, needApps
+	case needDev <= half:
+		return needDev, avail - needDev
+	case needApps <= half:
+		return avail - needApps, needApps
+	case m.focus == 1:
+		return half, avail - half
+	}
+	return avail - half, half
 }
 
 // window is the first of n rows to show in room rows so that sel is in

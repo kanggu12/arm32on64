@@ -1,11 +1,52 @@
 package tui
 
 import (
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/kanggu12/arm32on64/internal/core"
 )
+
+// listService lists the devices and the apps it is given, the same apps on
+// every device.
+type listService struct {
+	*testService
+	apps []core.InstalledApp
+}
+
+// List lists the apps given.
+func (s *listService) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
+	return s.apps, nil
+}
+
+// manyRows is a service with devs phones and n apps on each, named
+// "Phone 00" and "App 00" on.
+func manyRows(devs, n int) *listService {
+	s := &listService{testService: newTestService()}
+	var names []string
+	for i := range devs {
+		names = append(names, fmt.Sprintf("Phone %02d", i))
+	}
+	s.devices = phones(names...)
+	for i := range n {
+		s.apps = append(s.apps, core.InstalledApp{Package: fmt.Sprintf("com.example.a%02d", i), Label: fmt.Sprintf("App %02d", i),
+			VersionName: "1.0", RuntimeVersion: "0.1.0", Settings: core.Settings{}, Sources: map[string]string{}})
+	}
+	return s
+}
+
+// tableRows counts the rows of the two home tables in a frame: a row is a
+// name led by its square.
+func tableRows(frame string) (devs, apps int) {
+	for _, l := range strings.Split(ansi.Strip(frame), "\n") {
+		devs += strings.Count(l, block+" Phone ")
+		apps += strings.Count(l, block+" App ")
+	}
+	return devs, apps
+}
 
 // TestHelpListsEveryKey holds that help names the keys the screens take
 // besides those on their bars: the folder a report went to, a page at a
@@ -100,6 +141,34 @@ func TestABoxKeepsItsPlaceWhenAnErrorComes(t *testing.T) {
 			if t1, b1 := edges(m); t1 != t0 || b1 != b0 {
 				t.Errorf("%dx%d %s: the box moved from rows %d-%d to %d-%d:\n%s", sz[0], sz[1], name, t0, b0, t1, b1, ansi.Strip(m.render()))
 			}
+		}
+	}
+}
+
+// TestWideTablesShareTheRows holds the two home tables on a wide screen to
+// every row there is: each gets what it needs, and when both have more than
+// that, they get half each, the odd row to the table with the keys. Only
+// one column keeps rows for the details under the tables.
+func TestWideTablesShareTheRows(t *testing.T) {
+	cases := []struct {
+		devs, apps int
+		keys       []string
+		w, h       int
+		want       [2]int
+	}{
+		// 36 rows of body: three for the titles and the blank between.
+		{40, 40, nil, 120, 40, [2]int{17, 16}},
+		{40, 40, []string{"tab"}, 120, 40, [2]int{16, 17}},
+		{40, 2, nil, 120, 40, [2]int{31, 2}},
+		{2, 40, nil, 120, 40, [2]int{2, 31}},
+		{3, 3, nil, 120, 40, [2]int{3, 3}},
+		// One column: four rows stay for the details.
+		{40, 40, nil, 80, 24, [2]int{7, 6}},
+	}
+	for _, c := range cases {
+		m := press(start(manyRows(c.devs, c.apps), c.w, c.h), c.keys...)
+		if d, a := tableRows(m.render()); d != c.want[0] || a != c.want[1] {
+			t.Errorf("%d devices, %d apps at %dx%d %v: %d and %d rows, want %v:\n%s", c.devs, c.apps, c.w, c.h, c.keys, d, a, c.want, ansi.Strip(m.render()))
 		}
 	}
 }
