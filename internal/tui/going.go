@@ -71,6 +71,11 @@ func (m model) goingTo(d core.Device) verdict {
 	case runs && m.packedOn(d):
 		// The original would not install over it: another key signed that.
 		return is(goesPlain, catNative, "runs natively: updates the packed app", "updates the packed app")
+	case runs && len(info.OBBs) > 0 && d.SDK >= keepsObbSDK:
+		// The original would come without them: only the app writes its
+		// folder there, and a packed one takes them in.
+		say := "packed for its expansion files"
+		return is(goesPlain, catNative, "runs natively: "+say, say)
 	case runs:
 		return is(goesAsIs, catNative, "runs natively: installs the original", "installs the original")
 	case d.PackABI == "":
@@ -89,6 +94,10 @@ func (m model) goingTo(d core.Device) verdict {
 func (m model) packedOn(d core.Device) bool {
 	return slices.ContainsFunc(m.apps[d.Serial], func(a core.InstalledApp) bool { return a.Package == m.wiz.info.Package })
 }
+
+// keepsObbSDK is Android 11, the first that keeps the folder of an app's
+// expansion files from adb's shell.
+const keepsObbSDK = 30
 
 // lowestTarget is the lowest target SDK an Android installs an app with:
 // Android 14 was the first to refuse any.

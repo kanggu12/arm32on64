@@ -1456,6 +1456,7 @@ func TestDevicesOfOneNameAreToldApart(t *testing.T) {
 // one the app cannot go to cannot be chosen, and its row says why.
 func TestWhereTheAppGoesDecidesHow(t *testing.T) {
 	arm32 := []string{"arm64-v8a", "armeabi-v7a", "armeabi"}
+	// A name that starts with OBB stands for an app with an expansion file.
 	for _, c := range []struct {
 		dev  core.Device
 		says string
@@ -1471,6 +1472,10 @@ func TestWhereTheAppGoesDecidesHow(t *testing.T) {
 		{phone("NEW32", "Phone", "15", 35, "armeabi-v7a", "armeabi"), "runs natively: packed for Android 15", "packed", "arm64-v8a", ""},
 		// The packed app is there, under this computer's key.
 		{phone("R5CX10ABCDE", "Phone", "12", 31, arm32...), "runs natively: updates the packed app", "packed", "arm64-v8a", ""},
+		// From Android 11 on only a packed app takes its expansion files in.
+		{phone("OBB12", "Phone", "12", 31, arm32...), "runs natively: packed for its expansion files", "packed", "arm64-v8a", ""},
+		{phone("OBB11", "Phone", "11", 30, arm32...), "runs natively: packed for its expansion files", "packed", "arm64-v8a", ""},
+		{phone("OBB10", "Phone", "10", 29, arm32...), "runs natively: installs the original", "as it is", "", ""},
 		{phone("emulator-5556", "Emulator", "13", 33, append([]string{"x86_64"}, arm32...)...), "x86_64 test build", "packed", "x86_64", "Settings"},
 		// Too old, and without any code the app has.
 		{phone("OLD", "Tab", "4.0", 14, "armeabi-v7a", "armeabi"), "needs Android 4.0.3", "", "", ""},
@@ -1478,6 +1483,9 @@ func TestWhereTheAppGoesDecidesHow(t *testing.T) {
 	} {
 		s := newTestService()
 		s.devices = []core.Device{c.dev}
+		if strings.HasPrefix(c.dev.Serial, "OBB") {
+			s.file = withObb
+		}
 		m := press(start(s, 100, 30), "p", "enter", "enter")
 		page := ansi.Strip(m.render())
 		if !strings.Contains(page, c.says) {

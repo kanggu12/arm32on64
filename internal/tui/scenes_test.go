@@ -164,6 +164,8 @@ var scenes = []scene{
 	{name: "wiz-device-asking", keys: "p enter enter", setup: oneUnheard},
 	{name: "home-not-answering", keys: "up", setup: func(s *testService) { s.devices = oneSilent }},
 	{name: "wiz-device-not-answering", keys: "p enter enter", setup: func(s *testService) { s.devices = oneSilent }},
+	// An app with an expansion file, for a phone that runs 32-bit code itself.
+	{name: "wiz-device-obb", keys: "p enter enter down", setup: func(s *testService) { s.file = withObb }},
 	{name: "wiz-app-scrolled", keys: "p enter pgdown"},
 }
 
@@ -198,6 +200,9 @@ func x86Only(i *core.ApkInfo) { i.ABIs, i.Engine = []string{"x86"}, "" }
 func leavesFiles(i *core.ApkInfo) {
 	i.NotCarried = []string{"Android/data/" + i.Package + "/files/levels.dat", "Android/data/" + i.Package + "/files/voices.dat"}
 }
+
+// withObb gives the app file an expansion file.
+func withObb(i *core.ApkInfo) { i.OBBs = []string{"main.104." + i.Package + ".obb"} }
 
 // bothWays is one phone, there over its cable and over Wi-Fi.
 var bothWays = []core.Device{
