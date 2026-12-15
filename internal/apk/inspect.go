@@ -48,6 +48,7 @@ func (in *Input) Info() core.ApkInfo {
 	for _, o := range in.OBBs {
 		info.OBBs = append(info.OBBs, o.Name)
 	}
+	info.NotCarried = in.NotCarried
 	tables := in.tables()
 	// A name written in the manifest, or the one its resource reference points at.
 	info.Label = base.Info.Label

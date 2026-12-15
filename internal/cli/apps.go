@@ -106,6 +106,10 @@ func printInfo(w io.Writer, info core.ApkInfo) {
 	if len(info.OBBs) > 0 {
 		fmt.Fprintf(tw, "  expansion files\t%s\n", strings.Join(info.OBBs, ", "))
 	}
+	if line := info.LeftOut(); line != "" {
+		what, files, _ := strings.Cut(line, ": ")
+		fmt.Fprintf(tw, "  %s\t%s\n", what, files)
+	}
 	tw.Flush()
 }
 

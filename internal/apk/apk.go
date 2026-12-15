@@ -60,12 +60,14 @@ type OBB struct {
 
 // Input is an opened app file.
 type Input struct {
-	Path    string // the file that was opened
-	Bundle  bool   // whether it is a bundle of split APKs
-	APKs    []*APK // every APK, the base first
-	OBBs    []OBB  // its expansion files
-	closers []io.Closer
-	tmp     string // a folder for inner APKs that had to be unpacked, removed by Close
+	Path   string // the file that was opened
+	Bundle bool   // whether it is a bundle of split APKs
+	APKs   []*APK // every APK, the base first
+	OBBs   []OBB  // its expansion files
+	// NotCarried are a bundle's other files for the phone's storage (Android/data/...), by their names in it.
+	NotCarried []string
+	closers    []io.Closer
+	tmp        string // a folder for inner APKs that had to be unpacked, removed by Close
 }
 
 // Base returns the base APK, the one without a split name.
@@ -334,6 +336,8 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 					"rename it to main.<version>.<package>.obb and make the bundle again", filepath.Base(in.Path), obb)
 			}
 			in.OBBs = append(in.OBBs, OBB{Name: obb, Size: int64(e.UncompressedSize64), Open: e.Open, Entry: e})
+		case strings.HasPrefix(lower, "android/") && !strings.HasSuffix(lower, "/"):
+			in.NotCarried = append(in.NotCarried, name)
 		case strings.HasSuffix(lower, ".apk"):
 			// bundletool's .apks also carries whole APKs for old Android beside the
 			// splits: the splits are what an install takes, with the app's asset packs,

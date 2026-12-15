@@ -350,6 +350,9 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: core.PackResult{Info: info, Changes: []string{"installed as it is, without packing"}},
 		Serial: serial, Updated: updated}
+	if line := info.LeftOut(); line != "" {
+		out.Pack.Changes = append(out.Pack.Changes, line)
+	}
 	if !updated {
 		out.Storage = grantStorage(ctx, c, serial, in.Base().Info)
 	}

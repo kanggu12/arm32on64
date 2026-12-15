@@ -42,6 +42,8 @@ Fixes to the first release.
   has 32-bit code too. An app with code for other CPUs only, such as x86, is said to run on no phone, packed or not.
 - On a phone with several users, `list` shows the packed apps of the user who is at it, and the other commands go by the
   same: an app only another user has was listed as one that stops when it starts.
+- `pack` says so when an expansion file beside the APK stays in another folder than the packed app, and `pack`, `install`
+  and `inspect` name the files of a bundle that are not carried, such as those for `Android/data` (`not_carried` in JSON).
 
 ## [0.1.0] - 2026-12-15
 

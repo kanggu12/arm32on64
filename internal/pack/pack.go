@@ -386,6 +386,13 @@ func (p *plan) summary(o Options) []string {
 	if p.onlyHost {
 		out = append(out, "left the 32-bit library folders out (a test build for "+o.HostABI+")")
 	}
+	// What the app has here and will lack there.
+	if line := staysBehind(p.in, o.Output); line != "" {
+		out = append(out, line)
+	}
+	if line := p.in.Info().LeftOut(); line != "" {
+		out = append(out, line)
+	}
 	// No key yet: the first pack makes it, and Preview says so instead of making one.
 	if o.Key == nil {
 		return append(out, "signed with this computer's key, made on the first pack")
@@ -393,10 +400,35 @@ func (p *plan) summary(o Options) []string {
 	return append(out, "signed with the key "+shortFingerprint(o.Key))
 }
 
+// staysBehind names the expansion files beside a plain APK that is packed into another folder, and "" when there are
+// none: they count as part of the app by lying beside it, and no file of packing holds them.
+func staysBehind(in *apk.Input, output string) string {
+	from := filepath.Dir(in.Path)
+	if in.Bundle || output == "" || same(from, filepath.Dir(output)) {
+		return ""
+	}
+	var names []string
+	for _, o := range in.OBBs {
+		// Copied there before, perhaps by an earlier pack's advice.
+		if _, err := os.Stat(filepath.Join(filepath.Dir(output), o.Name)); err != nil {
+			names = append(names, o.Name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	// A command line that names the file alone leaves its folder unnamed.
+	if abs, err := filepath.Abs(from); err == nil && from == "." {
+		from = abs
+	}
+	return fmt.Sprintf("%s %s in %s: install finds %s beside the packed app", strings.Join(names, " and "),
+		plural(len(names), "stays", "stay"), from, plural(len(names), "it only", "them only"))
+}
+
 // Preview says what Pack would do with the same options, and writes nothing: what the app
 // is packed for, its minimum and target SDK once packed, and the lines Pack would print.
 // It refuses what Pack refuses, with the same words. o.Key may be nil when there is no
-// key yet; o.Output is not used.
+// key yet; o.Output only says what stays in another folder.
 func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if o.HostABI == "" {
 		o.HostABI = "arm64-v8a"

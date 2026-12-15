@@ -5,6 +5,7 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"strings"
 )
 
@@ -93,8 +94,24 @@ type ApkInfo struct {
 	Engine      string   `json:"engine"`            // what its native code was made with: one of the Engine names below, or ""
 	Splits      []string `json:"splits,omitempty"`  // the split APKs of a bundle, base first
 	OBBs        []string `json:"obbs,omitempty"`    // the expansion files a bundle carries
-	SizeBytes   int64    `json:"size_bytes"`        // the size of everything that gets installed
-	IconPNG     []byte   `json:"-"`                 // the launcher icon, when one can be read as PNG
+	// NotCarried are a bundle's other files for the phone's storage (Android/data/...): neither packing nor an install
+	// puts them anywhere.
+	NotCarried []string `json:"not_carried,omitempty"`
+	SizeBytes  int64    `json:"size_bytes"` // the size of everything that gets installed
+	IconPNG    []byte   `json:"-"`          // the launcher icon, when one can be read as PNG
+}
+
+// LeftOut names the files that are not carried in one line, and "" when there are none. It is a line of a pack's and an
+// install's changes.
+func (i ApkInfo) LeftOut() string {
+	n := len(i.NotCarried)
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "not carried: " + i.NotCarried[0] + ", which the bundle has for the phone's storage"
+	}
+	return fmt.Sprintf("not carried: %s and %d more, which the bundle has for the phone's storage", i.NotCarried[0], n-1)
 }
 
 // Verdict is what an app file means for a phone that runs 64-bit code only.

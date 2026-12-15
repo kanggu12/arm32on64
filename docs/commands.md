@@ -36,7 +36,9 @@ JSON), and `report` collects what its log says.
 
 **`arm32on64 pack FILE`** writes a packed copy of an app and leaves `FILE` as it was. `FILE` is a plain `.apk` or a
 bundle: `.apks`, `.xapk` or `.apkm`. A bundle gives an `.apks` file, with its expansion files inside. An expansion
-file that lies beside a plain APK under its own name (`main.12.com.example.game.obb`) counts as part of the app. An app
+file that lies beside a plain APK under its own name (`main.12.com.example.game.obb`) counts as part of the app: `install`
+copies it, and `pack` leaves it where it is, so copy it along when the packed app goes to another folder. `pack` says so
+then. Files that a bundle has for `Android/data` are not carried, and `inspect`, `pack` and `install` name them. An app
 that comes as several APKs goes in as one bundle, and a zip of them named `.apks` is one.
 
 | Flag | What it does |
