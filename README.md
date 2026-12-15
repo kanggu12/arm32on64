@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.1.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.2.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="license: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
   <img alt="packs for arm64-v8a" src="docs/assets/badges/android.svg">
@@ -42,7 +42,7 @@ On Linux:
 
 ```sh
 # 1. Install the command (to ~/.local/bin; it says how to add that to PATH where needed)
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-linux-installer.sh \
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.2.0/arm32on64-0.2.0-linux-installer.sh \
   | sh
 
 # 2. Connect the phone with USB debugging on, and see that it is listed
@@ -55,14 +55,14 @@ arm32on64 install game.apk
 On macOS, step 1 is:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-macos-installer.sh \
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.2.0/arm32on64-0.2.0-macos-installer.sh \
   | sh
 ```
 
 And on Windows, in PowerShell:
 
 ```powershell
-iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-windows-installer.ps1)
+iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.2.0/arm32on64-0.2.0-windows-installer.ps1)
 ```
 
 It talks to the phone through Android's `adb`, and says how to get it when there is none. `arm32on64` alone opens the
