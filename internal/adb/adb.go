@@ -487,6 +487,10 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_INSUFFICIENT_STORAGE", "the device is out of storage"},
 	{"INSTALL_FAILED_USER_RESTRICTED", "the device refused the install: allow installs over USB in its developer options"},
 	{"INSTALL_FAILED_INVALID_APK", "the device found the APK broken"},
+	// Google Play Protect's answer when the person chose OK at its question (an app built for an older Android): the
+	// app goes in only through More details, Install anyway.
+	{"INSTALL_FAILED_VERIFICATION_FAILURE", "the device's app check (Google Play Protect) did not let the app in: " +
+		"install again, and on the device choose More details, then Install anyway"},
 	{"INSTALL_PARSE_FAILED_NO_CERTIFICATES", "the app file is not signed, or its signature is broken, and Android installs no such app: get the app again from where it came from"},
 }
 

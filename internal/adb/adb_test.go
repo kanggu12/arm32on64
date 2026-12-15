@@ -75,6 +75,9 @@ func TestInstallFailures(t *testing.T) {
 			"runtime permissions but the old target SDK 24 does.]": "uninstall it first",
 		"adb: failed to install app.apk: Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES: Failed to collect certificates from " +
 			"/data/app/vmdl1.tmp/base.apk: Attempt to get length of null array]": "install failed: the app file is not signed",
+		// What a phone said when the person chose OK at Google Play Protect's question.
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed for " +
+			"file:///data/app/vmdl1.tmp]": "Google Play Protect) did not let the app in: install again, and on the device choose More details",
 		// One without advice of its own comes in Android's words, without the temporary file's name.
 		"adb: failed to install /tmp/a b/app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "install failed: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]",
 		// A cable pulled out half way: adb stops in the middle of its sentence, or names the device.
