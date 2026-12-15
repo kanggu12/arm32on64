@@ -18,8 +18,8 @@
                             │                                                              │                            
                             │  ? Stop packing?                                             │                            
                             │                                                              │                            
-                            │    Nothing is installed, and the files made so far are       │                            
-                            │    deleted.                                                  │                            
+                            │    Nothing is installed, and the files made so far           │                            
+                            │    are deleted.                                              │                            
                             │                                                              │                            
                             └──────────────────────────────────────────────────────────────┘                            
                                                                                                                         

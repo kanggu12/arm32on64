@@ -2,11 +2,11 @@
  ──────────────────────────────────────────────                                 
   com.example.fieldnotes · 2.4 · Native code ·                                  
                                                   Frame rate                    
-  Settings                                        How often the app may draw a  
-                                                  frame. Automatic is 60 fps,   
-  ▌ Frame rate                Frame pacing        or the display's own rate in  
-  ▌ Automatic                 On                  a Unity game set to match     
-                                                  it.                           
+  Settings                                        How often the app may draw    
+                                                  a frame. Automatic is 60      
+  ▌ Frame rate                Frame pacing        fps, or the display's own     
+  ▌ Automatic                 On                  rate in a Unity game set to   
+                                                  match it.                     
     Performance HUD           Statistics                                        
     Off                       Off                 ▌ ● Automatic                 
                                                     ○ 30 fps                    

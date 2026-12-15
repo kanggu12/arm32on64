@@ -3,9 +3,9 @@
   Settings                                                    │  Field Notes                                            
                                                               │  Packed with    Frame rate                              
   ▌ Frame rate                    Frame pacing                │                 How often the app may draw a frame.     
-  ▌ Automatic                     On                          │  App            Automatic is 60 fps, or the display's   
-                                                              │  Package  com   own rate in a Unity game set to match   
-    CPU accuracy                  Performance HUD             │  Version  2.4   it.                                     
+  ▌ Automatic                     On                          │  App            Automatic is 60 fps, or the             
+                                                              │  Package  com   display's own rate in a Unity game      
+    CPU accuracy                  Performance HUD             │  Version  2.4   set to match it.                        
     Exact • packed                Off                         │  Engine   Nat                                           
                                                               │                 ▌ ● Automatic                           
     Statistics                    Trace log                   │  Device           ○ 30 fps                              

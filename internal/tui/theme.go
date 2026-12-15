@@ -307,26 +307,45 @@ func wrap(s string, w int) []string {
 	}
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
-		line := ""
-		for _, word := range strings.Fields(clean(para)) {
-			switch {
-			case line == "":
-				line = word
-			case lipgloss.Width(line)+1+lipgloss.Width(word) <= w:
-				line += " " + word
-			default:
-				out = append(out, line)
-				line = word
-			}
-			// A word wider than the line goes on lines of its own.
-			for lipgloss.Width(line) > w {
-				out = append(out, ansi.Truncate(line, w, ""))
-				line = ansi.TruncateLeft(line, w, "")
+		lines := wrapLines(para, w)
+		// A word alone on the last line reads as left over: narrower lines,
+		// as many of them, bring a word of the line before down to it.
+		for n := w - 1; len(lines) > 1 && lone(lines) && n > w/2; n-- {
+			if try := wrapLines(para, n); len(try) == len(lines) && !lone(try) {
+				lines = try
+				break
 			}
 		}
-		out = append(out, line)
+		out = append(out, lines...)
 	}
 	return out
+}
+
+// lone reports whether the last of some lines is a single word.
+func lone(lines []string) bool { return !strings.Contains(lines[len(lines)-1], " ") }
+
+// wrapLines breaks one paragraph into lines of w cells at most, between
+// words, each line as full as it goes.
+func wrapLines(para string, w int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(clean(para)) {
+		switch {
+		case line == "":
+			line = word
+		case lipgloss.Width(line)+1+lipgloss.Width(word) <= w:
+			line += " " + word
+		default:
+			out = append(out, line)
+			line = word
+		}
+		// A word wider than the line goes on lines of its own.
+		for lipgloss.Width(line) > w {
+			out = append(out, ansi.Truncate(line, w, ""))
+			line = ansi.TruncateLeft(line, w, "")
+		}
+	}
+	return append(out, line)
 }
 
 // padCells pads s with spaces to w cells; it never cuts.

@@ -630,7 +630,7 @@ func TestTheStopBoxSaysWhatStays(t *testing.T) {
 		hold int
 		want []string
 	}{
-		{"p down enter enter enter p", 25, []string{"Stop packing", "Nothing is installed, and the files made so far are"}},
+		{"p down enter enter enter p", 25, []string{"Stop packing", "Nothing is installed, and the files made so far"}},
 		{"p down enter enter enter p", 50, []string{"Stop packing", "The app stays, without all its expansion files."}},
 		{"p enter enter down down enter p", 25, []string{"Stop packing", "The files made so far are deleted."}},
 		// Star Atlas has 64-bit code: installed as it is.

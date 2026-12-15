@@ -2,11 +2,11 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪                                 
                                                                                 
   Settings                                        Frame rate                    
-  Packed into the app; all but Target SDK can c   How often the app may draw a  
-                                                  frame. Automatic is 60 fps,   
-  ▌ Frame rate                Frame pacing        or the display's own rate in  
-  ▌ Automatic                 On                  a Unity game set to match     
-                                                  it.                           
+  Packed into the app; all but Target SDK can c   How often the app may draw    
+                                                  a frame. Automatic is 60      
+  ▌ Frame rate                Frame pacing        fps, or the display's own     
+  ▌ Automatic                 On                  rate in a Unity game set to   
+                                                  match it.                     
     CPU accuracy              Performance HUD                                   
     Fast                      Off                 ▌ ● Automatic                 
                                                     ○ 30 fps                    

@@ -279,3 +279,22 @@ func TestTheListPaneFitsItsNames(t *testing.T) {
 		}
 	}
 }
+
+// TestNoDescriptionEndsInALoneWord holds every setting's description, at
+// every width a page or a sheet gives it, to a last line of two words at
+// least: one word alone on a line reads as left over.
+func TestNoDescriptionEndsInALoneWord(t *testing.T) {
+	for _, c := range catalogue {
+		for w := 24; w <= 90; w++ {
+			lines := wrap(c.about, w)
+			if last := lines[len(lines)-1]; len(lines) > 1 && !strings.Contains(last, " ") {
+				t.Errorf("%s at %d ends in %q: %q", c.name, w, last, lines)
+			}
+			for _, l := range lines {
+				if ansi.StringWidth(l) > w {
+					t.Errorf("%s at %d: %q is wider", c.name, w, l)
+				}
+			}
+		}
+	}
+}
