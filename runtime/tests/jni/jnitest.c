@@ -180,6 +180,20 @@ JNIEXPORT jint JNICALL Java_Arm32JniTest_over__Ljava_lang_String_2(JNIEnv* e, jc
     return (*e)->GetStringUTFLength(e, s);
 }
 
+// Calls f of a plugin's class: of class A it takes an int, of B a long, a double and a string. Its ID comes from its name,
+// or from the method as reflection has it. What it returned, and the ID.
+JNIEXPORT jintArray JNICALL Java_Arm32JniTest_plugged(JNIEnv* e, jclass c, jclass plugin, jobject reflected, jboolean a) {
+    (void)c;
+    const jmethodID m = reflected ? (*e)->FromReflectedMethod(e, reflected)
+                                  : (*e)->GetStaticMethodID(e, plugin, "f", a ? "(I)I" : "(JDLjava/lang/String;)I");
+    jint r[2] = {-1, (jint)(intptr_t)m};
+    if (m && a) r[0] = (*e)->CallStaticIntMethod(e, plugin, m, 7);
+    if (m && !a) r[0] = (*e)->CallStaticIntMethod(e, plugin, m, (jlong)3 << 32 | 1, 4.0, (*e)->NewStringUTF(e, "hello"));
+    const jintArray out = (*e)->NewIntArray(e, 2);
+    (*e)->SetIntArrayRegion(e, out, 0, 2, r);
+    return out;
+}
+
 // Qt's reader of a picture's table by its address, which the runtime does in the app's place: this one is never called.
 JNIEXPORT jintArray JNICALL Java_Arm32JniTest_extractNativeChunkInfo20(JNIEnv* e, jclass c, jlong address) {
     (void)e, (void)c, (void)address;

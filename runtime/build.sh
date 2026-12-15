@@ -280,9 +280,9 @@ if [ "${abi#linux}" = "$abi" ]; then
       fi
       rm -rf build/runtime/jni-classes && mkdir -p build/runtime/jni-classes
       javac -nowarn -source 8 -target 8 -cp \$platform/android.jar -d build/runtime/jni-classes runtime/tests/jni/Arm32JniTest.java
-      # Not Arm32JniTestMissing: the test needs a class that is not there.
-      java -cp \$tools/lib/d8.jar com.android.tools.r8.D8 --min-api 26 --output build/runtime/jni-classes \
-        build/runtime/jni-classes/Arm32JniTest.class build/runtime/jni-classes/Arm32JniTestNewer.class
+      # The test needs a class that is not there.
+      rm build/runtime/jni-classes/Arm32JniTestMissing.class
+      java -cp \$tools/lib/d8.jar com.android.tools.r8.D8 --min-api 26 --output build/runtime/jni-classes build/runtime/jni-classes/*.class
       mv build/runtime/jni-classes/classes.dex build/runtime/guest/jnitest.dex"
 fi
 echo "built build/runtime/$abi and the guest tests in build/runtime/guest"

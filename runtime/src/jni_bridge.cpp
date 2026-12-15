@@ -210,7 +210,16 @@ struct Method {
 // under one. An ID seen before gets the handle it had: guest code keeps IDs in static variables and compares them.
 std::mutex g_ids_lock;
 GrowingTable<Method> g_methods;
-std::unordered_map<jmethodID, std::uint32_t> g_method_index;
+// By the ID and its types: the VM gives a class that is loaded after another has gone its memory, and with it the same IDs
+// for other methods. A field's ID needs no types (field_handle), so the same one serves for the new field.
+std::map<std::pair<jmethodID, std::string>, std::uint32_t> g_method_index;
+// The methods that guest code asked for through reflection, and the class of each: while the class is there, its ID is no
+// other method's.
+struct Reflected {
+    jweak owner = nullptr;
+    std::uint32_t handle = 0;
+};
+std::unordered_map<jmethodID, Reflected> g_reflected;
 GrowingTable<jfieldID> g_fields;
 std::unordered_map<jfieldID, std::uint32_t> g_field_index;
 
@@ -253,15 +262,14 @@ bool parse_signature(const std::string& sig, std::string& params, char& ret) {
 // exception pending.
 std::uint32_t method_handle(jmethodID id, const std::string& sig) {
     if (!id) return 0;
-    std::lock_guard<std::mutex> g(g_ids_lock);
-    auto it = g_method_index.find(id);
-    if (it != g_method_index.end()) return kMethod | it->second;
     Method m;
     m.id = id;
     // Logged and kept: calls through it read only the parameters it could make out.
     if (!parse_signature(sig, m.params, m.ret)) log("arm32: jni: cannot parse method signature %s", sig.c_str());
-    const std::uint32_t i = g_methods.add(std::move(m));
-    g_method_index[id] = i;
+    std::lock_guard<std::mutex> g(g_ids_lock);
+    // The number is 0 in an entry made here, and never in one that was there.
+    std::uint32_t& i = g_method_index[{id, m.params + m.ret}];
+    if (i == 0) i = g_methods.add(std::move(m));
     return kMethod | i;
 }
 
@@ -291,13 +299,6 @@ jfieldID field(std::uint32_t h) {
     return nullptr;
 }
 
-// The handle of a method ID seen before, else 0.
-std::uint32_t known_method(jmethodID id) {
-    std::lock_guard<std::mutex> g(g_ids_lock);
-    auto it = g_method_index.find(id);
-    return it == g_method_index.end() ? 0 : kMethod | it->second;
-}
-
 // A class as a global reference, looked up once by the caller (boot classes only: any thread's
 // class loader finds them).
 jclass global_class(JNIEnv* e, const char* name) {
@@ -311,7 +312,8 @@ jclass global_class(JNIEnv* e, const char* name) {
 // The reflection classes and methods that the signatures below and the natives found by name need, looked up once.
 struct Reflect {
     jclass method_class;
-    jmethodID class_get_name, method_params, method_return, constructor_params, declared_methods, method_get_name, method_modifiers;
+    jmethodID class_get_name, method_params, method_return, constructor_params, declared_methods, method_get_name, method_modifiers,
+        declaring_class;
 };
 const Reflect& reflect(JNIEnv* e) {
     // Looked up by the first thread that asks; the IDs and global references are valid on every thread for good.
@@ -319,12 +321,15 @@ const Reflect& reflect(JNIEnv* e) {
         jclass class_class = global_class(e, "java/lang/Class");
         jclass method_class = global_class(e, "java/lang/reflect/Method");
         jclass constructor_class = global_class(e, "java/lang/reflect/Constructor");
+        // What both of them are.
+        jclass member_class = global_class(e, "java/lang/reflect/Member");
         return Reflect{method_class, e->GetMethodID(class_class, "getName", "()Ljava/lang/String;"),
                        e->GetMethodID(method_class, "getParameterTypes", "()[Ljava/lang/Class;"),
                        e->GetMethodID(method_class, "getReturnType", "()Ljava/lang/Class;"),
                        e->GetMethodID(constructor_class, "getParameterTypes", "()[Ljava/lang/Class;"),
                        e->GetMethodID(class_class, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;"),
-                       e->GetMethodID(method_class, "getName", "()Ljava/lang/String;"), e->GetMethodID(method_class, "getModifiers", "()I")};
+                       e->GetMethodID(method_class, "getName", "()Ljava/lang/String;"), e->GetMethodID(method_class, "getModifiers", "()I"),
+                       e->GetMethodID(member_class, "getDeclaringClass", "()Ljava/lang/Class;")};
     }();
     return r;
 }
@@ -1264,10 +1269,29 @@ ARM32_JNI(FromReflectedMethod) {
     JNIEnv* e = env();
     jmethodID id = e->FromReflectedMethod(m);
     if (!id) return 0;
-    // Unity's AndroidJavaObject asks for a method this way on every call into Java: the signature
-    // (several calls into reflection) is worked out the first time only.
-    if (std::uint32_t h = known_method(id)) return h;
-    return method_handle(id, reflected_signature(e, m));
+    jobject owner = e->CallObjectMethod(m, reflect(e).declaring_class);
+    std::uint32_t h = 0;
+    // Unity's AndroidJavaObject asks for a method this way on every call into Java: the signature (several calls into
+    // reflection) is worked out the first time only.
+    {
+        std::lock_guard<std::mutex> g(g_ids_lock);
+        auto it = g_reflected.find(id);
+        if (it != g_reflected.end() && e->IsSameObject(it->second.owner, owner)) h = it->second.handle;
+    }
+    if (!h) {
+        h = method_handle(id, reflected_signature(e, m));
+        // Without an exception only: one for a class this Android lacks is the guest's to see, and no call may be made
+        // meanwhile.
+        if (!e->ExceptionCheck()) {
+            std::lock_guard<std::mutex> g(g_ids_lock);
+            Reflected& r = g_reflected[id];
+            // A class that has gone, whose ID this was.
+            if (r.owner) e->DeleteWeakGlobalRef(r.owner);
+            r = {e->NewWeakGlobalRef(owner), h};
+        }
+    }
+    e->DeleteLocalRef(owner);
+    return h;
 }
 // Fields need no signature: the handle is enough.
 ARM32_JNI(FromReflectedField) {

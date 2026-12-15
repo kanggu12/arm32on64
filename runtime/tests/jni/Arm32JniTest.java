@@ -26,6 +26,14 @@ class Arm32JniTestNewer {
     static native int missing(Arm32JniTestMissing m);
 }
 
+// Two classes with one method each, of the same name and other types: what an app loads for a while as a plugin.
+class Arm32JniTestPluginA {
+    static int f(int a) { return a + 1; }
+}
+class Arm32JniTestPluginB {
+    static int f(long a, double b, String s) { return (int) (a >> 32) * 1000 + (int) b * 10 + s.length(); }
+}
+
 public class Arm32JniTest {
     static int failures = 0;
 
@@ -105,6 +113,7 @@ public class Arm32JniTest {
     static native int[] extractNativeChunkInfo20(long address);
     static native int over(int v);
     static native int over(String s);
+    static native int[] plugged(Class<?> c, java.lang.reflect.Method m, boolean a);
 
     // Called from the 32-bit library.
     int base = 40;
@@ -286,6 +295,38 @@ public class Arm32JniTest {
         return Math.abs(sizes[0] - sizes[1]) <= 64;
     }
 
+    // Calls a plugin's method from 32-bit code, then lets its class loader go. The method is asked for by its name, or
+    // given as reflection has it. The result is the call's, and the ID the 32-bit code was given.
+    static int[] plugin(String dex, boolean a, boolean reflected) throws ReflectiveOperationException {
+        // Of this test's own file, but none of its classes: the loader above is Android's own.
+        ClassLoader l = new dalvik.system.PathClassLoader(dex, ClassLoader.getSystemClassLoader().getParent());
+        Class<?> c = l.loadClass(a ? "Arm32JniTestPluginA" : "Arm32JniTestPluginB");
+        return plugged(c, reflected ? c.getDeclaredMethods()[0] : null, a);
+    }
+
+    // How many calls went to the wrong method or with the wrong arguments, of plugins loaded one after the other. The VM
+    // gives the memory of a class whose loader has gone to the next one, and with it the same method ID.
+    static int plugins(String dex, boolean reflected) {
+        int wrong = 0;
+        java.util.HashSet<Integer> ids = new java.util.HashSet<>();
+        for (int i = 0; i < 40; i++) {
+            final boolean a = (i & 1) == 0;
+            try {
+                int[] r = plugin(dex, a, reflected);
+                ids.add(r[1]);
+                if (r[0] != (a ? 8 : 3045)) wrong++;
+            } catch (ReflectiveOperationException e) {
+                System.out.println("     " + e);
+                wrong++;
+            }
+            Runtime.getRuntime().gc();
+            System.runFinalization();
+            Runtime.getRuntime().gc();
+        }
+        System.out.println("     40 plugins, " + ids.size() + " method IDs");
+        return wrong;
+    }
+
     public static void main(String[] args) throws java.io.IOException {
         System.load(args[0] + "/libarm32.so");
         // The library exports a thousand names beside its natives: what Java allocates while they are looked up shows
@@ -406,6 +447,10 @@ public class Arm32JniTest {
         check("native methods found by name beside one with a class this Android lacks",
               Arm32JniTestNewer._plain(40) == 43 && Arm32JniTestNewer._over(21) == 63 && Arm32JniTestNewer._over(new int[5]) == 5);
         check("a nine-patch table read by its 64-bit address, as Qt does", Arrays.equals(ninePatch(), new int[] {2, 2, 1, 10, 20, 30, 40, -2}));
+        int wrongPlugins = plugins(args[0] + "/test.dex", false);
+        check("methods of classes loaded after others have gone (" + wrongPlugins + " wrong)", wrongPlugins == 0);
+        wrongPlugins = plugins(args[0] + "/test.dex", true);
+        check("the same for methods that reflection gives (" + wrongPlugins + " wrong)", wrongPlugins == 0);
         prepareSignal();
         final int myTid = android.os.Process.myTid();
         final int[] result = new int[1];
