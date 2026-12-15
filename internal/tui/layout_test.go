@@ -197,6 +197,10 @@ func TestATableSaysWhichRowsItShows(t *testing.T) {
 	if l := title(press(m, strings.Fields(strings.Repeat("down ", 20))...), "DEVICES"); !strings.Contains(l, "13–29 of 40") {
 		t.Errorf("twenty rows down, the devices' title is %q", l)
 	}
+	// At 120 columns the pane makes room for it.
+	if l := title(start(manyRows(40, 40), 120, 40), "PACKED APPS"); !strings.Contains(l, "1–16 of 40") {
+		t.Errorf("at 120 columns the apps' title is %q", l)
+	}
 	few := start(manyRows(3, 3), 120, 40)
 	for _, w := range []string{"DEVICES", "PACKED APPS"} {
 		if l := title(few, w); strings.Contains(l, " of ") {
