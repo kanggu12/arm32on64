@@ -87,11 +87,8 @@ func (p appPage) pending() core.Settings {
 	out := core.Settings{}
 	for _, c := range appSettings(p.app) {
 		if v := valueOf(p.settings, c); v != valueOf(p.app.Settings, c) {
-			// The default is set as no value, so the app follows the
-			// runtime's default from then on.
-			if v == c.def() {
-				v = ""
-			}
+			// The default too is set as a value: no value would bring
+			// back the one the app was packed with.
 			out[c.key] = v
 		}
 	}
@@ -206,9 +203,12 @@ func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 		return m.tell(errorBox("Could not apply the settings to "+msg.from.app.Label, msg.err)), nil
 	}
 	if p.same(msg.from) {
-		applied, shown := maps.Clone(p.app.Settings), maps.Clone(p.settings)
+		applied, sources, shown := maps.Clone(p.app.Settings), maps.Clone(p.app.Sources), maps.Clone(p.settings)
 		if applied == nil {
 			applied = core.Settings{}
+		}
+		if sources == nil {
+			sources = map[string]string{}
 		}
 		for k, v := range msg.s {
 			// A page opened again in the meantime shows the value from
@@ -216,13 +216,10 @@ func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 			if shown[k] == p.app.Settings[k] {
 				shown[k] = v
 			}
-			if v == "" {
-				delete(applied, k)
-			} else {
-				applied[k] = v
-			}
+			// Set on the device from now on, whatever it came from before.
+			applied[k], sources[k] = v, core.SourceDevice
 		}
-		p.app.Settings, p.settings = applied, shown
+		p.app.Settings, p.app.Sources, p.settings = applied, sources, shown
 	}
 	applied := "Applied " + plural(len(msg.s), "setting", "settings")
 	if notes := msg.res.Notes(); len(notes) == 0 {

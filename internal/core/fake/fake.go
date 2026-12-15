@@ -12,6 +12,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,8 @@ type Service struct {
 	mu sync.Mutex
 	// apps are the packed apps on each device, by serial.
 	apps map[string][]core.InstalledApp
+	// packed are the values from packing that Set went over, by serial, package and key: "" brings them back.
+	packed map[[3]string]string
 	// key is the made-up signing key.
 	key core.KeyInfo
 }
@@ -48,7 +51,8 @@ type Service struct {
 // phone that waits for the person holding it to allow USB debugging.
 func New() *Service {
 	return &Service{
-		Fail: map[string]string{},
+		Fail:   map[string]string{},
+		packed: map[[3]string]string{},
 		// A key made on a fixed day, so that screens show the same text every run.
 		key: core.KeyInfo{
 			Exists:      true,
@@ -316,11 +320,14 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 	defer s.mu.Unlock()
 	// A copy, so the caller cannot change the made-up state behind the service's back.
 	apps := append([]core.InstalledApp(nil), s.apps[serial]...)
+	for i := range apps {
+		apps[i].Settings, apps[i].Sources = maps.Clone(apps[i].Settings), maps.Clone(apps[i].Sources)
+	}
 	sort.Slice(apps, func(i, j int) bool { return apps[i].Label < apps[j].Label })
 	return apps, nil
 }
 
-// Set changes the settings of a packed app; an empty value goes back to the default.
+// Set changes the settings of a packed app; an empty value goes back to the packed one, as on a real device.
 func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) (core.SetResult, error) {
 	// A planned failure stands for an app that refused the settings.
 	if err := s.failed("Set"); err != nil {
@@ -349,10 +356,19 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 			if a.Sources[k] == core.SourceProperty {
 				out.Removed = append(out.Removed, core.Property{Name: "debug.arm32on64." + k, Value: a.Settings[k], EveryApp: true})
 			}
-			// "" is the default again: no entry at all.
+			at := [3]string{serial, pkg, k}
+			if a.Sources[k] == core.SourcePacked {
+				// Kept for the day this one is taken back.
+				s.packed[at] = a.Settings[k]
+			}
 			if v == "" {
-				delete(s.apps[serial][i].Settings, k)
-				delete(s.apps[serial][i].Sources, k)
+				// The packed value again, or none at all: the default.
+				if was, ok := s.packed[at]; ok {
+					s.apps[serial][i].Settings[k], s.apps[serial][i].Sources[k] = was, core.SourcePacked
+				} else {
+					delete(s.apps[serial][i].Settings, k)
+					delete(s.apps[serial][i].Sources, k)
+				}
 				continue
 			}
 			// Set keeps a value in the app's data on the device.

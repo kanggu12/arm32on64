@@ -116,6 +116,8 @@ Fixes to the first release.
   settings" with the change still waiting: it is applied, and a box names the property that was removed.
 - On a window of 60 columns the interface no longer cuts the words of the signing key's page and the name of the
   longest step.
+- The interface sets a setting back to its default in an app that was packed with another value. It said that it had
+  applied it, and the app kept the packed value.
 
 ## [0.1.0] - 2026-12-15
 

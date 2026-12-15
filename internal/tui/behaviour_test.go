@@ -351,24 +351,6 @@ func TestLateFoldersAndFilesAreLeftOut(t *testing.T) {
 	}
 }
 
-// TestSettingBackToItsDefaultClearsIt holds that a setting changed back to
-// the default is sent as no value, so the app follows the default again.
-func TestSettingBackToItsDefaultClearsIt(t *testing.T) {
-	s := newTestService()
-	// Field Notes' CPU accuracy, exact, back to fast.
-	m := press(start(s, 120, 40), "tab", "enter", "down", "enter", "up", "enter")
-	if p := m.ap.pending(); len(p) != 1 || p[core.KeyAccuracy] != "" {
-		t.Fatalf("changes: %v, want accuracy cleared", p)
-	}
-	press(m, "a")
-	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
-	for _, a := range apps {
-		if _, ok := a.Settings[core.KeyAccuracy]; ok && a.Package == "com.example.fieldnotes" {
-			t.Errorf("accuracy still set on the device: %v", a.Settings)
-		}
-	}
-}
-
 // TestThePackGetsTheSettingsShown holds that the wizard packs with the
 // settings its tiles showed, a changed one too, and installs on the device
 // chosen.
@@ -1861,5 +1843,41 @@ func TestNamesAreTheSameEverywhere(t *testing.T) {
 				t.Errorf("%d cells: the sheet of %s does not name its key:\n%s", w, c.name, sheet)
 			}
 		}
+	}
+}
+
+// TestADefaultGoesOverThePackedValue sets an app that was packed with
+// another value back to the default: the device has the default after that,
+// not the packed value again.
+func TestADefaultGoesOverThePackedValue(t *testing.T) {
+	s := newTestService()
+	// Field Notes was packed with exact CPU accuracy: to Fast, then apply.
+	m := press(start(s, 120, 40), strings.Fields("tab enter right right enter")...)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "● Exact") {
+		t.Fatalf("the CPU accuracy's values are not open:\n%s", page)
+	}
+	m = press(m, "up", "enter", "a")
+	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
+	for _, a := range apps {
+		if a.Package == "com.example.fieldnotes" && (a.Settings[core.KeyAccuracy] != "fast" || a.Sources[core.KeyAccuracy] != core.SourceDevice) {
+			t.Errorf("after Apply the device has %q from %q, want fast from %s", a.Settings[core.KeyAccuracy], a.Sources[core.KeyAccuracy], core.SourceDevice)
+		}
+	}
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Fast") || strings.Contains(page, "Exact") {
+		t.Errorf("the page does not show the default after Apply:\n%s", page)
+	}
+}
+
+// TestAnAppliedValueIsSetOnThePhoneAtOnce looks at the page between Apply
+// and the next reading of the app: the value was set on the phone, whatever
+// the one before came from.
+func TestAnAppliedValueIsSetOnThePhoneAtOnce(t *testing.T) {
+	m := press(start(newTestService(), 120, 40), strings.Fields("tab enter")...)
+	// The frame rate as packed, as an app has it that was packed here.
+	m.ap.app.Settings, m.ap.app.Sources = core.Settings{core.KeyFrameRate: "auto"}, map[string]string{core.KeyFrameRate: core.SourcePacked}
+	m.ap.settings = core.Settings{core.KeyFrameRate: "30"}
+	next, _ := m.Update(setMsg{from: m.ap, s: core.Settings{core.KeyFrameRate: "30"}})
+	if page := ansi.Strip(next.(model).render()); !strings.Contains(page, "30 fps, set on this phone") {
+		t.Errorf("the page does not say that the value was set on the phone:\n%s", page)
 	}
 }
