@@ -7,6 +7,14 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+Fixes to the first release.
+
+### Fixed
+
+- The Linux and macOS installers no longer end with an error after installing where `SHELL` is not set, as in a
+  container or a CI step, and take `ARM32ON64_BIN_DIR` without a `HOME`. The Windows one asks Windows for its folder
+  where `LOCALAPPDATA` is not set. Each says what to set when there is no folder to install in.
+
 ## [0.1.0] - 2026-12-15
 
 The first release: arm32on64 packs an Android app that only has 32-bit ARM code with a runtime that runs that code on

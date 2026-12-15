@@ -1,0 +1,240 @@
+package release
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// The installers are run as people run them, against a release laid out in a folder as GitHub serves one. The program in
+// it is a script that says which release it is, so that the tests need no build.
+
+// runs is a program that says which release it is.
+const runs = "#!/bin/sh\necho arm32on64 1.2.3\n"
+
+// tarball is a release's archive for Linux and macOS: a folder of the archive's name with the program in it.
+func tarball(t *testing.T, name, program string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	w := tar.NewWriter(gz)
+	if err := w.WriteHeader(&tar.Header{Name: name + "/arm32on64", Mode: 0o755, Size: int64(len(program))}); err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte(program))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// zipped is the same for Windows. The program keeps its mode, for a PowerShell on Linux to start it.
+func zipped(t *testing.T, name, program string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w := zip.NewWriter(&b)
+	h := &zip.FileHeader{Name: name + "/arm32on64.exe", Method: zip.Deflate}
+	h.SetMode(0o755)
+	f, err := w.CreateHeader(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Write([]byte(program))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// mirror lays out release 1.2.3 with this program for every system and processor, and returns the folder with its files.
+func mirror(t *testing.T, program string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "v1.2.3")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Every system's: the installer picks the one it runs on.
+	archives := map[string][]byte{}
+	for _, arch := range []string{"x64", "arm64"} {
+		for _, system := range []string{"linux", "macos"} {
+			name := "arm32on64-1.2.3-" + system + "-" + arch
+			archives[name+".tar.gz"] = tarball(t, name, program)
+		}
+		name := "arm32on64-1.2.3-windows-" + arch
+		archives[name+".zip"] = zipped(t, name, program)
+	}
+	// The sums as sha256sum writes them.
+	var sums strings.Builder
+	for name, data := range archives {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(data), name)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "arm32on64-1.2.3-checksums.txt"), []byte(sums.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The installers as the release carries them, with the release written in.
+	if out, code := script(t, nil, "installers.sh", "v1.2.3", dir); code != 0 {
+		t.Fatalf("installers.sh: %d %s", code, out)
+	}
+	return dir
+}
+
+// from is what an installer needs to take its release from the mirror: the address the version's folder is under.
+func from(dir string) string {
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Dir(dir))}
+	return "ARM32ON64_BASE_URL=" + u.String()
+}
+
+// install runs a system's installer from the mirror as the Quick start does, from a pipe, with these variables and no
+// others, and returns what it printed and its exit status.
+func install(t *testing.T, dir, system string, env ...string) (string, int) {
+	t.Helper()
+	cmd := exec.Command("sh")
+	if system == "windows" {
+		// Without the part that puts the folder on the PATH: it is in the registry, which only Windows has.
+		b, err := os.ReadFile(filepath.Join(dir, "windows-installer.ps1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _, ok := strings.Cut(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n  # The user's PATH gets the folder once")
+		if !ok {
+			t.Fatal("install.ps1 no longer puts the folder on the PATH as this test expects")
+		}
+		path := filepath.Join(t.TempDir(), "installer.ps1")
+		if err := os.WriteFile(path, []byte(text+"\n}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		pwsh, err := exec.LookPath("pwsh")
+		if err != nil {
+			t.Skip("no PowerShell (pwsh) to run the Windows installer with")
+		}
+		// The name goes in quotes, which its folder may hold too: two of them stand for one.
+		cmd = exec.Command(pwsh, "-NoProfile", "-Command", "Get-Content -Raw '"+strings.ReplaceAll(path, "'", "''")+"' | Invoke-Expression")
+	} else {
+		f, err := os.Open(filepath.Join(dir, system+"-installer.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		cmd.Stdin = f
+	}
+	// Never nil, which would hand over every variable this test has.
+	cmd.Env = append([]string{from(dir)}, env...)
+	out, err := cmd.CombinedOutput()
+	if _, ok := err.(*exec.ExitError); err != nil && !ok {
+		t.Fatal(err)
+	}
+	return string(out), cmd.ProcessState.ExitCode()
+}
+
+// unix skips a test of the Linux and macOS installers on Windows, which has its own.
+func unix(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("linux-installer.sh and macos-installer.sh run on Linux and macOS")
+	}
+}
+
+// installed reports whether the folder holds the program of the mirror.
+func installed(t *testing.T, bin, name string) bool {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(bin, name))
+	return err == nil && string(data) == runs
+}
+
+// TestInstallerWithFewVariables installs where next to no variables are set, as in a container or a CI step: it ends with
+// success, and says what to set where it cannot go on without one.
+func TestInstallerWithFewVariables(t *testing.T) {
+	unix(t)
+	dir := mirror(t, runs)
+	for _, system := range []string{"linux", "macos"} {
+		// No SHELL, nor USER, TMPDIR or PATH: the shell finds its tools in the usual folders.
+		t.Run(system+" with HOME alone", func(t *testing.T) {
+			home := t.TempDir()
+			out, code := install(t, dir, system, "HOME="+home)
+			bin := filepath.Join(home, ".local", "bin")
+			if code != 0 || !installed(t, bin, "arm32on64") || !strings.Contains(out, "installed arm32on64 1.2.3 in "+bin) {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			// With no shell known, the line for any of them.
+			if !strings.Contains(out, `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile`) {
+				t.Errorf("no line for the PATH: %s", out)
+			}
+		})
+		t.Run(system+" with a folder named and no HOME", func(t *testing.T) {
+			bin := filepath.Join(t.TempDir(), "tools")
+			out, code := install(t, dir, system, "ARM32ON64_BIN_DIR="+bin)
+			if code != 0 || !installed(t, bin, "arm32on64") {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			// The folder by its whole name: there is no $HOME to write it with.
+			if !strings.Contains(out, `export PATH="`+bin+`:$PATH"`) || strings.Contains(out, "$HOME") {
+				t.Errorf("the line for the PATH: %s", out)
+			}
+		})
+		t.Run(system+" with nothing", func(t *testing.T) {
+			out, code := install(t, dir, system)
+			if code != 1 || !strings.Contains(out, "HOME is not set: set ARM32ON64_BIN_DIR") {
+				t.Errorf("exit %d: %s", code, out)
+			}
+		})
+		// macOS has a folder of its own for temporary files, and asks TMPDIR only without it.
+		if runtime.GOOS == "linux" {
+			t.Run(system+" with a TMPDIR that is not there", func(t *testing.T) {
+				out, code := install(t, dir, system, "HOME="+t.TempDir(), "TMPDIR="+filepath.Join(dir, "none"))
+				if code != 1 || !strings.Contains(out, "set TMPDIR") {
+					t.Errorf("exit %d: %s", code, out)
+				}
+			})
+		}
+	}
+}
+
+// TestWindowsInstallerWithFewVariables does the same for the Windows installer, as far as PowerShell on Linux runs it.
+func TestWindowsInstallerWithFewVariables(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("PowerShell on Linux runs it here; CI installs with it on Windows")
+	}
+	dir := mirror(t, runs)
+	t.Run("with a folder named", func(t *testing.T) {
+		bin := filepath.Join(t.TempDir(), "tools")
+		out, code := install(t, dir, "windows", "HOME="+t.TempDir(), "ARM32ON64_BIN_DIR="+bin)
+		if code != 0 || !installed(t, bin, "arm32on64.exe") || !strings.Contains(out, "installed arm32on64 1.2.3 in "+bin) {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+	})
+	// .NET knows the folder LOCALAPPDATA names: on Linux, it is ~/.local/share.
+	t.Run("with no LOCALAPPDATA", func(t *testing.T) {
+		home := t.TempDir()
+		local := filepath.Join(home, ".local", "share")
+		if err := os.MkdirAll(local, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		out, code := install(t, dir, "windows", "HOME="+home)
+		if code != 0 || !installed(t, filepath.Join(local, "Programs", "arm32on64"), "arm32on64.exe") {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+	})
+	// A folder that PowerShell cannot make for itself either, as its parent is a file.
+	t.Run("with no such folder", func(t *testing.T) {
+		out, code := install(t, dir, "windows", "HOME="+t.TempDir(), "XDG_DATA_HOME="+filepath.Join(dir, "windows-installer.ps1", "none"))
+		if code != 1 || !strings.Contains(out, "LOCALAPPDATA is not set: set ARM32ON64_BIN_DIR") {
+			t.Errorf("exit %d: %s", code, out)
+		}
+	})
+}

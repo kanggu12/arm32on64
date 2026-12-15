@@ -24,7 +24,13 @@
 
   $repo = 'kanggu12/arm32on64'
   $base = if ($env:ARM32ON64_BASE_URL) { $env:ARM32ON64_BASE_URL } else { "https://github.com/$repo/releases/download" }
-  $binDir = if ($env:ARM32ON64_BIN_DIR) { $env:ARM32ON64_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\arm32on64' }
+  $binDir = $env:ARM32ON64_BIN_DIR
+  if (-not $binDir) {
+    # A service or a CI step may set next to no variables: Windows itself knows the folder then.
+    $local = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [Environment]::GetFolderPath('LocalApplicationData') }
+    if (-not $local) { throw 'arm32on64 install: LOCALAPPDATA is not set: set ARM32ON64_BIN_DIR to the folder to put arm32on64 in' }
+    $binDir = Join-Path $local 'Programs\arm32on64'
+  }
 
   # The machine's own processor, in the words of the release's file names. An x64
   # PowerShell on an ARM PC reports AMD64 in its environment, so the system is asked
@@ -35,6 +41,7 @@
   $arch = switch -Regex ($machine) {
     '^(X64|AMD64)$' { 'x64' }
     '^(Arm64|ARM64)$' { 'arm64' }
+    '^$' { throw 'arm32on64 install: Windows does not say which processor this PC has: set PROCESSOR_ARCHITECTURE to AMD64 or ARM64' }
     default { throw "arm32on64 install: no release for $machine" }
   }
 

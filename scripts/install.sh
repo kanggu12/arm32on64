@@ -25,13 +25,17 @@ base=${ARM32ON64_BASE_URL:-https://github.com/$repo/releases/download}
 # ARM32ON64_BASE_URL is taken as given.
 secure="--proto =https --proto-redir =https --tlsv1.2"
 [ -n "${ARM32ON64_BASE_URL:-}" ] && from="" || from=$secure
-bin_dir=${ARM32ON64_BIN_DIR:-$HOME/.local/bin}
+# A container, a service or a CI step may set next to no variables: each one read below may be missing.
+home=${HOME:-}
+bin_dir=${ARM32ON64_BIN_DIR:-${home:+$home/.local/bin}}
 
 say() { printf '%s\n' "$*"; }
 fail() {
   printf 'arm32on64 install: %s\n' "$*" >&2
   exit 1
 }
+# The one thing the installer cannot choose by itself.
+[ -n "$bin_dir" ] || fail "HOME is not set: set ARM32ON64_BIN_DIR to the folder to put arm32on64 in"
 
 # Linux and macOS take this script; Windows takes windows-installer.ps1. The words are
 # those of the release's file names: macos, and x64 for what uname -m calls x86_64, arm64
@@ -83,7 +87,7 @@ esac
 name="arm32on64-${version#v}-$os-$arch"
 archive="$name.tar.gz"
 sums="arm32on64-${version#v}-checksums.txt"
-tmp=$(mktemp -d)
+tmp=$(mktemp -d) || fail "no folder to download to: set TMPDIR to one that is there and that you may write to"
 # The new copy, beside its place until it is known to run.
 new=$bin_dir/.arm32on64.new
 # The download and an unfinished copy go away however the script ends. A signal, or the
@@ -121,17 +125,16 @@ say "installed $installed in $bin_dir"
 
 # When the folder is not on the PATH yet, the line that puts it there for the user's own
 # shell, as one to paste: the next command in the Quick start runs it by name.
-case ":$PATH:" in
+case ":${PATH:-}:" in
   *":$bin_dir:"*) ;;
   *)
     # The folder as the shell's startup file should keep it: under $HOME, by that name.
-    case "$bin_dir" in
-      "$HOME"/*) shown="\$HOME${bin_dir#"$HOME"}" ;;
-      *) shown=$bin_dir ;;
-    esac
+    shown=$bin_dir
+    [ -n "$home" ] && case "$bin_dir" in "$home"/*) shown="\$HOME${bin_dir#"$home"}" ;; esac
     say "$bin_dir is not on your PATH yet; to put it there, and run arm32on64 by name in this terminal too:"
-    # The shell the user logs in with, not this one (sh, from the pipe).
-    case "${SHELL##*/}" in
+    # The shell the user logs in with, not this one (sh, from the pipe). Without a login there is none to name.
+    login=${SHELL:-}
+    case "${login##*/}" in
       fish) say "  fish_add_path $bin_dir" ;;
       zsh) say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/.zshrc && export PATH=\"$bin_dir:\$PATH\"" ;;
       bash)

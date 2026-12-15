@@ -36,6 +36,9 @@ before the command (`$env:ARM32ON64_BIN_DIR = 'D:\tools'`):
 | `ARM32ON64_BIN_DIR` | `~/.local/bin`, `%LOCALAPPDATA%\Programs\arm32on64` | where the executable goes |
 | `ARM32ON64_BASE_URL` | GitHub releases | download from a mirror, which holds the files under `vX.Y.Z/` |
 
+The installer needs no other variable, so it runs in a container or a CI step: without `HOME` set, name the folder in
+`ARM32ON64_BIN_DIR`.
+
 ### The release's files
 
 To install by hand, take the archive for your system from the
