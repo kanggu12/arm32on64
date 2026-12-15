@@ -118,6 +118,8 @@ Fixes to the first release, and an interface that says more plainly what it does
   longest step.
 - The interface sets a setting back to its default in an app that was packed with another value. It said that it had
   applied it, and the app kept the packed value.
+- What packing for an x86_64 emulator makes is said in full beside the interface's list of devices, where its end
+  was cut.
 
 ## [0.1.0] - 2026-12-15
 

@@ -436,3 +436,25 @@ func TestThePanelEndsWithABlankRow(t *testing.T) {
 		}
 	}
 }
+
+// TestAnEmulatorsNoteIsWhole reads what packing for an x86_64 emulator makes
+// beside a list that its name leaves little room next to.
+func TestAnEmulatorsNoteIsWhole(t *testing.T) {
+	s := newTestService()
+	abis := []string{"x86_64", "arm64-v8a"}
+	s.devices = []core.Device{{Serial: "emulator-5554", State: "device", Model: "sdk_gphone16k_x86_64", Android: "15", SDK: 35, ABIs: abis, PackABI: "x86_64"}}
+	for _, w := range []int{60, 80, 120, 200} {
+		page := ansi.Strip(start(s, w, 28).render())
+		var said []string
+		for _, l := range strings.Split(page, "\n") {
+			// Beside the list, what is right of the line between them.
+			if _, right, beside := strings.Cut(l, "│"); beside {
+				l = right
+			}
+			said = append(said, strings.Fields(l)...)
+		}
+		if !strings.Contains(strings.Join(said, " "), "An x86_64 emulator: packing makes a test build for it") {
+			t.Errorf("at %d columns the note is cut:\n%s", w, page)
+		}
+	}
+}

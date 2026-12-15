@@ -500,7 +500,9 @@ func (m model) deviceDetails(w int) (title []string, sections [][]string, tight 
 		return title, nil, nil
 	}
 	if testBuild(d) {
-		title = append(title, fg(t.muted).Render(trunc("An "+d.PackABI+" emulator: packing makes a test build for it", w)))
+		for _, l := range wrap("An "+d.PackABI+" emulator: packing makes a test build for it", w) {
+			title = append(title, fg(t.muted).Render(l))
+		}
 	}
 	// The code the device runs, in its order, then the ARM code it does
 	// not: what a 64-bit-only phone lacks is what arm32on64 is for.
