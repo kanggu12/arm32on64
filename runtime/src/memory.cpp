@@ -16,11 +16,15 @@
 #include <algorithm>
 #include <cerrno>
 #include <cinttypes>
+#include <csetjmp>
+#include <csignal>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <pthread.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <ucontext.h>
 #include <unistd.h>
 
 namespace arm32 {
@@ -171,6 +175,68 @@ bool Memory::host_page_in_use(std::size_t hp) const {
     return end_of(it->second) > hp_start;
 }
 
+namespace {
+
+// Where a thread goes on when an access of the runtime's own finds a page gone.
+struct Recovery {
+    jmp_buf back;
+    const void* volatile at = nullptr;
+};
+
+// The thread's, while it is in one. Not a thread_local: in an app the first use of those allocates memory, which a signal's
+// handler may not do.
+pthread_key_t recovery() {
+    static const pthread_key_t key = [] {
+        pthread_key_t k;
+        pthread_key_create(&k, nullptr);
+        return k;
+    }();
+    return key;
+}
+
+struct sigaction g_bus_before;
+
+void on_bus_error(int sig, siginfo_t* info, void* context) {
+    auto* const here = static_cast<Recovery*>(pthread_getspecific(recovery()));
+    // Positive: the kernel's own, of the instruction. Anybody can send one.
+    if (here && info->si_code > 0) {
+        here->at = info->si_addr;
+        // The signal is blocked while its handler runs, and the handler does not return.
+        pthread_sigmask(SIG_SETMASK, &static_cast<ucontext_t*>(context)->uc_sigmask, nullptr);
+        _longjmp(here->back, 1);
+    }
+    // The JIT's: it knows the translated code, and hands on what comes from anywhere else.
+    if (g_bus_before.sa_flags & SA_SIGINFO) return g_bus_before.sa_sigaction(sig, info, context);
+    // Without one, as if this had never been here: the instruction runs again.
+    sigaction(sig, &g_bus_before, nullptr);
+}
+
+// Copies whole guest pages, and leaves out those that are gone.
+void copy_pages(std::uint8_t* to, const std::uint8_t* from, std::size_t length) {
+    for (std::size_t i = 0; i < length; i += kPageSize) bus_error([=] { std::memcpy(to + i, from + i, kPageSize); });
+}
+
+}  // namespace
+
+const void* bus_error(void (*access)(void*), void* data) {
+    Recovery here;
+    pthread_setspecific(recovery(), &here);
+    if (!_setjmp(here.back)) access(data);
+    pthread_setspecific(recovery(), nullptr);
+    return here.at;
+}
+
+void take_bus_errors() {
+    static const bool taken = [] {
+        recovery();
+        struct sigaction sa {};
+        sa.sa_sigaction = on_bus_error;
+        sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+        return sigaction(SIGBUS, &sa, &g_bus_before) == 0;
+    }();
+    (void)taken;
+}
+
 bool Memory::detach(std::size_t hp) {
     // The contents, in a page of memory made elsewhere, then moved over the file's in one step: another thread that reads
     // it finds either. It may write as well, so the page stays as open as it is, and the file's is mapped a second time (from
@@ -181,7 +247,7 @@ bool Memory::detach(std::size_t hp) {
     if (made != MAP_FAILED && file != MAP_FAILED) {
         // Closed when every guest page in it is PROT_NONE.
         mprotect(file, host_page_, PROT_READ);
-        std::memcpy(made, file, host_page_);
+        copy_pages(static_cast<std::uint8_t*>(made), static_cast<std::uint8_t*>(file), host_page_);
         const std::vector<std::uint8_t> before(static_cast<std::uint8_t*>(made), static_cast<std::uint8_t*>(made) + host_page_);
         const bool closed = committed_[hp] == kHostClosed;
         if (closed) mprotect(made, host_page_, PROT_NONE);
@@ -189,15 +255,32 @@ bool Memory::detach(std::size_t hp) {
             from_file_[hp] = kNoFile;
             made = MAP_FAILED;
             // No thread reaches the file's page from here on. What was written to it meanwhile follows, where nothing newer is.
-            for (std::size_t i = 0; !closed && i < host_page_; ++i) {
-                const std::uint8_t late = static_cast<const volatile std::uint8_t*>(file)[i];
-                if (late != before[i] && at[i] == before[i]) at[i] = late;
+            for (std::size_t page = 0; !closed && page < host_page_; page += kPageSize) {
+                bus_error([=, &before] {
+                    for (std::size_t i = page; i < page + kPageSize; ++i) {
+                        const std::uint8_t late = static_cast<const volatile std::uint8_t*>(file)[i];
+                        if (late != before[i] && at[i] == before[i]) at[i] = late;
+                    }
+                });
             }
         }
     }
     if (made != MAP_FAILED) munmap(made, host_page_);
     if (file != MAP_FAILED) munmap(file, host_page_);
     return from_file_[hp] == kNoFile;
+}
+
+void Memory::drop_lost(std::size_t hp) {
+    if (from_file_[hp] != kPrivateFile) return;
+    std::uint8_t* const at = base_ + hp * host_page_;
+    bool lost = false;
+    for (std::size_t i = 0; i < host_page_; i += kPageSize) lost |= bus_error([=] { (void)*static_cast<volatile std::uint8_t*>(at + i); }) != nullptr;
+    if (!lost) return;
+    // Zeros in the place of what is gone.
+    std::vector<std::uint8_t> kept(host_page_);
+    copy_pages(kept.data(), at, host_page_);
+    renew(hp, hp + 1, PROT_READ | PROT_WRITE);
+    std::memcpy(at, kept.data(), host_page_);
 }
 
 void Memory::renew(std::size_t first, std::size_t last, int prot) {
@@ -238,6 +321,7 @@ void Memory::release(gaddr start, gaddr end) {
         // Shared: clear only the guest pages of this host page that were released, opening it
         // first when the guest pages left in it are all PROT_NONE (closed).
         if (committed_[hp] == kHostClosed) set_host(hp, hp + 1, PROT_READ | PROT_WRITE, kHostOpen);
+        drop_lost(hp);
         std::uint64_t hp_start = std::uint64_t{hp} * host_page_;
         std::uint64_t a = std::max<std::uint64_t>(hp_start, start);
         std::uint64_t b = std::min<std::uint64_t>(hp_start + host_page_, end);
@@ -420,9 +504,9 @@ std::int64_t Memory::map_private(gaddr hint, std::uint32_t length, int prot, boo
     if (start % host_page_ == lead) {
         first = std::min(end, (start + host_page_ - 1) / host_page_ * host_page_);
         last = std::max(first, end / host_page_ * host_page_);
-        // Not past the page with the file's last byte, where the host may raise a signal. With pages of one size the guest
-        // gets that signal, as on a phone; with larger ones the runtime could too, as it clears or copies a part of one.
-        // Shared memory has no size to ask for here, and is mapped whole or not at all.
+        // Not past the page with the file's last byte, where the host raises a signal. With pages of one size the guest gets
+        // that signal, as on a phone (Thread::raise_data_abort); with larger ones such a page may hold other memory of the
+        // guest's as well, which has to stay. Shared memory has no size to ask for here, and is mapped whole or not at all.
         struct stat st {};
         if (host_page_ > kPageSize && fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
             const auto size = static_cast<std::uint64_t>(st.st_size);
@@ -704,7 +788,7 @@ std::int64_t Memory::remap(gaddr old_addr, std::uint32_t old_len, std::uint32_t 
     commit(d, static_cast<gaddr>(d + nlen));
     // A PROT_NONE source may be closed on the host: open it for the copy (it is unmapped next).
     commit(old_addr, static_cast<gaddr>(old_end));
-    std::memcpy(base_ + d, base_ + old_addr, olen);
+    copy_pages(base_ + d, base_ + old_addr, olen);
     set_access(d, static_cast<gaddr>(d + nlen), v.prot != 0);
     sync_host_access(d, static_cast<gaddr>(d + nlen));
     unmap(old_addr, static_cast<std::uint32_t>(olen));
@@ -759,6 +843,7 @@ int Memory::discard(gaddr addr, std::uint32_t length) {
                 if (a >= b) continue;
                 std::size_t hp = a / host_page_;
                 if (committed_[hp] == kHostClosed) set_host(hp, hp + 1, PROT_READ | PROT_WRITE, kHostOpen);
+                drop_lost(hp);
                 std::memset(base_ + a, 0, b - a);
             }
         }

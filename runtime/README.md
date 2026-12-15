@@ -31,8 +31,8 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   host's layout and run by the host kernel, or answered by the runtime where they concern the guest alone (its memory,
   its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The
   runtime delivers guest signals itself, interrupts blocked calls and restarts them as Linux does. An access to memory
-  that is not there raises SIGSEGV in the guest, with the instruction and the registers as they were, so an app's own
-  handler works. `/proc` and the system properties are shown as a 32-bit Android would show them.
+  that is not there raises SIGSEGV in the guest, and one to a page of a file that was cut short since it was mapped
+  SIGBUS, with the instruction and the registers as they were, so an app's own handler works. `/proc` and the system properties are shown as a 32-bit Android would show them.
 - **Threads.** Each Java or system thread that calls guest code becomes a guest thread the first time and stays one
   until it ends (`src/guest.cpp`).
 - **Native activities** (`src/native_activity.cpp`): an app whose activity is Android's NativeActivity has the proxy
@@ -157,6 +157,9 @@ names the first thread whose id is larger.
 - **Files mapped shared on 16 KB pages.** A file mapped with `MAP_FIXED` at an address that is not as far into a 16 KB
   page as its place is into the file, or whose first or last 16 KB page holds other mappings, is mapped private: what
   is written to it does not reach the file, and what is written to the file later may not show in it.
+- **The end of a file on 16 KB pages.** Past the end of a file, reading a private mapping of it gives zeros where a
+  phone of 4 KB pages raises SIGBUS. A file that is cut short later raises it there too. In a 16 KB page of which the
+  app has unmapped or replaced a part, that cut takes all of the page, and a part that goes after it leaves zeros.
 - **Libraries on 16 KB pages.** A 32-bit library's segments are the file's own pages as far as whole 16 KB pages fit in
   them and their addresses allow. What is left, up to 16 KB at each end of a segment, is a copy in memory, and so is a
   segment whose address is not as far into a 16 KB page as its place is into the file; the library is put where that is

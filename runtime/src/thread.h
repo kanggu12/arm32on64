@@ -181,7 +181,7 @@ public:
     std::uint64_t GetTicksRemaining() override { return UINT64_MAX / 2; }
 
     // Ends the whole process because of a fault the guest does not handle.
-    [[noreturn]] void fatal(const char* what, std::uint32_t addr);
+    [[noreturn]] void fatal(const char* what, std::uint32_t addr, int sig = 11 /* SIGSEGV */);
 
 private:
     // As a new thread, with the code that is translated already.
@@ -191,12 +191,19 @@ private:
     // A load or store of `size` bytes the guest may not make, told by a Dynarmic callback: the JIT stops at its
     // instruction, as if it had not begun, and raise_data_abort() goes on from there.
     void data_abort(const char* kind, std::uint32_t vaddr, std::uint32_t size, bool store);
-    // Its SIGSEGV, or the process's end.
+    // Runs `access`, a load or store of `size` bytes in pages that are there: a data abort as well when they are a file's and
+    // gone with its end.
+    template <class F>
+    void reach(const char* kind, std::uint32_t vaddr, std::uint32_t size, bool store, F access);
+    // The instruction at vaddr, as MemoryReadCode gives it, from a page that is there. False when it is gone.
+    bool read_code(gaddr vaddr, std::uint32_t& word) const;
+    // Its SIGSEGV or SIGBUS, or the process's end.
     void raise_data_abort();
     struct DataAbort {
         const char* kind;
         gaddr address;
         bool store;
+        bool gone;  // a page of a file that was cut short
     };
     std::optional<DataAbort> data_abort_;
     // The helper's body: runs the handlers of the ready signals on the detached thread's state.

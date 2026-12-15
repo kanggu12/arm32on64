@@ -1,12 +1,15 @@
 // Loads and stores that the program may not make: each is a SIGSEGV that tells the address and the instruction, to a
 // handler that may jump out, go on behind the instruction, or put things right and have it run again, with every
-// register and flag as the instruction found them. Prints one line per check.
+// register and flag as the instruction found them. The same with SIGBUS for the pages of a file that was cut short since
+// it was mapped. Prints one line per check.
 #define _GNU_SOURCE
+#include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <ucontext.h>
@@ -26,18 +29,20 @@ static const uintptr_t kPage = 16384;
 static char *pages, *page;
 
 // What the last signal told, and how many there were.
-static volatile int count, code;
+static volatile int count, code, signal_number;
 static void* volatile address;
 static volatile uint32_t pc, context_address, context_error;
 // The registers r0 to r3 at it.
 static volatile uint32_t held[4];
 // Put back when the handler jumps out.
 static sigjmp_buf out;
-// What the handler does: jump out, open the page, or go on behind the (4 byte) instruction with a value in r0.
-static enum { kJump, kOpen, kSkip } volatile answer;
+// What the handler does: jump out, open the page, put memory in its place, or go on behind the (4 byte) instruction with
+// a value in r0.
+static enum { kJump, kOpen, kReplace, kSkip } volatile answer;
 
 static void note(siginfo_t* info, ucontext_t* uc) {
     count++;
+    signal_number = info->si_signo;
     code = info->si_code;
     address = info->si_addr;
     pc = uc->uc_mcontext.arm_pc;
@@ -53,7 +58,9 @@ static void handler(int sig, siginfo_t* info, void* context) {
     ucontext_t* uc = context;
     note(info, uc);
     if (answer == kJump) siglongjmp(out, 1);
-    if (answer == kOpen) mprotect((void*)((uintptr_t)info->si_addr & ~(kPage - 1)), kPage, PROT_READ | PROT_WRITE);
+    void* at = (void*)((uintptr_t)info->si_addr & ~(kPage - 1));
+    if (answer == kOpen) mprotect(at, kPage, PROT_READ | PROT_WRITE);
+    else if (answer == kReplace) mmap(at, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
     else uc->uc_mcontext.arm_r0 = 1234, uc->uc_mcontext.arm_pc += 4;
 }
 
@@ -333,6 +340,89 @@ static void overflow(void) {
     CHECK("a stack that runs over reaches a handler on its own stack", count == -1 && code == SEGV_ACCERR);
 }
 
+// The last signal was the one for a page that the file no longer has, at p.
+static int bus_at(const volatile void* p) { return signal_number == SIGBUS && code == BUS_ADRERR && address == p; }
+
+// A file that is cut short after it was mapped: its pages are still mapped, and nothing is behind them.
+static void cut_short(int flags, const char* kind) {
+    char name[] = "faults-XXXXXX", text[64];
+    const int fd = mkstemp(name);
+    unlink(name);
+    // Two functions, in the first and the last page: they return at once ("bx lr").
+    static const uint32_t bx_lr = 0xe12fff1e;
+    ftruncate(fd, (off_t)(5 * kPage));
+    pwrite(fd, &bx_lr, 4, 0);
+    pwrite(fd, &bx_lr, 4, (off_t)(4 * kPage));
+    char* file = mmap(NULL, 5 * kPage, PROT_READ | PROT_WRITE | PROT_EXEC, flags, fd, 0);
+    if (file == MAP_FAILED) {
+        CHECK(kind, 0);
+        return;
+    }
+    count = 0;
+    read_from((int*)(file + kPage));
+    ((void (*)(void))file)();
+    const int none = count;
+    ftruncate(fd, 0);
+
+    answer = kJump;
+    int* gone = (int*)(file + kPage + 8);
+    int right = 0;
+    // More than once: the code that faulted is translated anew.
+    for (int i = 0; i < 4; i++) {
+        signal_number = 0;
+        if (!sigsetjmp(out, 1)) read_from(gone);
+        right += bus_at(gone) && !(context_error & 0x800);
+    }
+    CHECK("a read of it is a SIGBUS at the address", none == 0 && count == 4 && right == 4);
+    count = 0;
+    if (!sigsetjmp(out, 1)) *(volatile int*)gone = 1;
+    CHECK("so is a store, which the context tells", count == 1 && bus_at(gone) && (context_error & 0x800));
+    count = right = 0;
+    for (int i = 0; i < 2; i++) {
+        if (!sigsetjmp(out, 1)) __atomic_fetch_add(gone, 1, __ATOMIC_SEQ_CST);
+        right += bus_at(gone);
+    }
+    CHECK("and an atomic operation", count == 2 && right == 2);
+    // Across the start of the first page that is gone, as the C library reads it.
+    mmap(file, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    count = 0;
+    void* (*volatile copy)(void*, const void*, size_t) = memcpy;  // the compiler would leave out one whose result nobody reads
+    if (!sigsetjmp(out, 1)) copy(text, file + kPage - 32, sizeof text);
+    CHECK("a copy that runs into it tells where", count == 1 && bus_at(file + kPage));
+    count = 0;
+    if (!sigsetjmp(out, 1)) read_from((int*)(file + kPage - 2));
+    CHECK("and a read across its start", count == 1 && bus_at(file + kPage));
+    count = 0;
+    if (!sigsetjmp(out, 1)) ((void (*)(void))(file + 4 * kPage))();
+    CHECK("code that is gone is a SIGBUS too", count == 1 && bus_at(file + 4 * kPage));
+
+    count = 0;
+    int ends[2];
+    pipe(ends);
+    errno = 0;
+    CHECK("a system call answers EFAULT", write(ends[1], gone, 4) == -1 && errno == EFAULT && count == 0);
+    close(ends[0]);
+    close(ends[1]);
+
+    uint32_t where = 0;
+    answer = kSkip;
+    CHECK("a handler can go on behind the instruction", skipped(gone, &where) == 1241 && count == 1 && pc == where);
+    // The system's smallest pages: with larger ones of the host's, the rest of such a page is the runtime's to keep.
+    count = 0;
+    CHECK("a part of it can be unmapped", munmap(file + 2 * kPage + 4096, 4096) == 0 && count == 0);
+    char* moved = mremap(file + 3 * kPage, 4096, 2 * 4096, MREMAP_MAYMOVE);
+    CHECK("and another moved to where it can grow", moved != MAP_FAILED && count == 0);
+    munmap(moved, 2 * 4096);
+    answer = kReplace;
+    CHECK("a handler can put memory there, and the read runs again", read_from(gone) == 0 && count == 1);
+    *gone = 5;
+    // And the file can grow again.
+    ftruncate(fd, (off_t)(5 * kPage));
+    CHECK("pages the file has again are read without a signal", read_from((int*)(file + 3 * kPage + 8192)) == 0 && count == 1 && *gone == 5);
+    munmap(file, 5 * kPage);
+    close(fd);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     pages = mmap(NULL, 3 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -347,6 +437,11 @@ int main(void) {
     put_right();
     atomics();
     overflow();
+    sigaction(SIGBUS, &act, NULL);
+    printf("     a file mapped private and cut short:\n");
+    cut_short(MAP_PRIVATE, "a file mapped private");
+    printf("     a file mapped shared and cut short:\n");
+    cut_short(MAP_SHARED, "a file mapped shared");
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;
 }

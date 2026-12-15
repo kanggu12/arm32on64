@@ -44,6 +44,16 @@ enum : int { kProtRead = 1, kProtWrite = 2, kProtExec = 4 };
 // buffers, so a guest buffer down there would reach the host as a raw low address.
 constexpr gaddr kLowestGuestPointer = 0x08000000;
 
+// Runs `access`, a few loads and stores of guest memory that may be a file's. Null when all went well. When a page of it is
+// gone, as the file was cut short since it was mapped, the host address that found it so: the access stopped there.
+const void* bus_error(void (*access)(void*), void* data);
+template <class F>
+const void* bus_error(F access) {
+    return bus_error([](void* f) { (*static_cast<F*>(f))(); }, &access);
+}
+// Takes the host's signal for that, SIGBUS, once: before the JIT, which takes it as well, for the code it translated.
+void take_bus_errors();
+
 // One guest mapping, as /proc/self/maps would list it.
 struct Vma {
     gaddr end = 0;            // one past the last byte
@@ -106,6 +116,10 @@ public:
 
     // True when every page of [addr, addr + length) is mapped readable.
     bool readable(gaddr addr, std::uint32_t length) const;
+    // True when an access of `length` bytes, no more than a page, touches pages of a file: those can be gone (bus_error).
+    bool from_file(gaddr addr, std::uint32_t length) const {
+        return from_file_[addr / host_page_] != kNoFile || from_file_[(addr + length - 1) / host_page_] != kNoFile;
+    }
     // True when every page of [addr, addr + length) belongs to some mapping, inaccessible ones
     // (PROT_NONE) included, as mincore and madvise see it.
     bool mapped(gaddr addr, std::uint32_t length) const;
@@ -172,6 +186,9 @@ private:
                             const std::string& name, std::uint64_t offset, std::uint64_t lead);
     // Makes a host page of a file an ordinary one with the same contents; false when the host has no memory for it.
     bool detach(std::size_t hp);
+    // Makes a host page of a private file mapping memory when a part of it is gone with the file's end, and leaves it as it
+    // is otherwise: for a page the runtime is about to clear a part of.
+    void drop_lost(std::size_t hp);
     // Where a range that ends with a file mapping's last byte asked for really ends: after its padding.
     std::uint64_t with_padding(std::uint64_t end) const;
     // Where a range that starts with a shared file mapping's first page really starts: with the bytes of its first host page

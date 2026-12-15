@@ -7,6 +7,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -178,6 +179,44 @@ JNIEXPORT jint JNICALL Java_Arm32JniTest_over__I(JNIEnv* e, jclass c, jint v) {
 JNIEXPORT jint JNICALL Java_Arm32JniTest_over__Ljava_lang_String_2(JNIEnv* e, jclass c, jstring s) {
     (void)c;
     return (*e)->GetStringUTFLength(e, s);
+}
+
+static sigjmp_buf out_of_cut;
+static volatile int bus_code;
+static void on_bus(int sig, siginfo_t* info, void* context) {
+    (void)sig, (void)context;
+    bus_code = info->si_code;
+    siglongjmp(out_of_cut, 1);
+}
+// Reads a page of a file in `folder` that has been cut short since it was mapped, three times, with a handler for SIGBUS in
+// place: the VM has signal handlers of its own in the process. How many of the reads reached it.
+JNIEXPORT jint JNICALL Java_Arm32JniTest_readCutFile(JNIEnv* e, jclass c, jstring folder) {
+    (void)c;
+    char name[256];
+    const char* text = (*e)->GetStringUTFChars(e, folder, NULL);
+    snprintf(name, sizeof name, "%s/cut", text);
+    (*e)->ReleaseStringUTFChars(e, folder, text);
+    const int fd = open(name, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    unlink(name);
+    ftruncate(fd, 65536);
+    volatile char* file = mmap(NULL, 65536, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (file == MAP_FAILED) return -1;
+    ftruncate(fd, 0);
+    struct sigaction sa, before;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_bus;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGBUS, &sa, &before);
+    volatile int reached = 0;
+    for (volatile int i = 0; i < 3; i++) {
+        bus_code = 0;
+        if (!sigsetjmp(out_of_cut, 1)) (void)file[32768];
+        reached += bus_code == BUS_ADRERR;
+    }
+    sigaction(SIGBUS, &before, NULL);
+    munmap((void*)file, 65536);
+    close(fd);
+    return reached;
 }
 
 // Calls f of a plugin's class: of class A it takes an int, of B a long, a double and a string. Its ID comes from its name,

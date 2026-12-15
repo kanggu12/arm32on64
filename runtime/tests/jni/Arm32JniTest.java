@@ -113,6 +113,7 @@ public class Arm32JniTest {
     static native int[] extractNativeChunkInfo20(long address);
     static native int over(int v);
     static native int over(String s);
+    static native int readCutFile(String folder);
     static native int[] plugged(Class<?> c, java.lang.reflect.Method m, boolean a);
 
     // Called from the 32-bit library.
@@ -447,6 +448,7 @@ public class Arm32JniTest {
         check("native methods found by name beside one with a class this Android lacks",
               Arm32JniTestNewer._plain(40) == 43 && Arm32JniTestNewer._over(21) == 63 && Arm32JniTestNewer._over(new int[5]) == 5);
         check("a nine-patch table read by its 64-bit address, as Qt does", Arrays.equals(ninePatch(), new int[] {2, 2, 1, 10, 20, 30, 40, -2}));
+        check("a page that a file no longer has raises the app's own SIGBUS handler", readCutFile(args[0]) == 3);
         int wrongPlugins = plugins(args[0] + "/test.dex", false);
         check("methods of classes loaded after others have gone (" + wrongPlugins + " wrong)", wrongPlugins == 0);
         wrongPlugins = plugins(args[0] + "/test.dex", true);

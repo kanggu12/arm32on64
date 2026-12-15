@@ -216,6 +216,7 @@ Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id),
     // Translated code per thread; most threads run little code.
     config.code_cache_size = proc.code_cache;
     jit_ = std::make_unique<Dynarmic::A32::Jit>(config);
+    take_bus_errors();
     // Not listed in proc.threads yet: publish() does that once the caller has set the state.
 }
 
@@ -808,27 +809,48 @@ void Thread::data_abort(const char* kind, std::uint32_t vaddr, std::uint32_t siz
     // The first byte of it that may not be reached, as the processor tells it.
     std::uint32_t reached = 0;
     while (reached + 1 < size && proc.mem.readable(vaddr + reached, 1)) ++reached;
-    data_abort_ = DataAbort{kind, vaddr + reached, store};
+    data_abort_ = DataAbort{kind, vaddr + reached, store, false};
     jit_->HaltExecution(Dynarmic::HaltReason::MemoryAbort);
+}
+
+template <class F>
+void Thread::reach(const char* kind, std::uint32_t vaddr, std::uint32_t size, bool store, F access) {
+    if (!proc.mem.from_file(vaddr, size)) return access();
+    const void* at = bus_error(access);
+    if (!at) return;
+    // The signal tells the byte, in the host's addresses.
+    const auto reached = static_cast<std::uint32_t>(static_cast<const std::uint8_t*>(at) - proc.mem.host(vaddr));
+    data_abort_ = DataAbort{kind, vaddr + reached, store, true};
+    jit_->HaltExecution(Dynarmic::HaltReason::MemoryAbort);
+}
+
+bool Thread::read_code(gaddr vaddr, std::uint32_t& word) const {
+    const std::uint8_t* at = proc.mem.host(vaddr);
+    return !bus_error([&word, at] { std::memcpy(&word, at, sizeof word); });
 }
 
 void Thread::raise_data_abort() {
     const DataAbort abort = *data_abort_;
     data_abort_.reset();
+    if (abort.gone) {
+        // BUS_ADRERR, with the fault status of a page that is not there.
+        if (raise_exception(SIGBUS, {2, {abort.address, 0, 0}, 0x7u | (abort.store ? 0x800u : 0u)}, jit_->Regs()[15])) return;
+        fatal((std::string(abort.kind) + " past the end of its file").c_str(), abort.address, SIGBUS);
+    }
     // SEGV_ACCERR for a page that is there, SEGV_MAPERR for none; the fault status of either on a page table's last level.
     const bool there = proc.mem.mapped(abort.address, 1);
     const SigInfo info{there ? 2 : 1, {abort.address, 0, 0}, (there ? 0xfu : 0x7u) | (abort.store ? 0x800u : 0u)};
     if (!raise_exception(SIGSEGV, info, jit_->Regs()[15])) fatal(abort.kind, abort.address);
 }
 
-void Thread::fatal(const char* what, std::uint32_t addr) {
+void Thread::fatal(const char* what, std::uint32_t addr, int sig) {
     auto& r = jit_->Regs();
     // Where pc and lr are when they are in code: the library and the offset readelf and objdump use.
     const std::string pc_at = proc.mem.code_location(r[15]), lr_at = proc.mem.code_location(r[14]);
     log("arm32: thread %d: %s at 0x%08x (pc 0x%08x%s%s lr 0x%08x%s%s sp 0x%08x)", tid, what, addr, r[15], pc_at.empty() ? "" : " ",
         pc_at.c_str(), r[14], lr_at.empty() ? "" : " ", lr_at.c_str(), r[13]);
-    // The process ends as by a SIGSEGV that nothing handles.
-    proc.exit_code = 128 + 11;
+    // The process ends as by a signal that nothing handles.
+    proc.exit_code = 128 + sig;
     proc.exiting = true;
     exit_now(proc.exit_code);
 }
@@ -841,14 +863,14 @@ void Thread::fatal(const char* what, std::uint32_t addr) {
             data_abort("read" #bits " fault", vaddr, (bits) / 8, false);                 \
             return 0;                                                                    \
         }                                                                                \
-        std::uint##bits##_t v;                                                           \
-        std::memcpy(&v, proc.mem.host(vaddr), sizeof v);                                 \
+        std::uint##bits##_t v = 0;                                                       \
+        reach("read" #bits, vaddr, (bits) / 8, false, [&] { std::memcpy(&v, proc.mem.host(vaddr), sizeof v); }); \
         return v;                                                                        \
     }
 #define ARM32_WRITE(bits)                                                                         \
     void Thread::MemoryWrite##bits(std::uint32_t vaddr, std::uint##bits##_t value) {              \
         if (!proc.mem.readable(vaddr, (bits) / 8)) return data_abort("write" #bits " fault", vaddr, (bits) / 8, true); \
-        std::memcpy(proc.mem.host(vaddr), &value, sizeof value);                                  \
+        reach("write" #bits, vaddr, (bits) / 8, true, [&] { std::memcpy(proc.mem.host(vaddr), &value, sizeof value); }); \
     }                                                                                             \
     bool Thread::MemoryWriteExclusive##bits(std::uint32_t vaddr, std::uint##bits##_t value,       \
                                             std::uint##bits##_t expected) {                       \
@@ -858,7 +880,11 @@ void Thread::fatal(const char* what, std::uint32_t addr) {
         }                                                                                         \
         ++n_exclusive;                                                                            \
         auto* p = reinterpret_cast<std::uint##bits##_t*>(proc.mem.host(vaddr));                   \
-        return __atomic_compare_exchange_n(p, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); \
+        bool done = false;                                                                        \
+        reach("exclusive write", vaddr, (bits) / 8, true, [&] {                                   \
+            done = __atomic_compare_exchange_n(p, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); \
+        });                                                                                       \
+        return done;                                                                              \
     }
 ARM32_READ(8)
 ARM32_READ(16)
@@ -873,6 +899,8 @@ ARM32_WRITE(64)
 
 bool Thread::IsReadOnlyMemory(std::uint32_t vaddr) {
     if (!proc.mem.constant_code(vaddr, 8)) return false;
+    // Not what is gone: the instruction finds that out when it runs.
+    if (std::uint32_t word; !read_code(vaddr, word) || !read_code(vaddr + 4, word)) return false;
     // The value becomes part of translated code: remember its page (and the next, for a read that
     // crosses a page end).
     mark_page(g_folded, vaddr);
@@ -886,7 +914,7 @@ std::optional<std::uint32_t> Thread::MemoryReadCode(std::uint32_t vaddr) {
     // Only read while translating: this page's code is in a code cache from now on.
     mark_translated(vaddr);
     std::uint32_t v;
-    std::memcpy(&v, proc.mem.host(vaddr), sizeof v);
+    if (!read_code(vaddr, v)) return std::nullopt;
     return v;
 }
 
@@ -971,10 +999,20 @@ void Thread::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception exceptio
     switch (exception) {
     // The hints (YIELD, WFE, SEV, PLD and the like) do not come here: their translation is nothing at all, which the
     // architecture allows (Dynarmic's hook_hint_instructions is off).
-    case E::NoExecuteFault:
+    case E::NoExecuteFault: {
+        // Into a page that is gone with its file's end: BUS_ADRERR. The words are those the translation read.
+        const auto gone = [this](gaddr at) {
+            std::uint32_t word;
+            return proc.mem.readable(at, 4) && !read_code(at, word);
+        };
+        if (gone(pc & ~3u) || gone((pc + 2) & ~3u)) {
+            if (raise_exception(SIGBUS, {2, {pc, 0, 0}}, pc)) break;
+            fatal("instruction fetch past the end of its file", pc, SIGBUS);
+        }
         // A jump to nowhere: SEGV_MAPERR for a handler, if the program has one.
         if (raise_exception(SIGSEGV, {1, {pc, 0, 0}}, pc)) break;
         fatal("instruction fetch fault", pc);
+    }
     case E::Breakpoint:
         // TRAP_BRKPT.
         if (raise_exception(SIGTRAP, {1, {pc, 0, 0}}, pc)) break;
