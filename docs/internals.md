@@ -67,8 +67,10 @@ expansion files by `adb push` where an app has none. An expansion file inside a 
 gigabytes are not copied on the computer first. It is written beside the file the app has, under a name ending in
 `.part`, and a call (`content call`) with its size and SHA-256 has the provider put it in that file's place; the provider
 refuses while bytes are missing, and keeps the hash. Before a copy the provider is asked for the size and hash of the
-file it has, and one with the same contents is not copied again. An app packed by 0.1 has no such calls, and takes the
-file under its final name. Settings go through the provider too, into the app's private data.
+file it has and for the free room. One with the same contents is not copied again, and where there is no room for a new
+file beside the old one, the old one is removed first (`content delete`). An app packed by 0.1 has no such calls: the
+room comes from the shell's `df`, and the app takes the file under its final name. The same question before the app is
+installed stops an install whose files would not fit. Settings go through the provider too, into the app's private data.
 
 adb starts its server when the connection to it is refused. WSL with mirrored networking refuses nothing and lets adb
 wait for two minutes, so on Linux `EnsureServer` starts the server itself when the port stays silent for a second.

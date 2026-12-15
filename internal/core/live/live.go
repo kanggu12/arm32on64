@@ -289,6 +289,9 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	// No total: adb does not say how far an install is.
 	step(progress, "Installing", 0, 0)
+	if err := roomForOBBs(ctx, c, serial, pkg, in.OBBs); err != nil {
+		return failed, err
+	}
 	// One install-multiple for a bundle: Android takes its parts together or not at all.
 	if err := installTelling(ctx, c, serial, res.APKs, progress); err != nil {
 		return failed, otherKey(ctx, c, serial, pkg, err)
@@ -351,6 +354,9 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 		return core.InstallResult{}, err
 	}
 	step(progress, "Installing", 0, 0)
+	if err := roomForOBBs(ctx, c, serial, info.Package, in.OBBs); err != nil {
+		return core.InstallResult{}, err
+	}
 	if err := installTelling(ctx, c, serial, apks, progress); err != nil {
 		return core.InstallResult{}, err
 	}

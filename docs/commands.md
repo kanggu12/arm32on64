@@ -52,8 +52,9 @@ that comes as several APKs goes in as one bundle, and a zip of them named `.apks
 included. An app installed before from the same key is updated and keeps its data. Nothing stays on the computer unless
 `-o` names a file: the app is packed in the temporary folder, and expansion files go from the bundle straight to the
 device. Each takes the place of the one that is there when all of it has arrived, so an `install` that is stopped
-leaves the app with the files it had. One that the phone has from an earlier install, with the same contents, is not
-copied again.
+leaves the app with the files it had. A phone with room for the new one alone has the old one removed first; one without
+that much room is left as it is, and `install` says how many MB are missing. One that the phone has from an earlier
+install, with the same contents, is not copied again.
 
 | Flag | What it does |
 |:---|:---|

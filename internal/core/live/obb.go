@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,7 +25,8 @@ import (
 
 // An app's expansion files go to Android/obb/<package>/ in the shared storage. Android 11 and later keep that folder from the shell, so
 // each goes through the app's bootstrap provider, beside the file that is there, and takes its place once it is whole: a
-// copy that is stopped leaves the app's data as it was. Older Android takes a plain copy as well.
+// copy that is stopped leaves the app's data as it was. Older Android takes a plain copy as well. Where the device has
+// no room for both, the file that is there is removed first; where it has none even then, nothing is touched.
 
 // obbPart is what follows an expansion file's name on the device while its bytes go there, as in the provider.
 const obbPart = ".part"
@@ -32,15 +34,21 @@ const obbPart = ".part"
 // obbThere is what an installed app says of an expansion file before it is copied.
 type obbThere struct {
 	parts  bool   // the app takes a copy beside its file; one packed by 0.1 writes over that file
-	size   int64  // the size and
-	sha256 string // the hash of the file it has, "" when it does not know the hash
+	size   int64  // the size of the file that is there, 0 without one, -1 when nobody may look
+	sha256 string // its hash, "" when the app does not know it
+	room   int64  // the bytes the device has room for, -1 when that is not known
+	first  bool   // the file that is there is removed before the new one is copied
 	err    error  // why the app takes no copy, nil when it does
 }
 
-// The two facts in what the content tool prints for a call: "Result: Bundle[{size=3, sha256=..., parts=true}]".
+// like reports whether the app may have that very file already: one of its size, with a hash to compare.
+func (t obbThere) like(o apk.OBB) bool { return t.sha256 != "" && t.size == o.Size }
+
+// The facts in what the content tool prints for a call: "Result: Bundle[{size=3, sha256=..., room=9, parts=true}]".
 var (
 	bundleSize = regexp.MustCompile(`\bsize=([0-9]+)`)
 	bundleHash = regexp.MustCompile(`\bsha256=([0-9a-f]{64})\b`)
+	bundleRoom = regexp.MustCompile(`\broom=([0-9]+)`)
 )
 
 // obbCall calls the app's provider about an expansion file. The name goes as in a URI, which is plain ASCII, whatever
@@ -50,8 +58,13 @@ func obbCall(ctx context.Context, c *adb.Client, serial, pkg, method, name, extr
 		" --arg "+adb.Quote(url.PathEscape(name))+extras)
 }
 
-// askOBB asks the app what it has under an expansion file's name. The error is for a device that went away and for a
-// stop by the person; an app that takes no copy has it in obbThere.
+// obbFile is the content tool's address of an expansion file of the app, quoted for the device's shell.
+func obbFile(pkg, name string) string {
+	return adb.Quote("content://" + pkg + bootstrap.AuthoritySuffix + "/obb/" + url.PathEscape(name))
+}
+
+// askOBB asks the app what it has under an expansion file's name, and the shell for what the app does not say. The
+// error is for a device that went away and for a stop by the person; an app that takes no copy has it in obbThere.
 func askOBB(ctx context.Context, c *adb.Client, serial, pkg, name string) (obbThere, error) {
 	out, err := obbCall(ctx, c, serial, pkg, "obb", name, "")
 	if ctx.Err() != nil {
@@ -61,24 +74,116 @@ func askOBB(ctx context.Context, c *adb.Client, serial, pkg, name string) (obbTh
 		return obbThere{}, lostCopying(name)
 	}
 	if err != nil {
-		return obbThere{err: err}, nil
+		there := lookOBB(ctx, c, serial, pkg, name)
+		there.err = err
+		return there, ctx.Err()
 	}
 	// An app packed by 0.1 knows no such call, and takes the store's names alone.
 	if !strings.Contains(out, "Result: Bundle") {
-		if !apk.StoreOBB(name, pkg) {
-			return obbThere{err: fmt.Errorf("it was packed by an arm32on64 that only copies files named main.<version>.%s.obb; "+
-				"pack the original app again", pkg)}, nil
+		there := lookOBB(ctx, c, serial, pkg, name)
+		// It lists its files, which Android 11 and later keep from the shell.
+		if files, err := providerFiles(ctx, c, serial, "content://"+pkg+bootstrap.AuthoritySuffix+"/obb"); err == nil {
+			there.size = files[name]
 		}
-		return obbThere{}, nil
+		if !apk.StoreOBB(name, pkg) {
+			there.err = fmt.Errorf("it was packed by an arm32on64 that only copies files named main.<version>.%s.obb; "+
+				"pack the original app again", pkg)
+		}
+		return there, ctx.Err()
 	}
-	there := obbThere{parts: true}
-	// Both or nothing: a size alone says nothing about what is in the file.
-	size, hash := bundleSize.FindStringSubmatch(out), bundleHash.FindStringSubmatch(out)
-	if size != nil && hash != nil {
+	there := obbThere{parts: true, room: -1}
+	if size := bundleSize.FindStringSubmatch(out); size != nil {
 		there.size, _ = strconv.ParseInt(size[1], 10, 64)
+	}
+	if hash := bundleHash.FindStringSubmatch(out); hash != nil {
 		there.sha256 = hash[1]
 	}
+	if room := bundleRoom.FindStringSubmatch(out); room != nil {
+		there.room, _ = strconv.ParseInt(room[1], 10, 64)
+	}
 	return there, nil
+}
+
+// lookOBB asks the device's shell for the size of an expansion file and the room there is. A copy that was cut off goes
+// first, which nothing would finish.
+func lookOBB(ctx context.Context, c *adb.Client, serial, pkg, name string) obbThere {
+	storage := c.Storage(ctx, serial)
+	file := storage + "/Android/obb/" + pkg + "/" + name
+	// One line for the file, its size or why there is none, then df's two.
+	out, _ := c.Shell(ctx, serial, "rm -f "+adb.Quote(file+obbPart)+"; stat -c %s "+adb.Quote(file)+" 2>&1; df -k "+storage)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	there := obbThere{size: -1, room: -1}
+	if n, err := strconv.ParseInt(strings.TrimSpace(lines[0]), 10, 64); err == nil {
+		there.size = n
+	} else if strings.Contains(lines[0], "No such file") {
+		there.size = 0
+	}
+	// "/dev/fuse 6082144 639048 5300884 11% /storage/emulated": what is free is the third from the end.
+	if df := strings.Fields(lines[len(lines)-1]); len(df) >= 6 {
+		if kb, err := strconv.ParseInt(df[len(df)-3], 10, 64); err == nil {
+			there.room = kb << 10
+		}
+	}
+	return there
+}
+
+// askOBBs asks about all of an app's expansion files.
+func askOBBs(ctx context.Context, c *adb.Client, serial, pkg string, obbs []apk.OBB) ([]obbThere, error) {
+	there := make([]obbThere, len(obbs))
+	for i, o := range obbs {
+		var err error
+		if there[i], err = askOBB(ctx, c, serial, pkg, o.Name); err != nil {
+			return nil, err
+		}
+	}
+	return there, nil
+}
+
+// fitOBBs finds how the files left to copy fit on the device, one after another: each beside the one it replaces, or
+// once that one is removed. The error says how much room is missing when there is none either way. Where nobody can
+// tell, each is copied beside the one that is there.
+func fitOBBs(obbs []apk.OBB, there []obbThere, left []int) error {
+	// The last one asked: the copies that were cut off are gone by then.
+	free, lack := there[len(there)-1].room, int64(0)
+	if free < 0 || slices.ContainsFunc(there, func(t obbThere) bool { return t.size < 0 }) {
+		return nil
+	}
+	for _, i := range left {
+		// A little more than its bytes, for what the file system notes down about them.
+		need := obbs[i].Size + obbs[i].Size>>8
+		there[i].first = free < need && there[i].size > 0
+		lack = max(lack, need-there[i].size-free)
+		free += there[i].size - need
+	}
+	if lack > 0 {
+		return fmt.Errorf("the device has no room for the app's expansion files: free %d MB more, then install again", (lack+1<<20-1)>>20)
+	}
+	return nil
+}
+
+// roomForOBBs stops an install before it changes anything on the device when there is no room for the app's expansion
+// files there. Where that cannot be told yet, the copy finds out.
+func roomForOBBs(ctx context.Context, c *adb.Client, serial, pkg string, obbs []apk.OBB) error {
+	if len(obbs) == 0 {
+		return nil
+	}
+	there, err := askOBBs(ctx, c, serial, pkg, obbs)
+	if err != nil {
+		// A device that went away is the install's to tell.
+		return ctx.Err()
+	}
+	var left []int
+	for i, o := range obbs {
+		if !there[i].like(o) {
+			left = append(left, i)
+		}
+	}
+	return fitOBBs(obbs, there, left)
+}
+
+// full reports whether a copy ended because the device has no room left, in the words of adb and of the provider.
+func full(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "No space left on device")
 }
 
 // pushOBBs copies the app's expansion files to its folder and returns the names of the ones copied, and of the ones the
@@ -89,14 +194,14 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 		return nil, nil, nil
 	}
 	// Asked of all of them first: what is there decides how much there is to do.
-	there := make([]obbThere, len(in.OBBs))
+	there, err := askOBBs(ctx, c, serial, pkg, in.OBBs)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The files that may be the same: the app has one of that name and size, and knows its hash.
 	var same int64
 	for i, o := range in.OBBs {
-		if there[i], err = askOBB(ctx, c, serial, pkg, o.Name); err != nil {
-			return nil, nil, err
-		}
-		if there[i].sha256 != "" && there[i].size == o.Size {
+		if there[i].like(o) {
 			same += o.Size
 		}
 	}
@@ -104,7 +209,7 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 	var left []int
 	var done int64
 	for i, o := range in.OBBs {
-		if there[i].sha256 == "" || there[i].size != o.Size {
+		if !there[i].like(o) {
 			left = append(left, i)
 			continue
 		}
@@ -123,6 +228,10 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 	if len(left) == 0 {
 		return nil, kept, nil
 	}
+	// The app itself took some of the room since it was asked for.
+	if err := fitOBBs(in.OBBs, there, left); err != nil {
+		return nil, kept, err
+	}
 	// Progress in bytes, not files: expansion files can be gigabytes each, and one of them
 	// is often most of the wait.
 	const name = "Copying expansion files"
@@ -135,7 +244,19 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 		o := in.OBBs[i]
 		// Each file's bytes as they go, on top of the files before it.
 		before := sent
-		if err := pushOBB(ctx, c, serial, pkg, work, o, there[i], func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
+		push := func() error {
+			return pushOBB(ctx, c, serial, pkg, work, o, there[i], func(n int64) { stepBytes(progress, name, before+n, total) })
+		}
+		err := push()
+		// Less room than it said, or nobody could tell: the file that is there makes some.
+		if full(err) && there[i].size > 0 && !there[i].first {
+			there[i].first = true
+			err = push()
+		}
+		if full(err) {
+			err = fmt.Errorf("copying %s: the device has no room left: free some, then install again", o.Name)
+		}
+		if err != nil {
 			return copied, kept, apk.Damaged(in.Path, err)
 		}
 		sent += o.Size
@@ -190,7 +311,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 	viaProvider := there.err
 	if viaProvider == nil {
 		var in *counter
-		in, viaProvider = writeOBB(ctx, c, serial, pkg, o, there.parts, sent)
+		in, viaProvider = writeOBB(ctx, c, serial, pkg, o, there, sent)
 		// Stopped by the person: no other way of copying is tried.
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -204,6 +325,10 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		}
 		if adb.Lost(viaProvider) {
 			return lostCopying(o.Name)
+		}
+		// Nor does another way make room.
+		if full(viaProvider) {
+			return viaProvider
 		}
 	}
 	// Android 10 and older: the shell may write the folder itself. Android 11 and later keep
@@ -232,9 +357,16 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 			return apk.TempRoom(err)
 		}
 	}
-	// Beside the file that is there, as the provider does it.
+	// Beside the file that is there, or once it is removed, as the provider does it.
 	remote := dir + "/" + o.Name
-	if err := c.Push(ctx, serial, local, remote+obbPart); err != nil {
+	var err error
+	if there.first {
+		_, err = c.Shell(ctx, serial, "rm -f "+adb.Quote(remote))
+	}
+	if err == nil {
+		err = c.Push(ctx, serial, local, remote+obbPart)
+	}
+	if err != nil {
 		// The folder made, the file refused: Android 11 and later.
 		if strings.Contains(err.Error(), "Permission denied") {
 			return refused()
@@ -249,7 +381,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 
 // writeOBB feeds an expansion file to the app's provider, beside the file that is there when the app takes parts, and
 // has it put in place. The counter says how far the file was read, and what stopped that.
-func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB, parts bool, sent func(int64)) (*counter, error) {
+func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB, there obbThere, sent func(int64)) (*counter, error) {
 	in := &counter{report: sent}
 	// Read straight from the bundle when it is in one: expansion files can be gigabytes,
 	// and a copy on this computer would need as much room again.
@@ -259,34 +391,39 @@ func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB,
 		return in, err
 	}
 	defer rc.Close()
+	// Only now that the new one can be read. An app packed by 0.1 empties its file as it writes over it.
+	if there.first && there.parts {
+		if _, err := c.Content(ctx, serial, "delete --uri "+obbFile(pkg, o.Name)); err != nil {
+			return in, err
+		}
+	}
 	// The hash is taken on the way: the app keeps it, and the next install compares.
 	h := sha256.New()
 	in.r = io.TeeReader(rc, h)
-	uri := "content://" + pkg + bootstrap.AuthoritySuffix + "/obb"
 	name := o.Name
-	if parts {
+	if there.parts {
 		name += obbPart
 	}
 	// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
-	out, err := c.ExecIn(ctx, serial, adb.ContentCommand("write --uri "+adb.Quote(uri+"/"+url.PathEscape(name))), in)
+	out, err := c.ExecIn(ctx, serial, adb.ContentCommand("write --uri "+obbFile(pkg, name)), in)
 	if err != nil {
 		return in, err
 	}
 	// exec-in reports no exit status, and may return before the device has written the last bytes: the copy counts when
 	// the app says that the file is whole, within a few seconds.
 	for try := 0; ; try++ {
-		if parts {
+		if there.parts {
 			// The app checks the size, puts the copy in its place and keeps the hash.
 			_, err = obbCall(ctx, c, serial, pkg, "obb-done", o.Name, fmt.Sprintf(" --extra size:l:%d --extra sha256:s:%x", o.Size, h.Sum(nil)))
 		} else {
 			// An app packed by 0.1 lists the file under its name, whole or not.
 			var files map[string]int64
-			if files, err = providerFiles(ctx, c, serial, uri); err == nil && files[o.Name] != o.Size {
+			if files, err = providerFiles(ctx, c, serial, "content://"+pkg+bootstrap.AuthoritySuffix+"/obb"); err == nil && files[o.Name] != o.Size {
 				err = fmt.Errorf("it did not list the file: %s", strings.TrimSpace(out))
 			}
 		}
-		// Neither a device that went away nor an app without a provider changes by waiting.
-		if err == nil || try == 20 || adb.Lost(err) || errors.Is(err, adb.ErrNoProvider) {
+		// Neither a device that went away or is full nor an app without a provider changes by waiting.
+		if err == nil || try == 20 || adb.Lost(err) || full(err) || errors.Is(err, adb.ErrNoProvider) {
 			return in, err
 		}
 		select {

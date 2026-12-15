@@ -67,6 +67,8 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"every phone before Android 7 runs 32-bit apps itself"**: the phone has Android 6 or older, which a packed app
   does not install on. Install the original app, or `arm32on64 install --as-is FILE`.
 - **"out of storage"**: the phone is full. A packed app needs room for itself and, while installing, for its copy.
+- **"has no room for the app's expansion files"**: free as many MB on the phone as it says, then install again. An app
+  that had such files keeps them until then.
 - **"no space is left in"** a folder: the computer's disk is full. `install` packs the app in the temporary folder, and
   `TMPDIR` (`TMP` on Windows) can name another. `pack` writes beside the input, or where `-o` says.
 - **"the connection to the device was lost"**: the cable came loose, or the phone left the network. Connect it and

@@ -10,12 +10,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
 )
 
 // TestOBBProgressInBytes reports an expansion file's copy by the bytes gone, about every
@@ -169,6 +171,152 @@ func TestOBBsTheDeviceHas(t *testing.T) {
 	}
 }
 
+// TestOBBWithLittleRoom asks for the room before anything is copied: a new file goes beside the old one where both fit,
+// the old one is removed first where only the new one does, and where that does not fit either nothing is touched.
+func TestOBBWithLittleRoom(t *testing.T) {
+	const mb = 1 << 20
+	zeros := strings.Repeat("\x00", 4*mb)
+	// What the app says of a file of 3 MB that came another way, whose hash it does not know, with so much room.
+	says := func(room int) string {
+		return fmt.Sprintf("Result: Bundle[{parts=true, size=%d, room=%d}]\n", 3*mb, room)
+	}
+	// What the shell says of one on Android 10 and older, df's kilobytes last.
+	shell := func(room int) string {
+		return fmt.Sprintf("%d\nFilesystem 1K-blocks Used Available Use%% Mounted on\n/data/media 6082144 639048 %d 11%% /storage/emulated\n", 3*mb, room>>10)
+	}
+	const none = "java.lang.IllegalStateException: Could not find provider: org.example.sample.arm32on64\n"
+	for _, c := range []struct {
+		name  string
+		files []string // of 4 MB each
+		app   string   // the app's answer for each, and
+		shell string   // the shell's
+		want  []string // the calls that change something, in their order
+		err   string
+	}{
+		{"both fit", []string{"a.obb"}, says(9 * mb), "", []string{`write .*/a\.obb\.part'`, "obb-done"}, ""},
+		{"one fits", []string{"a.obb"}, says(2 * mb), "", []string{`delete .*/obb/a\.obb'`, `write .*/a\.obb\.part'`, "obb-done"}, ""},
+		{"neither fits", []string{"a.obb"}, says(mb / 2), "", nil, "free 1 MB more, then install again"},
+		// Each takes 1 MB more than the one before it.
+		{"the second fits alone", []string{"a.obb", "b.obb"}, says(5 * mb), "", []string{`write .*/a\.obb\.part'`, "obb-done", `delete .*/obb/b\.obb'`, `write .*/b\.obb\.part'`, "obb-done"}, ""},
+		{"the second does not", []string{"a.obb", "b.obb"}, says(3 * mb / 2), "", nil, "free 1 MB more, then install again"},
+		// The folder is the shell's to write on Android 10 and older.
+		{"both fit, by the shell", []string{"a.obb"}, none, shell(9 * mb), []string{" push ", "shell mv"}, ""},
+		{"one fits, by the shell", []string{"a.obb"}, none, shell(2 * mb), []string{`shell rm -f '\S*/a\.obb'$`, " push ", "shell mv"}, ""},
+		{"neither fits, by the shell", []string{"a.obb"}, none, shell(mb / 2), nil, "free 1 MB more, then install again"},
+		// Android 11 and later keep the file from the shell: an app packed by 0.1 lists it.
+		{"neither fits, packed by 0.1", []string{"main.7.org.example.sample.obb"}, "Result: null\n",
+			strings.Replace(shell(mb/2), fmt.Sprint(3*mb), "stat: 'main.7.org.example.sample.obb': Permission denied", 1), nil, "free 1 MB more, then install again"},
+		// Nobody can tell: as if there were room.
+		{"not known", []string{"a.obb"}, none, "", []string{" push ", "shell mv"}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fake := adbtest.New(t,
+				adbtest.Rule{Match: `--method obb `, Out: c.app},
+				adbtest.Rule{Match: `stat -c .* df -k /sdcard$`, Out: c.shell},
+				adbtest.Rule{Match: `shell content query .*/obb$`, Out: fmt.Sprintf("Row: 0 name=main.7.org.example.sample.obb, size=%d\n", 3*mb)},
+				adbtest.Rule{Match: `shell content delete`},
+				adbtest.Rule{Match: `exec-in content write`},
+				adbtest.Rule{Match: `--method obb-done`, Out: "Result: Bundle[mParcelledData=null]\n"},
+				adbtest.Rule{Match: `shell (mkdir|rm|mv)| push `},
+			)
+			var files []string
+			for _, f := range c.files {
+				files = append(files, f, zeros)
+			}
+			copied, _, err := pushAll(t, obbInput(files...))
+			if c.err == "" && (err != nil || len(copied) != len(c.files)) || c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
+				t.Errorf("copied %v: %v", copied, err)
+			}
+			var did []string
+			for _, call := range fake.Calls() {
+				if regexp.MustCompile(`content (delete|write)|obb-done|shell (rm -f '\S+'$|mv)| push `).MatchString(call) {
+					did = append(did, call)
+				}
+			}
+			same := len(did) == len(c.want)
+			for i := range did {
+				same = same && regexp.MustCompile(c.want[i]).MatchString(did[i])
+			}
+			if !same {
+				t.Errorf("did\n%s\nwant\n%s", strings.Join(did, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
+}
+
+// TestOBBStopsAtAFullDevice goes on without the old file when the room runs out on the way, once, and says then that the
+// device is full, not that the app took no copy.
+func TestOBBStopsAtAFullDevice(t *testing.T) {
+	const full = "copying a.obb: the device has no room left: free some, then install again"
+	for name, rules := range map[string][]adbtest.Rule{
+		"the app": {
+			{Match: `--method obb `, Out: "Result: Bundle[{parts=true, size=4, room=1000}]\n"},
+			{Match: `shell content delete .*/obb/a\.obb'$`},
+			{Match: `exec-in content write`},
+			{Match: `--method obb-done`, Out: "Error while accessing provider:org.example.sample.arm32on64\njava.lang.IllegalStateException: No space left on device\n"},
+		},
+		"the shell": {
+			{Match: `--method obb `, Out: "java.lang.IllegalStateException: Could not find provider: org.example.sample.arm32on64\n"},
+			{Match: `stat -c`, Out: "4\n"},
+			{Match: `shell mkdir`},
+			{Match: `shell rm -f '/sdcard/Android/obb/org\.example\.sample/a\.obb'$`},
+			{Match: ` push `, Err: "adb: error: failed to copy 'a.obb' to '/sdcard/Android/obb/org.example.sample/a.obb.part': remote No space left on device\n", Code: 1},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := adbtest.New(t, rules...)
+			if _, _, err := pushAll(t, obbInput("a.obb", "new data")); err == nil || err.Error() != full {
+				t.Errorf("got  %v\nwant %s", err, full)
+			}
+			calls := strings.Join(fake.Calls(), "\n")
+			if n := len(regexp.MustCompile(`content write| push `).FindAllString(calls, -1)); n != 2 {
+				t.Errorf("copied %d times:\n%s", n, calls)
+			}
+			if n := len(regexp.MustCompile(`content delete|shell rm -f '\S+'(\n|$)`).FindAllString(calls, -1)); n != 1 {
+				t.Errorf("removed the old file %d times:\n%s", n, calls)
+			}
+		})
+	}
+}
+
+// TestInstallAsksForTheRoomFirst stops an install that has no room for the expansion files before the app itself is
+// installed, packed or as it is.
+func TestInstallAsksForTheRoomFirst(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.apk")
+	sampleAPK(t, base)
+	data, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(dir, "sample.xapk")
+	if err := os.WriteFile(input, bundle(t, map[string][]byte{"org.example.sample.apk": data,
+		"Android/obb/org.example.sample/main.7.org.example.sample.obb": make([]byte, 5<<20)}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	for name, opts := range map[string]core.PackOptions{
+		"packed": {Input: input, HostABI: "arm64-v8a"}, "as it is": {Input: input, AsIs: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := adbtest.New(t, append(adbtest.DeviceRules(),
+				adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
+				adbtest.Rule{Match: `--method obb `, Out: fmt.Sprintf("Result: Bundle[{parts=true, size=%d, room=%d}]\n", 1<<20, 1<<20)},
+				adbtest.Rule{Match: ` install`, Out: "Success\n"},
+			)...)
+			_, err := New(Options{Version: "0.1.0", RuntimeDir: rt, KeyPath: filepath.Join(dir, "signing-key.pem")}).Install(context.Background(), "emulator-5554", opts, nil)
+			const want = "the device has no room for the app's expansion files: free 4 MB more, then install again"
+			if err == nil || err.Error() != want {
+				t.Errorf("got  %v\nwant %s", err, want)
+			}
+			if fake.Called(` install`) {
+				t.Errorf("installed:\n%s", strings.Join(fake.Calls(), "\n"))
+			}
+		})
+	}
+}
+
 // TestOBBNameOfOtherLetters sends a name of other letters in plain ASCII, whatever the device's shell makes of them.
 func TestOBBNameOfOtherLetters(t *testing.T) {
 	const name = "%EB%8D%B0%EC%9D%B4%ED%84%B0%202.obb"
@@ -196,7 +344,7 @@ func TestOBBToAnAppPacked0_1(t *testing.T) {
 	if copied, _, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v", copied, err)
 	}
-	if calls := strings.Join(fake.Calls(), "\n"); strings.Contains(calls, ".part") || !strings.Contains(calls, "/obb/main.7.org.example.sample.obb'") {
+	if calls := strings.Join(fake.Calls(), "\n"); !regexp.MustCompile(`exec-in content write .*/obb/main\.7\.org\.example\.sample\.obb'`).MatchString(calls) {
 		t.Errorf("not as 0.1 does it:\n%s", calls)
 	}
 	_, _, err := pushAll(t, obbInput("data.obb", "data"))

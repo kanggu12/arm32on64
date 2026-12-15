@@ -225,6 +225,10 @@ last=$out
 check "half an expansion file is not put in place" has "$out" " of 131072 bytes of $obb are there"
 last=$(obbs_of)
 check "the app keeps the expansion file it has" has "$last" "${before#*name=}"
+out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb --arg $obb" 2>&1)
+last=$out
+check "the app says what it has, and the room there is" has "$out" "room="
+check "the half copy is gone then" [ "$(obbs_of)" = "$before" ]
 
 # A restart of the device keeps what set changed: it is in the app's data, not in a property.
 if [ "${E2E_REBOOT:-1}" = 1 ]; then
@@ -264,6 +268,10 @@ check "the bundle's expansion file is copied" has "$out" "copied main.1.$split.o
 run_app $split
 check "split-test calls its library from the split" has "$log" "add 2 + 3 = 5"
 check "split-test reads the expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
+# What makes room for a new file on a phone that has none for both.
+"$adb" shell "content delete --uri content://$split.arm32on64/obb/main.1.$split.obb"
+last=$("$adb" shell "content query --uri content://$split.arm32on64/obb" | tr -d '\r')
+check "the app removes an expansion file" has "$last" "No result found."
 
 # A NativeActivity app, which Android starts in native code through the runtime's proxy: it starts and draws frames
 # (a line every 120), and with hud set on the device it draws the overlay after a restart.

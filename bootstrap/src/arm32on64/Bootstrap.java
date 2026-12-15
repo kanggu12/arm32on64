@@ -64,10 +64,12 @@ import java.util.zip.ZipFile;
  *   content read   --uri content://PACKAGE.arm32on64/report/NAME     reads one
  *   content query  --uri content://PACKAGE.arm32on64/obb             lists the expansion files
  *   content call   --uri content://PACKAGE.arm32on64 --method obb --arg NAME
- *                                                                    says what it has of one, before a copy
+ *                                                                    says what it has of one and how much room
+ *                                                                    there is, before a copy
  *   content write  --uri content://PACKAGE.arm32on64/obb/NAME.part   writes one beside the file that is there
  *   content call   --uri content://PACKAGE.arm32on64 --method obb-done --arg NAME --extra size:l:BYTES
  *                  --extra sha256:s:HEX                              puts it in that file's place, once it is whole
+ *   content delete --uri content://PACKAGE.arm32on64/obb/NAME        removes one, where a copy has no room beside it
  *   content write  --uri content://PACKAGE.arm32on64/obb/NAME        writes one in place, as arm32on64 0.1 does
  *   content query  --uri content://PACKAGE.arm32on64/settings        lists the settings, packed and set
  *   content insert --uri content://PACKAGE.arm32on64/settings --bind KEY:s:VALUE ...   sets some
@@ -596,8 +598,8 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /**
-     * What is here under an expansion file's name: its size and hash, when it is the file that was copied here. A copy
-     * that was cut off is removed, which nothing would ever finish.
+     * What is here under an expansion file's name: its size, and its hash when it is the file that was copied here. And
+     * how many bytes there is room for. A copy that was cut off is removed first, which nothing would ever finish.
      */
     private static Bundle findObb(Context context, String name) throws IOException {
         File dir = obbFolder(context);
@@ -611,9 +613,14 @@ public final class Bootstrap extends ContentProvider {
         Bundle out = new Bundle();
         // An app packed before this answers a call with nothing: this tells the two apart.
         out.putBoolean("parts", true);
+        out.putLong("room", dir.getUsableSpace());
+        File there = new File(dir, name);
+        if (there.isFile()) {
+            out.putLong("size", there.length());
+        }
+        // Unknown for one that came another way: from arm32on64 0.1, or from the person.
         String hash = hashes(context).get(name);
         if (hash != null) {
-            out.putLong("size", new File(dir, name).length());
             out.putString("sha256", hash);
         }
         return out;
@@ -627,6 +634,10 @@ public final class Bootstrap extends ContentProvider {
         String hash = extras == null ? null : extras.getString("sha256");
         if (hash == null || !hash.matches("[0-9a-f]{64}")) {
             throw new IOException("no hash was given for " + name);
+        }
+        // A copy that filled the storage: no more of it will come. In the words adb has for it.
+        if (part.isFile() && size - part.length() > part.getUsableSpace()) {
+            throw new IOException("No space left on device");
         }
         // The last bytes may still be on their way: the caller asks again.
         if (!part.isFile() || part.length() != size) {
@@ -916,13 +927,22 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /**
-     * Puts one setting (settings/KEY) or all (settings) back to the packed value; returns how
-     * many were set.
+     * Puts one setting (settings/KEY) or all (settings) back to the packed value, or removes an expansion file
+     * (obb/NAME); returns how many were there.
      */
     @Override
     public int delete(Uri uri, String selection, String[] args) {
         Context context = getContext();
         List<String> seg = uri.getPathSegments();
+        if (context != null && seg.size() == 2 && "obb".equals(seg.get(0)) && isObbName(seg.get(1))) {
+            File f = new File(context.getObbDir(), seg.get(1));
+            boolean there = f.exists();
+            if (there && !f.delete()) {
+                throw new IllegalStateException("cannot remove " + f);
+            }
+            Log.i(TAG, "removed " + f);
+            return there ? 1 : 0;
+        }
         if (context == null || seg.isEmpty() || !"settings".equals(seg.get(0)) || seg.size() > 2) {
             return 0;
         }
