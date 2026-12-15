@@ -17,9 +17,17 @@ namespace arm32 {
 // Numbers in r7 at an svc that are not Linux system calls.
 // End of a host-to-guest call: the guest function returned to the trap the call set as lr.
 constexpr std::uint32_t kTrapReturn = 0x00f0f000;
-// Host functions the guest's stub libraries reach. Those below kReentrantBase run inside the
-// JIT callback and must not call guest code; those from kReentrantBase on run after the JIT
-// has returned, so they may call guest code on the same thread (JNI does).
+// Host functions, which the guest reaches through stubs (trap_code.h). One below kReentrantBase runs inside the JIT
+// callback, on the spot: cheap, but nothing reaches its thread until it is back, not even the signal a garbage collector
+// stops every thread with. One from kReentrantBase on runs after the JIT has returned, with the guest's state let go: a
+// signal is handled meanwhile, and the function may call guest code on the same thread.
+// So a function belongs there when it can
+//  - call guest code (JNI does, where Java has natives), or
+//  - wait: for the GPU, for a buffer of a window, for the sound system, for another thread or its callback, or for Java,
+//    which lets a thread in only once the VM is done with a collection of its own. The guest's collector would wait for
+//    this thread then, and what this thread waits for may be a thread the collector has stopped already.
+// Which can is marked in the JNI bridge (kPlainEnvBase: the few that cannot), by WAITS in tools/gen_gl.py, by "!" in
+// guest/*.list, and by waits() in the OpenSL bridge.
 constexpr std::uint32_t kHostBase = 0x00100000;
 constexpr std::uint32_t kReentrantBase = 0x00200000;
 constexpr std::uint32_t kHostRange = 0x00010000;

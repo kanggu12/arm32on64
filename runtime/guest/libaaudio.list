@@ -27,8 +27,8 @@ AAudioStreamBuilder_setFramesPerDataCallback
 AAudioStreamBuilder_setDataCallback
 AAudioStreamBuilder_setErrorCallback
 AAudioStreamBuilder_delete
-# Calls that talk to the audio service, or wait for it, for the stream's callback thread or for sound: detached from
-# the guest (reentrant), so that a signal for the waiting thread is handled while it waits.
+# With "!", those that may wait (src/thread.h, kReentrantBase): for the audio service, for the stream's callback thread
+# or for sound.
 !AAudioStreamBuilder_openStream
 !AAudioStream_release
 !AAudioStream_close

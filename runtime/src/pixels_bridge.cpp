@@ -1,8 +1,7 @@
 // Pixels the guest draws with the CPU: a window locked for software drawing (ANativeWindow_lock, in libandroid) and a
 // Java bitmap's pixels (libjnigraphics). The host hands out its own memory for both, outside the guest's 4 GB, where
 // guest code cannot reach it; the guest gets a copy in its own memory instead, filled from the host's when locked and
-// written back when unlocked, before the host's unlock. Copies are fresh pages (gmem().map), never the guest's malloc:
-// every function here has a simple stub number and must not call guest code.
+// written back when unlocked, before the host's unlock. Copies are fresh pages (gmem().map), kept for the next lock.
 #include "android_numbers.h"
 #include "gl_bridge.h"
 #include "jni_bridge.h"

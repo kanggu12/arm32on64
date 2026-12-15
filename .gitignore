@@ -4,6 +4,7 @@
 # Build output of the runtime, the bootstrap and the command-line tool.
 /build/
 /dist/
+__pycache__/
 
 # Editor and system files.
 .DS_Store

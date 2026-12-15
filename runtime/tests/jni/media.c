@@ -7,10 +7,14 @@
 #include <GLES3/gl3.h>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
+#include <android/bitmap.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+
+#include "trap.h"
 
 static GLuint shader(GLenum type, const char** parts, int n) {
     GLuint s = glCreateShader(type);
@@ -348,6 +352,54 @@ jint media_hud(JNIEnv* e, jclass c) {
     eglDestroyContext(d, ctx);
     eglDestroySurface(d, s);
     return ok;
+}
+
+// The functions that are called the wrong way, by name: those that may wait for the GPU, for the window or sound system
+// or for Java must leave their thread free to answer a signal, as a garbage collector stops every thread with one and
+// waits for the answer. The ones a frame makes in the thousands must be made on the spot.
+jstring media_calls(JNIEnv* e, jclass c) {
+    (void)c;
+    static char wrong[2048];
+    wrong[0] = 0;
+#define WAITS(name, function) \
+    if (!reachable_during((const void*)(function))) strcat(wrong, name " ")
+#define AT_ONCE(name, function) \
+    if (!made_at_once((const void*)(function))) strcat(wrong, name " ")
+    WAITS("glFinish", glFinish);
+    WAITS("glReadPixels", glReadPixels);
+    WAITS("glMapBufferRange", glMapBufferRange);
+    WAITS("glClientWaitSync", glClientWaitSync);
+    WAITS("glGetQueryObjectuiv", glGetQueryObjectuiv);
+    // The same by their extensions' names, those that the phone has.
+    static const char* const same[] = {"glMapBufferOES", "glMapBufferRangeEXT", "glReadnPixels", "glReadnPixelsEXT", "glReadnPixelsKHR",
+                                       "glGetQueryObjectuivEXT", "glGetQueryObjectui64vEXT", "glClientWaitSyncAPPLE", "glFinishFenceNV"};
+    for (unsigned i = 0; i < sizeof same / sizeof same[0]; i++) {
+        const void* f = (const void*)eglGetProcAddress(same[i]);
+        if (f && !reachable_during(f)) strcat(strcat(wrong, same[i]), " ");
+    }
+    WAITS("eglSwapBuffers", eglSwapBuffers);
+    WAITS("eglWaitGL", eglWaitGL);
+    WAITS("eglWaitClient", eglWaitClient);
+    WAITS("ANativeWindow_lock", ANativeWindow_lock);
+    WAITS("ANativeWindow_unlockAndPost", ANativeWindow_unlockAndPost);
+    WAITS("ANativeWindow_fromSurface", ANativeWindow_fromSurface);
+    WAITS("AndroidBitmap_lockPixels", AndroidBitmap_lockPixels);
+    AT_ONCE("glDrawArrays", glDrawArrays);
+    AT_ONCE("glUniform4fv", glUniform4fv);
+    AT_ONCE("glBindTexture", glBindTexture);
+    AT_ONCE("eglGetCurrentContext", eglGetCurrentContext);
+    // OpenSL's functions are in the tables of its objects.
+    SLObjectItf engine = NULL;
+    if (slCreateEngine(&engine, 0, NULL, 0, NULL, NULL) == SL_RESULT_SUCCESS) {
+        WAITS("Realize", (*engine)->Realize);
+        WAITS("Resume", (*engine)->Resume);
+        WAITS("Destroy", (*engine)->Destroy);
+        AT_ONCE("GetState", (*engine)->GetState);
+        (*engine)->Destroy(engine);
+    }
+#undef WAITS
+#undef AT_ONCE
+    return (*e)->NewStringUTF(e, wrong);
 }
 
 static volatile int callbacks = 0;

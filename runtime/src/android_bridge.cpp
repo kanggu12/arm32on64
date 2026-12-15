@@ -2,9 +2,8 @@
 // in input_bridge.cpp, the NativeActivity functions in native_activity.cpp, those newer than
 // Android 6 in android_newer.cpp). Host objects are
 // handles; buffers and strings the host returns are copied into guest memory.
-// Every function here has a simple stub number (guest/libandroid.list marks none of them
-// reentrant): it runs inside the JIT callback and must not call guest code, so guest memory comes
-// from fresh pages or the bridges' arena, never from the guest's malloc.
+// Nearly every function here runs inside the JIT callback and must not call guest code (guest/libandroid.list marks the
+// few that do not), so guest memory comes from fresh pages or the bridges' arena, never from the guest's malloc.
 #include "android_numbers.h"
 #include "gl_bridge.h"
 #include "jni_bridge.h"

@@ -1,8 +1,7 @@
 # libEGL.so for the guest: every function the NDK's libEGL exports.
-# eglGetProcAddress looks up guest stubs with the guest linker, so it is reentrant. eglSwapBuffers
-# (paced, it may wait for most of a frame) and eglClientWaitSyncKHR (it waits for the GPU) run
-# detached, as reentrant functions, so a signal for the waiting thread, the garbage collector's
-# stop-the-world among them, is handled while it waits instead of after.
+# With "!", those that call guest code or may wait (src/thread.h, kReentrantBase): eglGetProcAddress looks up guest stubs
+# with the guest linker, eglSwapBuffers is paced and takes up to most of a frame, and the eglWait functions wait for the
+# GPU or the window system.
 eglBindAPI
 eglBindTexImage
 eglChooseConfig
@@ -46,7 +45,7 @@ eglSurfaceAttrib
 eglSwapInterval
 eglTerminate
 eglUnlockSurfaceKHR
-eglWaitClient
-eglWaitGL
-eglWaitNative
+!eglWaitClient
+!eglWaitGL
+!eglWaitNative
 eglWaitSyncKHR

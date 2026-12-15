@@ -64,6 +64,9 @@ Fixes to the first release.
 - `mkfifo` and `mknod` work in an app's own folders.
 - The session log names a call the runtime does not know once, however often the app makes it.
 - A native method that a library has under both of its JNI names runs the one that Android takes, the short one.
+- The garbage collector that stops all of an app's threads, as Unity's does, no longer waits for one that is waiting
+  itself: for the GPU in `glReadPixels`, `glMapBufferRange` or a query's result, for a window's next buffer, or for the
+  audio service in a player's `SetPlayState`.
 
 ## [0.1.0] - 2026-12-15
 

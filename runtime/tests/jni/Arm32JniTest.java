@@ -74,6 +74,7 @@ public class Arm32JniTest {
     static native int threads(int n);
     static native int gl();
     static native int audio(int callbacks);
+    static native String wrongCalls();
     static native int aaudioPlay(int callbacks, boolean record);
     static native int aaudioWrite();
     static native int hud();
@@ -339,6 +340,8 @@ public class Arm32JniTest {
         check("assets, configurations, sensors and tracing (" + rest + "/31)", rest == 31);
         int loopers = androidLoopers();
         check("callbacks of loopers and of sensors (" + loopers + "/7)", loopers == 7);
+        String wrong = wrongCalls();
+        check("a thread that waits for the GPU, a window, the sound system or Java can be stopped " + wrong, wrong.isEmpty());
         int a = audio(20);
         check("OpenSL ES buffer queue callbacks on the audio thread (" + a + ")", a >= 20);
         // A second engine and player after the first were destroyed: interfaces of destroyed

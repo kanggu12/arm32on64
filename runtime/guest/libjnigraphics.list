@@ -1,5 +1,6 @@
-# libjnigraphics.so for the guest: a Java bitmap's size and pixels (pixels_bridge.cpp).
-AndroidBitmap_getInfo
-AndroidBitmap_lockPixels
-AndroidBitmap_unlockPixels
-AndroidBitmap_getDataSpace
+# libjnigraphics.so for the guest: a Java bitmap's size and pixels (pixels_bridge.cpp). With "!" as they ask Java, which
+# may make them wait (src/thread.h, kReentrantBase).
+!AndroidBitmap_getInfo
+!AndroidBitmap_lockPixels
+!AndroidBitmap_unlockPixels
+!AndroidBitmap_getDataSpace

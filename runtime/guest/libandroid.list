@@ -1,5 +1,7 @@
-# libandroid.so for the guest: the functions apps' native libraries import.
-AAssetManager_fromJava
+# libandroid.so for the guest: the functions apps' native libraries import. With "!", those that may wait (src/thread.h,
+# kReentrantBase): for a looper's next event, for a buffer of a window to come free, or for Java, for what they take from
+# an object of its.
+!AAssetManager_fromJava
 AAssetManager_open
 AAsset_close
 AAsset_getLength
@@ -13,7 +15,7 @@ AKeyEvent_getMetaState
 ALooper_forThread
 ALooper_prepare
 ANativeWindow_acquire
-ANativeWindow_fromSurface
+!ANativeWindow_fromSurface
 ANativeWindow_getHeight
 ANativeWindow_getWidth
 ANativeWindow_release
@@ -138,8 +140,8 @@ ANativeActivity_setWindowFlags
 ANativeActivity_showSoftInput
 ANativeActivity_hideSoftInput
 # Pixels drawn with the CPU (pixels_bridge.cpp).
-ANativeWindow_lock
-ANativeWindow_unlockAndPost
+!ANativeWindow_lock
+!ANativeWindow_unlockAndPost
 # The rest of what Android 6 has for assets, configurations, sensors and tracing.
 AAsset_isAllocated
 AAssetDir_rewind
@@ -176,13 +178,13 @@ ATrace_isEnabled
 AChoreographer_getInstance
 AChoreographer_postFrameCallback
 AChoreographer_postFrameCallbackDelayed
-ANativeWindow_toSurface
+!ANativeWindow_toSurface
 ASensorEventQueue_registerSensor
 ASensorManager_getInstanceForPackage
 ASharedMemory_create
 ASharedMemory_getSize
 ASharedMemory_setProt
-ASharedMemory_dupFromJava
+!ASharedMemory_dupFromJava
 AChoreographer_postFrameCallback64
 AChoreographer_postFrameCallbackDelayed64
 ATrace_beginAsyncSection

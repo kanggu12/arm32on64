@@ -7,6 +7,7 @@
 // on the host's audio threads, which become guest threads to call the guest's callback.
 #include "gl_bridge.h"
 #include "opensl_numbers.h"
+#include "trap_code.h"
 
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
@@ -19,15 +20,16 @@ namespace {
 enum Kind { kObject, kEngine, kPlay, kBufferQueue, kVolume, kConfig, kOther, kKinds };
 constexpr std::uint32_t kMethodsPerKind = 32;
 // Host numbers of the interface methods: kHostBase + 0x3100 + kind * 32 + method, or the same
-// offset from kReentrantBase for the methods that run detached (see kDetached).
+// offset from kReentrantBase for those that wait (see waits).
 constexpr std::uint32_t kMethodOffset = 0x3100;
 constexpr SLresult kUnsupported = SL_RESULT_FEATURE_UNSUPPORTED;
-// SLObjectItf methods that can wait a while: Realize and Resume talk to the audio service, and
-// Destroy waits for the player's callback thread to finish. They run detached from the guest
-// (reentrant), so that a signal for the waiting thread, the garbage collector's stop-the-world
-// among them, is handled while it waits; held up behind a callback that itself waits for the
-// collector, it would never come back.
-constexpr bool kDetached[kMethodsPerKind] = {true, true, false, false, false, false, true};
+// An interface's method as the host does it, and whether it can wait, which makes it reentrant (thread.h).
+struct Method {
+    Method(HostFn f, bool w = false) : fn(f), waits(w) {}
+    HostFn fn;
+    bool waits;
+};
+Method waits(HostFn fn) { return Method(fn, true); }
 
 void* sl_lib() {
     static void* lib = dlopen("libOpenSLES.so", RTLD_NOW | RTLD_LOCAL);
@@ -493,28 +495,21 @@ std::uint64_t sl_QueryNumSupportedEngineInterfaces(Thread& t) {
     return fn ? fn(static_cast<SLuint32*>(guest_ptr(w.u32()))) : SL_RESULT_INTERNAL_ERROR;
 }
 
-// Writes the stub for host function `number` at guest address `at` (as for JNI).
-void write_stub(gaddr at, std::uint32_t number) {
-    std::uint32_t lo = number & 0xffff, hi = number >> 16;
-    const std::uint32_t code[5] = {0xe92d4080, 0xe3007000 | ((lo & 0xf000) << 4) | (lo & 0xfff),
-                                   0xe3407000 | ((hi & 0xf000) << 4) | (hi & 0xfff), 0xef000000, 0xe8bd8080};
-    std::memcpy(gmem().host(at), code, sizeof code);
-}
-
 }  // namespace
 
 void opensl_register() {
     register_host_fn(kSl_slCreateEngine, &sl_CreateEngine);
     register_host_fn(kSl_slQueryNumSupportedEngineInterfaces, &sl_QueryNumSupportedEngineInterfaces);
     register_host_fn(kSl_slQuerySupportedEngineInterfaces, &unsupported);
-    // Method tables in the order of the OpenSL ES 1.0.1 headers.
-    const std::vector<HostFn> methods[kKinds] = {
-        {obj_Realize, obj_Resume, obj_GetState, obj_GetInterface, obj_RegisterCallback, obj_AbortAsyncOperation, obj_Destroy,
+    // Method tables in the order of the OpenSL ES 1.0.1 headers. An object's Realize and Resume and a player's
+    // SetPlayState talk to the audio service, and Destroy waits for the player's callback thread to finish.
+    const std::vector<Method> methods[kKinds] = {
+        {waits(obj_Realize), waits(obj_Resume), obj_GetState, obj_GetInterface, obj_RegisterCallback, obj_AbortAsyncOperation, waits(obj_Destroy),
          obj_SetPriority, obj_GetPriority, obj_SetLossOfControlInterfaces},
         {unsupported, unsupported, engine_CreateAudioPlayer, engine_CreateAudioRecorder, unsupported, unsupported, unsupported,
          engine_CreateOutputMix, unsupported, unsupported, engine_QueryNumSupportedInterfaces, unsupported,
          engine_QueryNumSupportedExtensions, engine_QuerySupportedExtension, engine_IsExtensionSupported},
-        {play_SetPlayState, play_GetPlayState, play_GetDuration, play_GetPosition, play_RegisterCallback, play_SetCallbackEventsMask,
+        {waits(play_SetPlayState), play_GetPlayState, play_GetDuration, play_GetPosition, play_RegisterCallback, play_SetCallbackEventsMask,
          play_GetCallbackEventsMask, play_SetMarkerPosition, play_ClearMarkerPosition, play_GetMarkerPosition,
          play_SetPositionUpdatePeriod, play_GetPositionUpdatePeriod},
         {bq_Enqueue, bq_Clear, bq_GetState, bq_RegisterCallback},
@@ -525,18 +520,18 @@ void opensl_register() {
     };
     // Guest stubs and method tables: every kind gets kMethodsPerKind entries, unused ones say
     // the feature is unsupported.
-    std::uint32_t code_bytes = kKinds * kMethodsPerKind * 20;
+    std::uint32_t code_bytes = kKinds * kMethodsPerKind * kTrapSize;
     auto code = static_cast<gaddr>(gmem().map(0, code_bytes, kProtRead | kProtExec, false, "[opensl stubs]"));
     for (std::uint32_t k = 0; k < kKinds; ++k) {
         gaddr table = arena_alloc(kMethodsPerKind * 4);
         g_tables[k] = table;
         for (std::uint32_t m = 0; m < kMethodsPerKind; ++m) {
-            bool detached = k == kObject && kDetached[m];
-            std::uint32_t number = (detached ? kReentrantBase : kHostBase) + kMethodOffset + k * kMethodsPerKind + m;
-            gaddr stub = code + (k * kMethodsPerKind + m) * 20;
-            write_stub(stub, number);
+            const Method method = m < methods[k].size() ? methods[k][m] : Method(&unsupported);
+            std::uint32_t number = (method.waits ? kReentrantBase : kHostBase) + kMethodOffset + k * kMethodsPerKind + m;
+            gaddr stub = code + (k * kMethodsPerKind + m) * kTrapSize;
+            write_trap(gmem().host(stub), number);
             *gmem().ptr<std::uint32_t>(table + m * 4) = stub;
-            register_host_fn(number, m < methods[k].size() ? methods[k][m] : &unsupported);
+            register_host_fn(number, method.fn);
         }
     }
 }

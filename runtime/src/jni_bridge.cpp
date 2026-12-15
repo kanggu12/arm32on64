@@ -4,6 +4,7 @@
 
 #include "growing_table.h"
 #include "qt.h"
+#include "trap_code.h"
 #include "unity.h"
 
 #include <algorithm>
@@ -60,7 +61,6 @@ constexpr std::uint32_t kPlainVmBase = kPlainEnvBase + 0x100;
 // entries in the same places, one 32-bit word each.
 constexpr std::size_t kEnvCount = sizeof(JNINativeInterface) / sizeof(void*);
 constexpr std::size_t kVmCount = sizeof(JNIInvokeInterface) / sizeof(void*);
-constexpr std::uint32_t kStubSize = 20;  // push {r7, lr}; movw; movt; svc 0; pop {r7, pc}
 // A function's place in its table: also its stub's index and its host function number less the base.
 #define ENV_INDEX(name) (offsetof(JNINativeInterface, name) / sizeof(void*))
 #define VM_INDEX(name) (offsetof(JNIInvokeInterface, name) / sizeof(void*))
@@ -1714,7 +1714,7 @@ ARM32_JNI(GetObjectRefType) {
 
 // Unimplemented functions say which one was called; the stub index follows from the pc.
 std::uint64_t jni_unsupported(Thread& t) {
-    std::uint32_t index = (t.call_reg(15) - g_stubs) / kStubSize;
+    std::uint32_t index = (t.call_reg(15) - g_stubs) / kTrapSize;
     log("arm32: jni: function %u is not supported", index);
     return 0;
 }
@@ -1771,19 +1771,6 @@ std::uint64_t vm_GetEnv(Thread& t) {
     if (r == JNI_OK) t_env = e;
     if (penv) word(penv) = r == JNI_OK ? g_guest_env : 0;
     return static_cast<std::uint32_t>(r);
-}
-
-// Writes the trap stub for host function `number` at guest address `at`.
-void write_guest_stub(gaddr at, std::uint32_t number) {
-    std::uint32_t lo = number & 0xffff, hi = number >> 16;
-    const std::uint32_t code[5] = {
-        0xe92d4080,                                                    // push {r7, lr}
-        0xe3007000 | ((lo & 0xf000) << 4) | (lo & 0xfff),              // movw r7, #lo
-        0xe3407000 | ((hi & 0xf000) << 4) | (hi & 0xfff),              // movt r7, #hi
-        0xef000000,                                                    // svc 0
-        0xe8bd8080,                                                    // pop {r7, pc}
-    };
-    std::memcpy(mem().host(at), code, sizeof code);
 }
 
 }  // namespace
@@ -1948,7 +1935,7 @@ void jni_init(JavaVM* vm) {
     Guest::get().proc.make_room = &take_back_unused;
     Memory& m = mem();
     // Stubs: one per JNIEnv function, then one per JavaVM function.
-    std::uint32_t stub_bytes = static_cast<std::uint32_t>((kEnvCount + kVmCount) * kStubSize);
+    std::uint32_t stub_bytes = static_cast<std::uint32_t>((kEnvCount + kVmCount) * kTrapSize);
     // Guest memory the guest can run, named for /proc/self/maps.
     g_stubs = static_cast<gaddr>(m.map(0, stub_bytes, kProtRead | kProtExec, false, "[jni stubs]"));
     // Tables, then the JNIEnv and JavaVM objects (each a pointer to its table).
@@ -1961,16 +1948,16 @@ void jni_init(JavaVM* vm) {
     word(g_guest_env) = env_table;
     word(g_guest_vm) = vm_table;
     for (std::size_t i = 0; i < kEnvCount; ++i) {
-        gaddr stub = g_stubs + static_cast<gaddr>(i * kStubSize);
+        gaddr stub = g_stubs + static_cast<gaddr>(i * kTrapSize);
         // Every function gets a stub and, until one is registered below, jni_unsupported, which logs which one was
         // called; the four reserved entries stay null, as on a phone.
-        write_guest_stub(stub, kEnvBase + static_cast<std::uint32_t>(i));
+        write_trap(m.host(stub), kEnvBase + static_cast<std::uint32_t>(i));
         word(env_table + static_cast<gaddr>(i * 4)) = i < 4 ? 0 : stub;  // the first four are reserved
         register_host_fn(kEnvBase + static_cast<std::uint32_t>(i), &jni_unsupported);
     }
     for (std::size_t i = 0; i < kVmCount; ++i) {
-        gaddr stub = g_stubs + static_cast<gaddr>((kEnvCount + i) * kStubSize);
-        write_guest_stub(stub, kVmBase + static_cast<std::uint32_t>(i));
+        gaddr stub = g_stubs + static_cast<gaddr>((kEnvCount + i) * kTrapSize);
+        write_trap(m.host(stub), kVmBase + static_cast<std::uint32_t>(i));
         // The JavaVM table has three reserved entries.
         word(vm_table + static_cast<gaddr>(i * 4)) = i < 3 ? 0 : stub;
     }
@@ -1980,7 +1967,7 @@ void jni_init(JavaVM* vm) {
     // One whose stub, the index-th, asks for the plain number instead.
     auto reg_plain = [](std::size_t stub, std::uint32_t number, HostFn fn) {
         register_host_fn(number, fn);
-        write_guest_stub(g_stubs + static_cast<gaddr>(stub * kStubSize), number);
+        write_trap(mem().host(g_stubs + static_cast<gaddr>(stub * kTrapSize)), number);
     };
 #define ARM32_REG_PLAIN(name) reg_plain(ENV_INDEX(name), kPlainEnvBase + static_cast<std::uint32_t>(ENV_INDEX(name)), &jni_##name)
     ARM32_REG_PLAIN(GetVersion);

@@ -320,7 +320,7 @@ std::uint64_t egl_QueryContext(Thread& t) {
 }
 
 std::uint64_t egl_SwapBuffers(Thread& t) {
-    // Runs detached from the guest (a reentrant stub): the pacing may wait here for a good part of
+    // Runs with the guest let go (a reentrant stub): the pacing may wait here for a good part of
     // a frame, and the garbage collector's signals must not wait with it.
     Words w{t};
     void* d = dpy(w.u32());
