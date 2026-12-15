@@ -7,6 +7,12 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+A new drawing of the logo. How apps are packed and run is as in 0.2.0.
+
+### Changed
+
+- The logo: the 32-bit tile now sits in a seat of the 64-bit slab, in the interface as in the guides.
+
 ## [0.2.0] - 2026-12-15
 
 The second release: packed apps run faster and take less memory, the interface says plainly what it does and what it
