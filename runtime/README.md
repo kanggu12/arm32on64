@@ -22,7 +22,9 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   up a symbol, give a host thread a guest thread. What later versions up to Android 11 added to the C library
   (`guest/compat.map` lists it) is in a library of its own, `libarm32compat.so`, which the guest's libc names as needed:
   an app built for a newer Android finds those functions after libc's. Both keep `errno` in another word of a thread's
-  storage than Android 6 did: since Android 10 the old one is the app's own.
+  storage than Android 6 did: since Android 10 the old one is the app's own. The host does the work of `memcpy`,
+  `strlen` and eight more like them (`src/strings.cpp`); libc's own code takes short lengths and whatever the host
+  cannot do the same way, such as an address that faults.
 - **CPU.** Dynarmic translates A32, T32 and NEON code to the host's (`src/thread.cpp`), with fast memory access straight
   to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
 - **System calls and signals** (`src/syscalls.cpp`): the ARM EABI calls an app's libraries make are converted to the
@@ -171,7 +173,7 @@ names the first thread whose id is larger.
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
 | `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
 | `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
-| `tools/` | generators of the GL bridge and the stubs, the two that change the guest's libc and linker (`add_needed.py`, `move_errno.py`), the check that an app finds all its NDK lets it link to (`check_symbols.py`), and the bundle's manifest |
+| `tools/` | generators of the GL bridge and the stubs, the three that change the guest's libc and linker (`add_needed.py`, `move_errno.py`, `host_strings.py`), the check that an app finds all its NDK lets it link to (`check_symbols.py`), and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
 
 ## License

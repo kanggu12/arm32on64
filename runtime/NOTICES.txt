@@ -11,6 +11,9 @@ arm32on64; the others are as they were:
 - libc.so names libarm32compat.so, the library below, among those it needs (runtime/tools/add_needed.py).
 - libc.so and the linker keep errno in the fifth word of a thread's storage and no longer in the third, which later
   versions of Android leave to the app: one instruction of the function __errno in each (runtime/tools/move_errno.py).
+- libc.so's symbols for memcpy, memmove, memset, memchr, memcmp, strlen, strcmp, strncmp, strcpy and strchr lead to a few
+  added instructions each, which have the runtime do the work; the functions themselves are as they were
+  (runtime/tools/host_strings.py).
 They are under the Apache License 2.0 and BSD, MIT, ISC and NCSA licenses. Their notices are in
 android-NOTICE.html.gz, next to this file, which names each of them but libc++: its license follows below.
 

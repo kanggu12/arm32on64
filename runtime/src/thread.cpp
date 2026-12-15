@@ -893,7 +893,9 @@ void Thread::InterpreterFallback(std::uint32_t pc, std::size_t) {
     fatal("instruction the JIT cannot translate", pc);
 }
 
-void Thread::CallSVC(std::uint32_t) {
+void Thread::CallSVC(std::uint32_t immediate) {
+    // The C library's string functions keep all registers for their own use, so the instruction says which it is.
+    if (immediate && string_function(*this, immediate)) return;
     auto& r = jit_->Regs();
     // ARM EABI: the call number is in r7 whatever the svc immediate says.
     std::uint32_t number = r[7];

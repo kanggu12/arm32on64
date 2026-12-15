@@ -86,6 +86,7 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `proxy.cpp`, `app.cpp`, `guest.cpp` | from the proxy's load to a 32-bit process ready for calls, and a 32-bit thread for each thread that calls in |
 | `memory.cpp`, `loader.cpp` | the 4 GB block, its mappings and protections; loading the 32-bit linker |
 | `thread.cpp` | Dynarmic for one thread, atomics, faults, the delivery of signals |
+| `strings.cpp` | the C library's functions over memory and strings, done by the phone's |
 | `syscalls.cpp`, `timers.cpp` | system calls, `/proc`, system properties; timers that end in a signal |
 | `jni_bridge.cpp`, `jni_entry_*.S` | JNI in both directions, with 32-bit handles for 64-bit references |
 | `egl_bridge.cpp`, `gl_special.cpp`, `pixels_bridge.cpp` | the phone's OpenGL ES, and pixels drawn by the CPU |
@@ -106,7 +107,8 @@ them, while `dlsym` on their own library does not, and an app that can do withou
 linker misses even one name a library needs, that library does not load at all, so the build compares the guest's libraries with all that
 the NDK lets an app link to (`tools/check_symbols.py`), and a test loads libraries that refer to every one of them.
 `guest/compat.c` is the library of what the C library gained after Android 6, and `guest/compat.map` lists it;
-`tools/add_needed.py` has the 32-bit libc bring it along.
+`tools/add_needed.py` has the 32-bit libc bring it along. `tools/host_strings.py` leads that library's `memcpy`, `strlen`
+and the like to `strings.cpp`, where the phone's own functions do the work; `tests/strings.c` calls each both ways.
 The bundle that packing reads is described in [BUNDLE.md](../runtime/BUNDLE.md).
 
 Frame pacing looks at what the screen showed instead of when the app swapped, where the phone reports it. The time

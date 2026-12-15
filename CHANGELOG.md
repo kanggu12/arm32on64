@@ -29,6 +29,8 @@ Fixes to the first release, and an interface that says more plainly what it does
 - A library with many native methods loads faster: one with 1600 of them in 9 ms instead of a second.
 - JNI's `ExceptionCheck`, `GetEnv`, `GetVersion`, `GetJavaVM` and `GetObjectRefType` take a sixth of the time they took,
   and threads that call Java at the same time no longer wait for one another over method and field IDs.
+- The phone's own 64-bit functions do the work of `memcpy`, `strlen`, `strcmp` and seven more like them for 32-bit code:
+  they are 1.4 to 4.5 times as fast on 16 bytes, and 8 to 100 times on 4 KB.
 - On phones with 16 KB pages, an app's large 32-bit libraries load faster and take memory only for what is used of them:
   a 48 MB one took all of its size before.
 - On a device that runs 32-bit code itself the interface installs the original app, without packing and without

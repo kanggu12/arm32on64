@@ -240,6 +240,9 @@ private:
 // The exclusive monitor shared by every thread (LDREX/STREX across threads).
 Dynarmic::ExclusiveMonitor& exclusive_monitor();
 // A free processor slot in the monitor, and giving it back.
+// One of the C library's string functions (strings.cpp), when an svc with this number in the instruction asks for one:
+// false, and nothing is changed, when it does not.
+bool string_function(Thread& t, std::uint32_t number);
 // Drops translated code for a guest range from every thread's JIT: the calling thread's at once,
 // the others' before they next run guest code.
 void invalidate_code(gaddr start, std::uint32_t length);

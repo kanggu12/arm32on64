@@ -162,7 +162,9 @@ run gen "
   # With it, the guest has all that an app's NDK lets it link to, in the versions asked for.
   python3 runtime/tools/check_symbols.py /ndk/toolchains/llvm/prebuilt/linux-x86_64 \$lib
   # The word of each thread's storage that newer Androids leave to the app is free for it.
-  python3 runtime/tools/move_errno.py \$lib/libc.so build/runtime/sysroot/bin/linker"
+  python3 runtime/tools/move_errno.py \$lib/libc.so build/runtime/sysroot/bin/linker
+  # Its string functions are the host's.
+  python3 runtime/tools/host_strings.py \$lib/libc.so"
 
 case "$abi" in
 linux*)
@@ -210,6 +212,7 @@ run guest "
   \$cc -O2 -o \$out/restart \$t/restart.c
   \$cc -O2 -o \$out/coherence \$t/coherence.c
   \$cc -O2 -Wno-inline-asm -o \$out/loops \$t/loops.c
+  \$cc -O2 -fno-builtin -Wno-inline-asm -o \$out/strings \$t/strings.c -ldl
   \$cc -O2 -o \$out/threads \$t/threads.c
   \$cc -O2 -o \$out/cache \$t/cache.c
   \$cc -O2 -o \$out/memory \$t/memory.c
