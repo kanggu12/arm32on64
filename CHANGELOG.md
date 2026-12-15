@@ -68,8 +68,8 @@ Fixes to the first release, and an interface that says more plainly what it does
 - The Linux and macOS installers no longer end with an error after installing where `SHELL` is not set, as in a
   container or a CI step, and take `ARM32ON64_BIN_DIR` without a `HOME`. The Windows one asks Windows for its folder
   where `LOCALAPPDATA` is not set. Each says what to set when there is no folder to install in.
-- A Linux or macOS installer that is cut off while it is downloaded installs nothing and fails, where it could stop
-  halfway and report success.
+- A Linux or macOS installer that is cut off before its last line while it is downloaded installs nothing, where it
+  could stop halfway and report success.
 - An app is packed by its libraries alone: a text or another file in one of its library folders no longer has the app
   refused as one with 64-bit code, nor packed without the 32-bit code it has in another folder. An app with no 32-bit
   library to run is refused.

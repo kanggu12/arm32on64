@@ -35,8 +35,8 @@ fail() {
   exit 1
 }
 
-# Everything from here on is one function, called by the last line: a script that was cut off on its way into the shell
-# does nothing and fails, where it would stop halfway.
+# Everything from here on is one function, called by the last line: a script that was cut off before that line on its
+# way into the shell installs nothing, where it would stop halfway.
 main() {
   # The one thing the installer cannot choose by itself.
   [ -n "$bin_dir" ] || fail "HOME is not set: set ARM32ON64_BIN_DIR to the folder to put arm32on64 in"

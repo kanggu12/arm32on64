@@ -256,7 +256,8 @@ func TestWindowsInstallerWithFewVariables(t *testing.T) {
 }
 
 // TestInstallerCutOffInstallsNothing runs the installer with its end missing, as when the connection drops while curl
-// hands it to sh: no part of it runs, and the command fails, so that a script that installs with it notices.
+// hands it to sh: no part of it runs, and inside the function, which is nearly all of it, the command fails as well, so
+// that a script that installs with it notices.
 func TestInstallerCutOffInstallsNothing(t *testing.T) {
 	unix(t)
 	dir := mirror(t, runs)
