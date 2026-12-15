@@ -195,6 +195,23 @@ JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1over___3I(JNIEnv* e, jclass c, j
     (void)c;
     return (*e)->GetArrayLength(e, a);
 }
+// Both names of one method: ART looks for the short one first.
+JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1both(JNIEnv* e, jclass c, jint v) {
+    (void)e, (void)c;
+    return v + 5;
+}
+JNIEXPORT jint JNICALL Java_Arm32JniTestNewer__1both__I(JNIEnv* e, jclass c, jint v) {
+    (void)e, (void)c;
+    return v + 6;
+}
+// A thousand names more for the test's class, none of which it declares: a library for all of a program's versions has
+// such.
+#define OLD(n) \
+    JNIEXPORT void JNICALL Java_Arm32JniTest_old##n(JNIEnv* e, jclass c) { (void)e, (void)c; }
+#define OLD10(n) OLD(n##0) OLD(n##1) OLD(n##2) OLD(n##3) OLD(n##4) OLD(n##5) OLD(n##6) OLD(n##7) OLD(n##8) OLD(n##9)
+#define OLD100(n) OLD10(n##0) OLD10(n##1) OLD10(n##2) OLD10(n##3) OLD10(n##4) OLD10(n##5) OLD10(n##6) OLD10(n##7) OLD10(n##8) OLD10(n##9)
+OLD100(0) OLD100(1) OLD100(2) OLD100(3) OLD100(4) OLD100(5) OLD100(6) OLD100(7) OLD100(8) OLD100(9)
+
 // Never called: its parameter's class is not there.
 JNIEXPORT jint JNICALL Java_Arm32JniTestNewer_missing(JNIEnv* e, jclass c, jobject m) {
     (void)e, (void)c, (void)m;

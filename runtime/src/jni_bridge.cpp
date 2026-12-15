@@ -13,7 +13,6 @@
 #include <elf.h>
 #include <fcntl.h>
 #include <map>
-#include <set>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <tuple>
@@ -313,10 +312,10 @@ jclass global_class(JNIEnv* e, const char* name) {
     return c;
 }
 
-// The reflection classes and methods the signatures below need, looked up once.
+// The reflection classes and methods that the signatures below and the natives found by name need, looked up once.
 struct Reflect {
     jclass method_class;
-    jmethodID class_get_name, method_params, method_return, constructor_params;
+    jmethodID class_get_name, method_params, method_return, constructor_params, declared_methods, method_get_name, method_modifiers;
 };
 const Reflect& reflect(JNIEnv* e) {
     // Looked up by the first thread that asks; the IDs and global references are valid on every thread for good.
@@ -327,7 +326,9 @@ const Reflect& reflect(JNIEnv* e) {
         return Reflect{method_class, e->GetMethodID(class_class, "getName", "()Ljava/lang/String;"),
                        e->GetMethodID(method_class, "getParameterTypes", "()[Ljava/lang/Class;"),
                        e->GetMethodID(method_class, "getReturnType", "()Ljava/lang/Class;"),
-                       e->GetMethodID(constructor_class, "getParameterTypes", "()[Ljava/lang/Class;")};
+                       e->GetMethodID(constructor_class, "getParameterTypes", "()[Ljava/lang/Class;"),
+                       e->GetMethodID(class_class, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;"),
+                       e->GetMethodID(method_class, "getName", "()Ljava/lang/String;"), e->GetMethodID(method_class, "getModifiers", "()I")};
     }();
     return r;
 }
@@ -1174,6 +1175,62 @@ bool decode_jni_name(const std::string& symbol, std::string& cls, std::string& m
     return true;
 }
 
+// The exports that spell one method name of a class.
+struct NamedExports {
+    std::string any;                                          // the short name's symbol, for every overload; or none
+    std::vector<std::pair<std::string, std::string>> typed;  // the long names': the arguments each spells, and the symbol
+};
+
+// The natives of class `c` that `exports` has functions for, by the method's name. False when the VM cannot list the
+// class's methods.
+bool find_natives(JNIEnv* e, jclass c, gaddr handle, const std::unordered_map<std::string, NamedExports>& exports, std::vector<GuestNative>& found) {
+    // Reflection, to find the class's native methods and their signatures: a short name gives no signature.
+    const Reflect& r = reflect(e);
+    auto methods = static_cast<jobjectArray>(e->CallObjectMethod(c, r.declared_methods));
+    // One method with a parameter of a class newer than this Android (kept behind a version check, so that it is
+    // never called here) makes the VM throw for the whole list. The same list made without looking those classes up is
+    // not part of the public API (Android 7 and later have it, open to apps): asked for only then, and done without
+    // where it is missing.
+    if (e->ExceptionCheck()) {
+        e->ExceptionClear();
+        jclass class_class = e->GetObjectClass(c);
+        jmethodID unchecked = e->GetMethodID(class_class, "getDeclaredMethodsUnchecked", "(Z)[Ljava/lang/reflect/Method;");
+        methods = unchecked ? static_cast<jobjectArray>(e->CallObjectMethod(c, unchecked, JNI_FALSE)) : nullptr;
+        e->DeleteLocalRef(class_class);
+    }
+    if (e->ExceptionCheck() || !methods) {
+        e->ExceptionClear();
+        return false;
+    }
+    const jsize n = e->GetArrayLength(methods);
+    for (jsize i = 0; i < n; ++i) {
+        jobject m = e->GetObjectArrayElement(methods, i);
+        // The cheapest question first: most methods of most classes are not native.
+        if (e->CallIntMethod(m, r.method_modifiers) & 0x100 /* Modifier.NATIVE */) {
+            auto name_obj = static_cast<jstring>(e->CallObjectMethod(m, r.method_get_name));
+            const char* chars = e->GetStringUTFChars(name_obj, nullptr);
+            auto it = exports.find(chars);
+            e->ReleaseStringUTFChars(name_obj, chars);
+            e->DeleteLocalRef(name_obj);
+            if (it != exports.end()) {
+                std::string sig = reflected_signature(e, m);
+                // The short name before the long ones, as the VM looks for a 64-bit library's.
+                const std::string* symbol = it->second.any.empty() ? nullptr : &it->second.any;
+                for (const auto& [args, typed] : it->second.typed) {
+                    // A long name is for the one overload whose arguments it spells.
+                    if (!symbol && sig.compare(0, args.size() + 2, "(" + args + ")") == 0) symbol = &typed;
+                }
+                // A signature with a class this Android lacks: nothing to register the method by.
+                if (sig.empty()) e->ExceptionClear();
+                else if (symbol) found.push_back(GuestNative{it->first, sig, Guest::get().dlsym(handle, *symbol)});
+            }
+        }
+        e->DeleteLocalRef(m);
+    }
+    e->DeleteLocalRef(methods);
+    return true;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The other JNIEnv functions.
 
@@ -1860,92 +1917,33 @@ gaddr jni_guest_vm() { return g_guest_vm; }
 gaddr jni_guest_env() { return g_guest_env; }
 
 void jni_bind_exports(JNIEnv* e, gaddr handle, const std::string& file) {
-    // An export and the method its name spells.
-    struct Export {
-        std::string symbol, cls, method, args;
-        bool has_args;
-    };
-    std::vector<Export> exports;
+    // By class and then by method, so that each class is looked up and listed once however many natives it has.
+    std::map<std::string, std::unordered_map<std::string, NamedExports>> classes;
     for (const std::string& symbol : java_exports(file)) {
-        Export x;
-        x.symbol = symbol;
-        if (decode_jni_name(symbol, x.cls, x.method, x.args, x.has_args)) exports.push_back(std::move(x));
+        std::string cls, method, args;
+        bool has_args;
+        if (!decode_jni_name(symbol, cls, method, args, has_args)) continue;
+        NamedExports& x = classes[cls][method];
+        if (has_args) x.typed.emplace_back(args, symbol);
+        else x.any = symbol;
     }
-    // Long names (with arguments) name one overload and take precedence over short names.
-    // emplace keeps the first function bound to a class, method and signature: with long names sorted first, a long
-    // name wins over a short one for its overload.
-    std::map<std::tuple<std::string, std::string, std::string>, gaddr> bound;  // class, method, signature
-    std::stable_sort(exports.begin(), exports.end(), [](const Export& a, const Export& b) { return a.has_args > b.has_args; });
-    // Reflection, to find each class's native methods and their signatures: a short name gives no signature.
-    jclass class_class = e->FindClass("java/lang/Class");
-    jclass method_class = e->FindClass("java/lang/reflect/Method");
-    jmethodID declared = e->GetMethodID(class_class, "getDeclaredMethods", "()[Ljava/lang/reflect/Method;");
-    jmethodID get_name = e->GetMethodID(method_class, "getName", "()Ljava/lang/String;");
-    jmethodID get_mods = e->GetMethodID(method_class, "getModifiers", "()I");
-    // Classes whose methods cannot be listed, each reported once.
-    std::set<std::string> unlisted;
-    for (const auto& [symbol, cls, method, args, has_args] : exports) {
+    for (const auto& [cls, exports] : classes) {
         // The class through the loader of the library being loaded (JNI_OnLoad's context).
         jclass c = e->FindClass(cls.c_str());
-        // A class the app does not have: the NoClassDefFoundError cleared, so that the next lookup works, and the
-        // export skipped.
+        // A class the app does not have: the NoClassDefFoundError cleared, so that the next lookup works, and its
+        // exports skipped.
         if (!c) {
             e->ExceptionClear();
-            if (g_trace) log("trace: %s: no class %s", symbol.c_str(), cls.c_str());
+            if (g_trace) log("trace: no class %s for the natives of %s", cls.c_str(), file.c_str());
             continue;
         }
-        // The export's guest address, which the native's stub will call.
-        gaddr fn = Guest::get().dlsym(handle, symbol);
-        auto methods = static_cast<jobjectArray>(e->CallObjectMethod(c, declared));
-        // One method with a parameter of a class newer than this Android (kept behind a version check, so that it is
-        // never called here) makes the VM throw for the whole list. The same list made without looking those classes up is
-        // not part of the public API (Android 7 and later have it, open to apps): asked for only then, and done without
-        // where it is missing.
-        if (e->ExceptionCheck()) {
-            e->ExceptionClear();
-            jmethodID unchecked = e->GetMethodID(class_class, "getDeclaredMethodsUnchecked", "(Z)[Ljava/lang/reflect/Method;");
-            methods = unchecked ? static_cast<jobjectArray>(e->CallObjectMethod(c, unchecked, JNI_FALSE)) : nullptr;
-        }
-        if (e->ExceptionCheck() || !methods) {
-            e->ExceptionClear();
-            if (unlisted.insert(cls).second) log("arm32: jni: cannot list the methods of %s: its natives are not bound", cls.c_str());
-            e->DeleteLocalRef(c);
-            continue;
-        }
-        // Every native method of that name (the short form binds any overload) whose
-        // arguments match the long form.
-        for (jsize i = 0; i < e->GetArrayLength(methods); ++i) {
-            jobject m = e->GetObjectArrayElement(methods, i);
-            auto name_obj = static_cast<jstring>(e->CallObjectMethod(m, get_name));
-            const char* chars = e->GetStringUTFChars(name_obj, nullptr);
-            bool same = method == chars;
-            e->ReleaseStringUTFChars(name_obj, chars);
-            e->DeleteLocalRef(name_obj);
-            if (same && (e->CallIntMethod(m, get_mods) & 0x100 /* Modifier.NATIVE */)) {
-                // A long name binds only the overload whose arguments it spells.
-                std::string sig = reflected_signature(e, m);
-                // A signature with a class this Android lacks: nothing to register the method by.
-                if (sig.empty()) e->ExceptionClear();
-                else if (!has_args || sig.compare(0, args.size() + 2, "(" + args + ")") == 0) bound.emplace(std::make_tuple(cls, method, sig), fn);
-            }
-            e->DeleteLocalRef(m);
-        }
-        e->DeleteLocalRef(methods);
-        e->DeleteLocalRef(c);
-    }
-    // One registration per class.
-    std::map<std::string, std::vector<GuestNative>> by_class;
-    for (const auto& [key, fn] : bound) by_class[std::get<0>(key)].push_back(GuestNative{std::get<1>(key), std::get<2>(key), fn});
-    for (const auto& [cls, list] : by_class) {
-        // Found again by name: the local references above were deleted as the loop went.
-        jclass c = e->FindClass(cls.c_str());
-        if (c && register_guest_natives(e, c, list) != JNI_OK) log("arm32: jni: cannot bind the natives of %s", cls.c_str());
+        std::vector<GuestNative> natives;
+        if (!find_natives(e, c, handle, exports, natives)) log("arm32: jni: cannot list the methods of %s: its natives are not bound", cls.c_str());
+        else if (register_guest_natives(e, c, natives) != JNI_OK) log("arm32: jni: cannot bind the natives of %s", cls.c_str());
         // A class that failed leaves no exception behind for the next, or for the library's own JNI_OnLoad.
         e->ExceptionClear();
-        if (c) e->DeleteLocalRef(c);
+        e->DeleteLocalRef(c);
     }
-    e->DeleteLocalRef(method_class);
-    e->DeleteLocalRef(class_class);
 }
 
 void jni_init(JavaVM* vm) {

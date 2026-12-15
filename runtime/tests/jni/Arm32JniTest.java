@@ -22,6 +22,7 @@ class Arm32JniTestNewer {
     static native int _plain(int v);
     static native int _over(int v);
     static native int _over(int[] v);
+    static native int _both(int v);
     static native int missing(Arm32JniTestMissing m);
 }
 
@@ -284,7 +285,11 @@ public class Arm32JniTest {
 
     public static void main(String[] args) throws java.io.IOException {
         System.load(args[0] + "/libarm32.so");
+        // The library exports a thousand names beside its natives: what Java allocates while they are looked up shows
+        // whether a class's methods are listed once or again for every name.
+        final long allocated = Long.parseLong(android.os.Debug.getRuntimeStat("art.gc.bytes-allocated"));
         System.load(args[0] + "/libjnitest.so");
+        final long listing = Long.parseLong(android.os.Debug.getRuntimeStat("art.gc.bytes-allocated")) - allocated;
         if (args.length > 1 && args[1].equals("hud")) {
             int h = hud();
             check("overlay drawn into a pbuffer frame", (h & 1) != 0);
@@ -388,6 +393,8 @@ public class Arm32JniTest {
         check("local frames left open end with the native call (" + Integer.toHexString(f1) + " " + Integer.toHexString(f2) + " "
                 + Integer.toHexString(f3) + ")", f1 == f2 && f2 == f3);
         check("native methods found by name, overloads included", byName(41) == 42 && over(21) == 42 && over("abc") == 3);
+        check("a native exported by its short and its long name is the short one, as ART chooses", Arm32JniTestNewer._both(40) == 45);
+        check("a library of many natives lists a class's methods once (" + listing / 1024 + " KB allocated)", listing < 1 << 20);
         check("native methods found by name beside one with a class this Android lacks",
               Arm32JniTestNewer._plain(40) == 43 && Arm32JniTestNewer._over(21) == 63 && Arm32JniTestNewer._over(new int[5]) == 5);
         check("a nine-patch table read by its 64-bit address, as Qt does", Arrays.equals(ninePatch(), new int[] {2, 2, 1, 10, 20, 30, 40, -2}));

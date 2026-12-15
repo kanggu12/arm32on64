@@ -18,6 +18,7 @@ Fixes to the first release.
 - A packed app has no JAR signature (v1) any more: only Android before 7 reads it, where a packed app does not install.
   Packing an app of 600 MB takes a quarter less time without it. An app packed by 0.1.0 takes the update as before.
 - A packed app takes about 10 MB less memory from its start on (8 MB on phones with 16 KB pages).
+- A library with many native methods loads faster: one with 1600 of them in 9 ms instead of a second.
 
 ### Fixed
 
@@ -60,6 +61,7 @@ Fixes to the first release.
   to fill it works.
 - `mkfifo` and `mknod` work in an app's own folders.
 - The session log names a call the runtime does not know once, however often the app makes it.
+- A native method that a library has under both of its JNI names runs the one that Android takes, the short one.
 
 ## [0.1.0] - 2026-12-15
 
