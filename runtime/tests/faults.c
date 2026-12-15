@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
+#include <semaphore.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
@@ -423,6 +424,56 @@ static void cut_short(int flags, const char* kind) {
     close(fd);
 }
 
+// The same load in many threads at a time, once the threads that ran it first are gone: what they left of its translation,
+// and the new threads took over, has to go on in the new threads' own code after a fault.
+enum { kCrowd = 8 };
+static sem_t turn[kCrowd], taken;
+static volatile int crowd_got[kCrowd];
+static volatile uint32_t crowd_where[kCrowd];
+static void* one_of_crowd(void* arg) {
+    const int i = (int)(intptr_t)arg;
+    sem_wait(&turn[i]);
+    uint32_t where = 0;
+    crowd_got[i] = skipped(page, &where);
+    crowd_where[i] = where;
+    sem_post(&taken);
+    // All stay until each had its turn, so that none gets the translator of another that ended.
+    sem_wait(&turn[i]);
+    return NULL;
+}
+// How many of them got the value, with as many faults as there should be for each.
+static int crowd(int closed, int value) {
+    pthread_t threads[kCrowd];
+    int right = 0;
+    for (int i = 0; i < kCrowd; i++) {
+        sem_init(&turn[i], 0, 0);
+        pthread_create(&threads[i], NULL, one_of_crowd, (void*)(intptr_t)i);
+    }
+    for (int i = 0; i < kCrowd; i++) {
+        count = 0;
+        sem_post(&turn[i]);
+        sem_wait(&taken);
+        right += crowd_got[i] == value && count == closed && (!closed || pc == crowd_where[i]);
+    }
+    // They end in the order in which they ran it, so the first ones' translators are the first to go.
+    for (int i = 0; i < kCrowd; i++) {
+        sem_post(&turn[i]);
+        pthread_join(threads[i], NULL);
+    }
+    return right;
+}
+static void in_threads(void) {
+    answer = kSkip;
+    sem_init(&taken, 0, 0);
+    mprotect(page, kPage, PROT_READ | PROT_WRITE);
+    *(volatile int*)page = 35;
+    const int open = crowd(0, 35 + 7);
+    close_page();
+    const int closed = crowd(1, 1234 + 7);
+    printf("     %d and %d of %d threads\n", open, closed, kCrowd);
+    CHECK("a load that threads before it made without a fault has its own fault in each new thread", open == kCrowd && closed == kCrowd);
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     pages = mmap(NULL, 3 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -437,6 +488,7 @@ int main(void) {
     put_right();
     atomics();
     overflow();
+    in_threads();
     sigaction(SIGBUS, &act, NULL);
     printf("     a file mapped private and cut short:\n");
     cut_short(MAP_PRIVATE, "a file mapped private");

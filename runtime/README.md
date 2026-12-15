@@ -26,7 +26,9 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   `strlen` and eight more like them (`src/strings.cpp`); libc's own code takes short lengths and whatever the host
   cannot do the same way, such as an address that faults.
 - **CPU.** Dynarmic translates A32, T32 and NEON code to the host's (`src/thread.cpp`), with fast memory access straight
-  to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`).
+  to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`). Each thread has a
+  translator and translated code of its own. On arm64 a block that two threads have translated is kept, 8 MB of them in
+  all, and the next threads copy it once the code it was made from is found unchanged.
 - **System calls and signals** (`src/syscalls.cpp`): the ARM EABI calls an app's libraries make are converted to the
   host's layout and run by the host kernel, or answered by the runtime where they concern the guest alone (its memory,
   its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The

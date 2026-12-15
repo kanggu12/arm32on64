@@ -168,6 +168,13 @@ void release_processor_id(std::size_t id) {
     g_ids_used[id] = false;
 }
 
+// Translated blocks that threads take from one another: the C library's, an engine's jobs. What a thread runs alone is not in
+// it, so this is enough for a good ten thousand blocks.
+Dynarmic::A32::SharedBlocks& shared_blocks() {
+    static Dynarmic::A32::SharedBlocks blocks{8 << 20};
+    return blocks;
+}
+
 Thread* current_thread() { return g_current; }
 
 Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id), processor_id_(processor_id) {
@@ -215,6 +222,8 @@ Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id),
     config.check_halt_on_memory_access = true;
     // Translated code per thread; most threads run little code.
     config.code_cache_size = proc.code_cache;
+    // What two threads have translated the others take over.
+    config.shared_blocks = &shared_blocks();
     jit_ = std::make_unique<Dynarmic::A32::Jit>(config);
     take_bus_errors();
     // Not listed in proc.threads yet: publish() does that once the caller has set the state.

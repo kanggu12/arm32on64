@@ -15,6 +15,7 @@ order of their names, each once. All are against Dynarmic's own sources and keep
 | `dynarmic-block-ranges.patch` | Code invalidation: block ranges kept per page, and a block's range replaced when the block is translated again | Invalidating a range walked every block; stale entries made later invalidations miss blocks |
 | `dynarmic-ignore-fpsr.patch` | A new `Unsafe_IgnoreFPSR` optimization: no reading of the host FPSR around every block | Reading it made float loops 2.7 times slower; apps do not read the cumulative flags (`accuracy=exact` turns it off) |
 | `dynarmic-memory-abort.patch` | `check_halt_on_memory_access` on A32 leaves the registers as the instruction that aborts found them, with the elimination of register reads and writes still on: an instruction writes a base address back after its last access, a load whose result is unused stays, and a register write that a later one makes needless is done by the accesses that need it, only when they abort: those from which on something reads the register, and the one whose own instruction sets it next, as a handler may go on behind that. The arm64 back end reads the halt reason in its own width, and looks at it after exclusive accesses as well | Upstream turns that elimination off for it on x64 (+21 % instructions in the benchmark loops, against +0.5 % so), and on arm64 the registers were not in their place |
+| `dynarmic-shared-blocks.patch` | arm64 back end: with `shared_blocks`, a block that two translators have made is kept, and the others copy it. Before that, everything the translation read, code and constants, is read again and has to be the same. Blocks with coprocessor instructions stay with their translator: addresses that belong to one thread are in them ([below](#blocks-that-threads-copy-from-one-another)) | Every new thread translated the C library, and the app's code it shares with other threads, for itself |
 | `dynarmic-thumb-cmp-low-registers.patch` | A32 decoder: with `define_unpredictable_behaviour`, the 16-bit `CMP` meant for high registers runs as a compare when both registers are low | The manual leaves that form UNPREDICTABLE, ARM cores compare, and a Qt library has it: an app that reached it ended |
 | `dynarmic-unlinked-halts.patch` | Branches through a register or memory (x64) and returns (both back ends) look at the halt flag before they go on to the next block | A loop made of such branches alone never saw a halt: its thread took no signal and kept running code that another thread had replaced |
 | `dynarmic-vanished-file-pages.patch` | The fault handler takes SIGBUS on Linux as well, and an access through the page table can fault as one through fastmem can: it goes on in the callback | Linux raises SIGBUS for a mapped page that its file no longer has, whatever the table says of it; the process ended there, with the app's handler never called |
@@ -58,3 +59,35 @@ threads 1.7 times as fast, but a spin lock or a mutex up to 1.4 times as slow in
 On x86-64 every store counts itself: there is no pair of instructions there whose second half fails after a write.
 
 The phases `exchange` and `monitor` of `tests/atomics.c` test these stores.
+
+## Blocks that threads copy from one another
+
+With `dynarmic-shared-blocks.patch` no thread runs code in the cache of another. What is shared is a copy of a block's
+bytes, which is data. A thread that takes a block copies the bytes into its own cache, links them there, and from then on
+the block is like one it has translated. So this is what has to hold:
+
+1. Publishing. A kept block is complete before it is entered under the lock of `SharedBlocks`, and nothing changes it
+   after that. A thread finds it under the same lock, and so sees all of it.
+2. Letting go. Any thread may take kept blocks out: the one of a location when it enters a newer one, and all when they
+   come to 8 MB. A block's memory is freed when the last thread that is copying it is done (`shared_ptr`). Nobody is ever
+   inside a kept block, so no running code is concerned.
+3. The same code. A translation depends on the configuration, which all threads have the same, and on what it reads:
+   instructions, whether memory is constant, constants. All of these questions are kept with their answers, and a thread
+   takes the block only after it asked them again, in order, and got the same answers. If the code is replaced in that
+   moment, the rule is the one for a translation of its own: this thread marks the page before it reads an instruction or
+   a constant there, and who replaces code writes first and then looks at the marks. Either the new code is read, and the
+   block is not taken, or the mark is seen, and this thread is told to drop what it has from there, the copy included
+   (`AddRange`).
+4. The same place. A block holds addresses that depend on where it is, or on whose it is, in its links only, and `Link`
+   writes each of them anew, also the branches to blocks this thread does not have yet. Where a faulting access goes on is
+   noted beside the code and is moved along. Coprocessor instructions are the exception, so blocks with them are not kept,
+   and neither are those in which an access of this thread has left fastmem.
+5. Changes to running code. As before, the code in a cache is written, linked anew and dropped only by the thread that
+   runs it, in the dispatcher or in its fault handler. Other threads only leave it a note and set its halt flag.
+6. The instruction cache. The thread that will run a copy writes it and then does for it what it does for every block: data
+   cache cleaned and instruction cache invalidated by address, which reaches all cores, and an ISB for its own. When it
+   moves to another core, the kernel's return to it does the same there as the ISB.
+
+`tests/coherence.c`, `tests/threads.c` and the crowd of threads in `tests/faults.c` test this. Each of these mistakes makes
+one of them fail: not asking again, not entering the copy's range, not moving the place after a fault, and keeping blocks
+with coprocessor instructions.
