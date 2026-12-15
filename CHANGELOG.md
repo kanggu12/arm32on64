@@ -7,7 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Fixes to the first release, and an interface that says more plainly what it does and what it waits for.
+The second release: packed apps run faster and take less memory, the interface says plainly what it does and what it
+waits for, and more than thirty faults of the first release are fixed.
 
 ### Added
 
