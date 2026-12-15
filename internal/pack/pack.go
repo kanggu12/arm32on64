@@ -275,7 +275,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	}
 	if !o.APKsOnly {
 		o.step("Writing", 0, 0)
-		if err := writeOutput(ctx, in, signed, o.Output, o.WorkDir != ""); err != nil {
+		if err := writeOutput(ctx, in, signed, work, o.Output, o.WorkDir != ""); err != nil {
 			return Result{}, err
 		}
 		res.Output = o.Output
@@ -819,15 +819,16 @@ func apkName(in *apk.Input, a *apk.APK) string {
 }
 
 // writeOutput puts the signed APKs where they go: a plain APK as the output itself, a
-// bundle's APKs and expansion files in an .apks archive. keep leaves the signed APKs
-// where they are. Nothing large is held in memory.
-func writeOutput(ctx context.Context, in *apk.Input, signed []string, output string, keep bool) error {
+// bundle's APKs and expansion files in an .apks archive. It is made in the folder work,
+// which is on the output's disk, and takes its name there when it is whole. keep leaves the
+// signed APKs where they are. Nothing large is held in memory.
+func writeOutput(ctx context.Context, in *apk.Input, signed []string, work, output string, keep bool) error {
 	// A plain APK nobody else wants is the output already: the work folder is on its disk.
 	if !in.Bundle && !keep {
 		return os.Rename(signed[0], output)
 	}
-	tmp := output + ".part"
-	defer os.Remove(tmp)
+	// No APK's name in that folder: they all end in .apk.
+	tmp := filepath.Join(work, "output.part")
 	if !in.Bundle {
 		if err := copyFile(ctx, signed[0], tmp); err != nil {
 			return err
