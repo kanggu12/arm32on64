@@ -420,7 +420,7 @@ left out. Attach it to a bug report.`,
 	}
 	addSerial(c, &serial)
 	// The current folder by default: where a person running the command looks first.
-	c.Flags().StringVarP(&out, "output", "o", ".", "the folder to write the zip to")
+	c.Flags().StringVarP(&out, "output", "o", ".", "the folder to write the zip to, or the zip file itself (NAME.zip)")
 	addJSON(c, g)
 	return c
 }

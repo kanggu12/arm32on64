@@ -205,8 +205,9 @@ type Service interface {
 	// last until it is uninstalled.
 	Set(ctx context.Context, serial, pkg string, s Settings) error
 	// Report collects one packed app's logs, performance and hang dumps from a device into
-	// a zip in outDir, with names and account details left out, and returns its path.
-	Report(ctx context.Context, serial, pkg, outDir string) (string, error)
+	// a zip, with names and account details left out, and returns its path. out is the zip
+	// file when it ends in .zip and is no folder, else the folder it goes in.
+	Report(ctx context.Context, serial, pkg, out string) (string, error)
 	// Starter starts an installed app (extras.go).
 	Starter
 	// KeyKeeper shows, exports and imports the signing key (extras.go).

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -197,8 +198,9 @@ func appLog(ctx context.Context, c *adb.Client, serial string, uid int) string {
 	return kept.String()
 }
 
-// Report collects an app's report folder, its runtime log lines and a summary into a zip.
-func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (string, error) {
+// Report collects an app's report folder, its runtime log lines and a summary into a zip:
+// out itself when it names a zip file, else a new file in the folder out.
+func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, error) {
 	c, err := s.client(ctx)
 	if err != nil {
 		return "", err
@@ -280,18 +282,28 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 		fmt.Fprintf(&sum, "report folder: no logs that the app can read (it may not have run with the runtime yet)\n")
 	}
 
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	// The package and the local time in the name: several reports sit side by side and sort.
+	dir, name := reportPath(out, fmt.Sprintf("arm32on64-report-%s-%s.zip", pkg, made.Format("20060102-150405")))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	// The package and the local time in the name: several reports sit side by side and sort.
-	name := fmt.Sprintf("arm32on64-report-%s-%s.zip", pkg, made.Format("20060102-150405"))
-	out := filepath.Join(outDir, name)
-	// A new file only, readable by this user: a report is shared on purpose, not by default.
-	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// A name taken already, by an earlier report of the same second or a file of that name,
+	// gets a number: a report never replaces a file.
+	final := freeName(filepath.Join(dir, name))
+	// Written under a name of its own until it is whole: a cut zip never has the report's name.
+	part := final + ".part"
+	f, err := createReport(part)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	// Whatever fails from here, the part goes; Close runs twice at most, which a file allows.
+	done := false
+	defer func() {
+		if !done {
+			f.Close()
+			os.Remove(part)
+		}
+	}()
 	zw := zip.NewWriter(f)
 	add := func(name, text string) error {
 		// Dated, compressed entries: a zip tool shows when the report was made.
@@ -330,7 +342,52 @@ func (s *Service) Report(ctx context.Context, serial, pkg, outDir string) (strin
 	if err := zw.Close(); err != nil {
 		return "", err
 	}
-	return out, f.Close()
+	// Close's error is a write error too.
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(part, final); err != nil {
+		return "", err
+	}
+	done = true
+	return final, nil
+}
+
+// reportPath is the folder and the file name a report goes to: out itself when it names a
+// zip file (and is no folder), else a file of the given name in the folder out.
+func reportPath(out, name string) (string, string) {
+	if st, err := os.Stat(out); err == nil && st.IsDir() {
+		return out, name
+	}
+	if strings.EqualFold(filepath.Ext(out), ".zip") {
+		return filepath.Dir(out), filepath.Base(out)
+	}
+	return out, name
+}
+
+// freeName is path, or path with -2, -3 and so on before its extension, whichever is not
+// there yet, nor its part.
+func freeName(path string) string {
+	ext := filepath.Ext(path)
+	stem := strings.TrimSuffix(path, ext)
+	p := path
+	for n := 2; taken(p) || taken(p+".part"); n++ {
+		p = fmt.Sprintf("%s-%d%s", stem, n, ext)
+	}
+	return p
+}
+
+// taken reports whether anything is at path, a broken link included.
+func taken(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// createReport makes a new file for a report, readable by this user only, and never one
+// that is there already. A variable, so that tests can make it fail.
+var createReport = func(path string) (io.WriteCloser, error) {
+	// A report is shared on purpose, not by default.
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 }
 
 // props lists the device properties that touch an app, by their names.
