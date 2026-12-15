@@ -237,8 +237,19 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	// The devices: name, Android version, what it means for 32-bit apps.
 	// The apps: name, version, what packed it, its settings. The second
 	// columns are one width, so that the third ones start together too.
-	const verW, rtW, setW = 8, 7, 14
-	const androidW = verW
+	const rtW, setW = 7, 14
+	// The versions' column is as wide as the longest version or Android
+	// version, up to a cap: a long one shows whole, and a very long one
+	// does not take the names' room.
+	verW := 8
+	for _, d := range m.devices {
+		verW = max(verW, lipgloss.Width(d.Android))
+	}
+	for _, a := range m.appsOn() {
+		verW = max(verW, lipgloss.Width(clean(a.VersionName)))
+	}
+	verW = min(verW, maxVersionW)
+	androidW := verW
 	// Both tables' names take the same column, as wide as the longest name
 	// and a little room, so their columns line up under each other.
 	longest := 12
@@ -305,7 +316,7 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 			set, setStyle = "not read", fg(t.cat[catFail])
 		}
 		row := t.dot(catNeeds) + " " + fg(t.ink).Render(fit(a.Label, appW)) + "  " + fg(t.muted).Render(fit(a.VersionName, verW)) +
-			"  " + fg(t.muted).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fit(set, setW))
+			"  " + fg(t.muted).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fitPieces(set, setW))
 		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "app", i: i})
 		lines = append(lines, m.row(row, i == m.app && m.focus == 1, true, w))
 	}
@@ -327,6 +338,10 @@ func (m model) titleRow(title string, first, room, n, w int) string {
 	}
 	return title + strings.Repeat(" ", gap) + fg(m.th.faint).Render(pos)
 }
+
+// maxVersionW is the widest the versions' column grows: "2.14.0-beta.3"
+// fits, a build's whole name may not.
+const maxVersionW = 16
 
 // detailRows are the rows the one-column home screen keeps under its
 // tables for the details of the selected row.
@@ -416,7 +431,8 @@ func (m model) facts(w int, pairs ...[2]string) []string {
 	}
 	var out []string
 	for _, p := range pairs {
-		out = append(out, fg(m.th.muted).Render(padCells(p[0], lw+2))+fg(m.th.ink).Render(fit(clean(p[1]), w-lw-2)))
+		// A value of pieces between dots loses whole pieces where it is long.
+		out = append(out, fg(m.th.muted).Render(padCells(p[0], lw+2))+fg(m.th.ink).Render(fitPieces(clean(p[1]), w-lw-2)))
 	}
 	return out
 }

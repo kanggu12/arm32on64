@@ -209,3 +209,34 @@ func TestATableSaysWhichRowsItShows(t *testing.T) {
 		t.Errorf("in ASCII the devices' title is %q", l)
 	}
 }
+
+// TestLongValuesKeepWholeWords holds the version column to the longest
+// version, up to a cap, so a long one shows whole; and a line of pieces
+// between dots to whole pieces, the last ones left out where there is no
+// room, not one cut in a word.
+func TestLongValuesKeepWholeWords(t *testing.T) {
+	s := manyRows(2, 2)
+	s.apps[0].VersionName = "2.14.0-beta.3"
+	s.apps[0].Package = "com.example.puzzle.deluxe"
+	s.apps[0].Engine = core.EngineNative
+	home := start(s, 120, 40)
+	if page := ansi.Strip(home.render()); !strings.Contains(page, "2.14.0-beta.3") {
+		t.Errorf("the version is cut:\n%s", page)
+	}
+	// The app's page on a narrow screen: what it is in a line over the tiles.
+	for _, w := range []int{60, 70, 80, 99} {
+		m := press(start(s, w, 24), "tab", "enter")
+		lines := strings.Split(ansi.Strip(m.render()), "\n")
+		what := strings.TrimSpace(lines[2])
+		if !strings.HasPrefix(what, "com.example.puzzle.deluxe") || strings.Contains(what, "…") {
+			t.Errorf("%d: the app's line is %q", w, what)
+		}
+		// Every piece in it is a whole one.
+		whole := map[string]bool{"com.example.puzzle.deluxe": true, "2.14.0-beta.3": true, "Native code": true, "packed with arm32on64 0.1.0": true}
+		for _, piece := range strings.Split(what, " "+sep()+" ") {
+			if !whole[piece] {
+				t.Errorf("%d: %q is not a whole piece of %q", w, piece, what)
+			}
+		}
+	}
+}

@@ -228,6 +228,19 @@ func fit(s string, w int) string {
 	return s + strings.Repeat(" ", max(0, w-lipgloss.Width(s)))
 }
 
+// fitPieces is fit for a line of pieces between dots, "a · b · c": where it
+// is too long, the last pieces go whole, so no piece is cut in a word. Only
+// a first piece too long by itself is cut.
+func fitPieces(s string, w int) string {
+	joint := " " + sep() + " "
+	pieces := strings.Split(s, joint)
+	// The pieces go from the end while what is left is too wide.
+	for len(pieces) > 1 && lipgloss.Width(strings.Join(pieces, joint)) > w {
+		pieces = pieces[:len(pieces)-1]
+	}
+	return fit(strings.Join(pieces, joint), w)
+}
+
 // trunc cuts s to at most w cells, with "…" where it was cut; it never
 // pads.
 func trunc(s string, w int) string {

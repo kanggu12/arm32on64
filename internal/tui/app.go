@@ -374,7 +374,7 @@ func (m model) appBody() ([]string, []hit) {
 			parts = append(parts, e)
 		}
 		parts = append(parts, "p"+packedWith(p.app)[1:])
-		what := fg(t.muted).Render(fit(strings.Join(parts, " "+sep()+" "), m.width-4))
+		what := fg(t.muted).Render(fitPieces(strings.Join(parts, " "+sep()+" "), m.width-4))
 		out := []string{"  " + what, ""}
 		// On a short screen that line gives way to the last row of tiles.
 		if tiles := len(left) - len(words); len(out)+tiles > h {
