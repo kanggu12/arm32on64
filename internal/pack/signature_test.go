@@ -62,8 +62,12 @@ func TestEveryAPKVerifiesAlone(t *testing.T) {
 		}
 		for _, p := range res.APKs {
 			for _, args := range [][]string{{"verify", p}, {"verify", "--min-sdk-version", "24", p}} {
-				if out, err := exec.Command(apksigner, args...).CombinedOutput(); err != nil || len(out) > 0 {
-					t.Errorf("%s %s: %v\n%s", filepath.Base(p), args, err, out)
+				// Its warnings come on standard output. A new Java writes some of its own on the other, about apksigner.
+				cmd := exec.Command(apksigner, args...)
+				var said strings.Builder
+				cmd.Stderr = &said
+				if out, err := cmd.Output(); err != nil || len(out) > 0 {
+					t.Errorf("%s %s: %v\n%s%s", filepath.Base(p), args, err, out, &said)
 				}
 			}
 			if min := manifestOf(t, entries(t, p)).MinSDK; min != 24 {
