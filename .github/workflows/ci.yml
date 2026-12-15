@@ -421,7 +421,7 @@ jobs:
       - name: end to end
         run: tests/e2e.sh
       # The NativeActivity test app packed with the runtime: it starts, takes touches, pauses
-      # and resumes, and draws the overlay.
+      # and resumes, and draws the HUD.
       - name: the NativeActivity test app on the emulator
         run: runtime/test_apps.sh
       # The runtime's own tests on the device, with what the runtime job built: its guest

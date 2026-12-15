@@ -47,7 +47,7 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
   short or the phone runs hot. Only window surfaces are paced.
-- **Overlay** (`src/hud.cpp`, `src/hud_layout.cpp`): with `hud` on, a small box at the top left of the app's own frame,
+- **HUD** (`src/hud.cpp`, `src/hud_layout.cpp`): with `hud` on, a small box at the top left of the app's own frame,
   drawn just before each swap: the frame rate and mean frame time, the frame times of the last two seconds (a column
   every 21 ms, amber where a frame took more than half again the target), and the process's CPU use. It sizes itself
   by the display's density and keeps clear of the status bar and a camera cut-out. It draws with the app's context and
@@ -77,14 +77,14 @@ property, and properties are gone after the phone restarts, saved settings are n
 | `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
-| `hud` | `on`, `off` | `off` | Draw the performance overlay (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
+| `hud` | `on`, `off` | `off` | Draw the performance HUD (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
 
 Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
 speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
-to try the frame rate's steps down) and `hudcheck` (`on`, with `hud`: compare the GL state the overlay keeps with the
+to try the frame rate's steps down) and `hudcheck` (`on`, with `hud`: compare the GL state the HUD keeps with the
 driver's before and after every frame, and log the count every 600 frames).
 
 ## Reports
@@ -124,14 +124,14 @@ runtime/test_apps.sh            # the packed GLES test app on that device (tests
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page
 under fast memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
 with app_process under a package name) with the settings file, the properties, the saved settings, the report
-folder and the overlay on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the
+folder and the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the
 benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
 has by default, and those about memory, NEON and atomic operations without them too; the benchmark runs both with an
 app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the
 runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a line that is missing fails the
 tests. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it, and checks that it
 draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes back, and draws the
-overlay in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
+HUD in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
 
 Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its emulators
 run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only), with the C
