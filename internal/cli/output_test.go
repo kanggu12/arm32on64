@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,5 +18,46 @@ func TestDevicesJSONListsNoABIsAsEmpty(t *testing.T) {
 	code, out, _ := runWith(t, svc, "devices", "--json")
 	if code != 0 || !strings.Contains(out, `"abis": []`) || strings.Contains(out, "null") {
 		t.Fatalf("exit %d:\n%s", code, out)
+	}
+}
+
+// TestIconReplacesOnlyAPicture writes the icon over an earlier PNG, and says so, but
+// refuses to write over any other file.
+func TestIconReplacesOnlyAPicture(t *testing.T) {
+	dir := t.TempDir()
+	icon := filepath.Join(dir, "icon.png")
+	if code, _, errOut := run(t, "inspect", "marble-run.apk", "--icon", icon); code != 0 || strings.Contains(errOut, "replaced") {
+		t.Fatalf("first: exit %d, said %q", code, errOut)
+	}
+	if code, _, errOut := run(t, "inspect", "marble-run.apk", "--icon", icon); code != 0 || !strings.Contains(errOut, "replaced "+icon) {
+		t.Fatalf("again: exit %d, said %q", code, errOut)
+	}
+	notes := filepath.Join(dir, "notes.png")
+	if err := os.WriteFile(notes, []byte("notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, errOut := run(t, "inspect", "marble-run.apk", "--icon", notes)
+	if code != 1 || !strings.Contains(errOut, notes+" exists and is not a PNG: remove it or choose another name") {
+		t.Fatalf("exit %d, said %q", code, errOut)
+	}
+	if data, _ := os.ReadFile(notes); string(data) != "notes\n" {
+		t.Fatal("the file was changed")
+	}
+}
+
+// replacedService is the made-up service whose output replaced an earlier packed file.
+type replacedService struct{ *fake.Service }
+
+func (s replacedService) Pack(ctx context.Context, o core.PackOptions, p func(core.Step)) (core.PackResult, error) {
+	res, err := s.Service.Pack(ctx, o, p)
+	res.Replaced = true
+	return res, err
+}
+
+// TestPackSaysItReplaced says that the packed file replaced the one packed before.
+func TestPackSaysItReplaced(t *testing.T) {
+	code, out, _ := runWith(t, replacedService{fake.New()}, "pack", "marble-run.apk")
+	if code != 0 || !strings.Contains(out, "replaced the packed app that was there") {
+		t.Fatalf("exit %d, printed %q", code, out)
 	}
 }

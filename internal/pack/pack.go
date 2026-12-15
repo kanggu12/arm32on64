@@ -174,6 +174,13 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if !o.APKsOnly && same(o.Input, o.Output) {
 		return Result{}, errors.New("the output would replace the input: give another output file")
 	}
+	// What is there already may only be a packed app: found before the work.
+	replaced := false
+	if !o.APKsOnly {
+		if replaced, err = replaceable(o.Output); err != nil {
+			return Result{}, err
+		}
+	}
 	// Beside what is made, and gone when packing is done.
 	dir := filepath.Dir(o.Output)
 	if o.APKsOnly {
@@ -248,6 +255,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 
 	p.changes = p.summary(*o, libCount)
 	res := Result{}
+	res.Replaced = replaced
 	res.Changes = p.changes
 	for _, s := range signed {
 		res.Files = append(res.Files, filepath.Base(s))
@@ -284,6 +292,25 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		return Result{}, fmt.Errorf("the packed app cannot be read back: %w", err)
 	}
 	return res, nil
+}
+
+// replaceable reports whether a file is at output and may be replaced: a packed app is
+// the earlier result of the same work; any other file is someone's, and is refused.
+func replaceable(output string) (bool, error) {
+	if _, err := os.Lstat(output); err != nil {
+		// Nothing there; anything else that stops the check stops the writing too, later.
+		return false, nil
+	}
+	refused := fmt.Errorf("%s exists and is not a packed app: remove it or choose another name", output)
+	in, err := apk.Open(output)
+	if err != nil {
+		return false, refused
+	}
+	defer in.Close()
+	if packed, _ := in.Packed(); !packed {
+		return false, refused
+	}
+	return true, nil
 }
 
 // readBack is what the packed app is, from its APKs as separate files: what the app was,

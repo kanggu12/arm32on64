@@ -129,6 +129,8 @@ type PackResult struct {
 	Info    ApkInfo  `json:"info"`              // the packed app as Inspect would read it
 	Changes []string `json:"changes"`           // one plain line per change made, such as "target SDK 22 raised to 24"
 	NewKey  string   `json:"new_key,omitempty"` // the signing key's file, when this pack made it: worth a copy (KeyInfo)
+	// Replaced says the output replaced a file packed earlier; no other file is ever replaced.
+	Replaced bool `json:"replaced"`
 }
 
 // PackPlan is what packing an app file would do, before anything is written.

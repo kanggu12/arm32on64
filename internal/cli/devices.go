@@ -206,7 +206,7 @@ the file unchanged, for an app that needs no packing.`,
 			}
 			// Only when -o asked for it; otherwise the packed file went with the work folder.
 			if res.Pack.Output != "" {
-				fmt.Fprintf(w, "  kept the packed app at %s\n", res.Pack.Output)
+				fmt.Fprintf(w, "  kept the packed app at %s%s\n", res.Pack.Output, replacedWords(res.Pack))
 			}
 			newKey(cmd, res.Pack)
 			return nil

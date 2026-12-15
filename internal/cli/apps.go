@@ -45,13 +45,41 @@ already.`,
 			if len(info.IconPNG) == 0 {
 				return fmt.Errorf("%s has no bitmap icon to write", args[0])
 			}
-			// Readable by all, as any picture a person saves.
-			return os.WriteFile(icon, info.IconPNG, 0o644)
+			return writeIcon(cmd, icon, info.IconPNG)
 		},
 	}
 	c.Flags().StringVar(&icon, "icon", "", "also write the app's icon to this PNG file")
 	addJSON(c, g)
 	return c
+}
+
+// pngMagic is how every PNG file starts.
+const pngMagic = "\x89PNG\r\n\x1a\n"
+
+// writeIcon writes the app's icon to path. An earlier PNG there is replaced, and said so
+// on stderr beside the result; any other file is someone's, and is refused.
+func writeIcon(cmd *cobra.Command, path string, png []byte) error {
+	replaced := false
+	if _, err := os.Lstat(path); err == nil {
+		head := make([]byte, len(pngMagic))
+		f, err := os.Open(path)
+		if err == nil {
+			_, err = io.ReadFull(f, head)
+			f.Close()
+		}
+		if err != nil || string(head) != pngMagic {
+			return fmt.Errorf("%s exists and is not a PNG: remove it or choose another name", path)
+		}
+		replaced = true
+	}
+	// Readable by all, as any picture a person saves.
+	if err := os.WriteFile(path, png, 0o644); err != nil {
+		return err
+	}
+	if replaced {
+		fmt.Fprintf(cmd.ErrOrStderr(), "arm32on64: replaced %s\n", path)
+	}
+	return nil
 }
 
 // printInfo writes what Inspect read, one fact a line.
@@ -199,7 +227,7 @@ nothing.`,
 			}
 			w := cmd.OutOrStdout()
 			// Where the file went, then every change made to the app.
-			fmt.Fprintf(w, "packed %s: %s\n", res.Info.Label, res.Output)
+			fmt.Fprintf(w, "packed %s: %s%s\n", res.Info.Label, res.Output, replacedWords(res))
 			for _, ch := range res.Changes {
 				fmt.Fprintf(w, "  %s\n", ch)
 			}
@@ -211,6 +239,14 @@ nothing.`,
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "say what packing would change, and write nothing")
 	addJSON(c, g)
 	return c
+}
+
+// replacedWords says, after the output's name, that it replaced an earlier packed file.
+func replacedWords(res core.PackResult) string {
+	if res.Replaced {
+		return " (replaced the packed app that was there)"
+	}
+	return ""
 }
 
 // newKey says, the one time packing made the signing key, where it is and why to keep a
