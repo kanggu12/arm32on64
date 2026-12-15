@@ -1,7 +1,7 @@
 // Memory system calls at their edges: mprotect of no bytes, mremap growing the start of a larger
 // mapping, madvise(MADV_DONTNEED) on anonymous and on file memory, mincore over a hole, files mapped
 // shared, whose mapping must be the file both ways, also from places that are no multiple of 16 KB, files mapped at a
-// fixed address beside other memory, where mmap puts a mapping whose hint is below the lowest guest address the runtime
+// fixed address beside other memory, what is mapped, replaced and unmapped in any order, where mmap puts a mapping whose hint is below the lowest guest address the runtime
 // hands out, the heap's break growing and shrinking, and what the runtime's own tables of these pages take.
 // Prints one line per check.
 #define _GNU_SOURCE
@@ -110,6 +110,16 @@ static long resident(void) {
         fclose(f);
     }
     return rss * sysconf(_SC_PAGESIZE);
+}
+
+// The memory of the whole process that no file has the contents of, in KB. By this name the file is the kernel's own.
+static long anonymous(void) {
+    FILE* f = fopen("/proc/self/../self/status", "r");
+    long kb = -1;
+    char line[256];
+    while (f && kb < 0 && fgets(line, sizeof line, f)) sscanf(line, "RssAnon: %ld kB", &kb);
+    if (f) fclose(f);
+    return kb;
 }
 
 // The large mappings of the whole process that are memory and all of it resident, in KB: at its start the program has
@@ -291,6 +301,127 @@ static void private_files(void) {
     char* odd = mmap(NULL, 100, PROT_READ, MAP_PRIVATE, fd, (1 << 20) + 4 * kPage - kPage);
     CHECK("from an offset", odd != MAP_FAILED && odd[0] == 0);
     munmap(odd, 100);
+
+    // The way the linker maps a library's segment: at a fixed address in room it reserved, from any of the file's pages.
+    // Where the address is as far into a 16 KB page as the place is into the file, the pages are the file's on every
+    // phone, and only those at the two ends may be copies.
+    char* room = mmap(NULL, size + 32 * kPage, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    char* at = (char*)(((uintptr_t)room + 8 * kPage) & ~(uintptr_t)(4 * kPage - 1)) + kPage;
+    const long memory = anonymous();
+    char* text = mmap(at, size - 3 * kPage, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_FIXED, fd, kPage);
+    // Every page of it read.
+    int all = text == at;
+    for (size_t k = 0; all && k < size - 3 * kPage; k += kPage) all = !strcmp(text + k, (k + kPage) % (1 << 20) == 4 * kPage ? "page" : "");
+    const long copied = anonymous() - memory;
+    printf("     64 MB of a file at a fixed address: %ld KB of them copied\n", copied);
+    CHECK("a library's segment is its file's pages, not a copy", all && copied < 2048);
+    char perms[5];
+    perms_at((uintptr_t)text - kPage, perms);
+    CHECK("the room before it stays without access", !strcmp(perms, "---p"));
+    munmap(room, size + 32 * kPage);
+
+    // Mapped further than the file goes, which then ends inside a 16 KB page, and the part past its end given back: the
+    // runtime clears that part, where the host has no page of the file to clear.
+    ftruncate(fd, 5 * kPage);
+    char* past = mmap(NULL, 8 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    munmap(past + 6 * kPage, 2 * kPage);
+    CHECK("a mapping past the file's end loses that part alone", past != MAP_FAILED && !strcmp(past + 4 * kPage, "page") && past[0] == 0);
+    munmap(past, 6 * kPage);
+    close(fd);
+    unlink(name);
+}
+
+// Parts of a file, memory and holes one over the other in any order, as a linker and an allocator leave them, compared
+// after each step with what every page must hold. On hosts with larger pages than the guest's most of them share one.
+enum { kPages = 96, kFilePages = 64 };
+static struct {
+    int there;      // whether it is mapped
+    int from;       // the file's page it holds, or -1 for memory
+    char marks[2];  // what was written to it, at its start and near its end
+} want[kPages];
+static int as_wanted(const char* area) {
+    for (int p = 0; p < kPages; p++) {
+        const char* at = area + p * kPage;
+        if (!want[p].there) continue;
+        // The file's page k holds its number plus 1 at 1 and at its last byte.
+        const char body = (char)(want[p].from < 0 ? 0 : want[p].from + 1);
+        if (at[0] == want[p].marks[0] && at[kPage - 2] == want[p].marks[1] && at[1] == body && at[kPage - 1] == body && at[2000] == 0) continue;
+        printf("     page %d holds %d %d %d %d, not %d %d and %d\n", p, at[0], at[1], at[kPage - 2], at[kPage - 1], want[p].marks[0],
+               want[p].marks[1], body);
+        return 0;
+    }
+    return 1;
+}
+static void in_any_order(void) {
+    char name[] = "order-XXXXXX";
+    const int fd = mkstemp(name);
+    static char page[4096];
+    for (int k = 0; k < kFilePages; k++) {
+        page[1] = page[kPage - 1] = (char)(k + 1);
+        if (write(fd, page, sizeof page) != (ssize_t)sizeof page) return;
+    }
+    // Memory on both sides, which nothing here may touch.
+    char* outer = mmap(NULL, (kPages + 2) * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    memset(outer, 'K', kPage);
+    memset(outer + (kPages + 1) * kPage, 'K', kPage);
+    char* area = outer + kPage;
+    for (int p = 0; p < kPages; p++) want[p].there = 1, want[p].from = -1;
+    unsigned seed = 1;
+    int good = 1, step = 0;
+    for (; good && step < 4000; step++) {
+        // The same numbers in every run.
+        seed = seed * 1103515245 + 12345;
+        const unsigned r = seed >> 8;
+        const int what = r % 7, p = (int)(r >> 3) % kPages, most = kPages - p < 24 ? kPages - p : 24, n = 1 + (int)(r >> 10) % most;
+        char* const at = area + p * kPage;
+        const size_t length = (size_t)n * kPage;
+        if (what == 0 || what == 1) {
+            // A part of the file; every other time from a place as far into 16 KB as the address is.
+            int k = (int)(r >> 5) % (kFilePages - n + 1);
+            if (what == 1) k = (k & ~3) + (int)((uintptr_t)at / kPage % 4);
+            if (k + n > kFilePages) continue;
+            // Without access at first, at times.
+            const int closed = (r >> 17) % 4 == 0;
+            good = mmap(at, length, closed ? PROT_NONE : PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd, k * kPage) == at;
+            if (closed) mprotect(at, length, PROT_READ | PROT_WRITE);
+            for (int i = p; i < p + n; i++) want[i].there = 1, want[i].from = k + i - p, want[i].marks[0] = want[i].marks[1] = 0;
+        } else if (what == 2) {
+            good = mmap(at, length, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == at;
+            for (int i = p; i < p + n; i++) want[i].there = 1, want[i].from = -1, want[i].marks[0] = want[i].marks[1] = 0;
+        } else if (what == 3) {
+            munmap(at, length);
+            for (int i = p; i < p + n; i++) want[i].there = 0;
+        } else if (what == 4) {
+            for (int i = p; i < p + n; i++) {
+                if (!want[i].there) continue;
+                area[i * kPage] = want[i].marks[0] = (char)(step | 1);
+                area[i * kPage + kPage - 2] = want[i].marks[1] = (char)(step | 2);
+            }
+        } else if (what == 5) {
+            // Closed and open again: the contents stay. Where a page is not there, both stop at it.
+            mprotect(at, length, PROT_NONE);
+            mprotect(at, length, PROT_READ | PROT_WRITE);
+            for (int i = p; i < p + n; i++) mprotect(area + i * kPage, kPage, PROT_READ | PROT_WRITE);
+        } else {
+            // Memory given back reads as zero; a file's pages would be read again, which is not asked for here.
+            int memory = 1;
+            for (int i = p; i < p + n; i++) memory = memory && want[i].there && want[i].from < 0;
+            if (!memory) continue;
+            good = madvise(at, length, MADV_DONTNEED) == 0;
+            for (int i = p; i < p + n; i++) want[i].marks[0] = want[i].marks[1] = 0;
+        }
+        good = good && as_wanted(area) && outer[0] == 'K' && outer[kPage - 1] == 'K' && outer[(kPages + 1) * kPage] == 'K' &&
+               outer[(kPages + 2) * kPage - 1] == 'K';
+        if (!good) printf("     after step %d: %d at page %d, %d pages\n", step, what, p, n);
+    }
+    CHECK("mapped, written, closed and unmapped in any order, each page has its own contents", good);
+    // Private: the file has what it had.
+    int same = 1;
+    for (int k = 0; same && k < kFilePages; k++) {
+        same = pread(fd, page, sizeof page, k * kPage) == (ssize_t)sizeof page && page[0] == 0 && page[1] == k + 1 && page[kPage - 2] == 0;
+    }
+    CHECK("and the file is as it was", same);
+    munmap(outer, (kPages + 2) * kPage);
     close(fd);
     unlink(name);
 }
@@ -482,6 +613,7 @@ int main(void) {
     private_files();
     beside_others();
     partly_unmapped();
+    in_any_order();
 
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 0;

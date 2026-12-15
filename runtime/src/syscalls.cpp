@@ -20,6 +20,7 @@
 #include <cstring>
 #include <ctime>
 #include <dirent.h>
+#include <elf.h>
 #include <fcntl.h>
 #include <linux/futex.h>
 #include <linux/random.h>
@@ -59,6 +60,7 @@
 #include <type_traits>
 #include <ucontext.h>
 #include <unistd.h>
+#include <utility>
 
 namespace arm32 {
 
@@ -558,6 +560,51 @@ std::string cpuinfo_text(const Process& p) {
 bool is_own_pid(const Process& p, int pid) {
     int guest = p.guest_pid.load();
     return pid == getpid() || (guest && pid == guest);
+}
+
+// The start of a file that a thread has mapped: where, how much of it, and from which place in the file.
+struct MappedHeaders {
+    gaddr at = 0;
+    std::uint32_t length = 0;
+    std::uint64_t offset = 0;
+};
+
+// How far into a host page the room of `length` bytes for a library should begin, if it is for the one whose headers the
+// thread has just mapped, as the guest's linker does. Its segments lie at distances of their own, made for 4 KB pages;
+// the host can show the file's own pages only where a segment's address is as far into a host page as its place is into
+// the file (Memory::map_private). So the room begins where that is so for the most of them, by their size.
+std::optional<std::uint64_t> library_lead(const Memory& m, const MappedHeaders& headers, std::uint32_t length) {
+    const std::uint64_t host_page = m.host_page();
+    // Pages of one size suit every place.
+    if (host_page == kPageSize || headers.length < sizeof(Elf32_Ehdr) || !m.readable(headers.at, headers.length)) return std::nullopt;
+    const auto* eh = m.ptr<Elf32_Ehdr>(headers.at);
+    if (std::memcmp(eh->e_ident, ELFMAG, SELFMAG) != 0 || eh->e_ident[EI_CLASS] != ELFCLASS32 || eh->e_phentsize != sizeof(Elf32_Phdr) ||
+        std::uint64_t{eh->e_phoff} + std::uint64_t{eh->e_phnum} * sizeof(Elf32_Phdr) > page_up(headers.length)) {
+        return std::nullopt;
+    }
+    std::vector<Elf32_Phdr> segments(eh->e_phnum);
+    std::memcpy(segments.data(), m.host(headers.at + eh->e_phoff), segments.size() * sizeof(Elf32_Phdr));
+    std::erase_if(segments, [](const Elf32_Phdr& s) { return s.p_type != PT_LOAD; });
+    // From the first segment's first page to the last one's last: the room the linker asks for.
+    std::uint64_t low = UINT64_MAX, high = 0;
+    for (const Elf32_Phdr& s : segments) {
+        low = std::min<std::uint64_t>(low, page_down(s.p_vaddr));
+        high = std::max(high, page_up(std::uint64_t{s.p_vaddr} + s.p_memsz));
+    }
+    if (segments.empty() || high - low != page_up(length)) return std::nullopt;
+    std::uint64_t best = 0, most = 0;
+    for (std::uint64_t lead = 0; lead < host_page; lead += kPageSize) {
+        std::uint64_t bytes = 0;
+        for (const Elf32_Phdr& s : segments) {
+            // Counted from the start of the host page that the room would begin in.
+            const std::uint64_t from = lead + page_down(s.p_vaddr) - low, to = lead + page_up(std::uint64_t{s.p_vaddr} + s.p_filesz) - low;
+            if (from % host_page != (headers.offset + page_down(s.p_offset)) % host_page) continue;
+            const std::uint64_t first = (from + host_page - 1) / host_page * host_page, last = to / host_page * host_page;
+            if (first < last) bytes += last - first;
+        }
+        if (bytes > most) best = lead, most = bytes;
+    }
+    return best;
 }
 
 // What `map` gives, the address of a new mapping; once more when there was no room and some could be made. Not for a
@@ -1799,36 +1846,26 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             if (name.rfind(lib, 0) == 0) name = "/system/lib/" + name.substr(lib.size());
             name = p.guest_name(name);
         }
-        bool file = !(flags & MAP_ANONYMOUS);
         int prot = static_cast<int>(a2);
-        // The file's own pages, where the host can place them so.
-        if (file) {
-            const std::int64_t own = with_room(p, !fixed, [&] {
-                return m.map_file(a0, a1, prot, fixed, (flags & MAP_TYPE) == MAP_SHARED, name, offset, static_cast<int>(a4));
-            });
+        // The part of a file this thread mapped last, if it has mapped nothing since (library_lead).
+        thread_local MappedHeaders mapped_last;
+        const MappedHeaders headers = std::exchange(mapped_last, {});
+        if (flags & MAP_ANONYMOUS) {
+            // The guest's linker asks for room for a whole library first, without access, and puts its segments there.
+            const std::optional<std::uint64_t> lead = !fixed && prot == 0 ? library_lead(m, headers, a1) : std::nullopt;
+            return static_cast<std::uint32_t>(
+                with_room(p, !fixed, [&] { return lead ? m.map_at(a0, *lead, a1, prot, name) : m.map(a0, a1, prot, fixed, name, offset); }));
+        }
+        const int fd = static_cast<int>(a4);
+        const bool shared = (flags & MAP_TYPE) == MAP_SHARED;
+        if (shared) {
+            const std::int64_t own = with_room(p, !fixed, [&] { return m.map_shared(a0, a1, prot, fixed, name, offset, fd); });
             if (own != -ENOTSUP) return static_cast<std::uint32_t>(own);
         }
-        // Otherwise it is copied in below; with no access at all its host pages could be closed (Memory::host_guards), so it
-        // is made readable for the copy and closed after.
-        std::int64_t at = with_room(p, !fixed, [&] { return m.map(a0, a1, file && prot == 0 ? kProtRead : prot, fixed, name, offset); });
-        if (at < 0) return static_cast<std::uint32_t>(at);
-        // The file's contents, where its pages cannot be had: on a host with larger pages than the guest's 4 KB, for one.
-        if (file) {
-            std::uint8_t* dst = m.host(static_cast<gaddr>(at));
-            std::size_t want = a1, done = 0;
-            while (done < want) {
-                ssize_t n = pread(static_cast<int>(a4), dst + done, want - done, static_cast<off_t>(offset + done));
-                if (n < 0) {
-                    if (errno == EINTR) continue;
-                    m.unmap(static_cast<gaddr>(at), a1);
-                    return err(errno);
-                }
-                if (n == 0) break;
-                done += static_cast<std::size_t>(n);
-            }
-            if ((flags & MAP_SHARED) && (a2 & PROT_WRITE)) log("arm32: writable shared file mapping is private here (%s)", name.c_str());
-            if (prot == 0) m.protect(static_cast<gaddr>(at), a1, 0);
-        }
+        // A shared one that the host cannot make has the file's contents, at least.
+        const std::int64_t at = with_room(p, !fixed, [&] { return m.map_private(a0, a1, prot, fixed, name, offset, fd); });
+        if (at >= 0 && shared && (prot & PROT_WRITE)) log("arm32: writable shared file mapping is private here (%s)", name.c_str());
+        if (at >= 0 && !fixed) mapped_last = {static_cast<gaddr>(at), a1, offset};
         return static_cast<std::uint32_t>(at);
     }
     case 91:  // munmap

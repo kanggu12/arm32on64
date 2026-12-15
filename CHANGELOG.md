@@ -27,6 +27,8 @@ Fixes to the first release.
 - A library with many native methods loads faster: one with 1600 of them in 9 ms instead of a second.
 - JNI's `ExceptionCheck`, `GetEnv`, `GetVersion`, `GetJavaVM` and `GetObjectRefType` take a sixth of the time they took,
   and threads that call Java at the same time no longer wait for one another over method and field IDs.
+- On phones with 16 KB pages, an app's large 32-bit libraries load faster and take memory only for what is used of them:
+  a 48 MB one took all of its size before.
 
 ### Fixed
 

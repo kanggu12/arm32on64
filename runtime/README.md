@@ -147,8 +147,12 @@ names the first thread whose id is larger.
 - **Page protection.** A write to a page that may only be read, and code in one that may not be run, go through and
   raise no signal. A page with no access at all does raise one, for all three.
 - **Files mapped shared on 16 KB pages.** A file mapped with `MAP_FIXED` at an address that is not as far into a 16 KB
-  page as its place is into the file, or whose first or last 16 KB page holds other mappings, is a copy: what is
-  written to it does not reach the file, and what is written to the file later does not show in it.
+  page as its place is into the file, or whose first or last 16 KB page holds other mappings, is mapped private: what
+  is written to it does not reach the file, and what is written to the file later may not show in it.
+- **Libraries on 16 KB pages.** A 32-bit library's segments are the file's own pages as far as whole 16 KB pages fit in
+  them and their addresses allow. What is left, up to 16 KB at each end of a segment, is a copy in memory, and so is a
+  segment whose address is not as far into a 16 KB page as its place is into the file; the library is put where that is
+  so for the least of it.
 - **Not there:** System V IPC, `signalfd`, the interval timers that count CPU time (`ITIMER_VIRTUAL`, `ITIMER_PROF`).
 - **OpenGL ES.** `GL_EXT_buffer_storage` is not offered to the app: a mapped buffer is a copy in guest memory, which the
   driver gets when it is unmapped or flushed, and never while it stays mapped.
