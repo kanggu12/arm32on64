@@ -37,8 +37,10 @@ func TestEndToEndStopsWhenStopped(t *testing.T) {
 			// The folder's name goes to a file, then the script stops itself; a line after
 			// that must never run.
 			mark := filepath.Join(t.TempDir(), "work")
-			part := text[start:end] + "echo \"$work\" > " + mark + "\nkill -" + sig + " $$\necho went on\n"
+			part := text[start:end] + "echo \"$work\" > \"$MARK\"\nkill -" + sig + " $$\necho went on\n"
 			cmd := exec.Command(bash, "-c", part)
+			// By a variable, not inside the script: the folder's name may have a space.
+			cmd.Env = append(os.Environ(), "MARK="+mark)
 			out, err := cmd.CombinedOutput()
 			code := 0
 			if ee, ok := err.(*exec.ExitError); ok {

@@ -30,11 +30,11 @@ func TestEnsureServer(t *testing.T) {
 		{"the port is silent", []error{silence{}, silence{}, nil}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			// adb here is a script that writes down what it was asked.
-			dir := t.TempDir()
-			asked := filepath.Join(dir, "asked")
-			path := filepath.Join(dir, "adb")
-			if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$@\" > "+asked+".new && mv "+asked+".new "+asked+"\n"), 0o755); err != nil {
+			// adb here is a script that writes down what it was asked, beside itself: $0 is its own name, whatever
+			// characters the folder's has.
+			path := filepath.Join(t.TempDir(), "adb")
+			asked := path + ".asked"
+			if err := os.WriteFile(path, []byte("#!/bin/sh\necho \"$@\" > \"$0.new\" && mv \"$0.new\" \"$0.asked\"\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			n := 0

@@ -82,7 +82,12 @@ func TestInstallAsIsBundle(t *testing.T) {
 	var files []string
 	for _, c := range f.Calls() {
 		if _, rest, ok := strings.Cut(c, "install-multiple -r -t "); ok {
-			files = strings.Fields(rest)
+			// Cut after each .apk, not at each space: the folder's name may have one.
+			for _, name := range strings.SplitAfter(rest, ".apk") {
+				if name = strings.TrimSpace(name); name != "" {
+					files = append(files, name)
+				}
+			}
 		}
 	}
 	if len(files) != 2 || !strings.HasSuffix(files[0], "org.example.sample.apk") || !strings.HasSuffix(files[1], "config.armeabi_v7a.apk") {
