@@ -132,7 +132,8 @@ public:
 
     // Page table in Dynarmic's "absolute offset" form: for an accessible page its host address less its guest address,
     // which is base_ for all but lent ones; null otherwise.
-    std::array<std::uint8_t*, kPageCount>* page_table() { return page_table_.get(); }
+    using PageTable = std::array<std::uint8_t*, kPageCount>;
+    PageTable* page_table() { return page_table_; }
 
     // Program break, for brk().
     gaddr brk_start = 0;
@@ -170,15 +171,17 @@ private:
     std::uint8_t* base_ = nullptr;
     std::size_t host_page_ = 4096;
     std::map<gaddr, Vma> vmas_;  // keyed by start address, never overlapping
-    std::unique_ptr<std::array<std::uint8_t*, kPageCount>> page_table_;
+    // This and the two tables after it are zeros that the system gives as they are written to (init), kept until the
+    // process ends, as the 4 GB are.
+    PageTable* page_table_ = nullptr;
     // One state per host page of the reservation: released (no access, no contents), open (read
     // and write) or closed (no access, contents kept: every guest page in it is PROT_NONE).
     enum : std::uint8_t { kHostReleased = 0, kHostOpen = 1, kHostClosed = 2 };
-    std::vector<std::uint8_t> committed_;
+    std::uint8_t* committed_ = nullptr;
     // Whether a host page is a file's (map_file): its own, which is never cleared, as that would change the file, or a
     // private one, which can be. Neither is given back as memory is, which would leave the file mapped.
     enum : std::uint8_t { kNoFile = 0, kSharedFile = 1, kPrivateFile = 2 };
-    std::vector<std::uint8_t> from_file_;
+    std::uint8_t* from_file_ = nullptr;
     // The host pages of committed_ that are not released, kept as set_host changes them (the stats read it any time).
     std::atomic<std::uint64_t> held_pages_{0};
     mutable std::recursive_mutex lock_;

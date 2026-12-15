@@ -33,6 +33,13 @@ constexpr gaddr kMmapBottom = kLowestGuestPointer;
 constexpr std::size_t kReserve = (std::size_t{1} << 32) + (std::size_t{1} << 20);
 // One past a mapping's last byte; a mapping that reaches the top of the 4 GB has end 0.
 std::uint64_t end_of(const Vma& v) { return v.end ? v.end : std::uint64_t{1} << 32; }
+
+// A table of `bytes` zeros for good, or null: pages straight from the system, which take memory only once something is
+// written to them. The tables have an entry for each page of the 4 GB, and a program has few of those.
+void* zero_table(std::size_t bytes) {
+    void* p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    return p == MAP_FAILED ? nullptr : p;
+}
 }  // namespace
 
 bool Memory::init(std::size_t host_page) {
@@ -46,12 +53,14 @@ bool Memory::init(std::size_t host_page) {
     }
     base_ = static_cast<std::uint8_t*>(p);
     // Every guest page starts unmapped: a null entry makes Dynarmic call back instead of reading.
-    page_table_ = std::make_unique<std::array<std::uint8_t*, kPageCount>>();
-    page_table_->fill(nullptr);
-    // One state per host page of the reservation, all released to begin with.
-    committed_.assign(kReserve / host_page_, kHostReleased);
-    from_file_.assign(kReserve / host_page_, kNoFile);
-    return true;
+    page_table_ = static_cast<PageTable*>(zero_table(sizeof(PageTable)));
+    // One state per host page of the reservation: released and no file's, which are both 0, to begin with.
+    static_assert(kHostReleased == 0 && kNoFile == 0);
+    committed_ = static_cast<std::uint8_t*>(zero_table(kReserve / host_page_));
+    from_file_ = static_cast<std::uint8_t*>(zero_table(kReserve / host_page_));
+    if (page_table_ && committed_ && from_file_) return true;
+    log("arm32: no memory for the tables of the 4 GB: %s", strerror(errno));
+    return false;
 }
 
 std::int64_t Memory::find_free(gaddr hint, std::uint32_t length) const {
@@ -93,7 +102,8 @@ void Memory::set_host(std::size_t first, std::size_t last, int prot, std::uint8_
             if (mprotect(base_ + hp * host_page_, host_page_, prot) < 0) mprotect(base_ + hp * host_page_, host_page_, PROT_READ);
         }
     }
-    const auto from = committed_.begin() + static_cast<std::ptrdiff_t>(first), to = committed_.begin() + static_cast<std::ptrdiff_t>(last);
+    std::uint8_t* const from = committed_ + first;
+    std::uint8_t* const to = committed_ + last;
     // The pages holding contents, for the stats: those of the run that did before, and all of it or none after.
     const auto held_before = static_cast<std::uint64_t>(std::count_if(from, to, [](std::uint8_t s) { return s != kHostReleased; }));
     std::fill(from, to, state);
@@ -174,7 +184,8 @@ void Memory::release(gaddr start, gaddr end) {
     bool in_run = false;
     auto give_back = [&](std::size_t to) {
         if (!in_run) return;
-        const auto at = from_file_.begin() + static_cast<std::ptrdiff_t>(run), past = from_file_.begin() + static_cast<std::ptrdiff_t>(to);
+        std::uint8_t* const at = from_file_ + run;
+        std::uint8_t* const past = from_file_ + to;
         if (std::any_of(at, past, [](std::uint8_t f) { return f != kNoFile; })) {
             // A file's pages among them: fresh memory takes the place of the whole run, in one step, so that no other thread
             // of the host can be given the addresses in between.
@@ -248,8 +259,12 @@ void Memory::sync_host_access(gaddr start, gaddr end) {
 
 void Memory::set_access(gaddr start, gaddr end, bool accessible) {
     // Absolute-offset page table: the entry is the host base for every accessible page.
+    std::uint8_t* const want = accessible ? base_ : nullptr;
     for (std::uint64_t page = start >> kPageShift; page < (std::uint64_t{end} + kPageSize - 1) >> kPageShift; ++page) {
-        (*page_table_)[page] = accessible ? base_ : nullptr;
+        // Only what changes is written: room reserved without access would fill its part of the table with the zeros
+        // that are there already.
+        std::uint8_t*& entry = (*page_table_)[page];
+        if (entry != want) entry = want;
     }
 }
 
@@ -421,8 +436,7 @@ std::int64_t Memory::place_file(void* pages, int fd, int access, gaddr hint, std
         unmap(static_cast<gaddr>(at), static_cast<std::uint32_t>(whole));
         return -error;
     }
-    const auto first = from_file_.begin() + static_cast<std::ptrdiff_t>(static_cast<std::uint64_t>(at) / host_page_);
-    std::fill(first, first + static_cast<std::ptrdiff_t>(whole / host_page_), std::uint8_t{shared ? kSharedFile : kPrivateFile});
+    std::fill_n(from_file_ + static_cast<std::uint64_t>(at) / host_page_, whole / host_page_, std::uint8_t{shared ? kSharedFile : kPrivateFile});
     Vma& v = vmas_[static_cast<gaddr>(at)];
     v.file = shared;
     v.padding = static_cast<std::uint32_t>(whole - asked);

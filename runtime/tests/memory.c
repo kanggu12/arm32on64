@@ -2,7 +2,7 @@
 // mapping, madvise(MADV_DONTNEED) on anonymous and on file memory, mincore over a hole, files mapped
 // shared, whose mapping must be the file both ways, also from places that are no multiple of 16 KB, files mapped at a
 // fixed address beside other memory, where mmap puts a mapping whose hint is below the lowest guest address the runtime
-// hands out, and the heap's break growing and shrinking.
+// hands out, the heap's break growing and shrinking, and what the runtime's own tables of these pages take.
 // Prints one line per check.
 #define _GNU_SOURCE
 #include <errno.h>
@@ -110,6 +110,32 @@ static long resident(void) {
         fclose(f);
     }
     return rss * sysconf(_SC_PAGESIZE);
+}
+
+// The large mappings of the whole process that are memory and all of it resident, in KB: at its start the program has
+// touched none of that size, and the runtime's tables have an entry for every page a 32-bit program can have.
+static long all_resident(void) {
+    // By this name the file is the kernel's own, with the runtime's mappings; /proc/self/smaps is the program's.
+    FILE* f = fopen("/proc/self/../self/smaps", "r");
+    if (!f) return -1;
+    long found = 0, size = 0;
+    int memory = 0;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        unsigned long long lo, hi;
+        char perms[5], path[2] = "";
+        long kb;
+        if (sscanf(line, "%llx-%llx %4s %*s %*s %*s %1s", &lo, &hi, perms, path) >= 3) {
+            // Memory has no name, or one in brackets.
+            size = (long)((hi - lo) >> 10);
+            memory = perms[1] == 'w' && path[0] != '/';
+        } else if (memory && size >= 4096 && sscanf(line, "Rss: %ld kB", &kb) == 1 && kb > size / 4 * 3) {
+            printf("     %ld KB of a mapping of %ld KB are resident\n", kb, size);
+            found += kb;
+        }
+    }
+    fclose(f);
+    return found;
 }
 
 // Files mapped MAP_SHARED: the mapping is the file, both ways.
@@ -377,6 +403,8 @@ static void partly_unmapped(void) {
 
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
+
+    CHECK("the tables of the program's pages take memory only for the pages it has", all_resident() == 0);
 
     // mprotect of zero bytes changes nothing (Linux returns 0); the mapping stays whole, so no
     // later mmap can be placed over part of it.

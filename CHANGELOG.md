@@ -17,6 +17,7 @@ Fixes to the first release.
   properties for all of them.
 - A packed app has no JAR signature (v1) any more: only Android before 7 reads it, where a packed app does not install.
   Packing an app of 600 MB takes a quarter less time without it. An app packed by 0.1.0 takes the update as before.
+- A packed app takes about 10 MB less memory from its start on (8 MB on phones with 16 KB pages).
 
 ### Fixed
 
