@@ -262,7 +262,13 @@ func (c *Client) Devices(ctx context.Context) ([]core.Device, error) {
 		if len(f) < 2 || f[0] == "List" || f[0] == "*" {
 			continue
 		}
-		d := core.Device{Serial: f[0], State: deviceState(line, f)}
+		// The serial is all that comes before the tab: one may have a space in it.
+		serial, _, ok := strings.Cut(line, "\t")
+		if !ok {
+			// No tab at all: an adb that writes spaces, whose serials have none.
+			serial = f[0]
+		}
+		d := core.Device{Serial: serial, State: deviceState(line, f)}
 		if d.State == "device" {
 			if err := c.describe(ctx, &d); err != nil {
 				// A device that stops answering is listed with what adb said of it.

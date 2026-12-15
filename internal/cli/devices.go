@@ -34,6 +34,12 @@ support is what packed apps are for; one with it runs them natively.`,
 				if devices == nil {
 					devices = []core.Device{}
 				}
+				// The same for a device that told adb nothing of its code.
+				for i := range devices {
+					if devices[i].ABIs == nil {
+						devices[i].ABIs = []string{}
+					}
+				}
 				return printJSON(cmd.OutOrStdout(), devices)
 			}
 			// No devices is an answer, not a failure: say how to get one.
