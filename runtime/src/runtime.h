@@ -139,9 +139,10 @@ public:
     // Text of /proc/self/maps for the guest.
     std::string maps_text() const;
     // For the stats: the bytes the guest has mapped of its 4 GB, and those of the host pages that hold its contents (open,
-    // or closed with them kept): the most of the device's memory the guest takes, apart from the runtime's own.
+    // or closed with them kept) and are no file's: the most of the device's memory the guest takes, apart from the runtime's
+    // own and from the pages of a private file mapping that were written to.
     std::uint64_t mapped_bytes() const;
-    std::uint64_t held_bytes() const { return held_pages_.load(std::memory_order_relaxed) * host_page_; }
+    std::uint64_t held_bytes() const;
     // "file+offset" for an address in executable guest memory, empty for anything else.
     std::string code_location(gaddr addr) const;
     // True when [addr, addr + length) lies in one executable, non-writable mapping of a file:
@@ -211,8 +212,6 @@ private:
     // private one (map_private), which can be. Neither is given back as memory is, which would leave the file mapped.
     enum : std::uint8_t { kNoFile = 0, kSharedFile = 1, kPrivateFile = 2 };
     std::uint8_t* from_file_ = nullptr;
-    // The host pages of committed_ that are not released, kept as set_host changes them (the stats read it any time).
-    std::atomic<std::uint64_t> held_pages_{0};
     mutable std::recursive_mutex lock_;
 };
 

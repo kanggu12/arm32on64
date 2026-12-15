@@ -133,14 +133,14 @@ void Memory::set_host(std::size_t first, std::size_t last, int prot, std::uint8_
             if (mprotect(base_ + hp * host_page_, host_page_, prot) < 0) mprotect(base_ + hp * host_page_, host_page_, PROT_READ);
         }
     }
-    std::uint8_t* const from = committed_ + first;
-    std::uint8_t* const to = committed_ + last;
-    // The pages holding contents, for the stats: those of the run that did before, and all of it or none after.
-    const auto held_before = static_cast<std::uint64_t>(std::count_if(from, to, [](std::uint8_t s) { return s != kHostReleased; }));
-    std::fill(from, to, state);
-    const std::uint64_t held_after = state != kHostReleased ? last - first : 0;
-    // Unsigned: a run that held more before than after takes its difference off by wrapping round, as it should.
-    held_pages_.fetch_add(held_after - held_before, std::memory_order_relaxed);
+    std::fill(committed_ + first, committed_ + last, state);
+}
+
+std::uint64_t Memory::held_bytes() const {
+    std::lock_guard<std::recursive_mutex> g(lock_);
+    std::uint64_t pages = 0;
+    for (std::size_t hp = 0; hp < kReserve / host_page_; ++hp) pages += committed_[hp] != kHostReleased && from_file_[hp] == kNoFile;
+    return pages * host_page_;
 }
 
 std::uint64_t Memory::mapped_bytes() const {

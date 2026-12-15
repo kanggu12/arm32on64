@@ -285,7 +285,7 @@ void stats_loop(Process& p) {
                                  static_cast<unsigned long long>(r.delta.exclusive / kSeconds));
         }
         log("%s", line);
-        // Memory, the guest's apart from the rest: what it mapped of its 4 GB, the pages that hold its contents, and the
+        // Memory, the guest's apart from the rest: what it mapped of its 4 GB, the memory that holds its contents, and the
         // process's own memory (/proc/self/statm's resident; its anonymous pages resident from /proc/self/status) with the
         // guest's taken off, which is the runtime's, its libraries' and the graphics driver's. A process that grows says by
         // this which of the two does. Of the guest's, the blocks the runtime took from its heap (Guest::own_bytes) are said
