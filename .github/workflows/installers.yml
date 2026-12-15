@@ -23,6 +23,11 @@ permissions:
   contents: read
   attestations: read
 
+# The machines name a newer NDK of their own in this variable, which the scripts would take as one asked for: without it
+# they take r25c, which the jobs install in the SDK.
+env:
+  ANDROID_NDK: ""
+
 jobs:
   release:
     name: the release and a 32-bit app to pack

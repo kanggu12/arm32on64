@@ -24,6 +24,11 @@ concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref_type == 'tag' && github.run_id || github.ref }}
   cancel-in-progress: true
 
+# The machines name a newer NDK of their own in this variable, which the scripts would take as one asked for: without it
+# they take r25c, which the jobs install in the SDK.
+env:
+  ANDROID_NDK: ""
+
 jobs:
   check:
     name: lint and unit tests
@@ -104,9 +109,6 @@ jobs:
       - name: NDK r25c and the SDK parts the build uses
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" "build-tools;34.0.0" >/dev/null
-          # The NDK the runtime is built with, r25c: the runner's newest NDK is another one,
-          # and without this the build would download it.
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
       # Dynarmic and the Android system image the runtime takes its 32-bit libraries from:
       # fetched once, kept until the build script that names them or a patch changes.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -146,7 +148,6 @@ jobs:
       - name: NDK r25c
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" >/dev/null
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
       # The same as in the job above.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
