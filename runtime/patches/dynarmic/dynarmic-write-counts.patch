@@ -375,7 +375,7 @@ index c17a3e6c..bdbcf875 100644
 +    const auto fastmem_location = EmitMemoryLdr<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ordered, ShouldExt32(ctx));
 +
 +    ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, fallback, end, fastmem_location] {
-+        ctx.ebi.fastmem_patch_info.emplace(
++        ctx.ebi.fastmem_patch_info.emplace_back(
 +            fastmem_location - ctx.ebi.entry_point,
 +            FastmemPatchInfo{
 +                .marker = marker,
@@ -439,7 +439,7 @@ index c17a3e6c..bdbcf875 100644
 +// A fault at any of the locations goes on at the place that is emitted next.
 +void PatchExclusiveWrite(oaknut::CodeGenerator& code, EmitContext& ctx, DoNotFastmemMarker marker, std::initializer_list<CodePtr> locations) {
 +    for (const auto location : locations) {
-+        ctx.ebi.fastmem_patch_info.emplace(
++        ctx.ebi.fastmem_patch_info.emplace_back(
 +            location - ctx.ebi.entry_point,
 +            FastmemPatchInfo{
 +                .marker = marker,

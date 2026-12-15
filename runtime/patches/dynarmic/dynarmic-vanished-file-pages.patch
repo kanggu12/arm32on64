@@ -11,7 +11,7 @@ index 88ef1e4..f643959 100644
 +
 +    ctx.deferred_emits.emplace_back([&code, &ctx, inst, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, fallback, end, location] {
 +        // A page that is in the table can still fault (a file that was cut short). The code stays as it is.
-+        ctx.ebi.fastmem_patch_info.emplace(
++        ctx.ebi.fastmem_patch_info.emplace_back(
 +            location - ctx.ebi.entry_point,
 +            FastmemPatchInfo{
 +                .marker = std::make_tuple(ctx.block.Location(), inst->GetName()),
@@ -34,7 +34,7 @@ index 88ef1e4..f643959 100644
 +
 +    ctx.deferred_emits.emplace_back([&code, &ctx, inst, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, fallback, end, location] {
 +        // A page that is in the table can still fault (a file that was cut short). The code stays as it is.
-+        ctx.ebi.fastmem_patch_info.emplace(
++        ctx.ebi.fastmem_patch_info.emplace_back(
 +            location - ctx.ebi.entry_point,
 +            FastmemPatchInfo{
 +                .marker = std::make_tuple(ctx.block.Location(), inst->GetName()),

@@ -62,6 +62,8 @@ Fixes to the first release, and an interface that says more plainly what it does
 - `list` shows the settings that are not the default, or `defaults`, however an app was packed. `list --json` has
   them all.
 - The statistics (`stats=on`) no longer count exclusive stores (`strex`): most are done without the runtime seeing them.
+- What a packed app keeps in memory about the 32-bit code it has translated takes a quarter of the room on phones: 0.9 MB
+  less for every thousand pieces of code that a thread has run.
 
 ### Fixed
 
