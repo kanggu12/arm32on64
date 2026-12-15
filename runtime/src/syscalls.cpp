@@ -411,6 +411,8 @@ bool control_to_host(Process& p, gaddr at, std::uint32_t size, std::vector<std::
 // off and told with MSG_CTRUNC, as the kernel does. Returns the bytes written.
 std::uint32_t control_to_guest(Process& p, msghdr& h, gaddr at, std::uint32_t size) {
     std::uint32_t used = 0;
+    // Set once not even a header fits: the messages after that are not written, but their descriptors are still closed.
+    bool full = false;
     for (cmsghdr* c = CMSG_FIRSTHDR(&h); c; c = CMSG_NXTHDR(&h, c)) {
         std::vector<std::uint8_t> data(CMSG_DATA(c), CMSG_DATA(c) + (c->cmsg_len - CMSG_LEN(0)));
         // The time stamps are made of longs, which are 32 bits in the guest's.
@@ -418,7 +420,7 @@ std::uint32_t control_to_guest(Process& p, msghdr& h, gaddr at, std::uint32_t si
             for (std::size_t k = 0; k < data.size() / 8; ++k) std::memmove(&data[k * 4], &data[k * 8], 4);
             data.resize(data.size() / 2);
         }
-        const std::uint32_t room = size - used;
+        const std::uint32_t room = full ? 0 : size - used;
         const std::size_t fits = room > sizeof(CmsghdrArm) ? std::min<std::size_t>(data.size(), room - sizeof(CmsghdrArm)) : 0;
         if (fits < data.size()) {
             h.msg_flags |= MSG_CTRUNC;
@@ -430,8 +432,12 @@ std::uint32_t control_to_guest(Process& p, msghdr& h, gaddr at, std::uint32_t si
                     close(fd);
                 }
             }
-            // Not even a header's room: nothing more is written.
-            if (room < sizeof(CmsghdrArm)) break;
+        }
+        // Not even a header's room: nothing more is written, and the later messages are only looked at for descriptors.
+        if (room < sizeof(CmsghdrArm)) {
+            h.msg_flags |= MSG_CTRUNC;
+            full = true;
+            continue;
         }
         const CmsghdrArm g{static_cast<std::uint32_t>(sizeof(CmsghdrArm) + fits), c->cmsg_level, c->cmsg_type};
         std::memcpy(p.mem.host(at + used), &g, sizeof g);
@@ -476,8 +482,12 @@ long guest_message(Thread& t, std::uint32_t nr, int fd, gaddr at, int flags) {
     }
     long n = blocking(t, kRestart, nr == 296 ? __NR_sendmsg : __NR_recvmsg, fd, reinterpret_cast<std::intptr_t>(&h), flags);
     if (n < 0 || nr == 296) return n;
+    // The kernel leaves the padding out after the last message, and the C library of a Linux host stops before a message
+    // whose padding would pass the end: that one would never be seen, nor its descriptors closed. The buffer has room for
+    // the padding.
+    if (h.msg_controllen) h.msg_controllen = CMSG_ALIGN(h.msg_controllen);
     // What a receive tells beside the bytes: the sender's address length, the control messages and the flags.
-    g.controllen = g.controllen ? control_to_guest(p, h, g.control, g.controllen) : 0;
+    g.controllen =g.controllen ? control_to_guest(p, h, g.control, g.controllen) : 0;
     g.namelen = h.msg_namelen;
     g.flags = h.msg_flags;
     std::memcpy(m.host(at), &g, sizeof g);

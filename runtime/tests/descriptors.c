@@ -262,6 +262,50 @@ static void messages(void) {
     CHECK("descriptors past the room for them are cut off and closed", got == 1 && right && (msg.msg_flags & MSG_CTRUNC) &&
           fcntl(q[0], F_GETFD) >= 0 && q[0] == lowest && fcntl(lowest + 1, F_GETFD) == -1);
     if (right) close(q[0]);
+
+    // Messages before the descriptors that fill the room: the descriptors are closed too, wherever the room ends. The
+    // datagram's times and the sender's credentials come first, at every size of room up to all of them.
+    int d[2], yes = 1, timing = 0x18 /* SOF_TIMESTAMPING_RX_SOFTWARE | SOF_TIMESTAMPING_SOFTWARE */;
+    socketpair(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0, d);
+    setsockopt(d[1], SOL_SOCKET, SO_TIMESTAMP, &yes, sizeof yes);
+    setsockopt(d[1], SOL_SOCKET, SO_TIMESTAMPING, &timing, sizeof timing);
+    setsockopt(d[1], SOL_SOCKET, SO_PASSCRED, &yes, sizeof yes);
+    int stray = 0;
+    for (size_t size = 1; size <= 160; size++) {
+        // One descriptor of the pipe with each datagram.
+        memset(control, 0, sizeof control);
+        msg.msg_control = control;
+        msg.msg_controllen = CMSG_SPACE(sizeof(int));
+        c = CMSG_FIRSTHDR(&msg);
+        c->cmsg_level = SOL_SOCKET;
+        c->cmsg_type = SCM_RIGHTS;
+        c->cmsg_len = CMSG_LEN(sizeof(int));
+        memcpy(CMSG_DATA(c), &p[0], sizeof(int));
+        sendmsg(d[0], &msg, 0);
+        lowest = dup(0);  // the number a descriptor left open would have
+        close(lowest);
+        char room[160];
+        msg.msg_control = room;
+        msg.msg_controllen = size;
+        recvmsg(d[1], &msg, 0);
+        // What the program was told of it closes; nothing else may be open.
+        for (c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {
+            if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+            for (size_t k = 0; k + sizeof(int) <= c->cmsg_len - CMSG_LEN(0); k += sizeof(int)) {
+                int fd;
+                memcpy(&fd, CMSG_DATA(c) + k, sizeof fd);
+                close(fd);
+            }
+        }
+        if (fcntl(lowest, F_GETFD) >= 0) {
+            if (!stray) printf("     a descriptor stayed open after a room of %zu bytes\n", size);
+            stray++;
+            close(lowest);
+        }
+    }
+    CHECK("descriptors after messages that fill the room are closed", stray == 0);
+    close(d[0]), close(d[1]);
+    msg.msg_control = control;
     close(p[0]), close(p[1]), close(s[0]), close(s[1]);
 
     // The address a datagram came to, and the time it came.
