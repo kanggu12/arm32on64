@@ -95,7 +95,9 @@ phone: adb's usual server on port 5037 takes up every emulator it finds on this 
 
 `tests/e2e.sh` installs the test apps, runs them, sets settings, restarts the device, updates an app and writes a
 report, and checks what the apps and the runtime log. It runs only on an emulator, named in `ANDROID_SERIAL`, that the
-adb server sees alone, and leaves it without the test apps. CI uses an Android 11 (API 30, google_apis, x86_64) image.
+adb server sees alone, and leaves it without the test apps. CI runs it and the runtime's tests on x86_64 images of three
+Android versions: 11 (`android-30;google_apis`), 15 and 17 (`android-35` and `android-37.2`, `google_apis_ps16k`, with
+memory pages of 16 KB).
 
 A Go test that needs what this computer lacks, such as the Android SDK or PowerShell, is left out, and `make test` ends
 with a line for each one that was. On CI that fails the run, but for the few that `internal/testrun` lists with the reason.
@@ -112,8 +114,15 @@ release carries, runs each system's program on its own runner and the installers
 ### A setting
 
 Add its key and its `SettingInfo` in `internal/core` (`api.go`, `settings.go`), with rows in `settings_test.go`. A
-setting the runtime reads also goes in `runtime/src/settings.cpp`, which says in the log where each value came from;
-`tests/e2e.sh` checks that a set value reaches the runtime. A setting only packing reads is `Packing: true`.
+setting only packing reads is `Packing: true`, and that is all. One that can be set on the device also goes, in the same
+order, in
+
+- the table `SETTINGS` in `bootstrap/src/arm32on64/Bootstrap.java`, with the values it takes, after which
+  `bootstrap/build.sh` builds the dex again;
+- the list `kKeys` in `runtime/src/settings.cpp`, which says in the log where each value came from, and the place in the
+  runtime that reads it with `setting()` or `setting_on()`.
+
+`go test ./internal/...` compares the three, and `tests/e2e.sh` checks that a set value reaches the runtime.
 
 ### The runtime
 
