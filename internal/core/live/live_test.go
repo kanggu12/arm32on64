@@ -3,10 +3,12 @@ package live
 import (
 	"archive/zip"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +118,53 @@ func TestList(t *testing.T) {
 	// A device that waits for USB debugging to be allowed says so.
 	if _, err := New(Options{}).List(context.Background(), "0123456789ABCDEF"); err == nil || !strings.Contains(err.Error(), "allowed") {
 		t.Fatalf("unauthorized: %v", err)
+	}
+}
+
+// TestListReadsAppsAtOnce reads many apps in little more than the time of one, with the device's properties once, and
+// lists them in the same order as ever.
+func TestListReadsAppsAtOnce(t *testing.T) {
+	var providers, packages strings.Builder
+	var want []string
+	for i := range 16 {
+		pkg := fmt.Sprintf("org.example.app%c", 'a'+i)
+		want = append(want, pkg)
+		fmt.Fprintf(&providers, "  %s/arm32on64.Bootstrap:\n", pkg)
+		fmt.Fprintf(&packages, "package:%s\n", pkg)
+	}
+	const each = 300
+	f := adbtest.New(t, append(adbtest.DeviceRules(),
+		adbtest.Rule{Match: `shell dumpsys package providers$`, Out: providers.String()},
+		adbtest.Rule{Match: `pm list packages`, Out: packages.String()},
+		adbtest.Rule{Match: `shell getprop$`, Out: getpropOut},
+		// The first ones answer last.
+		adbtest.Rule{Match: `shell content query .*org\.example\.app[a-d]\.`, Wait: 2 * each},
+		adbtest.Rule{Match: `shell content query`, Wait: each},
+		adbtest.Rule{Match: `shell dumpsys package `, Out: appOut})...)
+	start := time.Now()
+	apps, err := New(Options{}).List(context.Background(), "emulator-5554")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One after another they would take 20 times as long as one, and a busy computer takes its time to start adb.
+	if took := time.Since(start); took > 15*each*time.Millisecond {
+		t.Errorf("took %v", took)
+	}
+	var got []string
+	for _, a := range apps {
+		got = append(got, a.Package)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("order %q", got)
+	}
+	asked := 0
+	for _, c := range f.Calls() {
+		if strings.HasSuffix(c, "shell getprop") {
+			asked++
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked for the properties %d times", asked)
 	}
 }
 

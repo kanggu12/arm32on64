@@ -84,20 +84,16 @@ func (pkg silentApp) Error() string {
 const silentProblem = "it stops when it starts"
 
 // readState reads one packed app's version, its settings from every source, and its name.
-// With a silentApp error, what the device knows of the app is still filled in.
-func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState, error) {
+// properties is what getprop prints, the same for every app. With a silentApp error, what the
+// device knows of the app is still filled in.
+func readState(ctx context.Context, c *adb.Client, serial, pkg, properties string) (appState, error) {
 	// Empty maps, not nil: callers write into them and read them without checks.
 	st := appState{packed: core.Settings{}, device: core.Settings{}, global: map[string]string{}, props: map[string]string{}}
 	if err := st.readPackage(ctx, c, serial, pkg); err != nil {
 		return st, err
 	}
-	// All properties in one call: the runtime reads two names per key, and there are seven keys.
-	props, err := c.Shell(ctx, serial, "getprop")
-	if err != nil {
-		return st, err
-	}
 	// Lines of "[name]: [value]"; a property set to '' is no property.
-	for _, line := range strings.Split(strings.ReplaceAll(props, "\r", ""), "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(properties, "\r", ""), "\n") {
 		name, value, ok := strings.Cut(strings.TrimSpace(line), "]: [")
 		name, isOurs := strings.CutPrefix(name, "["+propPrefix)
 		value = strings.TrimSuffix(value, "]")
@@ -312,7 +308,11 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 		}
 	}
 	// Read back: the app's own word on what it keeps.
-	st, err := readState(ctx, c, serial, pkg)
+	properties, err := c.Shell(ctx, serial, "getprop")
+	if err != nil {
+		return core.SetResult{}, err
+	}
+	st, err := readState(ctx, c, serial, pkg, properties)
 	if err != nil {
 		return core.SetResult{}, err
 	}

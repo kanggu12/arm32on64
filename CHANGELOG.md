@@ -13,6 +13,8 @@ Fixes to the first release.
 
 - `install` leaves out an expansion file that the phone has from an earlier install and that is the same, and says so
   (`obbs_kept` in JSON): an update of an app with a large one takes seconds.
+- `list`, and the interface's first page, read the packed apps of a phone eight at once, with one look at its
+  properties for all of them.
 
 ### Fixed
 

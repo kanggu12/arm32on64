@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
@@ -56,6 +57,10 @@ func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string
 	return pkgs, nil
 }
 
+// readAtOnce is how many apps List reads at the same time: a phone has about eight cores, and each question starts a
+// program there.
+const readAtOnce = 8
+
 // List finds the packed apps on a device and the settings each runs with.
 func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
 	c, err := s.client(ctx)
@@ -70,10 +75,31 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 	if err != nil {
 		return nil, err
 	}
-	// Each app's own state: its version, its name, and its settings from every source.
+	// The device's properties once: they are the same for every app.
+	properties, err := c.Shell(ctx, serial, "getprop")
+	if err != nil {
+		return nil, err
+	}
+	// Each app's own state: its version, its name, and its settings from every source. Nearly all of the wait is for
+	// Android to start a program for each question, so several apps are read at once.
+	states, errs := make([]appState, len(pkgs)), make([]error, len(pkgs))
+	next := make(chan int)
+	var readers sync.WaitGroup
+	for range min(readAtOnce, len(pkgs)) {
+		readers.Go(func() {
+			for i := range next {
+				states[i], errs[i] = readState(ctx, c, serial, pkgs[i], properties)
+			}
+		})
+	}
+	for i := range pkgs {
+		next <- i
+	}
+	close(next)
+	readers.Wait()
 	var apps []core.InstalledApp
-	for _, pkg := range pkgs {
-		st, err := readState(ctx, c, serial, pkg)
+	for i, pkg := range pkgs {
+		st, err := states[i], errs[i]
 		// The device gone, or the person stopped it: there is no list. One app that does not
 		// answer is listed all the same, and hides no other.
 		if err != nil && (adb.Lost(err) || ctx.Err() != nil) {
@@ -237,7 +263,11 @@ func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, 
 	if err != nil {
 		return "", err
 	}
-	st, err := readState(ctx, c, serial, pkg)
+	var st appState
+	properties, err := c.Shell(ctx, serial, "getprop")
+	if err == nil {
+		st, err = readState(ctx, c, serial, pkg, properties)
+	}
 	// An app that stops when it starts is what a report is most needed for: it goes on with
 	// what the device knows, if the app was packed at all.
 	var silent silentApp
