@@ -10,9 +10,12 @@
 //   aba        a stack of recycled nodes pushed and popped with ldrex/strex alone (no tag): correct with an exclusive
 //              monitor, where a store between the load and the store-exclusive makes the latter fail; a
 //              compare-and-swap of the value alone cannot see such a store when it writes the value that was there
+//   exchange   the same with a list that some threads take whole and put back with a plain exchange, at a new address each
+//              round: an exchange reads no memory between its load and its store, which a translator may make use of
 //   monitor    one load-exclusive and one store-exclusive of each size, and between them, one at a time, what must make
-//              the store fail: another thread that writes and puts the old value back, a signal whose handler does the
-//              same, clrex, another address. And a store-exclusive that faults, after which the word still works
+//              the store fail: another thread that writes and puts the old value back, or writes the same value again, a
+//              signal whose handler does the same, clrex, another address. And a store-exclusive that faults, after which
+//              the word still works
 //   barriers   two threads that each store and then load what the other stores: with a full barrier between, at least
 //              one of them sees the other's store. ARMv7's instruction, and ARMv6's, a write to coprocessor 15
 // Run with a phase name to run that one only.
@@ -279,7 +282,7 @@ struct node {
 static struct node nodes[kNodes];
 static struct node* volatile stack_head;
 
-static inline void stack_push(struct node* n) {
+static inline void push_to(struct node* volatile* head, struct node* n) {
     unsigned f;
     struct node* h;
     __asm__ volatile(
@@ -290,13 +293,13 @@ static inline void stack_push(struct node* n) {
         "   cmp %1, #0\n"
         "   bne 1b\n"
         : "=&r"(h), "=&r"(f)
-        : "r"(n), "r"(&stack_head)
+        : "r"(n), "r"(head)
         : "cc", "memory");
 }
 // The pop reads the next pointer between the load-exclusive and the store-exclusive: with a monitor, a push and pop of
 // other threads in between make the store-exclusive fail; with a compare-and-swap against the head, it succeeds when
 // the head is the same node again, and stores a next that is stale.
-static inline struct node* stack_pop(void) {
+static inline struct node* pop_from(struct node* volatile* head) {
     unsigned f;
     struct node *h, *next;
     __asm__ volatile(
@@ -311,10 +314,12 @@ static inline struct node* stack_pop(void) {
         "2: clrex\n"
         "3: dmb ish\n"
         : "=&r"(h), "=&r"(f), "=&r"(next)
-        : "r"(&stack_head)
+        : "r"(head)
         : "cc", "memory");
     return h;
 }
+static void stack_push(struct node* n) { push_to(&stack_head, n); }
+static struct node* stack_pop(void) { return pop_from(&stack_head); }
 static atomic_long aba_pops;
 static void* aba_thread(void* arg) {
     unsigned s = (unsigned)(intptr_t)arg * 13 | 1;
@@ -352,10 +357,105 @@ static void run_aba(void) {
     check("pops counted by the nodes' owners", total, atomic_load(&aba_pops));
 }
 
+// ----------------------------------------------------------------------------------------------------- exchange
+
+// Each round has a head of its own, eight bytes from the next, so that what the runtime may remember of an address starts
+// anew. They fill 64 KB, aligned: no two share a count of the runtime's.
+enum { kHeads = 8192, kListNodes = 3, kTakers = 2, kPoppers = 2, kListOps = 6 };
+static struct {
+    struct node* volatile head;
+    int apart;
+} heads[kHeads] __attribute__((aligned(65536)));
+static struct node list_nodes[kListNodes];
+static atomic_int list_round, list_arrived;
+static atomic_long list_uses;
+
+// Counted without an atomic instruction: two threads that have one node at the same time lose counts.
+static void use(struct node* n) {
+    n->owner_uses++;
+    atomic_fetch_add_explicit(&list_uses, 1, memory_order_relaxed);
+}
+
+// Both lists as one.
+static struct node* joined(struct node* a, struct node* b) {
+    if (!a) return b;
+    struct node* last = a;
+    while (last->next) last = last->next;
+    last->next = b;
+    return a;
+}
+
+static void take_and_put_back(struct node* volatile* head) {
+    struct node* list = __atomic_exchange_n(head, NULL, __ATOMIC_ACQ_REL);
+    if (!list) return;
+    // The second node stays here while the first is back where it was: whoever read "first, then second" before must fail.
+    struct node* held = list->next;
+    if (held) {
+        list->next = held->next;
+        held->next = NULL;
+        use(held);
+    }
+    use(list);
+    while (list) {
+        // What another thread put there meanwhile comes back, and all of it goes there together.
+        struct node* there = __atomic_exchange_n(head, list, __ATOMIC_ACQ_REL);
+        if (there) there = joined(there, __atomic_exchange_n(head, NULL, __ATOMIC_ACQ_REL));
+        list = joined(there, held);
+        held = NULL;
+    }
+}
+
+static void* list_thread(void* arg) {
+    const int taker = (int)(intptr_t)arg < kTakers;
+    for (int r = 0; r < kHeads; r++) {
+        // All begin a round together: the first accesses to its head are what this is about.
+        while (atomic_load(&list_round) < r) sched_yield();
+        struct node* volatile* head = &heads[r].head;
+        for (int i = 0; i < kListOps; i++) {
+            if (taker) {
+                take_and_put_back(head);
+                continue;
+            }
+            struct node* n = pop_from(head);
+            if (!n) continue;
+            use(n);
+            push_to(head, n);
+        }
+        if (atomic_fetch_add(&list_arrived, 1) + 1 < kTakers + kPoppers) continue;
+        // The last one here checks the round: the nodes are there, each once, and go to the next head.
+        unsigned seen = 0;
+        int steps = 0;
+        for (struct node* n = *head; n && steps < 10; n = n->next, steps++) seen |= 1u << (n - list_nodes);
+        if (steps != kListNodes || seen != (1u << kListNodes) - 1) {
+            printf("     round %d: %d nodes in the list, of these %x\n", r, steps, seen);
+            atomic_fetch_add(&failures, 1);
+            for (int i = 0; i < kListNodes; i++) list_nodes[i].next = i + 1 < kListNodes ? &list_nodes[i + 1] : NULL;
+            *head = list_nodes;
+        }
+        if (r + 1 < kHeads) heads[r + 1].head = *head;
+        if ((r & 63) == 0) tick();
+        atomic_store(&list_arrived, 0);
+        atomic_store(&list_round, r + 1);
+    }
+    return NULL;
+}
+
+static void run_exchange(void) {
+    const int before = atomic_load(&failures);
+    for (int i = 0; i < kListNodes; i++) push_to(&heads[0].head, &list_nodes[i]);
+    pthread_t t[kTakers + kPoppers];
+    for (int i = 0; i < kTakers + kPoppers; i++) pthread_create(&t[i], NULL, list_thread, (void*)(intptr_t)i);
+    for (int i = 0; i < kTakers + kPoppers; i++) pthread_join(t[i], NULL);
+    check("rounds that end with a wrong list", atomic_load(&failures) - before, 0);
+    long total = 0;
+    for (int i = 0; i < kListNodes; i++) total += list_nodes[i].owner_uses;
+    check("uses counted by the nodes' owners", total, atomic_load(&list_uses));
+}
+
 // ----------------------------------------------------------------------------------------------------- monitor
 
 // What the helper thread does while the other one is between its load-exclusive and its store-exclusive.
-enum { kNothing, kWriteTwice, kTakeAway, kSignal, kEnd };
+enum { kNothing, kWriteTwice, kWriteSame, kTakeAway, kSignal, kEnd };
 static volatile int turn;  // one of them while it is the helper's turn, 0 when it has done it
 static pthread_t monitor_main;
 
@@ -414,6 +514,12 @@ static void* monitor_helper(void* arg) {
             __atomic_fetch_add(&cells.h, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.h, 1, __ATOMIC_SEQ_CST);
             __atomic_fetch_add(&cells.w, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.w, 1, __ATOMIC_SEQ_CST);
             __atomic_fetch_add(&cells.d, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.d, 1, __ATOMIC_SEQ_CST);
+        } else if (what == kWriteSame) {
+            // Each word is written once, with the value it has.
+            __atomic_exchange_n(&cells.b, cells.b, __ATOMIC_SEQ_CST);
+            __atomic_exchange_n(&cells.h, cells.h, __ATOMIC_SEQ_CST);
+            __atomic_exchange_n(&cells.w, cells.w, __ATOMIC_SEQ_CST);
+            __atomic_exchange_n(&cells.d, cells.d, __ATOMIC_SEQ_CST);
         } else if (what == kTakeAway) {
             mprotect((void*)page, kPage, PROT_NONE);
         } else {
@@ -473,7 +579,7 @@ static void run_monitor(void) {
     sigaction(SIGSEGV, &sa, &old_segv);
     pthread_t helper;
     pthread_create(&helper, NULL, monitor_helper, NULL);
-    int wrong[8] = {0};
+    int wrong[10] = {0};
     unsigned char b = 0;
     unsigned short h = 0;
     unsigned w = 0, p = 0;
@@ -484,13 +590,40 @@ static void run_monitor(void) {
         wrong[0] += STORED(pair16, &cells.h, &cells.h, kWriteTwice);
         wrong[0] += STORED(pair32, &cells.w, &cells.w, kWriteTwice);
         wrong[0] += STORED(pair64, &cells.d, &cells.d, kWriteTwice);
+        // And one that writes the same value.
+        wrong[7] += STORED(pair8, &cells.b, &cells.b, kWriteSame);
+        wrong[7] += STORED(pair16, &cells.h, &cells.h, kWriteSame);
+        wrong[7] += STORED(pair32, &cells.w, &cells.w, kWriteSame);
+        wrong[7] += STORED(pair64, &cells.d, &cells.d, kWriteSame);
         // A signal between the two, whose handler leaves a load-exclusive behind.
         wrong[1] += STORED(pair32, &cells.w, &cells.w, kSignal);
         // Another address than the load's, which processors may allow within a few words of it, and not so far away.
         wrong[2] += STORED(pair32, &cells.w, &cells.other, kNothing);
-        // A load that clrex took back.
         int status;
-        unsigned old;
+        unsigned old, other = cells.other;
+        // The same with nothing between the two, and through the same register, which another address is in by then.
+        __asm__ volatile("ldrex %0, [%2]\n strex %1, %4, [%3]" : "=&r"(old), "=&r"(status) : "r"(&cells.w), "r"(&cells.other), "r"(99) : "memory");
+        wrong[2] += status == 0 || cells.other != other;
+        volatile unsigned* at = &cells.w;
+        __asm__ volatile("ldrex %0, [%2]\n add %2, %2, %3\n strex %1, %4, [%2]"
+                         : "=&r"(old), "=&r"(status), "+r"(at)
+                         : "r"((char*)&cells.other - (char*)&cells.w), "r"(99)
+                         : "memory");
+        wrong[2] += status == 0 || cells.other != other;
+        // A store behind a pair that is complete, and one whose load had another pair behind it.
+        int first;
+        const unsigned never = 0x99999;
+        __asm__ volatile("ldrex %0, [%3]\n add %0, %0, #1\n strex %1, %0, [%3]\n strex %2, %4, [%3]"
+                         : "=&r"(old), "=&r"(first), "=&r"(status)
+                         : "r"(&cells.w), "r"(never)
+                         : "memory");
+        wrong[8] += status == 0 || cells.w == never;
+        __asm__ volatile("ldrex %0, [%3]\n ldrex %0, [%4]\n add %0, %0, #1\n strex %1, %0, [%4]\n strex %2, %5, [%3]"
+                         : "=&r"(old), "=&r"(first), "=&r"(status)
+                         : "r"(&cells.w), "r"(&cells.other), "r"(never)
+                         : "memory");
+        wrong[8] += status == 0 || cells.w == never;
+        // A load that clrex took back.
         __asm__ volatile("ldrex %0, [%2]\n clrex\n strex %1, %3, [%2]" : "=&r"(old), "=&r"(status) : "r"(&cells.w), "r"(99) : "memory");
         wrong[3] += status == 0 || cells.w != old;
         // A store without access, which takes the fault, and then fails.
@@ -511,8 +644,10 @@ static void run_monitor(void) {
     sigaction(SIGSEGV, &old_segv, NULL);
     munmap((void*)page, kPage);
     check("stores done behind two writes of another thread", wrong[0], 0);
+    check("stores done behind another thread's write of the same value", wrong[7], 0);
     check("stores done behind a signal", wrong[1], 0);
     check("stores done to another address", wrong[2], 0);
+    check("stores done without a load of their own", wrong[8], 0);
     check("stores done after clrex", wrong[3], 0);
     check("stores done where they faulted", wrong[4], 0);
     check("faults that did not come, or came twice", wrong[5], 0);
@@ -616,6 +751,7 @@ int main(int argc, char** argv) {
     PHASE("spin", run_spin);
     PHASE("mutex", run_mutex);
     PHASE("aba", run_aba);
+    PHASE("exchange", run_exchange);
     PHASE("monitor", run_monitor);
     PHASE("barriers", run_barriers);
     if (atomic_load(&failures)) {

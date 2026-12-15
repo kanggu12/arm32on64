@@ -31,6 +31,7 @@ Fixes to the first release, and an interface that says more plainly what it does
   and threads that call Java at the same time no longer wait for one another over method and field IDs.
 - The phone's own 64-bit functions do the work of `memcpy`, `strlen`, `strcmp` and seven more like them for 32-bit code:
   they are 1.4 to 4.5 times as fast on 16 bytes, and 8 to 100 times on 4 KB.
+- An atomic addition or exchange in 32-bit code, as reference counts use it, takes two fifths less time on phones.
 - 32-bit code runs faster on phones where it jumps to an address it has in a register, as it does to call C++'s virtual
   functions: such a call takes a third less time, one into Android's own libraries a quarter less, and so does code that
   runs for the first time.
