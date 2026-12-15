@@ -16,6 +16,9 @@ Fixes to the first release.
   where `LOCALAPPDATA` is not set. Each says what to set when there is no folder to install in.
 - A Linux or macOS installer that is cut off while it is downloaded installs nothing and fails, where it could stop
   halfway and report success.
+- An app is packed by its libraries alone: a text or another file in one of its library folders no longer has the app
+  refused as one with 64-bit code, nor packed without the 32-bit code it has in another folder. An app with no 32-bit
+  library to run is refused.
 
 ## [0.1.0] - 2026-12-15
 

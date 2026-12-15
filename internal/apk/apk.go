@@ -44,7 +44,7 @@ type APK struct {
 	Size     int64               // its size in bytes
 	Manifest *axml.Document      // its parsed AndroidManifest.xml
 	Info     axml.Info           // what the manifest says
-	Libs     map[string][]string // library file names by ABI folder, sorted
+	Libs     map[string][]string // library file names by ABI folder (Library), sorted
 	src      io.ReaderAt         // its bytes, for WriteAPKs
 }
 
@@ -238,16 +238,29 @@ func readAPK(name string, z *zip.Reader, size int64) (*APK, error) {
 	}
 	a := &APK{Name: name, Zip: z, Size: size, Manifest: doc, Info: info, Libs: map[string][]string{}}
 	for _, e := range z.File {
-		// lib/<abi>/<file>: only files right in an ABI folder are installed.
-		parts := strings.Split(e.Name, "/")
-		if len(parts) == 3 && parts[0] == "lib" && parts[1] != "" && parts[2] != "" {
-			a.Libs[parts[1]] = append(a.Libs[parts[1]], parts[2])
+		if abi, lib, ok := Library(e.Name); ok {
+			a.Libs[abi] = append(a.Libs[abi], lib)
 		}
 	}
 	for _, libs := range a.Libs {
 		sort.Strings(libs)
 	}
 	return a, nil
+}
+
+// Library gives the ABI folder and the file name of an entry that Android's installer takes for a native library:
+// lib/<abi>/lib*.so. Any other file in a library folder, such as a text or a debugger's program, is none: it neither
+// picks the code an app runs nor is it unpacked.
+func Library(entry string) (abi, file string, ok bool) {
+	parts := strings.Split(entry, "/")
+	// Right in an ABI's folder: the installer looks no deeper.
+	if len(parts) != 3 || parts[0] != "lib" || parts[1] == "" {
+		return "", "", false
+	}
+	if !strings.HasPrefix(parts[2], "lib") || !strings.HasSuffix(parts[2], ".so") {
+		return "", "", false
+	}
+	return parts[1], parts[2], true
 }
 
 // readEntry reads a whole entry, refusing one larger than limit.

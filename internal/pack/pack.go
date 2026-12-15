@@ -112,6 +112,7 @@ type plan struct {
 	host     string   // the 64-bit folder they go to
 	onlyHost bool     // drop the 32-bit folders
 	runtime  int      // the index of the APK that gets the runtime: the first with libraries
+	libs     int      // how many 32-bit libraries the runtime is to run
 	changes  []string // what was changed, in words
 }
 
@@ -223,7 +224,6 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	settingsFile := SettingsFile(Facts{App: label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}, settings)
 
 	var signed []string
-	libCount := 0
 	for i, a := range in.APKs {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
@@ -250,19 +250,17 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		}
 		// Written signed, in one pass: no unsigned copy needs the room of another APK.
 		out := filepath.Join(work, apkName(in, a))
-		n, err := p.writeAPK(ctx, a, out, add, apkFiles{
+		if err := p.writeAPK(ctx, a, out, add, apkFiles{
 			runtime: runtimeLib, proxy: proxy, guest: guestFiles, bundle: o.Runtime, settings: settingsFile,
-		}, o.Key, signMin)
-		if err != nil {
+		}, o.Key, signMin); err != nil {
 			return Result{}, err
 		}
-		libCount += n
 		o.step("Signing", int64(i), int64(len(in.APKs)))
 		signed = append(signed, out)
 	}
 	o.step("Signing", int64(len(in.APKs)), int64(len(in.APKs)))
 
-	p.changes = p.summary(*o, libCount)
+	p.changes = p.summary(*o)
 	res := Result{}
 	res.Replaced = replaced
 	res.Changes = p.changes
@@ -380,9 +378,9 @@ func (p *plan) readBack(apks []string) (core.ApkInfo, error) {
 // summary is every change in words, in the order people read them: the runtime, the
 // manifest's changes, a test build's missing folders, and the key. Pack prints it after
 // packing and Preview before, in the same words.
-func (p *plan) summary(o Options, libCount int) []string {
+func (p *plan) summary(o Options) []string {
 	out := []string{fmt.Sprintf("added the runtime %s for %s, to run %d %s of 32-bit code",
-		o.Runtime.Version, o.HostABI, libCount, plural(libCount, "library", "libraries"))}
+		o.Runtime.Version, o.HostABI, p.libs, plural(p.libs, "library", "libraries"))}
 	out = append(out, p.changes...)
 	if p.onlyHost {
 		out = append(out, "left the 32-bit library folders out (a test build for "+o.HostABI+")")
@@ -441,22 +439,17 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if err := ctx.Err(); err != nil {
 		return core.PackPlan{}, err
 	}
-	libs, err := p.guestCount()
-	if err != nil {
-		return core.PackPlan{}, err
-	}
 	return core.PackPlan{HostABI: o.HostABI, MinSDK: minSDK, TargetSDK: edited.TargetSDK,
-		Changes: core.Planned(p.summary(o, libs))}, nil
+		Changes: core.Planned(p.summary(o))}, nil
 }
 
-// guestCount is how many 32-bit libraries packing carries: each library named lib*.so
-// right in the 32-bit folder of each APK, as writeAPK finds them.
+// guestCount is how many 32-bit libraries the runtime is to run: the files in the 32-bit
+// folder of each APK that are libraries by their contents too, as writeAPK finds them.
 func (p *plan) guestCount() (int, error) {
-	dir := "lib/" + p.guestABI + "/"
 	n := 0
 	for _, a := range p.in.APKs {
 		for _, e := range a.Zip.File {
-			if !strings.HasPrefix(e.Name, dir) || !isLib(e.Name, dir) {
+			if abi, _, ok := apk.Library(e.Name); !ok || abi != p.guestABI {
 				continue
 			}
 			elf, err := isELF(e)
@@ -504,6 +497,15 @@ func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 			p.runtime = i
 			break
 		}
+	}
+	// A packed app with no library would be reported as done, and run nothing.
+	var err error
+	if p.libs, err = p.guestCount(); err != nil {
+		return nil, err
+	}
+	if p.libs == 0 {
+		return nil, fmt.Errorf("%s has no 32-bit code to run: its lib/%s folder holds only data files named as libraries",
+			filepath.Base(in.Path), p.guestABI)
 	}
 	return p, nil
 }
@@ -605,126 +607,112 @@ type apkFiles struct {
 	settings       []byte
 }
 
-// writeAPK writes one APK with its additions, signed with k, and returns how many 32-bit
-// libraries it carries. minSDK decides the v1 digest.
-func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, files apkFiles, k *sign.Key, minSDK int) (int, error) {
+// writeAPK writes one APK with its additions, signed with k. minSDK decides the v1 digest.
+func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, files apkFiles, k *sign.Key, minSDK int) error {
 	f, err := os.Create(out)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer f.Close()
 	// The signature is made on the way: each entry's digest as it goes in, the signing block
 	// from the file as written.
 	w := sign.NewWriter(ctx, f, k, minSDK)
 	hostDir := "lib/" + p.host + "/"
-	guestDir := "lib/" + p.guestABI + "/"
+	// The 32-bit libraries, which go into the 64-bit folder once the app's own files are in.
 	var guests []*zip.File
 	for _, e := range a.Zip.File {
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return err
 		}
 		name := e.Name
+		if abi, _, ok := apk.Library(name); ok && abi == p.guestABI {
+			guests = append(guests, e)
+		}
 		switch {
 		case signatureFile(name):
 			// Signing writes a new signature.
 			continue
 		case p.onlyHost && (strings.HasPrefix(name, "lib/armeabi-v7a/") || strings.HasPrefix(name, "lib/armeabi/")):
-			// A test build leaves the 32-bit folders out: but the libraries still go
-			// along as guests below.
-			if strings.HasPrefix(name, guestDir) && isLib(name, guestDir) {
-				guests = append(guests, e)
-			}
+			// A test build leaves the 32-bit folders out: the libraries still go along below.
 			continue
 		case name == "AndroidManifest.xml" && add.manifest != nil:
 			if err := w.Add(name, add.manifest, zipx.Deflate); err != nil {
-				return 0, err
+				return err
 			}
 			continue
 		}
-		if strings.HasPrefix(name, guestDir) && isLib(name, guestDir) {
-			guests = append(guests, e)
-		}
 		if err := w.Copy(e, name); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	if add.dex != "" {
 		if err := w.Add(add.dex, bootstrap.Dex, zipx.Deflate); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	// Each 32-bit library: a proxy under its name, and itself under the guest prefix,
 	// copied as its bytes were.
-	libs := 0
 	for _, g := range guests {
-		lib := strings.TrimPrefix(g.Name, guestDir)
+		_, lib, _ := apk.Library(g.Name)
 		elf, err := isELF(g)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		// Data under a library's name, which is how an app has the installer unpack a file:
 		// the app opens it by that name, so it goes there as it is.
 		if !elf {
 			if err := w.Copy(g, hostDir+lib); err != nil {
-				return 0, err
+				return err
 			}
 			continue
 		}
-		libs++
 		if err := w.Add(hostDir+lib, slices.Concat(files.proxy, []byte(proxyMark+lib)), zipx.Deflate); err != nil {
-			return 0, err
+			return err
 		}
 		if err := w.Copy(g, hostDir+guestPrefix+lib); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	if add.runtime {
 		if err := w.Add(hostDir+apk.RuntimeLib, files.runtime, zipx.Deflate); err != nil {
-			return 0, err
+			return err
 		}
 		for _, g := range files.guest {
 			data, err := fs.ReadFile(files.bundle.FS, g.Path)
 			if err != nil {
-				return 0, fmt.Errorf("the runtime bundle: %w", err)
+				return fmt.Errorf("the runtime bundle: %w", err)
 			}
 			if err := w.Add(hostDir+g.Name, data, zipx.Deflate); err != nil {
-				return 0, err
+				return err
 			}
 		}
 		if err := w.Add(hostDir+SettingsLib, files.settings, zipx.Deflate); err != nil {
-			return 0, err
+			return err
 		}
 	}
 	if add.notices {
 		for _, n := range files.bundle.Notices() {
 			data, err := fs.ReadFile(files.bundle.FS, n.Path)
 			if err != nil {
-				return 0, err
+				return err
 			}
 			// An app that carries a file of that name already keeps its own.
 			if w.Has("assets/" + n.Name) {
 				continue
 			}
 			if err := w.Add("assets/"+n.Name, data, zipx.Deflate); err != nil {
-				return 0, err
+				return err
 			}
 		}
 	}
 	if err := w.Close(); err != nil {
-		return 0, fmt.Errorf("signing %s: %w", a.Name, err)
+		return fmt.Errorf("signing %s: %w", a.Name, err)
 	}
-	return libs, f.Close()
+	return f.Close()
 }
 
-// isLib reports whether name is a library file right in dir: lib*.so, which is what the
-// installer extracts.
-func isLib(name, dir string) bool {
-	base := strings.TrimPrefix(name, dir)
-	return !strings.Contains(base, "/") && strings.HasPrefix(base, "lib") && strings.HasSuffix(base, ".so")
-}
-
-// isELF reports whether a file under a library's name is a library at all, by its first
-// bytes.
+// isELF reports whether a file under a library's name (apk.Library) is a library at all, by
+// its first bytes.
 func isELF(f *zip.File) (bool, error) {
 	r, err := f.Open()
 	if err != nil {

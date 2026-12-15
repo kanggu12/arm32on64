@@ -33,6 +33,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"was packed already"**: pack the original file again. To install a packed file you kept, use
   `arm32on64 install FILE --as-is`.
 - **"has no 32-bit ARM code"**: the app has native code for other CPUs only.
+- **"has no 32-bit code to run"**: what lies in the app's 32-bit library folder is data under library names, not code.
 - **"starts in a native function of its own"**: the app does not start the way the runtime can
   ([which apps](compatibility.md#apps)).
 - **"is one part of an app that comes as several APKs"** or **"was made as the base of an app in several
