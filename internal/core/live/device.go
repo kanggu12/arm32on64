@@ -155,7 +155,7 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 				return "", err
 			}
 			// exec-out: the bytes as they are, with no terminal to change line ends.
-			err = c.ExecOut(ctx, serial, "content read --uri "+adb.Quote(base+"/"+name), f)
+			err = c.ExecOut(ctx, serial, adb.ContentCommand("read --uri "+adb.Quote(base+"/"+name)), f)
 			f.Close()
 			if err != nil {
 				return "", fmt.Errorf("reading the report %s: %w", name, err)

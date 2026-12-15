@@ -82,9 +82,9 @@ func deviceRules(device string) []adbtest.Rule {
 		adbtest.Rule{Match: `shell dumpsys package providers$`, Out: providersOut},
 		adbtest.Rule{Match: `shell dumpsys package org\.example\.app$`, Out: appOut},
 		adbtest.Rule{Match: `shell dumpsys package org\.example\.native$`, Out: nativeOut},
-		adbtest.Rule{Match: `shell content query --uri content://org\.example\.app\.arm32on64/settings$`, Out: device},
-		adbtest.Rule{Match: `shell content query --uri content://org\.example\.native\.arm32on64/settings$`, Out: nativeSettingsOut},
-		adbtest.Rule{Match: `shell content (insert|delete) --uri content://org\.example\.app\.arm32on64/settings`},
+		adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings$`, Out: device},
+		adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.native\.arm32on64/settings$`, Out: nativeSettingsOut},
+		adbtest.Rule{Match: `shell content (insert|delete) --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings`},
 		adbtest.Rule{Match: `shell getprop$`, Out: getpropOut},
 		adbtest.Rule{Match: `shell pm path org\.example\.(app|native|plain)$`, Out: "package:/data/app/base.apk\n"},
 		adbtest.Rule{Match: `shell pm path`, Code: 1},
@@ -132,7 +132,7 @@ func TestSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, call := range []string{
-		`^-s emulator-5554 shell content insert --uri content://org\.example\.app\.arm32on64/settings --bind framerate:s:60 --bind stats:s:on$`,
+		`^-s emulator-5554 shell content insert --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings --bind framerate:s:60 --bind stats:s:on$`,
 		// The property for this app went: set is the newer choice.
 		`^-s emulator-5554 shell setprop debug\.arm32on64\.org\.example\.app\.framerate ''$`,
 	} {
@@ -148,7 +148,7 @@ func TestSet(t *testing.T) {
 	if err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyHUD: ""}); err != nil {
 		t.Fatal(err)
 	}
-	if !f.Called(`^-s emulator-5554 shell content delete --uri content://org\.example\.app\.arm32on64/settings/hud$`) {
+	if !f.Called(`^-s emulator-5554 shell content delete --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings/hud$`) {
 		t.Fatalf("calls %q", f.Calls())
 	}
 }
@@ -197,9 +197,9 @@ func TestSetRefused(t *testing.T) {
 // addresses and the device's serial.
 func TestReport(t *testing.T) {
 	f := adbtest.New(t, append(deviceRules(appSettingsOut),
-		adbtest.Rule{Match: `shell content query --uri content://org\.example\.app\.arm32on64/report$`,
+		adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/report$`,
 			Out: "Row: 0 name=session-1.log, size=48\n"},
-		adbtest.Rule{Match: `exec-out content read --uri 'content://org\.example\.app\.arm32on64/report/session-1\.log'$`,
+		adbtest.Rule{Match: `exec-out content read --user \$\(am get-current-user\) --uri 'content://org\.example\.app\.arm32on64/report/session-1\.log'$`,
 			Out: "signed in as someone@example.com on emulator-5554\n"},
 		adbtest.Rule{Match: `shell logcat`, Out: "12-09 21:37:44.842 10168  6998  6998 I arm32   : arm32: settings: all defaults\n"},
 	)...)

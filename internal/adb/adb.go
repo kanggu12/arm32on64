@@ -175,11 +175,21 @@ var ErrNoProvider = errors.New("the app's arm32on64 provider is not there")
 // and returns what it printed. The tool reports a provider's failure on stderr and ends
 // with status 0 all the same, so the failure is read from its words.
 func (c *Client) Content(ctx context.Context, serial, args string) (string, error) {
-	out, errOut, err := c.runSplit(ctx, serial, "shell", "content "+args)
+	out, errOut, err := c.runSplit(ctx, serial, "shell", ContentCommand(args))
 	if e := contentError(errOut + "\n" + out); e != nil {
 		return out, e
 	}
 	return out, err
+}
+
+// ContentCommand is the device's command for the content tool with args (a verb such as
+// query, then its options), run for the user who is at the device now, as Grant does: the
+// tool takes the first user when it is not told, and the app of another user is another
+// app with data of its own.
+func ContentCommand(args string) string {
+	verb, rest, _ := strings.Cut(args, " ")
+	// --user goes right after the verb, where every verb of the tool takes it.
+	return strings.TrimSpace("content " + verb + " --user $(am get-current-user) " + rest)
 }
 
 // contentError finds the failure in what the content tool printed, or nil.

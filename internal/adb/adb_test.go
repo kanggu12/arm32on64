@@ -230,11 +230,11 @@ func TestExecIn(t *testing.T) {
 // since the tool ends with status 0 all the same.
 func TestContent(t *testing.T) {
 	c, _ := client(t,
-		adbtest.Rule{Match: `content insert --uri content://org\.example\.app\.arm32on64/settings`,
+		adbtest.Rule{Match: `content insert --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings`,
 			Err: "Error while accessing provider:org.example.app.arm32on64\n" +
 				"java.lang.IllegalArgumentException: framerate cannot be fast\n" +
 				"\tat android.database.DatabaseUtils.readExceptionFromParcel(DatabaseUtils.java:172)\n"},
-		adbtest.Rule{Match: `content query --uri content://org\.example\.none\.`,
+		adbtest.Rule{Match: `content query --user \$\(am get-current-user\) --uri content://org\.example\.none\.`,
 			Err: "Error while accessing provider:org.example.none.arm32on64\n" +
 				"java.lang.IllegalStateException: Could not find provider: org.example.none.arm32on64\n"},
 		adbtest.Rule{Match: `content query`, Out: "Row: 0 name=label, value=Example, source=about\n"},

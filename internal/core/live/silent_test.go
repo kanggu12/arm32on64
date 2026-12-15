@@ -30,7 +30,7 @@ const crashOut = `--------- beginning of main
 // silentRules are a device whose org.example.app stops when it starts.
 func silentRules() []adbtest.Rule {
 	return append([]adbtest.Rule{
-		{Match: `shell content query --uri content://org\.example\.(app|plain)\.arm32on64/`, Err: noProviderOut},
+		{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.(app|plain)\.arm32on64/`, Err: noProviderOut},
 		// Android 11 and later keep the folder from the shell.
 		{Match: `^-s emulator-5554 pull`, Err: "adb: error: failed to stat remote object: Permission denied", Code: 1},
 		{Match: `shell logcat .*-v uid`, Out: crashOut},
@@ -112,7 +112,7 @@ func TestSilentAppReport(t *testing.T) {
 // shell, or leads out of the folder the files land in.
 func TestReportNames(t *testing.T) {
 	f := adbtest.New(t, append([]adbtest.Rule{
-		{Match: `shell content query --uri content://org\.example\.app\.arm32on64/report$`,
+		{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/report$`,
 			Out: "Row: 0 name=session-1.log, size=48\nRow: 1 name=a;pm uninstall org.example.other;.log, size=1\n" +
 				"Row: 2 name=../../up.log, size=1\nRow: 3 name=..\\up.log, size=1\nRow: 4 name=C:up.log, size=1\nRow: 5 name=$(id).log, size=1\n"},
 		{Match: `exec-out content read`, Out: "a line\n"},
