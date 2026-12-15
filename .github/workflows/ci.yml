@@ -10,6 +10,10 @@ on:
   workflow_call:
   # By hand, from the Actions tab or `gh workflow run ci.yml`.
   workflow_dispatch:
+  # Once a week, on Monday: the runners, the SDK and the known vulnerabilities change with no push here. It runs the
+  # checks, the unit tests and the newest emulator.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
@@ -55,6 +59,23 @@ jobs:
       # The code's version has its notes, or the next release's have begun.
       - name: the release notes are there
         run: scripts/release-check.sh
+      # To read, in the run's summary: it changes nothing and fails nothing. The actions are pinned to a commit, with the
+      # release it is beside it.
+      - name: what has a newer version
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            go list -m -u -f '{{if and .Update (not .Indirect)}}- {{.Path}} {{.Version}}: {{.Update.Version}} is out{{end}}' all | grep . || true
+            grep -rhoE 'uses: [^.][^ ]*@[0-9a-f]{40} # v[0-9.]+' .github/workflows | sort -u | while read -r _ action _ version; do
+              action=${action%@*}
+              latest=$(gh api "repos/$(echo "$action" | cut -d / -f 1,2)/releases/latest" --jq .tag_name)
+              [ "$latest" = "$version" ] || echo "- $action $version: $latest is out"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   unit:
     name: unit tests on ${{ matrix.os }}
@@ -115,6 +136,7 @@ jobs:
   # the way, which takes less time than waiting for that job's.
   runtime-linux:
     name: runtime tests on Linux
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -166,6 +188,7 @@ jobs:
 
   build:
     name: release build
+    if: github.event_name != 'schedule'
     needs: [check, runtime]
     runs-on: ubuntu-latest
     steps:
@@ -345,7 +368,7 @@ jobs:
           exit 0
 
   emulator:
-    name: end to end on ${{ matrix.device }}
+    name: end to end on ${{ matrix.image }}
     needs: runtime
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -353,16 +376,12 @@ jobs:
       # One device's failure says nothing about the others.
       fail-fast: false
       matrix:
-        include:
-          # An older Android that still runs 32-bit x86 code, and two as new phones have them: 64-bit only, with memory
-          # pages of 16 KB.
-          - device: an Android 11 emulator
-            image: system-images;android-30;google_apis;x86_64
-          - device: an Android 15 emulator with 16 KB pages
-            image: system-images;android-35;google_apis_ps16k;x86_64
-          - device: an Android 17 emulator with 16 KB pages
-            image: system-images;android-37.2;google_apis_ps16k;x86_64
+        # Android 11, which still runs 32-bit x86 code, and 15 and 17 as new phones have them: 64-bit only, with memory
+        # pages of 16 KB. The weekly run takes the newest alone.
+        image: ${{ fromJSON(github.event_name == 'schedule' && '["android-37.2;google_apis_ps16k"]' ||
+          '["android-30;google_apis", "android-35;google_apis_ps16k", "android-37.2;google_apis_ps16k"]') }}
     env:
+      IMAGE: system-images;${{ matrix.image }};x86_64
       ANDROID_SERIAL: emulator-5554
       # An adb server of the job's own, which tests/emulator.sh starts to see the emulator alone.
       ANDROID_ADB_SERVER_PORT: "5137"
@@ -378,8 +397,6 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: SDK parts, the emulator and its image
-        env:
-          IMAGE: ${{ matrix.image }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" \
             "build-tools;34.0.0" platform-tools emulator "$IMAGE" >/dev/null
@@ -396,8 +413,6 @@ jobs:
       - name: the command with the runtime, and the test apps
         run: make build && tests/apps/build.sh
       - name: the emulator, started
-        env:
-          IMAGE: ${{ matrix.image }}
         run: |
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n e2e -k "$IMAGE"
           tests/emulator.sh start e2e 5554

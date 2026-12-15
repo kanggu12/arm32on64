@@ -107,7 +107,10 @@ runs the unit tests on macOS and Windows too. The interface's tests compare fram
 `go test ./internal/tui -update` writes them anew, and the diff shows what changed on screen.
 
 `.github/workflows/ci.yml` runs all of the above on every push to `main` and every pull request, builds every file a
-release carries, runs each system's program on its own runner and the installers on macOS and Windows.
+release carries, runs each system's program on its own runner and the installers on macOS and Windows. A newer push to
+a branch ends the run of the one before. Once a week it runs the checks, the unit tests and the newest emulator again,
+since the runners, the SDK and the known vulnerabilities change too, and lists in its summary the Go modules and actions
+that have newer versions.
 
 ## Make a change
 
