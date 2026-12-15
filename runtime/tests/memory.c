@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 static int failures = 0;
@@ -41,6 +42,39 @@ static int listed(uintptr_t p, size_t len) {
         if (!seen[i]) return 0;
     }
     return 1;
+}
+
+// The permissions /proc/self/maps lists for the page at p ("rw-p" and the like), or "" when no line holds it.
+static void perms_at(uintptr_t p, char out[5]) {
+    out[0] = 0;
+    FILE* f = fopen("/proc/self/maps", "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        unsigned long lo, hi;
+        char perms[5];
+        // Only the line whose range holds the page.
+        if (sscanf(line, "%lx-%lx %4s", &lo, &hi, perms) == 3 && p >= lo && p < hi) memcpy(out, perms, 5);
+    }
+    fclose(f);
+}
+
+// The program break as the kernel's brk call sets it, without the C library's own bookkeeping in between.
+static uintptr_t set_break(uintptr_t to) {
+    return (uintptr_t)syscall(SYS_brk, to);
+}
+
+// The heap's break grows into free pages only: a page without access, as a guard right above the heap, is not free.
+static void heap_guard(void) {
+    const uintptr_t start = set_break(0);
+    // The first whole page the heap may take.
+    const uintptr_t top = (start + kPage - 1) & ~(uintptr_t)(kPage - 1);
+    char* guard = mmap((void*)top, kPage, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    const uintptr_t over = set_break(top + kPage);
+    char perms[5];
+    perms_at(top, perms);
+    CHECK("brk does not grow over a page without access", guard == (char*)top && over == start && !strcmp(perms, "---p"));
+    munmap(guard, kPage);
 }
 
 // The process's resident memory in bytes, as /proc/self/statm counts it.
@@ -335,6 +369,7 @@ int main(void) {
     CHECK("a fixed mapping that reaches 4 GB is refused with ENOMEM, the page under it kept",
           past == MAP_FAILED && past_errno == ENOMEM && last != MAP_FAILED && last[0] == 'L');
 
+    heap_guard();
     shared_files();
     private_files();
     beside_others();
