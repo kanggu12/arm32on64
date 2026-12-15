@@ -29,8 +29,19 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      # Android's own tools read what packing makes in some of the tests, and the bootstrap is built with them.
+      - name: the SDK parts the tests and the bootstrap use
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" >/dev/null
+      # A test that did not run fails this, unless internal/testrun lists it with the reason.
       - name: gofmt, go vet, shellcheck, go test
         run: make check
+      - name: the tests with the race detector, in a folder with a space in its name
+        run: make race
+      # What packing adds to an app comes from the source here. JDK 21 is the one bootstrap/build.sh names.
+      - name: the bootstrap's dex is built from its source
+        run: |
+          JAVA_HOME=${JAVA_HOME_21_X64:?this runner has no JDK 21} bootstrap/build.sh
+          git diff --exit-code --stat internal/bootstrap/bootstrap.dex
       # The code that differs by system compiles for the other systems a release is built for.
       - name: go vet for macOS and Windows
         run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...
@@ -58,7 +69,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test -count=1 ./...
+      # go test, and a line for each test that did not run: one that internal/testrun does not list fails the job.
+      - run: go run ./internal/testrun -count=1 ./...
 
   # Nothing but the build: the emulators wait for it. The tests that need no device have the job below.
   runtime:
@@ -402,10 +414,20 @@ jobs:
         with:
           name: runtime-x86_64
           path: ${{ runner.temp }}
+      # As root, which these images allow: the app's saved settings, and on new Androids its report folder, can be written
+      # only so. adb's server on the device starts over for it, and is back once it answers as root. A part that was left
+      # out all the same fails the step.
       - name: the runtime's tests on the emulator
+        shell: bash
         run: |
           tar -C build/runtime -xzf "$RUNNER_TEMP/runtime-x86_64.tar.gz"
-          runtime/test.sh
+          adb root
+          for _ in $(seq 60); do
+            [ "$(timeout 10 adb shell id -u 2>/dev/null | tr -d '\r')" != 0 ] || break
+            sleep 1
+          done
+          runtime/test.sh | tee "$RUNNER_TEMP/runtime-tests.txt"
+          if grep '^SKIP' "$RUNNER_TEMP/runtime-tests.txt"; then echo "::error::some tests did not run"; exit 1; fi
       - name: the device's log, when something failed
         if: failure()
         # The emulator's own log too, for one that did not start: logcat waits for a device for ever.
