@@ -174,9 +174,13 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if !o.APKsOnly && same(o.Input, o.Output) {
 		return Result{}, errors.New("the output would replace the input: give another output file")
 	}
-	// What is there already may only be a packed app: found before the work.
+	// The name says what kind of file it is, and what is there already may only be a
+	// packed app: both found before the work.
 	replaced := false
 	if !o.APKsOnly {
+		if err := checkExtension(o.Output, in.Bundle); err != nil {
+			return Result{}, err
+		}
 		if replaced, err = replaceable(o.Output); err != nil {
 			return Result{}, err
 		}
@@ -292,6 +296,26 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		return Result{}, fmt.Errorf("the packed app cannot be read back: %w", err)
 	}
 	return res, nil
+}
+
+// checkExtension refuses an output named for another kind of file than the one written:
+// one APK goes to an .apk file, a bundle's APKs to an .apks archive. Installers and other
+// tools go by the name.
+func checkExtension(output string, bundle bool) error {
+	want := ".apk"
+	if bundle {
+		want = ".apks"
+	}
+	// Upper case is the same name to a person, and to Windows.
+	if strings.EqualFold(filepath.Ext(output), want) {
+		return nil
+	}
+	what := "one APK"
+	if bundle {
+		what = "a bundle of APKs"
+	}
+	return fmt.Errorf("the packed app is %s: give an output name that ends in %s, such as %s", what, want,
+		strings.TrimSuffix(output, filepath.Ext(output))+want)
 }
 
 // replaceable reports whether a file is at output and may be replaced: a packed app is
