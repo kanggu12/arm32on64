@@ -124,6 +124,11 @@ func OpenPart(file string) (*Input, error) {
 	in := &Input{Path: file, closers: []io.Closer{f}}
 	// A plain APK has its manifest at the top.
 	if find(z, "AndroidManifest.xml") != nil {
+		// Said when it is opened, with the name: packing would stop on it later, unnamed.
+		if name := twice(z); name != "" {
+			in.Close()
+			return nil, fmt.Errorf("%s has %s twice, which Android does not install: get the app file again", filepath.Base(file), name)
+		}
 		a, err := readAPK(filepath.Base(file), z, st.Size())
 		if err != nil {
 			in.Close()
@@ -199,6 +204,18 @@ func find(z *zip.Reader, name string) *zip.File {
 		}
 	}
 	return nil
+}
+
+// twice returns the first entry name that comes twice in a zip, or "".
+func twice(z *zip.Reader) string {
+	seen := make(map[string]bool, len(z.File))
+	for _, e := range z.File {
+		if seen[e.Name] {
+			return e.Name
+		}
+		seen[e.Name] = true
+	}
+	return ""
 }
 
 // readAPK reads one APK's manifest and native library list.
@@ -282,6 +299,10 @@ func leftover(name string) bool {
 // openBundle reads the split APKs and expansion files of a bundle.
 func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 	in.Bundle = true
+	// Which of two files of one name is meant is not known.
+	if name := twice(z); name != "" {
+		return fmt.Errorf("%s has %s twice: make the bundle again", filepath.Base(in.Path), name)
+	}
 	var names []*zip.File
 	hasSplits := false
 	for _, e := range z.File {
@@ -328,6 +349,9 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		iz, err := zip.NewReader(r, size)
 		if err != nil {
 			return fmt.Errorf("%s inside %s is not an APK: %w", e.Name, filepath.Base(in.Path), err)
+		}
+		if name := twice(iz); name != "" {
+			return fmt.Errorf("%s inside %s has %s twice, which Android does not install: get the app file again", e.Name, filepath.Base(in.Path), name)
 		}
 		a, err := readAPK(fileName(e.Name), iz, size)
 		if err != nil {
