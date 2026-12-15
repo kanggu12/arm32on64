@@ -859,7 +859,7 @@ const Properties& properties() {
 #endif
         Properties p;
         std::vector<std::uint8_t> bytes = area.file();
-        int fd = static_cast<int>(syscall(__NR_memfd_create, "arm32-properties", 1u /* MFD_CLOEXEC */));
+        int fd = static_cast<int>(syscall(__NR_memfd_create, "arm32-properties", 3u /* MFD_CLOEXEC | MFD_ALLOW_SEALING */));
         if (fd < 0) return p;
         std::size_t done = 0;
         while (done < bytes.size()) {
@@ -872,6 +872,8 @@ const Properties& properties() {
             close(fd);
             return p;
         }
+        // Every program maps it, and it never gets shorter: told to the kernel, which tells Memory::can_vanish.
+        fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK);
         p.fd = fd;
         p.dev = st.st_dev;
         p.ino = st.st_ino;

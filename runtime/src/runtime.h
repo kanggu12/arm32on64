@@ -120,6 +120,11 @@ public:
     bool from_file(gaddr addr, std::uint32_t length) const {
         return from_file_[addr / host_page_] != kNoFile || from_file_[(addr + length - 1) / host_page_] != kNoFile;
     }
+    // True when the page at addr is a file's that this process can cut short, so that a read of it may find it gone. Such
+    // files are an app's own: its libraries and its package are the system's. The string functions of the host's ask for
+    // each page they look at (strings.cpp), once there has been any such page.
+    bool can_vanish(gaddr addr) const { return from_file_[addr >> host_shift_] & kCanVanish; }
+    bool some_can_vanish() const { return some_can_vanish_; }
     // True when every page of [addr, addr + length) belongs to some mapping, inaccessible ones
     // (PROT_NONE) included, as mincore and madvise see it.
     bool mapped(gaddr addr, std::uint32_t length) const;
@@ -200,6 +205,7 @@ private:
 
     std::uint8_t* base_ = nullptr;
     std::size_t host_page_ = 4096;
+    int host_shift_ = kPageShift;  // the same as a power of two
     std::map<gaddr, Vma> vmas_;  // keyed by start address, never overlapping
     // This and the two tables after it are zeros that the system gives as they are written to (init), kept until the
     // process ends, as the 4 GB are.
@@ -210,8 +216,14 @@ private:
     std::uint8_t* committed_ = nullptr;
     // Whether a host page is a file's: its own (map_shared), which is never cleared, as that would change the file, or a
     // private one (map_private), which can be. Neither is given back as memory is, which would leave the file mapped.
-    enum : std::uint8_t { kNoFile = 0, kSharedFile = 1, kPrivateFile = 2 };
+    // Beside either of the two, kCanVanish: the process can cut the file short.
+    enum : std::uint8_t { kNoFile = 0, kSharedFile = 1, kPrivateFile = 2, kCanVanish = 4 };
     std::uint8_t* from_file_ = nullptr;
+    // Whether any page ever had that.
+    bool some_can_vanish_ = false;
+    // Marks host pages [first, last) as a file's, with what the process can do to it. No file is told by -1: pages that
+    // were only moved (remap), which count as those of one that can be cut.
+    void mark_file(std::size_t first, std::size_t last, std::uint8_t kind, int fd);
     mutable std::recursive_mutex lock_;
 };
 

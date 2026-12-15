@@ -2,15 +2,18 @@
 // library's own functions are still in it, and what the host declines goes to them; here each is called both ways, with the
 // same arguments on the same memory, between pages that cannot be reached. Both have to come to the same end: the same
 // value and the same memory after it, or a SIGSEGV at the same address, of the same instruction, with the same registers.
-// Found by name, they are the same functions as those the program was linked to.
+// And a SIGBUS likewise, where what lies behind is a file's and the file has been cut short. Found by name, they are the
+// same functions as those the program was linked to.
 #include <dlfcn.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <ucontext.h>
+#include <unistd.h>
 
 static int failures = 0;
 #define CHECK(name, cond) do { int ok_ = (cond); printf("%s %s\n", ok_ ? "ok  " : "FAIL", name); if (!ok_) failures++; } while (0)
@@ -53,15 +56,14 @@ static function own(function f) {
 
 // How a call ended: with a value, or with a fault and all that a handler is told of it.
 struct end {
-    unsigned faulted, value, address, code, status, registers[16];
+    unsigned faulted, value, address, code, status, registers[16];  // faulted: the signal
 };
 static struct end end;
 static sigjmp_buf back;
 
 static void on_fault(int sig, siginfo_t* info, void* context) {
-    (void)sig;
     const struct sigcontext* c = (const struct sigcontext*)&((ucontext_t*)context)->uc_mcontext;
-    end.faulted = 1;
+    end.faulted = (unsigned)sig;
     end.address = (unsigned)(uintptr_t)info->si_addr;
     end.code = info->si_code;
     end.status = c->error_code;
@@ -126,9 +128,10 @@ static unsigned length(void) {
     }
 }
 
-static void both_ways(int which, int rounds) {
+// `behind` names what lies after the room.
+static void both_ways(int which, int rounds, const char* behind) {
     const function linked = functions[which].linked, its_own = own(linked);
-    char text[100];
+    char text[120];
     snprintf(text, sizeof text, "%s goes to the host", functions[which].name);
     CHECK(text, its_own != 0);
     if (!its_own) return;
@@ -143,7 +146,7 @@ static void both_ways(int which, int rounds) {
         memcpy(after, room, kSize);
         memcpy(room, before, kSize);
         const struct end want = ending(its_own, a, b, n);
-        faults += want.faulted;
+        faults += want.faulted != 0;
         if (memcmp(&mine, &want, sizeof mine) == 0 && memcmp(after, room, kSize) == 0) continue;
         wrong++;
         printf("     %s(%#x, %#x, %#x), memory from %#x: %s %#x, want %s %#x%s\n", functions[which].name, a, b, n,
@@ -154,7 +157,7 @@ static void both_ways(int which, int rounds) {
             if (mine.registers[r] != want.registers[r]) printf("     r%d %#x, want %#x\n", r, mine.registers[r], want.registers[r]);
         }
     }
-    snprintf(text, sizeof text, "%s ends as its own code does, with a fault or without", functions[which].name);
+    snprintf(text, sizeof text, "%s before %s ends as its own code does, with a fault or without", functions[which].name, behind);
     CHECK(text, wrong == 0 && faults > rounds / 100 && faults < rounds);
 }
 
@@ -196,6 +199,7 @@ int main(int argc, char** argv) {
     sa.sa_sigaction = on_fault;
     sa.sa_flags = SA_SIGINFO;
     sigaction(SIGSEGV, &sa, NULL);
+    sigaction(SIGBUS, &sa, NULL);
     unsigned char* pages = mmap(NULL, 4 * kSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     room = (unsigned char*)(((uintptr_t)pages + 2 * kSize - 1) & ~(uintptr_t)(kSize - 1));
     mprotect(room, kSize, PROT_READ | PROT_WRITE);
@@ -211,7 +215,17 @@ int main(int argc, char** argv) {
         same = same && dladdr((void*)functions[i].linked, &info) && info.dli_sname && !strcmp(info.dli_sname, functions[i].name);
     }
     CHECK("found by name, they are those that are linked", same);
-    for (int i = 0; i < kFunctions; i++) both_ways(i, rounds);
+    for (int i = 0; i < kFunctions; i++) both_ways(i, rounds, "closed memory");
+    // The room again, of a file now that went on behind it when it was mapped.
+    char name[] = "strings-XXXXXX";
+    const int fd = mkstemp(name);
+    unlink(name);
+    ftruncate(fd, 2 * kSize);
+    const int mapped = mmap(room, 2 * kSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd, 0) == room;
+    ftruncate(fd, kSize);
+    CHECK("a file in the place of the room", mapped);
+    for (int i = 0; mapped && i < kFunctions; i++) both_ways(i, rounds, "what a file has lost");
+    close(fd);
     much();
     over_code();
     printf(failures ? "SOME CHECKS FAILED\n" : "ALL CHECKS PASSED\n");

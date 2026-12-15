@@ -160,6 +160,8 @@ names the first thread whose id is larger.
 - **The end of a file on 16 KB pages.** Past the end of a file, reading a private mapping of it gives zeros where a
   phone of 4 KB pages raises SIGBUS. A file that is cut short later raises it there too. In a 16 KB page of which the
   app has unmapped or replaced a part, that cut takes all of the page, and a part that goes after it leaves zeros.
+- **A mapped file that only others can cut short.** Where the app may not write to the file itself, `memcpy`, `strlen` and
+  the others that the host does end the app when they come to a page that is gone, and raise no SIGBUS.
 - **Libraries on 16 KB pages.** A 32-bit library's segments are the file's own pages as far as whole 16 KB pages fit in
   them and their addresses allow. What is left, up to 16 KB at each end of a segment, is a copy in memory, and so is a
   segment whose address is not as far into a 16 KB page as its place is into the file; the library is put where that is

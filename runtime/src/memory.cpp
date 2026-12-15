@@ -65,6 +65,7 @@ int read_file(int fd, std::uint8_t* to, std::uint64_t size, std::uint64_t offset
 bool Memory::init(std::size_t host_page) {
     // The host page size decides the granularity at which host memory can be made accessible.
     host_page_ = std::max(host_page, static_cast<std::size_t>(sysconf(_SC_PAGESIZE)));
+    host_shift_ = __builtin_ctzll(host_page_);
     // Reserve the whole guest range without committing memory; pages become accessible on demand.
     void* p = mmap(nullptr, kReserve, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (p == MAP_FAILED) {
@@ -271,7 +272,7 @@ bool Memory::detach(std::size_t hp) {
 }
 
 void Memory::drop_lost(std::size_t hp) {
-    if (from_file_[hp] != kPrivateFile) return;
+    if (!(from_file_[hp] & kPrivateFile)) return;
     std::uint8_t* const at = base_ + hp * host_page_;
     bool lost = false;
     for (std::size_t i = 0; i < host_page_; i += kPageSize) lost |= bus_error([=] { (void)*static_cast<volatile std::uint8_t*>(at + i); }) != nullptr;
@@ -317,7 +318,7 @@ void Memory::release(gaddr start, gaddr end) {
         }
         give_back(hp);
         // What stays of a file's own host page is memory from here on: clearing the rest of it would clear the file.
-        if (from_file_[hp] == kSharedFile && !detach(hp)) continue;
+        if (from_file_[hp] & kSharedFile && !detach(hp)) continue;
         // Shared: clear only the guest pages of this host page that were released, opening it
         // first when the guest pages left in it are all PROT_NONE (closed).
         if (committed_[hp] == kHostClosed) set_host(hp, hp + 1, PROT_READ | PROT_WRITE, kHostOpen);
@@ -469,6 +470,33 @@ std::int64_t Memory::map_at(gaddr hint, std::uint64_t lead, std::uint32_t length
     return at < 0 ? at : map(static_cast<gaddr>(at), length, prot, true, name);
 }
 
+namespace {
+
+// Whether this process can cut the file short.
+bool can_cut(int fd) {
+    // Only a file on a disk or in memory has an end, and one in memory can be sealed against it, as Android does with the
+    // memory that apps share.
+    struct stat st {};
+    if (fstat(fd, &st) == 0 && !S_ISREG(st.st_mode)) return false;
+    if (const int seals = fcntl(fd, F_GET_SEALS); seals >= 0 && (seals & F_SEAL_SHRINK)) return false;
+    // Opened for writing, it needs nothing more for that.
+    if ((fcntl(fd, F_GETFL) & O_ACCMODE) != O_RDONLY) return true;
+    char path[32];
+    std::snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+    // The file itself, whatever its name is by now. Without an answer it counts as one that can be cut.
+    return access(path, W_OK) == 0 || (errno != EACCES && errno != EPERM && errno != EROFS);
+}
+
+}  // namespace
+
+void Memory::mark_file(std::size_t first, std::size_t last, std::uint8_t kind, int fd) {
+    if (fd < 0 || can_cut(fd)) {
+        kind |= kCanVanish;
+        some_can_vanish_ = true;
+    }
+    std::fill(from_file_ + first, from_file_ + last, kind);
+}
+
 bool Memory::put_file(std::size_t first, std::size_t last, std::uint64_t offset, int fd) {
     // Writable whatever the file was opened for: what is written to a private mapping stays in it.
     const int access = PROT_READ | PROT_WRITE, flags = MAP_PRIVATE | MAP_NORESERVE;
@@ -481,7 +509,7 @@ bool Memory::put_file(std::size_t first, std::size_t last, std::uint64_t offset,
         renew(first, last, access);
         return false;
     }
-    std::fill(from_file_ + first, from_file_ + last, std::uint8_t{kPrivateFile});
+    mark_file(first, last, kPrivateFile, fd);
     return true;
 }
 
@@ -598,7 +626,7 @@ std::int64_t Memory::place_file(void* pages, int fd, int access, gaddr hint, std
         unmap(static_cast<gaddr>(at), static_cast<std::uint32_t>(whole));
         return -error;
     }
-    std::fill_n(from_file_ + static_cast<std::uint64_t>(at) / host_page_, whole / host_page_, std::uint8_t{kSharedFile});
+    mark_file(static_cast<std::uint64_t>(at) / host_page_, (static_cast<std::uint64_t>(at) + whole) / host_page_, kSharedFile, fd);
     Vma& v = vmas_[static_cast<gaddr>(at)];
     v.file = true;
     v.padding = static_cast<std::uint32_t>(whole - asked);
