@@ -139,21 +139,36 @@ not match what the executable is built from. A change to what the runtime is bui
 
 ## Make a release
 
-The version is written in one place, `const Release` in `internal/version/version.go`. A release is:
+Start on `main` as GitHub has it, with CI green and the notes gathered under Unreleased in `CHANGELOG.md`. They open
+with one sentence that says what the release is.
 
-1. A `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` with the notes gathered under Unreleased, opening with one
-   sentence that says what the release is, and its link at the bottom.
-2. `Release = "X.Y.Z"`, and `make check`. The install commands in `README.md` and `docs/setup.md` and the release badge
-   in `docs/assets/badges/` name the new release too; `scripts/release-check.sh vX.Y.Z` says whether they, the tag and the
-   notes agree.
-3. `make dist && scripts/check-dist.sh`: the archives, installers and checksums in `dist/release`, checked as people
-   will get them.
-4. A commit, and an annotated `vX.Y.Z` tag on it once CI is green.
+1. `make release-prepare VERSION=X.Y.Z` writes the version where it is named: `const Release` in
+   `internal/version/version.go`, the section and the links of `CHANGELOG.md`, with today's date, and the install
+   commands and the badge in `README.md`, `docs/setup.md` and `docs/assets/badges`. It checks them, commits nothing and
+   prints the commands for the steps below.
+2. Read `git diff`, run `make check`, commit, and put an annotated tag `vX.Y.Z` on the commit.
+3. Push the tag alone: `git push origin vX.Y.Z`. `.github/workflows/release.yml` runs all of CI on it, signs a record of
+   where the files that CI built and checked came from, puts them into a draft, and publishes it with the section as its
+   notes. Then `installers.yml` downloads and runs each program and installer from the published release.
+4. Once the release is out, `git push origin main`. Until then GitHub shows the `README.md` of the release before, whose
+   install commands work.
 
-`.github/workflows/release.yml` runs all of CI on the tag, publishes the files CI built and checked with the section
-as the notes, and then `installers.yml` downloads and runs each program and installer from the published release.
 Versions follow [semantic versioning](https://semver.org/); before 1.0 a minor release may also change how something
 works, and its notes say what.
+
+### When a release stops half way
+
+`gh release view vX.Y.Z --json isDraft` says whether it is out. A release that is out stays as it is: its files and its
+tag cannot be changed, and its version is used up.
+
+- **A step failed for a reason outside the code**, such as a runner or a download: `gh run rerun RUN --failed` runs the
+  jobs that failed again, and those after them. It takes up the draft when there is one.
+- **The code, the notes or a workflow has to change**, and the release is not out: end the run if it still goes on
+  (`gh run cancel RUN`), and take back the tag with `git push --delete origin vX.Y.Z` and `git tag -d vX.Y.Z`, and a
+  draft with `gh release delete vX.Y.Z`. Fix it, run `make release-prepare VERSION=X.Y.Z` again, which sets the date
+  anew, and go on from step 2. `main` was not pushed, so nothing on GitHub names the release yet.
+- **The release is out and something in it is wrong**, such as an installer that fails in `installers.yml`: push `main`,
+  fix it there, and release the next version.
 
 ## Style
 

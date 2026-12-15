@@ -3,6 +3,9 @@ name: Release
 # A release, from a tag vX.Y.Z: the tag and every CI check first, then the files CI built
 # and checked, a signed record of where each was built, and the release under the tag with
 # the notes CHANGELOG.md has for it. Then the release as people download and install it.
+# The tag is pushed before main is, whose README names the release's files: nothing here
+# asks for its commit to be on a branch. .github/CONTRIBUTING.md has the steps, and how to
+# go on after a run that stopped.
 on:
   push:
     tags: ["v*"]
@@ -65,8 +68,8 @@ jobs:
           subject-checksums: ${{ steps.sums.outputs.path }}
       # Last, so that a release people see has all of its files and its signed record. They
       # go into a draft, which only the repository's own people see, and the draft is
-      # published whole. A run started again after one that stopped takes up its draft; a
-      # release that is out already stays as it is.
+      # published whole, with its notes, in the last command: a release that is out cannot be
+      # changed. A run started again after one that stopped takes up its draft.
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
