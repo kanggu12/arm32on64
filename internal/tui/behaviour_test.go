@@ -1329,3 +1329,20 @@ func TestNoPercentOfUnknown(t *testing.T) {
 		t.Errorf("the packing page:\n%s", page)
 	}
 }
+
+// TestDeviceQuestionUnderItsStep shows what the device asks under the step that waits for the answer, whole on a narrow
+// screen, and no longer once the step is done.
+func TestDeviceQuestionUnderItsStep(t *testing.T) {
+	m := start(newTestService(), 60, 24)
+	asks := "Google Play Protect asks about the app on the device: choose More details, then Install anyway"
+	m.wiz.run = &runState{steps: []core.Step{{Name: "Reading", Done: 1, Total: 1}, {Name: "Installing", Asks: asks}}}
+	page := ansi.Strip(strings.Join(m.packingPage(56), "\n"))
+	// Every word of it, in order, over the lines it takes.
+	if !strings.Contains(strings.Join(strings.Fields(page), " "), asks) || strings.Index(page, "Installing") > strings.Index(page, "Google Play") {
+		t.Errorf("the packing page:\n%s", page)
+	}
+	m.wiz.run.steps[1].Done, m.wiz.run.steps[1].Total = 1, 1
+	if page := ansi.Strip(strings.Join(m.packingPage(56), "\n")); strings.Contains(page, "Google Play") {
+		t.Errorf("still asked once done:\n%s", page)
+	}
+}
