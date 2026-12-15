@@ -75,13 +75,22 @@ std::uint64_t egl_GetDisplay(Thread&) {
     return fn ? put(HandleKind::kEglDisplay, fn(EGL_DEFAULT_DISPLAY)) : missing("eglGetDisplay");
 }
 
+// The guest's libEGL is that of EGL 1.4 (Android 6): its eglGetProcAddress has none of EGL 1.5's new functions
+// (eglCreateSync, eglGetPlatformDisplay), so the guest is told of 1.4 whatever the phone has.
+constexpr EGLint kGuestEglMinor = 4;
+constexpr const char* kGuestEglVersion = "1.4 Android META-EGL";
+
 std::uint64_t egl_Initialize(Thread& t) {
     FN(EGLBoolean (*)(EGLDisplay, EGLint*, EGLint*), eglInitialize);
     Words w{t};
     void* d = dpy(w.u32());
     auto major = ptr<EGLint>(w.u32());
     auto minor = ptr<EGLint>(w.u32());
-    return fn ? fn(d, major, minor) : missing("eglInitialize");
+    if (!fn) return missing("eglInitialize");
+    const EGLBoolean ok = fn(d, major, minor);
+    // 1.4 at most, as eglQueryString says.
+    if (ok && major && minor && *major == 1 && *minor > kGuestEglMinor) *minor = kGuestEglMinor;
+    return ok;
 }
 
 std::uint64_t egl_Terminate(Thread& t) {
@@ -95,7 +104,14 @@ std::uint64_t egl_QueryString(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     auto name = static_cast<EGLint>(w.u32());
-    return fn ? arena_string(fn(d, name)) : 0;
+    if (!fn) return 0;
+    const char* s = fn(d, name);
+    if (!s) return 0;
+    // The version the guest's libEGL is, and the extensions it carries (gl_extensions.h). arena_string keeps one copy of
+    // each text, which stays for an app that holds on to it.
+    if (name == EGL_VERSION) return arena_string(kGuestEglVersion);
+    if (name == EGL_EXTENSIONS) return arena_string(egl_offered_extensions(s).c_str());
+    return arena_string(s);
 }
 
 std::uint64_t egl_GetConfigs(Thread& t) {

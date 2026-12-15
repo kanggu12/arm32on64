@@ -15,4 +15,12 @@ bool gl_withheld_function(const char* name);
 // The driver's list (GL_EXTENSIONS, names apart by spaces) without them.
 std::string gl_offered_extensions(const char* list);
 
+// The EGL extensions the guest is told of: of the phone's (EGL_EXTENSIONS, names apart by spaces), only those whose
+// functions the guest's libEGL has, or that bring no function at all. An app takes a named extension as the promise that
+// eglGetProcAddress gives its functions, and calls them without looking: one the bridge does not carry would be a call to
+// address 0. Unity's frame pacing (Swappy) does that with EGL_ANDROID_get_frame_timestamps.
+std::string egl_offered_extensions(const char* list);
+// Whether the guest is told of one EGL extension.
+bool egl_offered_extension(const char* name);
+
 }  // namespace arm32
