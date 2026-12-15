@@ -123,7 +123,8 @@ static long anonymous(void) {
 }
 
 // The large mappings of the whole process that are memory and all of it resident, in KB: at its start the program has
-// touched none of that size, and the runtime's tables have an entry for every page a 32-bit program can have.
+// touched none of that size, and the runtime's tables have an entry for every page a 32-bit program can have. The heap is
+// left out: what the translator notes of the code it has run fills it, and no table is there.
 static long all_resident(void) {
     // By this name the file is the kernel's own, with the runtime's mappings; /proc/self/smaps is the program's.
     FILE* f = fopen("/proc/self/../self/smaps", "r");
@@ -133,12 +134,12 @@ static long all_resident(void) {
     char line[512];
     while (fgets(line, sizeof line, f)) {
         unsigned long long lo, hi;
-        char perms[5], path[2] = "";
+        char perms[5], path[7] = "";
         long kb;
-        if (sscanf(line, "%llx-%llx %4s %*s %*s %*s %1s", &lo, &hi, perms, path) >= 3) {
+        if (sscanf(line, "%llx-%llx %4s %*s %*s %*s %6s", &lo, &hi, perms, path) >= 3) {
             // Memory has no name, or one in brackets.
             size = (long)((hi - lo) >> 10);
-            memory = perms[1] == 'w' && path[0] != '/';
+            memory = perms[1] == 'w' && path[0] != '/' && strcmp(path, "[heap]") != 0;
         } else if (memory && size >= 4096 && sscanf(line, "Rss: %ld kB", &kb) == 1 && kb > size / 4 * 3) {
             printf("     %ld KB of a mapping of %ld KB are resident\n", kb, size);
             found += kb;
