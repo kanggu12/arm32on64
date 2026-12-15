@@ -1,5 +1,6 @@
 // Atomic updates are neither lost nor misordered, whichever way the runtime emulates the exclusive load and store
-// (the global exclusive monitor, or with --fast-atomics a compare-and-swap against the value the load saw).
+// (the global exclusive monitor, or with --fast-atomics a compare-and-swap against the value the load saw, and a count of
+// the stores).
 // Phases, each with a watchdog that fails the test when no thread made progress for four seconds, and an exact final check:
 //   counters   threads adding to shared counters: 32-bit adds, compare-and-swap loops, four byte counters packed in
 //              one word, 16-bit halves, and 64-bit adds (ldrexd)
@@ -8,7 +9,10 @@
 //   mutex      pthread mutex and condition variables under contention, a counter and a token passed round
 //   aba        a stack of recycled nodes pushed and popped with ldrex/strex alone (no tag): correct with an exclusive
 //              monitor, where a store between the load and the store-exclusive makes the latter fail; a
-//              compare-and-swap cannot see such a store when it writes the value that was there
+//              compare-and-swap of the value alone cannot see such a store when it writes the value that was there
+//   monitor    one load-exclusive and one store-exclusive of each size, and between them, one at a time, what must make
+//              the store fail: another thread that writes and puts the old value back, a signal whose handler does the
+//              same, clrex, another address. And a store-exclusive that faults, after which the word still works
 //   barriers   two threads that each store and then load what the other stores: with a full barrier between, at least
 //              one of them sees the other's store. ARMv7's instruction, and ARMv6's, a write to coprocessor 15
 // Run with a phase name to run that one only.
@@ -16,11 +20,13 @@
 #include <pthread.h>
 #include <sched.h>
 #include <semaphore.h>
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -346,6 +352,171 @@ static void run_aba(void) {
     check("pops counted by the nodes' owners", total, atomic_load(&aba_pops));
 }
 
+// ----------------------------------------------------------------------------------------------------- monitor
+
+// What the helper thread does while the other one is between its load-exclusive and its store-exclusive.
+enum { kNothing, kWriteTwice, kTakeAway, kSignal, kEnd };
+static volatile int turn;  // one of them while it is the helper's turn, 0 when it has done it
+static pthread_t monitor_main;
+
+// The words under test, of each size, and far from them one that no load-exclusive reads.
+static struct {
+    volatile unsigned char b;
+    volatile unsigned short h __attribute__((aligned(8)));
+    volatile unsigned w __attribute__((aligned(8)));
+    volatile unsigned long long d __attribute__((aligned(8)));
+    char apart[4096];
+    volatile unsigned other;
+} cells __attribute__((aligned(64)));
+static volatile unsigned* page;  // a word in a page of its own, whose access the helper takes away
+
+// Loads *from exclusively, gives the helper its turn when there is something for it to do, waits for it, and stores to
+// *to exclusively: the store's status, 0 when it was done. All in one piece, so that nothing else comes between.
+#define PAIR(name, type, load, store)                                                                        \
+    __attribute__((noinline)) static int name(volatile type* from, volatile type* to, type value, int what) { \
+        type old;                                                                                            \
+        int status, left;                                                                                    \
+        __asm__ volatile(                                                                                    \
+            load "\n"                                                                                        \
+            "   cmp %[what], #0\n"                                                                           \
+            "   beq 2f\n"                                                                                    \
+            "   dmb ish\n"                                                                                   \
+            "   str %[what], [%[turn]]\n"                                                                    \
+            "1: ldr %[left], [%[turn]]\n"                                                                    \
+            "   cmp %[left], #0\n"                                                                           \
+            "   bne 1b\n"                                                                                    \
+            "   dmb ish\n"                                                                                   \
+            "2: " store "\n"                                                                                 \
+            : [old] "=&r"(old), [status] "=&r"(status), [left] "=&r"(left)                                   \
+            : [from] "r"(from), [to] "r"(to), [value] "r"(value), [what] "r"(what), [turn] "r"(&turn)        \
+            : "cc", "memory");                                                                               \
+        return status;                                                                                       \
+    }
+PAIR(pair8, unsigned char, "ldrexb %[old], [%[from]]", "strexb %[status], %[value], [%[to]]")
+PAIR(pair16, unsigned short, "ldrexh %[old], [%[from]]", "strexh %[status], %[value], [%[to]]")
+PAIR(pair32, unsigned, "ldrex %[old], [%[from]]", "strex %[status], %[value], [%[to]]")
+PAIR(pair64, unsigned long long, "ldrexd %[old], %H[old], [%[from]]", "strexd %[status], %[value], %H[value], [%[to]]")
+
+static void* monitor_helper(void* arg) {
+    for (;;) {
+        const int what = turn;
+        if (what == kEnd) return arg;
+        if (what == kNothing) {
+            sched_yield();
+            continue;
+        }
+        __sync_synchronize();
+        if (what == kWriteTwice) {
+            // Each word is changed and changed back: the values tell nothing.
+            __atomic_fetch_add(&cells.b, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.b, 1, __ATOMIC_SEQ_CST);
+            __atomic_fetch_add(&cells.h, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.h, 1, __ATOMIC_SEQ_CST);
+            __atomic_fetch_add(&cells.w, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.w, 1, __ATOMIC_SEQ_CST);
+            __atomic_fetch_add(&cells.d, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.d, 1, __ATOMIC_SEQ_CST);
+        } else if (what == kTakeAway) {
+            mprotect((void*)page, 4096, PROT_NONE);
+        } else {
+            // The handler ends the turn. One signal only: a second would come in the middle of another case.
+            pthread_kill(monitor_main, SIGUSR1);
+            while (turn == kSignal) sched_yield();
+            continue;
+        }
+        __sync_synchronize();
+        turn = kNothing;
+    }
+}
+
+// The handler writes twice itself, and leaves a load-exclusive of its own open, with the same address and value.
+static void monitor_signal(int sig) {
+    (void)sig;
+    unsigned old;
+    __atomic_fetch_add(&cells.w, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.w, 1, __ATOMIC_SEQ_CST);
+    __asm__ volatile("ldrex %0, [%1]" : "=&r"(old) : "r"(&cells.w) : "memory");
+    __sync_synchronize();
+    turn = kNothing;
+}
+
+// The page has its access back: the store-exclusive that faulted runs again, and finds no load-exclusive before it.
+static volatile int monitor_faults;
+static void monitor_fault(int sig, siginfo_t* info, void* context) {
+    (void)sig, (void)context;
+    if (info->si_addr != (void*)page) _exit(3);
+    monitor_faults++;
+    mprotect((void*)page, 4096, PROT_READ | PROT_WRITE);
+}
+
+// Whether a pair that has to fail stored: its status says so, or the word it stores to changed.
+#define STORED(pair, from, to, what)                            \
+    ({                                                          \
+        const __typeof__(*(to)) held = *(to);                   \
+        pair(from, to, 99, what) == 0 || *(to) != held;         \
+    })
+
+// Pairs with nothing between them until one is done. A pair may fail for no reason, but not for ever.
+#define DONE(call)                                                      \
+    ({                                                                  \
+        int tries = 1;                                                  \
+        while ((call) != 0 && tries < 100000) tries++;                  \
+        tries < 100000;                                                 \
+    })
+
+static void run_monitor(void) {
+    monitor_main = pthread_self();
+    page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    struct sigaction sa, old_usr, old_segv;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = monitor_signal;
+    sigaction(SIGUSR1, &sa, &old_usr);
+    sa.sa_sigaction = monitor_fault;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &sa, &old_segv);
+    pthread_t helper;
+    pthread_create(&helper, NULL, monitor_helper, NULL);
+    int wrong[8] = {0};
+    unsigned char b = 0;
+    unsigned short h = 0;
+    unsigned w = 0, p = 0;
+    unsigned long long d = 0;
+    for (int i = 0; i < 200; i++) {
+        // Writes of another thread that put back what was there.
+        wrong[0] += STORED(pair8, &cells.b, &cells.b, kWriteTwice);
+        wrong[0] += STORED(pair16, &cells.h, &cells.h, kWriteTwice);
+        wrong[0] += STORED(pair32, &cells.w, &cells.w, kWriteTwice);
+        wrong[0] += STORED(pair64, &cells.d, &cells.d, kWriteTwice);
+        // A signal between the two, whose handler leaves a load-exclusive behind.
+        wrong[1] += STORED(pair32, &cells.w, &cells.w, kSignal);
+        // Another address than the load's, which processors may allow within a few words of it, and not so far away.
+        wrong[2] += STORED(pair32, &cells.w, &cells.other, kNothing);
+        // A load that clrex took back.
+        int status;
+        unsigned old;
+        __asm__ volatile("ldrex %0, [%2]\n clrex\n strex %1, %3, [%2]" : "=&r"(old), "=&r"(status) : "r"(&cells.w), "r"(99) : "memory");
+        wrong[3] += status == 0 || cells.w != old;
+        // A store without access, which takes the fault, and then fails.
+        const int before = monitor_faults;
+        wrong[4] += STORED(pair32, page, page, kTakeAway);
+        wrong[5] += monitor_faults != before + 1;
+        // After all that each word still takes a store.
+        wrong[6] += !DONE(pair8(&cells.b, &cells.b, ++b, kNothing)) || cells.b != b;
+        wrong[6] += !DONE(pair16(&cells.h, &cells.h, ++h, kNothing)) || cells.h != h;
+        wrong[6] += !DONE(pair32(&cells.w, &cells.w, ++w, kNothing)) || cells.w != w;
+        wrong[6] += !DONE(pair64(&cells.d, &cells.d, d += 0x100000001ull, kNothing)) || cells.d != d;
+        wrong[6] += !DONE(pair32(page, page, ++p, kNothing)) || *page != p;
+        tick();
+    }
+    turn = kEnd;
+    pthread_join(helper, NULL);
+    sigaction(SIGUSR1, &old_usr, NULL);
+    sigaction(SIGSEGV, &old_segv, NULL);
+    munmap((void*)page, 4096);
+    check("stores done behind two writes of another thread", wrong[0], 0);
+    check("stores done behind a signal", wrong[1], 0);
+    check("stores done to another address", wrong[2], 0);
+    check("stores done after clrex", wrong[3], 0);
+    check("stores done where they faulted", wrong[4], 0);
+    check("faults that did not come, or came twice", wrong[5], 0);
+    check("words that take no store any more", wrong[6], 0);
+}
+
 // ----------------------------------------------------------------------------------------------------- barriers
 
 enum { kRounds = 1000000 };
@@ -443,6 +614,7 @@ int main(int argc, char** argv) {
     PHASE("spin", run_spin);
     PHASE("mutex", run_mutex);
     PHASE("aba", run_aba);
+    PHASE("monitor", run_monitor);
     PHASE("barriers", run_barriers);
     if (atomic_load(&failures)) {
         printf("SOME CHECKS FAILED\n");

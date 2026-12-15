@@ -52,9 +52,9 @@ arm32on64 set com.example.game unityfps=auto
 ## CPU accuracy
 
 `fast` takes four shortcuts: the app's memory is read and written directly, NEON maths runs with the arm64 default
-floating-point mode, atomic instructions take no lock, and the floating-point exception flags, which few programs
-read, are not kept. `exact` does all four as a 32-bit CPU would, and is slower. It is the first thing to try when an
-app computes something wrong or crashes in its own code.
+floating-point mode, atomic instructions count the writes to each address in place of a lock that all threads share, and
+the floating-point exception flags, which few programs read, are not kept. `exact` does all four as a 32-bit CPU would,
+and is slower. It is the first thing to try when an app computes something wrong or crashes in its own code.
 
 ## Performance HUD
 

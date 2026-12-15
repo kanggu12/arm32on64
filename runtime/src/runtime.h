@@ -244,8 +244,9 @@ struct Process {
     // every result where the program rounds another way than to nearest, which the standard value always does.
     bool fast_neon = false;
     // Exclusive loads and stores (LDREX/STREX) without the monitor lock all threads share: the
-    // store is a compare-and-swap against the value the load saw, as in QEMU's user mode. With the
-    // lock, a thread preempted while holding it stalls every other thread's atomics at once.
+    // store is a compare-and-swap against the value the load saw, and fails too when another
+    // exclusive store counted itself at that address since. With the lock, a thread preempted
+    // while holding it stalls every other thread's atomics at once.
     bool fast_atomics = false;
     // Guest memory accesses without the page table lookup.
     bool fastmem = false;

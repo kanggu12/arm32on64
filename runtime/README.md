@@ -78,7 +78,7 @@ property, and properties are gone after the phone restarts, saved settings are n
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
 | `hud` | `on`, `off` | `off` | Draw the performance overlay (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
-| `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), lock-free exclusives and the ignored FPSCR flags |
+| `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
 
@@ -149,6 +149,9 @@ names the first thread whose id is larger.
   them `system` and `popen`. So does `ptrace`.
 - **Page protection.** A write to a page that may only be read, and code in one that may not be run, go through and
   raise no signal. A page with no access at all does raise one, for all three.
+- **Atomic operations between processes.** The exclusive monitor, and the counts that stand for it with
+  `accuracy=fast`, are the process's own. In memory shared with another process, a STREX fails when the value is another
+  one than LDREX read, so locks and counters work, and does not notice that the other process wrote the same value again.
 - **Files mapped shared on 16 KB pages.** A file mapped with `MAP_FIXED` at an address that is not as far into a 16 KB
   page as its place is into the file, or whose first or last 16 KB page holds other mappings, is mapped private: what
   is written to it does not reach the file, and what is written to the file later may not show in it.

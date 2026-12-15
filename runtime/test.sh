@@ -107,12 +107,11 @@ result() {
 app_mode="--fastmem --fast-neon --fast-atomics"
 
 # The guest test programs as apps run, each to its "ALL CHECKS PASSED". The time zones need the phone's own file: the Linux
-# runner has none (the guest keeps to GMT there), so zones runs over adb only. atomics is missing here: with --fast-atomics
-# its phase aba fails.
+# runner has none (the guest keeps to GMT there), so zones runs over adb only.
 tests="basic"
 i=0
 while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
-tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes restart restart coherence threads cxx neon memory calls descriptors"
+tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
 for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
     text=$(on "$runner --sysroot $sysroot $app_mode $dir/$test")

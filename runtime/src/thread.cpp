@@ -198,7 +198,7 @@ Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id),
     if (proc.fast_atomics) {
         config.unsafe_optimizations = true;
         config.optimizations |= Dynarmic::OptimizationFlag::Unsafe_IgnoreGlobalMonitor;
-        // x86-64 backend: inline compare-and-swap through fastmem.
+        // The x86-64 back end does them inline through fastmem only when asked to; the arm64 one whenever it has fastmem.
         if (proc.fastmem) config.fastmem_exclusive_access = true;
     }
     if (proc.fast_neon) {
@@ -712,9 +712,8 @@ void Thread::enter_handler(int sig, const Process::SigAction& act, const SigInfo
     std::uint32_t cpsr = jit_->Cpsr() & ~(0x20u | 0x0600fc00u);
     jit_->SetCpsr(cpsr | ((act.handler & 1) ? 0x20u : 0u));
     // Taking an exception clears the exclusive monitor (the kernel's CLREX). A reservation the
-    // interrupted code opened must not survive into the handler, or come back after it: with the
-    // store-exclusive done as a compare-and-swap against the value LDREX saw, a STREX after the
-    // handler would succeed whenever the word holds that value again.
+    // interrupted code opened must not survive into the handler, or come back after it: a STREX
+    // after the handler would go by what the handler's own LDREX saw.
     jit_->ClearExclusiveState();
 }
 

@@ -120,6 +120,9 @@ Fixes to the first release, and an interface that says more plainly what it does
   applied it, and the app kept the packed value.
 - What packing for an x86_64 emulator makes is said in full beside the interface's list of devices, where its end
   was cut.
+- An app's atomic instructions notice a write of another thread also when that write puts the old value back. With
+  `accuracy=fast`, the default, it went unseen, and an app that keeps a list without locks that way could lose entries
+  of it or use one twice.
 
 ## [0.1.0] - 2026-12-15
 
