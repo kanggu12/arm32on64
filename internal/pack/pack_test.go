@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -261,7 +262,11 @@ func checkWithSDK(t *testing.T, path string, nativeCode ...string) {
 	if err != nil {
 		t.Fatalf("aapt2: %v\n%s", err, out)
 	}
-	for _, want := range append([]string{"sdkVersion:'24'", "targetSdkVersion:'24'"}, nativeCode...) {
+	// The minimum SDK's line is sdkVersion up to build-tools 34 and minSdkVersion from 35 on.
+	if !regexp.MustCompile(`(?m)^(sdkVersion|minSdkVersion):'24'$`).Match(out) {
+		t.Fatalf("badging lacks a minimum SDK of 24:\n%s", out)
+	}
+	for _, want := range append([]string{"targetSdkVersion:'24'"}, nativeCode...) {
 		if !strings.Contains(string(out), want) {
 			t.Fatalf("badging lacks %s:\n%s", want, out)
 		}
