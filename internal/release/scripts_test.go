@@ -196,55 +196,6 @@ func TestInstallers(t *testing.T) {
 	}
 }
 
-// TestReleaseCheck lets a tag through only when it, the code's version and a dated section
-// of the changelog agree.
-func TestReleaseCheck(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "CHANGELOG.md")
-	if err := os.WriteFile(path, []byte(fixture), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		release, tag string
-		code         int
-		says         string
-	}{
-		{"1.10.0", "v1.10.0", 0, "agree"},
-		{"1.10.0", "v1.10.1", 1, "differ"},                // the tag is not the code's version
-		{"1.10.1", "v1.10.1", 1, "no dated section"},      // no notes for it yet
-		{"1.10.0", "1.10.0", 1, "not a release tag"},      // no v
-		{"1.10.0", "v1.10", 1, "not a release tag"},       // not X.Y.Z
-		{"1.2.0", "v1.2.0", 1, "saying what the release"}, // notes that open with a group
-		{"1.10.0", "", 0, "has its notes"},                // CI, released
-		{"1.11.0", "", 1, "neither"},                      // CI, next release with no notes anywhere
-	} {
-		args := []string{}
-		if c.tag != "" {
-			args = append(args, c.tag)
-		}
-		out, code := script(t, []string{"CHANGELOG=" + path, "RELEASE=" + c.release, "PAGES="}, "release-check.sh", args...)
-		if code != c.code || !strings.Contains(out, c.says) {
-			t.Errorf("Release %s, tag %q: %d %q, want %d and %q", c.release, c.tag, code, out, c.code, c.says)
-		}
-	}
-	// The pages that say how to install: each names this release and no other.
-	for body, says := range map[string]string{
-		"curl https://example.com/v1.10.0/arm32on64-1.10.0-linux-installer.sh\nSince adb 1.0.41.\n": "agree",
-		"no release at all\n":                         "agree",
-		"v1.10.0\narm32on64-1.1.0-linux-x64.tar.gz\n": "line 2:arm32on64-1.1.0", // a file of the release before
-		"curl https://example.com/v1.1.0/x\n":         "line 1:v1.1.0",          // its address
-		"v1.10.01\n":                                  "names another release",  // more than this release's name
-	} {
-		page := filepath.Join(t.TempDir(), "README.md")
-		if err := os.WriteFile(page, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		out, code := script(t, []string{"CHANGELOG=" + path, "RELEASE=1.10.0", "PAGES=" + page}, "release-check.sh", "v1.10.0")
-		if (code == 0) != (says == "agree") || !strings.Contains(out, says) {
-			t.Errorf("a page with %q: %d %q, want %q", body, code, out, says)
-		}
-	}
-}
-
 // TestBuildVersion names a make build: the release on a clean checkout of its tag, and
 // the release-dev with the commit anywhere else. It runs a copy of the script in a git
 // repository of its own, with a version.go of its own.

@@ -10,7 +10,7 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 GOFILES  = $(wildcard $(shell git ls-files -co --exclude-standard -- '*.go' 2>/dev/null || find . -name '*.go'))
 PACKAGES = $(addprefix ./,$(patsubst %/,%,$(sort $(dir $(GOFILES)))))
 
-.PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps notices dist clean
+.PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps notices dist release-prepare clean
 
 ## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there, and the version
 ## scripts/build-version.sh gives: X.Y.Z on a clean checkout of tag vX.Y.Z, X.Y.Z-dev+<commit> anywhere else
@@ -61,6 +61,10 @@ runtime:
 dist:
 	@if [ -f "$(BUNDLE)/bundle.json" ]; then $(MAKE) --no-print-directory runtime; fi
 	scripts/dist.sh $(VERSION)
+
+## release-prepare: the files a release is made of, changed for VERSION=X.Y.Z and checked; it says what comes next
+release-prepare:
+	@scripts/release-prepare.sh "$(VERSION)"
 
 ## bootstrap: rebuild the bootstrap dex from bootstrap/src (needs a JDK and the Android SDK)
 bootstrap:
