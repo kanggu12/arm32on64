@@ -491,21 +491,39 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 			if adb.Lost(err) {
 				return lostCopying(o.Name)
 			}
+			// An app installed as it is has no provider, which waiting does not change.
+			if errors.Is(err, adb.ErrNoProvider) {
+				viaProvider = err
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-time.After(250 * time.Millisecond):
 			}
 		}
-		viaProvider = fmt.Errorf("the app did not take it: %s", strings.TrimSpace(out))
+		if viaProvider == nil {
+			viaProvider = fmt.Errorf("it did not list the file: %s", strings.TrimSpace(out))
+		}
 	}
 	if adb.Lost(viaProvider) {
 		return lostCopying(o.Name)
 	}
-	// Android 10 and older: the shell may write the folder itself.
+	// Android 10 and older: the shell may write the folder itself. Android 11 and later keep
+	// it from the shell (a folder is made there, a file is refused), and only the app may.
 	dir := "/sdcard/Android/obb/" + pkg
+	refused := func() error {
+		// The app installed as it is: only a USB file transfer is left, which the phone allows.
+		if errors.Is(viaProvider, adb.ErrNoProvider) {
+			return fmt.Errorf("copying %s: on Android 11 and later only the app may write %s, and arm32on64 has no way into an app installed as it is: copy the file there over USB file transfer", o.Name, dir)
+		}
+		return fmt.Errorf("copying %s: the app did not take it (%v), and on Android 11 and later only the app may write %s", o.Name, viaProvider, dir)
+	}
 	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {
-		return fmt.Errorf("copying %s: the app did not take it (%v), and the shell may not write %s", o.Name, viaProvider, dir)
+		if adb.Lost(err) {
+			return lostCopying(o.Name)
+		}
+		return refused()
 	}
 	// adb push takes a file, and checks the size itself. One inside a bundle is unpacked
 	// for it, and the copy goes at once.
@@ -518,6 +536,10 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		}
 	}
 	if err := c.Push(ctx, serial, local, dir+"/"+o.Name); err != nil {
+		// The folder made, the file refused: Android 11 and later.
+		if strings.Contains(err.Error(), "Permission denied") {
+			return refused()
+		}
 		return fmt.Errorf("copying %s: %w", o.Name, err)
 	}
 	return nil
