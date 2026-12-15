@@ -25,6 +25,7 @@ type Rule struct {
 	Err   string // what it prints on stderr
 	Code  int    // its exit status
 	Wait  int    // milliseconds it takes before it answers, as a device that waits for its person does
+	Stall int    // how many of its calls stand still first: they take no input and do not end by themselves
 }
 
 // Main plays adb when a test started this binary for that, and returns otherwise. A
@@ -45,11 +46,6 @@ func serve(dir string, args []string) int {
 		fmt.Fprintln(f, joined)
 		f.Close()
 	}
-	// What exec-in was fed, for the test to check.
-	if len(args) >= 3 && args[2] == "exec-in" {
-		data, _ := io.ReadAll(os.Stdin)
-		os.WriteFile(filepath.Join(dir, "stdin"), data, 0o600)
-	}
 	data, err := os.ReadFile(filepath.Join(dir, "rules.json"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake adb:", err)
@@ -62,6 +58,16 @@ func serve(dir string, args []string) int {
 	}
 	for _, r := range rules {
 		if regexp.MustCompile(r.Match).MatchString(joined) {
+			// This call is in the record already.
+			if r.Stall > 0 && matching(dir, r.Match) <= r.Stall {
+				time.Sleep(time.Minute)
+				return 1
+			}
+			// What exec-in was fed, for the test to check.
+			if len(args) >= 3 && args[2] == "exec-in" {
+				data, _ := io.ReadAll(os.Stdin)
+				os.WriteFile(filepath.Join(dir, "stdin"), data, 0o600)
+			}
 			time.Sleep(time.Duration(r.Wait) * time.Millisecond)
 			os.Stdout.WriteString(r.Out)
 			os.Stderr.WriteString(r.Err)
@@ -70,6 +76,18 @@ func serve(dir string, args []string) int {
 	}
 	fmt.Fprintf(os.Stderr, "fake adb: no answer for %q\n", joined)
 	return 1
+}
+
+// matching counts the recorded calls that a pattern matches.
+func matching(dir, pattern string) int {
+	data, _ := os.ReadFile(filepath.Join(dir, "calls"))
+	n := 0
+	for _, call := range strings.Split(string(data), "\n") {
+		if call != "" && regexp.MustCompile(pattern).MatchString(call) {
+			n++
+		}
+	}
+	return n
 }
 
 // Fake is the adb a test set up.

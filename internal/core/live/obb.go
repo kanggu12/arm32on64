@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
@@ -294,20 +295,32 @@ func hashOBB(ctx context.Context, o apk.OBB, read func(int64)) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// stallTime is how long a copy may take nothing of the file before it is begun again: now and then one through adb stands
+// still, for half a minute or for good. A variable, so that a test need not wait that long.
+var stallTime = 30 * time.Second
+
+// stallTries is how often a copy is begun, with twice the patience each time: a device may only be slow.
+const stallTries = 3
+
+// errStalled is a copy that stood still.
+var errStalled = errors.New("the copy stood still")
+
 // counter passes reads through and reports how many bytes have gone, about every MiB:
 // often enough for a progress bar, rarely enough not to flood whoever listens.
 type counter struct {
 	r      io.Reader
-	n      int64       // the bytes read so far
-	told   int64       // n when it was last reported
-	err    error       // what stopped the reading, when it was not the end
-	report func(int64) // called with n
+	n      int64        // the bytes read so far
+	moves  atomic.Int64 // how often something was read, for whoever watches from another goroutine
+	told   int64        // n when it was last reported
+	err    error        // what stopped the reading, when it was not the end
+	report func(int64)  // called with n
 }
 
 // Read reads from the file and reports the count once it has grown by a MiB, or at the end.
 func (c *counter) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
+	c.moves.Add(1)
 	if err != nil && err != io.EOF {
 		c.err = err
 	}
@@ -316,6 +329,31 @@ func (c *counter) Read(p []byte) (int, error) {
 		c.report(c.n)
 	}
 	return n, err
+}
+
+// watch returns a context that ends with errStalled once nothing was read for the given time, and what ends the watching.
+func (c *counter) watch(ctx context.Context, patience time.Duration) (context.Context, func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	go func() {
+		// Started anew with each look that finds something read.
+		tick := time.NewTicker(patience / 10)
+		defer tick.Stop()
+		seen, since := c.moves.Load(), time.Now()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			if n := c.moves.Load(); n != seen {
+				seen, since = n, time.Now()
+			} else if time.Since(since) >= patience {
+				cancel(errStalled)
+				return
+			}
+		}
+	}()
+	return ctx, func() { cancel(nil) }
 }
 
 // pushOBB copies one expansion file, through the provider or, failing that, directly,
@@ -339,6 +377,9 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		}
 		if adb.Lost(viaProvider) {
 			return lostCopying(o.Name)
+		}
+		if errors.Is(viaProvider, errStalled) {
+			return fmt.Errorf("the copy of %s stands still: connect the device again, then install again", o.Name)
 		}
 		// Nor does another way make room.
 		if full(viaProvider) {
@@ -396,30 +437,45 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 // writeOBB feeds an expansion file to the app's provider, beside the file that is there when the app takes parts, and
 // has it put in place. The counter says how far the file was read, and what stopped that.
 func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB, there obbThere, sent func(int64)) (*counter, error) {
-	in := &counter{report: sent}
-	// Read straight from the bundle when it is in one: expansion files can be gigabytes,
-	// and a copy on this computer would need as much room again.
-	rc, err := o.Open()
-	if err != nil {
-		in.err = err
-		return in, err
-	}
-	defer rc.Close()
-	// Only now that the new one can be read. An app packed by 0.1 empties its file as it writes over it.
-	if there.first && there.parts {
-		if _, err := c.Content(ctx, serial, "delete --uri "+obbFile(pkg, o.Name)); err != nil {
-			return in, err
-		}
-	}
-	// The hash is taken on the way: the app keeps it, and the next install compares.
-	h := sha256.New()
-	in.r = io.TeeReader(rc, h)
 	name := o.Name
 	if there.parts {
 		name += obbPart
 	}
-	// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
-	out, err := c.ExecIn(ctx, serial, adb.ContentCommand("write --uri "+obbFile(pkg, name)), in)
+	// The hash is taken on the way: the app keeps it, and the next install compares.
+	h := sha256.New()
+	var out string
+	// One copy from the file's start to its end.
+	feed := func(try int) (*counter, error) {
+		in := &counter{report: sent}
+		// Read straight from the bundle when it is in one: expansion files can be gigabytes,
+		// and a copy on this computer would need as much room again.
+		rc, err := o.Open()
+		if err != nil {
+			in.err = err
+			return in, err
+		}
+		defer rc.Close()
+		// Only now that the new one can be read. An app packed by 0.1 empties its file as it writes over it.
+		if there.first && there.parts && try == 0 {
+			if _, err := c.Content(ctx, serial, "delete --uri "+obbFile(pkg, o.Name)); err != nil {
+				return in, err
+			}
+		}
+		h.Reset()
+		in.r = io.TeeReader(rc, h)
+		moving, done := in.watch(ctx, stallTime<<try)
+		defer done()
+		// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
+		out, err = c.ExecIn(moving, serial, adb.ContentCommand("write --uri "+obbFile(pkg, name)), in)
+		if err != nil && context.Cause(moving) == errStalled {
+			err = errStalled
+		}
+		return in, err
+	}
+	in, err := feed(0)
+	for try := 1; errors.Is(err, errStalled) && try < stallTries; try++ {
+		in, err = feed(try)
+	}
 	if err != nil {
 		return in, err
 	}

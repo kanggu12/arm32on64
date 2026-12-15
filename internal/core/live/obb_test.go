@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/apk"
@@ -405,6 +406,52 @@ func TestOBBThroughTheShell(t *testing.T) {
 	)
 	if copied, _, err := pushAll(t, obbInput("data.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v\n%s", copied, err, strings.Join(fake.Calls(), "\n"))
+	}
+}
+
+// TestOBBCopyThatStandsStill begins a copy again when adb takes nothing more of it, and gives up after the third.
+func TestOBBCopyThatStandsStill(t *testing.T) {
+	before := stallTime
+	t.Cleanup(func() { stallTime = before })
+	const write, name = `exec-in content write`, "main.7.org.example.sample.obb"
+	for _, c := range []struct {
+		stalls   int           // how many copies stand still before one goes through
+		patience time.Duration // how long the first may
+		calls    int           // how many copies are begun
+		want     string        // what the failure says
+	}{
+		// Time enough for the one that goes through to start its adb.
+		{1, 2 * time.Second, 2, ""},
+		{stallTries, 100 * time.Millisecond, stallTries, "the copy of " + name + " stands still: connect the device again, then install again"},
+	} {
+		stallTime = c.patience
+		fake := adbtest.New(t,
+			adbtest.Rule{Match: `--method obb `, Out: "Result: Bundle[{parts=true, sha256=, size=0}]\n"},
+			adbtest.Rule{Match: `--method obb-done `, Out: "Result: Bundle[{size=4}]\n"},
+			adbtest.Rule{Match: write, Stall: c.stalls},
+		)
+		copied, _, err := pushAll(t, obbInput(name, "data"))
+		calls := strings.Join(fake.Calls(), "\n")
+		if n := strings.Count(calls, write); n != c.calls {
+			t.Errorf("%d copies begun, want %d:\n%s", n, c.calls, calls)
+		}
+		if c.want != "" {
+			// No other way of copying is tried either: the device is what stands still.
+			if err == nil || err.Error() != c.want || strings.Contains(calls, " push ") {
+				t.Errorf("got  %v\nwant %s\n%s", err, c.want, calls)
+			}
+			continue
+		}
+		if err != nil || len(copied) != 1 {
+			t.Errorf("copied %v: %v\n%s", copied, err, calls)
+		}
+		// The whole file again, and its hash once.
+		if in := fake.Stdin(); string(in) != "data" {
+			t.Errorf("the app was fed %q", in)
+		}
+		if sum := fmt.Sprintf("%x", sha256.Sum256([]byte("data"))); !strings.Contains(calls, sum) {
+			t.Errorf("not the file's hash, %s:\n%s", sum, calls)
+		}
 	}
 }
 

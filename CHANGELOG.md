@@ -76,6 +76,8 @@ Fixes to the first release, and an interface that says more plainly what it does
 - A bundle's expansion files are copied whatever their names are, as long as they end in `.obb` and are of letters,
   digits, spaces and `.`, `-`, `_`: until now the packed app took only the names a store gives them, and that came out
   after it was installed. Any other name is refused before anything is packed.
+- `install` begins the copy of an expansion file again when nothing of it has gone for 30 seconds. Now and then one through
+  adb stands still, and the install waited for it without an end.
 - An expansion file takes the place of the one on the phone only once all of it is there: an `install` that is stopped
   or loses the connection leaves the app with the file it had, and the interface says so. Only where the phone has no
   room for both does the old one go first. Where it has none even then, `install` says how many MB are missing before it
