@@ -86,8 +86,7 @@ func deviceRules(device string) []adbtest.Rule {
 		adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.native\.arm32on64/settings$`, Out: nativeSettingsOut},
 		adbtest.Rule{Match: `shell content (insert|delete) --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings`},
 		adbtest.Rule{Match: `shell getprop$`, Out: getpropOut},
-		adbtest.Rule{Match: `shell pm path org\.example\.(app|native|plain)$`, Out: "package:/data/app/base.apk\n"},
-		adbtest.Rule{Match: `shell pm path`, Code: 1},
+		adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.app\npackage:org.example.native\npackage:org.example.plain\n"},
 		adbtest.Rule{Match: `shell setprop`},
 	)
 }
@@ -117,6 +116,26 @@ func TestList(t *testing.T) {
 	// A device that waits for USB debugging to be allowed says so.
 	if _, err := New(Options{}).List(context.Background(), "0123456789ABCDEF"); err == nil || !strings.Contains(err.Error(), "allowed") {
 		t.Fatalf("unauthorized: %v", err)
+	}
+}
+
+// TestAppsOfAnotherUser leaves an app that only another user of the device has out of the list, and says of it in every
+// other command that it is not there: for the user at the device it is not, and it would look like one that stops when
+// it starts.
+func TestAppsOfAnotherUser(t *testing.T) {
+	adbtest.New(t, append([]adbtest.Rule{{Match: `pm list packages`, Out: "package:org.example.app\npackage:org.example.plain\n"}},
+		deviceRules(appSettingsOut)...)...)
+	s, ctx := New(Options{}), context.Background()
+	apps, err := s.List(ctx, "emulator-5554")
+	if err != nil || len(apps) != 1 || apps[0].Package != "org.example.app" {
+		t.Errorf("list %+v: %v", apps, err)
+	}
+	const want = "org.example.native is not installed on emulator-5554"
+	if _, err := s.Set(ctx, "emulator-5554", "org.example.native", core.Settings{core.KeyHUD: "on"}); err == nil || err.Error() != want {
+		t.Errorf("set: %v", err)
+	}
+	if _, err := s.Report(ctx, "emulator-5554", "org.example.native", t.TempDir()); err == nil || err.Error() != want {
+		t.Errorf("report: %v", err)
 	}
 }
 
@@ -284,7 +303,7 @@ func TestReport(t *testing.T) {
 // TestStart opens the launcher activity, and names the device's state before the app's.
 func TestStart(t *testing.T) {
 	rules := append(deviceRules(appSettingsOut),
-		adbtest.Rule{Match: `shell cmd package resolve-activity --brief -c android\.intent\.category\.LAUNCHER org\.example\.app$`,
+		adbtest.Rule{Match: `shell cmd package resolve-activity --brief --user \$\(am get-current-user\) -c android\.intent\.category\.LAUNCHER org\.example\.app$`,
 			Out: "priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\norg.example.app/.MainActivity\n"},
 		adbtest.Rule{Match: `shell am start -a .* -n 'org\.example\.app/\.MainActivity'$`, Out: "Starting: Intent { cmp=org.example.app/.MainActivity }\n"},
 	)

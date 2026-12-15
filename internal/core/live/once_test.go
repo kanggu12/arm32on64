@@ -77,7 +77,7 @@ func TestBundleUnpackedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	adbtest.New(t, append(adbtest.DeviceRules(),
-		adbtest.Rule{Match: `shell pm path`, Code: 1},
+		adbtest.Rule{Match: `pm list packages`},
 		adbtest.Rule{Match: `^-s emulator-5554 install`, Out: "Success\n"},
 		adbtest.Rule{Match: `shell pm grant`})...)
 	before := written(t)

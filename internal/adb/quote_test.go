@@ -25,8 +25,8 @@ func TestQuote(t *testing.T) {
 
 // TestInstalledLost says the device went away, not that the app is not there.
 func TestInstalledLost(t *testing.T) {
-	adbtest.New(t, adbtest.Rule{Match: `shell pm path org\.example\.gone`, Err: "adb: device 'emulator-5554' not found", Code: 1},
-		adbtest.Rule{Match: `shell pm path`, Code: 1})
+	adbtest.New(t, adbtest.Rule{Match: `pm list packages \$u org\.example\.gone`, Err: "adb: device 'emulator-5554' not found", Code: 1},
+		adbtest.Rule{Match: `pm list packages`})
 	c, err := adb.Find()
 	if err != nil {
 		t.Fatal(err)

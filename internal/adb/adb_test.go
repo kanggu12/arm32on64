@@ -187,9 +187,9 @@ func TestStart(t *testing.T) {
 		adbtest.Rule{Match: `resolve-activity`, Out: "No activity found\n"},
 		adbtest.Rule{Match: `am start -a android\.intent\.action\.MAIN -c android\.intent\.category\.LAUNCHER -f 0x10200000 -n 'org\.example\.`,
 			Out: "Starting: Intent { act=android.intent.action.MAIN }\n"},
-		adbtest.Rule{Match: `pm path org\.example\.left$`, Code: 1, Err: "error: device 'emulator-5554' not found\n"},
-		adbtest.Rule{Match: `pm path org\.example\.service$`, Out: "package:/data/app/org.example.service-1/base.apk\n"},
-		adbtest.Rule{Match: `pm path`, Code: 1},
+		adbtest.Rule{Match: `pm list packages \$u org\.example\.left$`, Code: 1, Err: "error: device 'emulator-5554' not found\n"},
+		// pm lists every package with the words in its name.
+		adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.service\npackage:org.example.none.other\n"},
 	)
 	ctx := context.Background()
 	if err := c.Start(ctx, "emulator-5554", "org.example.app"); err != nil || !f.Called(`am start .* -n 'org\.example\.app/\.MainActivity'$`) {

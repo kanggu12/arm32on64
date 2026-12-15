@@ -34,7 +34,7 @@ func silentRules() []adbtest.Rule {
 		// Android 11 and later keep the folder from the shell.
 		{Match: `^-s emulator-5554 pull`, Err: "adb: error: failed to stat remote object: Permission denied", Code: 1},
 		{Match: `shell logcat .*-v uid`, Out: crashOut},
-		{Match: `shell cat .*pm path org\.example\.app .*/lib/\*/libarm32on64-settings\.so$`,
+		{Match: `shell cat '/data/app/~~AbCdEf==/org\.example\.app-GhIjKl=='/lib/\*/libarm32on64-settings\.so$`,
 			Out: "# app: Example App\n# packer: 0.1.0\n# runtime: 0.1.0\n# engine: native\nhud=on\n"},
 		{Match: `shell cat .*libarm32on64-settings\.so$`, Err: "cat: No such file or directory", Code: 1},
 		{Match: `shell dumpsys package org\.example\.plain$`, Out: "Packages:\n    userId=10170\n    versionName=1.0\n"},

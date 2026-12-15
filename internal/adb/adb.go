@@ -440,25 +440,43 @@ func CheckPackage(pkg string) error {
 	return nil
 }
 
-// Installed reports whether a package is installed on the device.
+// Packages are the packages installed for the user who is at the device now, those with filter in their names ("" for
+// all). An app that only another user of the device has is none of them: this one cannot start it, set it or read it.
+func (c *Client) Packages(ctx context.Context, serial, filter string) (map[string]bool, error) {
+	// Android 6 and older have no word for the user at the device: pm takes the first one then.
+	out, err := c.Shell(ctx, serial, "u=$(am get-current-user 2>/dev/null); case \"$u\" in ''|*[!0-9]*) u= ;; *) u=\"--user $u\" ;; esac; "+
+		"pm list packages $u "+filter)
+	if err != nil {
+		return nil, err
+	}
+	pkgs := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		if pkg, ok := strings.CutPrefix(strings.TrimSpace(line), "package:"); ok {
+			pkgs[pkg] = true
+		}
+	}
+	return pkgs, nil
+}
+
+// Installed reports whether a package is installed for the user who is at the device now.
 func (c *Client) Installed(ctx context.Context, serial, pkg string) (bool, error) {
 	if err := CheckPackage(pkg); err != nil {
 		return false, err
 	}
-	out, err := c.Shell(ctx, serial, "pm path "+pkg)
-	if err != nil {
-		// A device that went away says nothing about the package.
-		if Lost(err) {
-			return false, err
-		}
-		// pm path ends with an error when there is no such package.
-		var ae *Error
-		if errors.As(err, &ae) && !strings.Contains(ae.Msg, "package:") {
-			return false, nil
-		}
-		return false, err
+	pkgs, err := c.Packages(ctx, serial, pkg)
+	return pkgs[pkg], err
+}
+
+// Storage is the folder on the device with the shared storage of the user who is there now: /sdcard is the first
+// user's, whoever is at the device.
+func (c *Client) Storage(ctx context.Context, serial string) string {
+	out, err := c.Shell(ctx, serial, "am get-current-user")
+	user, notANumber := strconv.Atoi(strings.TrimSpace(out))
+	// The first user, or an Android that does not say.
+	if err != nil || notANumber != nil || user == 0 {
+		return "/sdcard"
 	}
-	return strings.Contains(out, "package:"), nil
+	return fmt.Sprintf("/storage/emulated/%d", user)
 }
 
 // Install installs APKs: one with install, several (a bundle's splits) with
@@ -671,8 +689,8 @@ func (c *Client) Start(ctx context.Context, serial, pkg string) error {
 	if err := CheckPackage(pkg); err != nil {
 		return err
 	}
-	// The launcher activity as the package manager resolves it.
-	out, err := c.Shell(ctx, serial, "cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "+pkg)
+	// The launcher activity as the package manager resolves it, for the user am start opens it for.
+	out, err := c.Shell(ctx, serial, "cmd package resolve-activity --brief --user $(am get-current-user) -c android.intent.category.LAUNCHER "+pkg)
 	// Older Android has no such command, and no other that names the activity.
 	if said := out + fmt.Sprint(err); strings.Contains(said, "cmd: not found") {
 		return fmt.Errorf("starting an app from here needs Android 7 or later: open %s on the device", pkg)

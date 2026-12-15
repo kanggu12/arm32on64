@@ -45,9 +45,9 @@ func TestInstallGivesStorage(t *testing.T) {
 		{"never packed", core.PackOptions{Input: app, AsIs: true}, false, "", false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			there := adbtest.Rule{Match: `shell pm path`, Code: 1}
+			there := adbtest.Rule{Match: `pm list packages`}
 			if c.there {
-				there = adbtest.Rule{Match: `shell pm path`, Out: "package:/data/app/base.apk\n"}
+				there = adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"}
 			}
 			f := adbtest.New(t, append(adbtest.DeviceRules(), there,
 				adbtest.Rule{Match: `^-s emulator-5554 install`, Out: "Success\n"},

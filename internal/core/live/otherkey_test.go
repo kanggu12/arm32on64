@@ -36,7 +36,7 @@ func TestInstalledWithAnotherKey(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			adbtest.New(t, append(adbtest.DeviceRules(),
-				adbtest.Rule{Match: `shell pm path`, Out: "package:/data/app/base.apk\n"},
+				adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
 				adbtest.Rule{Match: `shell dumpsys package providers$`, Out: c.providers},
 				adbtest.Rule{Match: `^-s emulator-5554 install`, Err: refused, Code: 1})...)
 			_, err := New(opts).Install(context.Background(), "emulator-5554",

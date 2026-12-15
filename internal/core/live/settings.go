@@ -31,6 +31,7 @@ type appState struct {
 	versionName string            // the app's version, from the package manager
 	uid         int               // the user ID its processes run under, 0 when not found
 	abi         string            // the ABI Android runs it with
+	dir         string            // the folder it is installed in
 	label       string            // its name, from the provider
 	facts       pack.Facts        // what packed it, from the packed settings file's comments
 	packed      core.Settings     // the settings packing baked in
@@ -118,7 +119,7 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg string) (appState
 	if errors.Is(err, adb.ErrNoProvider) {
 		// What it is and what packed it is in its library folder too, which the shell can
 		// read. One that was not packed has no such file: nothing more is known then.
-		if file, err := c.Shell(ctx, serial, "cat \"$(dirname \"$(pm path "+pkg+" | head -n 1 | cut -d : -f 2)\")\"/lib/*/"+pack.SettingsLib); err == nil {
+		if file, err := c.Shell(ctx, serial, "cat "+adb.Quote(st.dir)+"/lib/*/"+pack.SettingsLib); err == nil {
 			st.facts, _ = pack.ParseSettingsFile([]byte(file))
 		}
 		return st, silentApp(pkg)
@@ -170,6 +171,9 @@ func (st *appState) readPackage(ctx context.Context, c *adb.Client, serial, pkg 
 		}
 		if v, ok := strings.CutPrefix(line, "primaryCpuAbi="); ok && st.abi == "" {
 			st.abi = v
+		}
+		if v, ok := strings.CutPrefix(line, "codePath="); ok && st.dir == "" {
+			st.dir = v
 		}
 		// The user ID its processes run under: userId, or appId since Android 13.
 		if m := uidPattern.FindStringSubmatch(line); m != nil && st.uid == 0 {

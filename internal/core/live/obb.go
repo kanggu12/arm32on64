@@ -22,7 +22,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/stopio"
 )
 
-// An app's expansion files go to /sdcard/Android/obb/<package>/. Android 11 and later keep that folder from the shell, so
+// An app's expansion files go to Android/obb/<package>/ in the shared storage. Android 11 and later keep that folder from the shell, so
 // each goes through the app's bootstrap provider, beside the file that is there, and takes its place once it is whole: a
 // copy that is stopped leaves the app's data as it was. Older Android takes a plain copy as well.
 
@@ -208,7 +208,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 	}
 	// Android 10 and older: the shell may write the folder itself. Android 11 and later keep
 	// it from the shell (a folder is made there, a file is refused), and only the app may.
-	dir := "/sdcard/Android/obb/" + pkg
+	dir := c.Storage(ctx, serial) + "/Android/obb/" + pkg
 	refused := func() error {
 		// The app installed as it is: only a USB file transfer is left, which the phone allows.
 		if errors.Is(viaProvider, adb.ErrNoProvider) {

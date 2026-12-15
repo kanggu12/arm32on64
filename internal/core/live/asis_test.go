@@ -21,7 +21,7 @@ func TestInstallAsIs(t *testing.T) {
 	sampleAPK(t, input)
 	key := filepath.Join(dir, "config", "signing-key.pem")
 	f := adbtest.New(t, append(adbtest.DeviceRules(),
-		adbtest.Rule{Match: `shell pm path org\.example\.sample$`, Out: "package:/data/app/base.apk\n"},
+		adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
 		adbtest.Rule{Match: `^-s emulator-5554 install -r -t `, Out: "Performing Streamed Install\nSuccess\n"},
 	)...)
 	res, err := New(Options{KeyPath: key}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
@@ -71,7 +71,7 @@ func TestInstallAsIsBundle(t *testing.T) {
 	zw.Close()
 	out.Close()
 	f := adbtest.New(t, append(adbtest.DeviceRules(),
-		adbtest.Rule{Match: `shell pm path`, Code: 1},
+		adbtest.Rule{Match: `pm list packages`},
 		adbtest.Rule{Match: `install-multiple -r -t `, Out: "Success\n"},
 	)...)
 	res, err := New(Options{}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
@@ -111,7 +111,7 @@ func TestInstallTellsWhatTheDeviceAsks(t *testing.T) {
 			front = "  mCurrentFocus=Window{42948f4 u0 com.android.vending/com.google.android.finsky.protectdialogs.activity.PlayProtectDialogsActivity}\n"
 		}
 		adbtest.New(t, append(adbtest.DeviceRules(),
-			adbtest.Rule{Match: `shell pm path`, Code: 1},
+			adbtest.Rule{Match: `pm list packages`},
 			adbtest.Rule{Match: `shell dumpsys window \| grep mCurrentFocus$`, Out: front},
 			// Long enough for two looks.
 			adbtest.Rule{Match: `^-s emulator-5554 install -r -t `, Out: "Performing Streamed Install\nSuccess\n", Wait: 5000},

@@ -38,6 +38,8 @@ Fixes to the first release.
   no shell passed on whole. The docs have one that works.
 - Packing an app that has `arm64-v8a` code alone says that the app runs as it is and how to install it, as for one that
   has 32-bit code too. An app with code for other CPUs only, such as x86, is said to run on no phone, packed or not.
+- On a phone with several users, `list` shows the packed apps of the user who is at it, and the other commands go by the
+  same: an app only another user has was listed as one that stops when it starts.
 
 ## [0.1.0] - 2026-12-15
 

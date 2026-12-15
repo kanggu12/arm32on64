@@ -21,17 +21,24 @@ import (
 	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
-// reportDir is the folder on the device the runtime writes an app's reports to.
-func reportDir(pkg string) string { return "/sdcard/Android/data/" + pkg + "/files/arm32on64" }
+// reportDir is the folder the runtime writes an app's reports to, in a user's shared storage (adb's Storage).
+func reportDir(storage, pkg string) string {
+	return storage + "/Android/data/" + pkg + "/files/arm32on64"
+}
 
 // providerPattern finds packed apps in `dumpsys package providers`: every packed app has
 // the bootstrap provider, listed as <package>/<class>.
 var providerPattern = regexp.MustCompile(`([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/` + regexp.QuoteMeta(bootstrap.Class) + `\b`)
 
-// packedPackages returns the packages on the device that have the bootstrap provider.
+// packedPackages returns the packages that have the bootstrap provider and that the user at the device has.
 func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string, error) {
 	// One call for the whole device, whatever the number of apps on it.
 	out, err := c.Shell(ctx, serial, "dumpsys package providers")
+	if err != nil {
+		return nil, err
+	}
+	// It lists the apps of every user of the device.
+	mine, err := c.Packages(ctx, serial, "")
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +46,7 @@ func packedPackages(ctx context.Context, c *adb.Client, serial string) ([]string
 	seen := map[string]bool{}
 	var pkgs []string
 	for _, m := range providerPattern.FindAllStringSubmatch(out, -1) {
-		if !seen[m[1]] {
+		if mine[m[1]] && !seen[m[1]] {
 			seen[m[1]] = true
 			pkgs = append(pkgs, m[1])
 		}
@@ -165,7 +172,7 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 		return dir, nil
 	}
 	// Android 10 and older let the shell copy the folder itself.
-	if err := c.Pull(ctx, serial, reportDir(pkg), work); err == nil {
+	if err := c.Pull(ctx, serial, reportDir(c.Storage(ctx, serial), pkg), work); err == nil {
 		return dir, nil
 	}
 	// No reports yet is not a failure: the summary says so.
