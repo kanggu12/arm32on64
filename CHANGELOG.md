@@ -37,6 +37,8 @@ Fixes to the first release.
 - While an install waits for an answer on the phone, as for Google Play Protect's question, the interface says
   "Waiting for you on the phone" in amber with what to choose, and nothing moves until then. A phone that asks
   whether to allow USB debugging is shown the same way.
+- Keeping a copy of a new signing key from the interface's last page leaves that page open, with the copy ticked and
+  the app still there to start.
 
 ### Fixed
 

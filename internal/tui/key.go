@@ -144,6 +144,11 @@ func (m model) gotKeyDone(msg keyDoneMsg) (tea.Model, tea.Cmd) {
 		return m.tell(errorBox("Could not export the key", msg.err)), nil
 	case msg.err != nil:
 		return m.tell(errorBox("Could not import the key", msg.err)), nil
+	case msg.export && m.screen == scrWizard && m.wiz.step == wDone:
+		// Kept from the last page: its line says so, and the next thing to do
+		// is chosen.
+		m.wiz.kept, m.wiz.action = msg.path, 0
+		return m, nil
 	case msg.export:
 		m.toast = &toast{cat: catNative, text: "Exported the key to " + where}
 		return m, nil

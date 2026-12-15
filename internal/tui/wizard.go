@@ -104,6 +104,7 @@ type wizard struct {
 	res    core.InstallResult
 	runErr error
 	action int
+	kept   string // where a copy of the new key was saved from the done page
 }
 
 // The wizard's layout: from this size a rail of the steps and a raised
@@ -490,6 +491,9 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// keepKey is the done page's offer to keep a copy of a key just made.
+const keepKey = "Keep a copy of the key"
+
 // doneActions are what the done page offers next.
 func (m model) doneActions() []string {
 	w := m.wiz
@@ -498,7 +502,7 @@ func (m model) doneActions() []string {
 	// also when the pack or the install it was made for failed.
 	keep := func() {
 		if w.res.Pack.NewKey != "" {
-			out = append(out, "Keep a copy of the key")
+			out = append(out, keepKey)
 		}
 	}
 	if w.runErr != nil {
@@ -741,13 +745,11 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m.startRun()
-	case "Keep a copy of the key":
-		// The key's page with its export box open: leaving either leads
-		// where the page always does.
-		next, cmd := m.openKey()
-		m = next.(model)
-		m.dlg = m.exportBox()
-		return m, cmd
+	case keepKey:
+		// Over this page, which has the app to start under it.
+		if !m.key.working {
+			m.dlg = m.exportBox()
+		}
 	}
 	return m, nil
 }
@@ -1663,7 +1665,16 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 	var hits []hit
 	for i, a := range acts {
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "action", i: i})
-		lines = append(lines, m.option(i == wz.action, true, a, "", 0))
+		row := m.option(i == wz.action, true, a, "", 0)
+		if a == keepKey && wz.kept != "" {
+			// Done: ticked, with where the copy is.
+			row = "  " + fg(t.cat[catNative]).Render("✓ ") + fg(t.ink).Render(a)
+			if i == wz.action {
+				row = fg(t.brand).Render("▌ ") + fg(t.cat[catNative]).Render("✓ ") + bold(t.brand).Render(a)
+			}
+			row += "  " + fg(t.muted).Render(middle(m.tilde(wz.kept), w-lipgloss.Width(row)-2))
+		}
+		lines = append(lines, row)
 	}
 	return lines, hits
 }

@@ -844,7 +844,7 @@ func TestAFailedInstallTellsOfTheNewKey(t *testing.T) {
 	if page := ansi.Strip(m.render()); !strings.Contains(page, "New signing key") || !strings.Contains(page, "out of storage") {
 		t.Errorf("the page does not tell of the key made:\n%s", page)
 	}
-	if m = press(m, "down", "down", "enter"); m.screen != scrKey || m.dlg == nil || !strings.Contains(m.dlg.title, "Export") {
+	if m = press(m, "down", "down", "enter"); m.screen != scrWizard || m.dlg == nil || !strings.Contains(m.dlg.title, "Export") {
 		t.Errorf("a copy of the key leads to screen %d, box %+v", m.screen, m.dlg)
 	}
 }
@@ -860,7 +860,7 @@ func TestTheNewKeyIsOfferedOnce(t *testing.T) {
 		t.Fatalf("the done page does not name the new key:\n%s", page)
 	}
 	m = press(m, "down", "enter")
-	if m.screen != scrKey || m.dlg == nil || m.dlg.title != "Export the signing key" {
+	if m.screen != scrWizard || m.dlg == nil || m.dlg.title != "Export the signing key" {
 		t.Fatalf("keeping a copy opened screen %d, box %+v", m.screen, m.dlg)
 	}
 	m = press(start(s, 120, 40), strings.Fields(toPacked)...)
@@ -1571,5 +1571,36 @@ func TestNothingMovesWhileItWaitsForThePerson(t *testing.T) {
 		if out := ansi.Strip(page.render()); !strings.Contains(out, waitsForYou) {
 			t.Errorf("the page does not say that the phone waits:\n%s", out)
 		}
+	}
+}
+
+// TestKeepingTheKeyStaysOnThePage holds the copy of a key kept from the
+// last page: the person is still there, with that line ticked and the app
+// to start chosen, also when they close the box or the export fails.
+func TestKeepingTheKeyStaysOnThePage(t *testing.T) {
+	s := newTestService()
+	s.noKey = true
+	done := press(start(s, 80, 24), strings.Fields(toPacked)...)
+	box := press(done, "down", "enter")
+	if box.dlg == nil || box.screen != scrWizard {
+		t.Fatal("the box is not over the last page")
+	}
+	if m := press(box, "esc"); m.screen != scrWizard || m.wiz.step != wDone || m.wiz.action != 1 {
+		t.Errorf("closing the box leaves the page: screen %d, action %d", m.screen, m.wiz.action)
+	}
+	copyTo := filepath.Join(t.TempDir(), "key-copy.json")
+	fill := []string{"ctrl+u", "type:" + copyTo, "tab", "type:password1", "tab", "type:password1", "enter"}
+	m := press(box, fill...)
+	page := ansi.Strip(m.render())
+	if m.screen != scrWizard || m.wiz.action != 0 || !strings.Contains(page, "✓ Keep a copy of the key") || !strings.Contains(page, "key-copy.json") {
+		t.Errorf("the line is not ticked, or the next is not chosen:\n%s", page)
+	}
+	s.Fail["ExportKey"] = "the disk is full"
+	m = press(box, fill...)
+	if m.dlg == nil || m.wiz.kept != "" {
+		t.Error("a copy that was not written is ticked")
+	}
+	if m = press(m, "enter"); m.screen != scrWizard || m.wiz.step != wDone {
+		t.Error("the page is gone after the export failed")
 	}
 }
