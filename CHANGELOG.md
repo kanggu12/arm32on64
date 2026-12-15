@@ -101,6 +101,9 @@ Fixes to the first release.
   kept whole.
 - The interface no longer lets an app go to a device that cannot take it, such as one with an older Android than the
   app needs: the device is listed with the reason. Until now that came out after the last page.
+- The interface lists devices as soon as adb names them, and each says what it is when it answers: a phone that does
+  not answer holds up nothing but its own row. The first one that can be used is selected, and reading them again
+  keeps what is known on the screen.
 
 ## [0.1.0] - 2026-12-15
 

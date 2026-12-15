@@ -1,0 +1,40 @@
+ ▄▀▀▄ arm32on64 0.1.0  ·  Pack an app                                                              step 3 of 6 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ File                                                                                                                
+  ✓ The app       Install it on                                                                                         
+  ▪ Device                                                                                                              
+  ▪ Settings        ○ 192.0.2.10:41235  ⠋ reading                                                                       
+  ▪ Packing       ▌ ● Example Phone X9  Android 17  needs arm32on64                                                     
+  ▪ Done                                                                                                                
+                    ○ Only pack it      a file to install later                                                         
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Next   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                                                               

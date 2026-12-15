@@ -34,6 +34,8 @@ func deviceVerdict(d core.Device) (category, string, string) {
 		return catNeeds, "needs arm32on64", "Needs arm32on64 for 32-bit apps"
 	case "unauthorized":
 		return catWarn, "allow debugging", waitsForYou
+	case core.Asking:
+		return catOff, "reading", "Reading the device"
 	}
 	return catOff, clean(d.State), "Not ready yet"
 }
@@ -133,7 +135,10 @@ func (m model) homeView() string {
 		if n == 0 {
 			cat, word = catWarn, "no device ready"
 		}
-		right = append(right, t.dot(cat)+" "+fg(t.ink).Render(word))
+		// None yet is nothing to say.
+		if n > 0 || !m.asking {
+			right = append(right, t.dot(cat)+" "+fg(t.ink).Render(word))
+		}
 		total := 0
 		for _, a := range m.apps {
 			total += len(a)
@@ -257,7 +262,9 @@ func (m model) homeWide(h int) ([]string, []hit) {
 // much of them as there are rows left for.
 func (m model) homeNarrow(h int) ([]string, []hit) {
 	lines, hits := m.homeTables(m.width, h)
-	if room := h - len(lines) - 1; room >= leastDetails {
+	// A device that is still asked what it is has no more to show than its row.
+	d, _ := m.device()
+	if room := h - len(lines) - 1; room >= leastDetails && d.State != core.Asking {
 		lines = append(lines, "")
 		for _, l := range m.th.part(m.details(m.width-4, room), m.detailAt, room, true) {
 			lines = append(lines, "  "+l)
@@ -315,7 +322,11 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 		if !ready(d) {
 			name = fg(t.muted).Render(padCells(m.nameIn(d, nameW), nameW))
 		}
-		row := t.dot(cat) + " " + name + "  " + fg(t.muted).Render(fit(android, androidW)) + "  " + fg(t.cat[cat]).Render(word)
+		mark := t.dot(cat)
+		if d.State == core.Asking {
+			mark = m.spinner()
+		}
+		row := mark + " " + name + "  " + fg(t.muted).Render(fit(android, androidW)) + "  " + fg(t.cat[cat]).Render(word)
 		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "device", i: i})
 		lines = append(lines, m.row(row, i == m.dev, m.focus == 0, w))
 	}
@@ -330,6 +341,8 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	lines = append(lines, m.titleRow(head(fit("  PACKED APPS", appW+2)+"  ", fit("VERSION", verW)+"  ", fit("RUNTIME", rtW)+"  ", "SETTINGS"),
 		from, room, len(apps), w))
 	switch {
+	case d.State == core.Asking, ready(d) && !m.appsKnown(d.Serial):
+		lines = append(lines, "  "+m.spinner()+" "+fg(t.muted).Render("Reading packed apps"))
 	case !ready(d):
 		lines = append(lines, "    "+fg(t.faint).Render("None to read until the device is ready"))
 	case m.appsErr[d.Serial] != nil:
@@ -476,6 +489,9 @@ func (m model) deviceDetails(w int) (title []string, sections [][]string, tight 
 	d, _ := m.device()
 	cat, _, verdict := deviceVerdict(d)
 	title = []string{bold(t.ink).Render(m.nameIn(d, w)), bold(t.cat[cat]).Render(trunc(verdict, w))}
+	if d.State == core.Asking {
+		return title, nil, nil
+	}
 	if !ready(d) {
 		for _, l := range wrap(waitingFor(d), w) {
 			title = append(title, fg(t.muted).Render(l))
@@ -504,6 +520,8 @@ func (m model) deviceDetails(w int) (title []string, sections [][]string, tight 
 	apps := m.appsOn()
 	count, ink := "None", t.muted
 	switch {
+	case !m.appsKnown(d.Serial):
+		count = "Reading"
 	case m.appsErr[d.Serial] != nil:
 		count, ink = "✗ "+clean(sentence(m.appsErr[d.Serial])), t.cat[catFail]
 	case len(apps) > 0:
@@ -576,7 +594,8 @@ func plural(n int, one, many string) string {
 // homeKeys are the home screen's keys, for the bar.
 func (m model) homeKeys() [][2]string {
 	if !m.loaded {
-		return [][2]string{{"q", "Quit"}}
+		// What needs no device works already.
+		return [][2]string{{"p", "Pack an app"}, {"k", "Signing key"}, {"?", "Help"}, {"q", "Quit"}}
 	}
 	keys := [][2]string{}
 	if m.focus == 1 && len(m.appsOn()) > 0 {
@@ -622,7 +641,7 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// Another row's details start at their top.
-	m.detailAt = 0
+	m.detailAt, m.picked = 0, true
 	switch keyName(k) {
 	case "up":
 		if m.focus == 1 {
@@ -712,7 +731,7 @@ func (m model) click(at tea.Mouse) (tea.Model, tea.Cmd) {
 // clicked acts on the row clicked.
 func (m model) clicked(h hit) (tea.Model, tea.Cmd) {
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-	m.land, m.detailAt = place{}, 0
+	m.land, m.detailAt, m.picked = place{}, 0, true
 	switch h.kind {
 	case "device":
 		if m.focus == 0 && m.dev == h.i {

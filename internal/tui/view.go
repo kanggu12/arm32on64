@@ -245,7 +245,8 @@ func (m model) status() string {
 	case m.toast != nil:
 		mark := map[category]string{catNative: "✓", catFail: "✗", catWarn: "!", catNeeds: block, catOff: block}[m.toast.cat]
 		return " " + fg(t.cat[m.toast.cat]).Render(mark+" "+clean(m.toast.text))
-	case m.screen == scrHome && m.loading && m.loaded:
+	case m.screen == scrHome && m.loading && m.loaded && m.read > 0:
+		// The first time the rows say themselves what is not known yet.
 		under = "Reading devices again"
 	}
 	if under == "" {

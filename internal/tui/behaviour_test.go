@@ -74,7 +74,7 @@ func TestOneAnimationRuns(t *testing.T) {
 	if tick == nil {
 		t.Error("the animation stops while the devices are read")
 	}
-	next, _ = next.Update(devicesMsg{})
+	next, _ = next.Update(devicesMsg{over: true})
 	if next, tick = next.Update(tickMsg{}); tick != nil {
 		t.Error("the animation goes on with nothing under way")
 	}
@@ -95,7 +95,7 @@ func TestAnAppsPageNamesADeviceThatWentAway(t *testing.T) {
 			s := newTestService()
 			m := press(start(s, w, 40), "tab", "enter")
 			gone(s)
-			m = m.settle(m.loadDevices())
+			m = readAgain(m)
 			page := ansi.Strip(m.render())
 			if !strings.Contains(page, "Example Phone X9") || !strings.Contains(page, "Not connected") || !strings.Contains(page, "R5CX10ABCDE") {
 				t.Errorf("%d columns:\n%s", w, page)
@@ -413,11 +413,17 @@ func phones(names ...string) []core.Device {
 func readsLater(s *testService, before, after []core.Device, keys ...string) model {
 	s.devices = before
 	m := start(s, 80, 24)
-	next, _ := m.Update(snapshotKey("r"))
+	next, answer := m.Update(snapshotKey("r"))
 	m = press(next.(model), keys...)
 	s.devices = after
-	next, cmd := m.Update(m.loadDevices()())
-	return next.(model).settle(cmd)
+	return m.settle(answer)
+}
+
+// readAgain is the interface once the devices were read again, whatever
+// screen is open.
+func readAgain(m model) model {
+	m, cmd := m.reload()
+	return m.settle(cmd)
 }
 
 // TestTheAppGoesWhereItWasSentTo holds the wizard to the device chosen while
@@ -491,14 +497,24 @@ func TestTheLatestReadingOfTheDevicesCounts(t *testing.T) {
 	s := newTestService()
 	s.devices = phones("Alpha")
 	m := start(s, 80, 24)
-	first := m.loadDevices()()
-	s.devices = phones("Alpha", "Beta")
-	next, _ := m.Update(snapshotKey("r"))
-	m = next.(model)
-	second := m.loadDevices()()
-	for _, msg := range []tea.Msg{first, second, first} {
-		next, _ = m.Update(msg)
+	// answer reads the devices and keeps what that says for later.
+	answer := func() tea.Msg {
+		next, cmd := m.Update(snapshotKey("r"))
 		m = next.(model)
+		var last tea.Msg
+		for _, c := range cmd().(tea.BatchMsg) {
+			if msg := c(); msg != nil {
+				last = msg
+			}
+		}
+		return last
+	}
+	first := answer()
+	s.devices = phones("Alpha", "Beta")
+	second := answer()
+	for _, msg := range []tea.Msg{first, second, first} {
+		next, cmd := m.Update(msg)
+		m = next.(model).settle(cmd)
 	}
 	if len(m.devices) != 2 || m.loading {
 		t.Errorf("after both answered: devices %+v, reading %v", m.devices, m.loading)

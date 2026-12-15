@@ -64,6 +64,9 @@ type target struct {
 	// chosen is set once the person has chosen it. Until then it is a
 	// suggestion, and the devices read next may make a better one.
 	chosen bool
+	// gone is set when the device chosen went away: nothing is suggested in
+	// its place.
+	gone bool
 }
 
 // none reports whether nothing is chosen or suggested yet.
@@ -133,27 +136,29 @@ func (m model) openWizard() (tea.Model, tea.Cmd) {
 }
 
 // suggest is where a new pack goes unless the person chooses: the device
-// selected on the home screen when it is ready, else the first that needs
-// arm32on64, else the first ready one, else only a file. Before the devices
-// are read there is nothing to go by, and so no suggestion.
+// they selected on the home screen when it is ready, else the first that needs
+// arm32on64, else the first ready one, else only a file. While a device may
+// still turn out to be the one that needs it, none of the last two is
+// suggested.
 func (m model) suggest() target {
-	if d, ok := m.device(); ok && m.canGo(target{dev: d}) {
+	if d, ok := m.device(); ok && m.picked && m.canGo(target{dev: d}) {
 		return target{dev: d}
 	}
-	for _, ok := range []func(core.Device) bool{
-		func(d core.Device) bool { return !d.Supports32 },
-		func(core.Device) bool { return true },
-	} {
-		for _, d := range m.targets() {
-			if d.dev.Serial != "" && ok(d.dev) && m.canGo(d) {
-				return d
-			}
+	var rest target
+	for _, d := range m.targets() {
+		switch {
+		case !m.canGo(d):
+		case !d.file && !d.dev.Supports32:
+			return d
+		case rest.none():
+			// The file is the last of them.
+			rest = d
 		}
 	}
-	if f := (target{file: true}); m.loaded && m.canGo(f) {
-		return f
+	if m.asking {
+		return target{}
 	}
-	return target{}
+	return rest
 }
 
 // packable reports whether there is anything to pack in the chosen file;
@@ -239,6 +244,11 @@ func (m model) retarget() (model, tea.Cmd) {
 	}
 	switch d, there := m.deviceBySerial(w.to.dev.Serial); {
 	case w.to.file && w.to.chosen:
+	case w.to.gone:
+	case !w.to.chosen && !w.to.file && w.step == wDevice && m.canGo(w.to):
+		// On the page it is chosen on, a suggestion does not change under
+		// the person's hands.
+		w.to.dev = d
 	case !w.to.chosen || m.err != nil || (w.step < wDevice && !ready(d)):
 		w.to = m.suggest()
 	case ready(d):
@@ -249,7 +259,7 @@ func (m model) retarget() (model, tea.Cmd) {
 			why = " is not ready any more"
 		}
 		m.toast = &toast{cat: catWarn, text: m.nameOf(w.to.dev) + why}
-		w.to, w.step, w.sheet = target{}, wDevice, nil
+		w.to, w.step, w.sheet = target{gone: true}, wDevice, nil
 	}
 	if w.step == wApp && !w.inspecting {
 		// The app page says what packing does for that device.
@@ -1390,7 +1400,9 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 		anyReady = anyReady || ready(d)
 	}
 	switch {
-	case m.loading:
+	case slices.ContainsFunc(m.devices, func(d core.Device) bool { return d.State == core.Asking }):
+		// Their rows say so.
+	case m.asking:
 		below = []string{m.spinner() + " " + fg(t.muted).Render("Reading devices")}
 	case m.err != nil:
 		for i, l := range wrap(sentence(m.err), w-2) {
@@ -1460,6 +1472,9 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 			android = "Android " + d.Android
 		}
 		note := "  " + fg(t.muted).Render(fit(android, androidW)) + fg(ink).Render(word)
+		if d.State == core.Asking {
+			note = "  " + m.spinner() + " " + fg(t.muted).Render(word)
+		}
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
 		lines = append(lines, fit(m.option(m.chosenRow() == i, v.going != goesNowhere, m.nameIn(d, nameW), note, nameW), w))
 	}

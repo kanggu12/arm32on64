@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0                        ▪ 1 device ready  ·  3 packed apps 
+ ────────────────────────────────────────────────────────────────────────────── 
+    DEVICES               ANDROID   32-BIT APPS                                 
+  ▪ 192.0.2.10:41235      —         not answering                               
+  ▪ Example Phone X9      17        needs arm32on64                             
+                                                                                
+    PACKED APPS           VERSION   RUNTIME  SETTINGS                           
+    None to read until the device is ready                                      
+                                                                                
+  192.0.2.10:41235                                                              
+  Not ready yet                                                                 
+  192.0.2.10:41235 does not answer: wake it and check that it is on this        
+  Wi-Fi, then run `adb connect 192.0.2.10:41235` again. Then press r.           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit  

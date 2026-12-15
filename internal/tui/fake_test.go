@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"path"
+	"slices"
 	"sort"
 	"time"
 
@@ -25,6 +26,9 @@ type testService struct {
 	// leaveAfter is how many times the devices are listed before the first
 	// one goes away; 0 keeps it.
 	leaveAfter, listed int
+	// unheard is the serial of a device that has not said yet what it is:
+	// the reading stays under way, with the others known.
+	unheard string
 	// silent makes the first app listed one that stops when it starts, of
 	// which only the device's own words are known.
 	silent bool
@@ -51,6 +55,16 @@ func newTestService() *testService { return &testService{Service: fake.New()} }
 func (s *testService) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	if s.none {
 		return nil, nil
+	}
+	if s.unheard != "" && got != nil {
+		devs := slices.Clone(s.devices)
+		for i, d := range devs {
+			if d.Serial == s.unheard {
+				devs[i] = core.Device{Serial: d.Serial, State: core.Asking}
+			}
+		}
+		got(devs)
+		return nil, errStillRunning
 	}
 	if s.devices != nil {
 		return s.devices, nil

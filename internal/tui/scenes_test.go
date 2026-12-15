@@ -149,6 +149,12 @@ var scenes = []scene{
 	}},
 	{name: "home-started", keys: "tab s"},
 	{name: "home-app-scrolled", keys: "tab pgdown"},
+	// One of two phones has not answered yet; then it has had its time.
+	{name: "home-asking", setup: oneUnheard},
+	{name: "home-asking-row", keys: "up", setup: oneUnheard},
+	{name: "wiz-device-asking", keys: "p enter enter", setup: oneUnheard},
+	{name: "home-not-answering", keys: "up", setup: func(s *testService) { s.devices = oneSilent }},
+	{name: "wiz-device-not-answering", keys: "p enter enter", setup: func(s *testService) { s.devices = oneSilent }},
 	{name: "wiz-app-scrolled", keys: "p enter pgdown"},
 }
 
@@ -166,6 +172,15 @@ var twins = []core.Device{
 	phone("R5CX10ABCDE", "Example Phone X9 Ultra", "17", 37, "arm64-v8a"),
 	phone("R5CX10ABCFG", "Example Phone X9 Ultra", "17", 37, "arm64-v8a"),
 }
+
+// oneSilent is a phone that answers beside one that does not.
+var oneSilent = []core.Device{
+	{Serial: "192.0.2.10:41235", State: core.NotAnswering},
+	phone("R5CX10ABCDE", "Example Phone X9", "17", 37, "arm64-v8a"),
+}
+
+// oneUnheard is the same while the first may still answer.
+func oneUnheard(s *testService) { s.devices, s.unheard = oneSilent, oneSilent[0].Serial }
 
 // bothWays is one phone, there over its cable and over Wi-Fi.
 var bothWays = []core.Device{

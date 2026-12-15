@@ -37,4 +37,4 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  q  Quit                                                                                                               
+  p  Pack an app   k  Signing key   ?  Help   q  Quit                                                                   

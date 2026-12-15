@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -55,10 +54,15 @@ type model struct {
 	helpAt   int    // how far help is scrolled
 	detailAt int    // how far the home screen's details are
 
-	// The devices, as last read.
+	// The devices, as far as they are known: loaded once there is a list,
+	// loading while anything is still being read.
 	loaded  bool
 	loading bool
 	err     error // the devices could not be read
+	// asking is set while a device may still say what it is. listing has the
+	// devices whose apps this reading asked for: true until they have come.
+	asking  bool
+	listing map[string]bool
 	devices []core.Device
 	apps    map[string][]core.InstalledApp // packed apps, by serial
 	appsErr map[string]error               // a device's apps could not be read
@@ -69,6 +73,9 @@ type model struct {
 	dev   int // the selected device
 	app   int // the selected app on it
 	focus int // 0: the devices; 1: their apps
+	// picked is set once the person has moved the selection: until then it
+	// goes to the first device that is ready.
+	picked bool
 	// was is what was selected before the devices were read, to select it
 	// again wherever it stands in the lists then. It outlives a reading that
 	// fails. land, when set, is an app just installed, which the reading
@@ -133,13 +140,22 @@ var errStillRunning = errors.New("still running")
 
 // Messages: each piece of work's answer.
 type (
-	tickMsg    struct{}
+	tickMsg struct{}
+	// devicesMsg is the devices as far as the reading has come; over, that
+	// this is all of them.
 	devicesMsg struct {
-		read    int // which reading this answers
-		devs    []core.Device
-		apps    map[string][]core.InstalledApp
-		appsErr map[string]error
-		err     error
+		read int // which reading this answers
+		from *reading
+		devs []core.Device
+		err  error
+		over bool
+	}
+	// appsMsg is the packed apps on one device.
+	appsMsg struct {
+		read   int
+		serial string
+		apps   []core.InstalledApp
+		err    error
 	}
 	folderMsg struct {
 		dir     string
@@ -208,7 +224,7 @@ func newModel(ctx context.Context, svc core.Service, fs fileSystem, dark bool) m
 	return model{
 		ctx: ctx, svc: svc, fs: fs, th: newTheme(dark, noColor()),
 		width: 80, height: 24, now: time.Now(),
-		loading: true,
+		loading: true, asking: true,
 		// The animation's first step is on its way from Init: work begun
 		// before it comes must not start a second one beside it.
 		ticking: true,
@@ -265,39 +281,6 @@ func (m model) animate() (model, tea.Cmd) {
 	return m, m.tickCmd()
 }
 
-// loadDevices reads the devices and the packed apps on each that can be
-// read.
-func (m model) loadDevices() tea.Cmd {
-	ctx, svc, n := m.ctx, m.svc, m.read
-	return func() tea.Msg {
-		devs, err := svc.Devices(ctx, nil)
-		if err != nil {
-			return devicesMsg{read: n, err: err}
-		}
-		msg := devicesMsg{read: n, devs: devs, apps: map[string][]core.InstalledApp{}, appsErr: map[string]error{}}
-		for _, d := range devs {
-			// Only a device adb may talk to has apps to list.
-			if d.State != "device" {
-				continue
-			}
-			list, err := svc.List(ctx, d.Serial)
-			if err != nil {
-				msg.appsErr[d.Serial] = err
-				continue
-			}
-			msg.apps[d.Serial] = list
-		}
-		return msg
-	}
-}
-
-// reload reads the devices again.
-func (m model) reload() (model, tea.Cmd) {
-	m.loading = true
-	m.read++
-	return m, m.loadDevices()
-}
-
 // tell shows a box about work that ended, or keeps it until the box open now
 // is closed.
 func (m model) tell(d *dialog) model {
@@ -347,7 +330,18 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.read != m.read {
 			return m, nil
 		}
-		return m.gotDevices(msg).retarget()
+		m, apps := m.gotDevices(msg)
+		m, plan := m.retarget()
+		var more tea.Cmd
+		if !msg.over && !m.still {
+			more = msg.from.wait(msg.read)
+		}
+		return m, tea.Batch(apps, plan, more)
+	case appsMsg:
+		if msg.read != m.read {
+			return m, nil
+		}
+		return m.gotApps(msg).retarget()
 	case folderMsg:
 		return m.gotFolder(msg), nil
 	case inspectMsg:
@@ -397,66 +391,6 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, nil
-}
-
-// gotDevices takes the devices read, keeping the one selected where it
-// is still there.
-func (m model) gotDevices(msg devicesMsg) model {
-	m.loading, m.loaded, m.err = false, true, msg.err
-	if _, ok := m.device(); ok {
-		m.was = m.selected()
-	}
-	if msg.err != nil {
-		// The screens show the error in the devices' place: none of those
-		// read before stays for a key to act on unseen.
-		m.devices, m.apps, m.appsErr, m.focus = nil, map[string][]core.InstalledApp{}, map[string]error{}, 0
-		return m
-	}
-	m.devices, m.apps, m.appsErr = msg.devs, msg.apps, msg.appsErr
-	// What a device and an app say of themselves, their makers' words, is
-	// drawn in many places: made plain once, here.
-	for i := range m.devices {
-		m.devices[i].Android = clean(m.devices[i].Android)
-	}
-	for _, apps := range m.apps {
-		for i := range apps {
-			a := &apps[i]
-			a.Label, a.VersionName, a.RuntimeVersion, a.Problem = clean(a.Label), clean(a.VersionName), clean(a.RuntimeVersion), clean(a.Problem)
-		}
-	}
-	// An app that is gone leaves the one now in its place selected; a device
-	// that is gone, the first device and its first app.
-	m.dev = 0
-	m, _ = m.sel(m.was)
-	if d, _ := m.device(); d.Serial != m.was.serial {
-		m.app = 0
-	}
-	if next, ok := m.sel(m.land); ok {
-		m = next
-		m.focus = 1
-	}
-	m.land = place{}
-	m.app = min(m.app, max(0, len(m.appsOn())-1))
-	if len(m.appsOn()) == 0 {
-		m.focus = 0
-	}
-	if d, ok := m.deviceBySerial(m.ap.serial); ok && ready(d) {
-		m.ap.dev = d
-	}
-	// An open app's page with nothing waiting to be applied shows the
-	// device's own values again, and where each comes from: after Apply,
-	// a value a property still overrides shows as the property's.
-	if m.screen == scrApp && len(m.ap.pending()) == 0 {
-		for _, a := range m.apps[m.ap.serial] {
-			if a.Package == m.ap.app.Package {
-				m.ap.app, m.ap.settings = a, maps.Clone(a.Settings)
-				if m.ap.settings == nil {
-					m.ap.settings = core.Settings{}
-				}
-			}
-		}
-	}
-	return m
 }
 
 // device is the selected device.
