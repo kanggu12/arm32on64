@@ -58,6 +58,7 @@ Fixes to the first release.
 - A graphics buffer that cannot be mapped because the app has no memory addresses left stays usable: the app's other way
   to fill it works.
 - `mkfifo` and `mknod` work in an app's own folders.
+- The session log names a call the runtime does not know once, however often the app makes it.
 
 ## [0.1.0] - 2026-12-15
 

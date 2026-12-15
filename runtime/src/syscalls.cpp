@@ -1165,6 +1165,16 @@ void note_connect(const sockaddr* a, std::uint32_t len, int error) {
     if (seen.insert(where).second) log("stats: connect %s: %s", where, error ? std::strerror(error) : "ok");
 }
 
+// Whether the guest makes a call the runtime does not know for the first time: system call `nr`, with the number of what
+// it asks for where the call has many (ioctl, fcntl, prctl). The log names each once, as a program may try it again and
+// again, and the report keeps only so many lines.
+static bool first_time(std::uint32_t nr, std::uint32_t what = 0) {
+    static std::mutex lock;
+    static std::set<std::pair<std::uint32_t, std::uint32_t>> seen;
+    std::lock_guard<std::mutex> g(lock);
+    return seen.emplace(nr, what).second;
+}
+
 // Whether the host lets an app's process make the renameat2 call: Android's C library has it since Android 11.
 static bool host_allows_renameat2() {
 #ifdef __ANDROID__
@@ -1699,7 +1709,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             return res(fcntl(fd, static_cast<int>(a1), sint(a2)));
         default:
             // Unknown here: its argument might be a pointer the host must not take as is.
-            log("arm32: unhandled fcntl %u on fd %d", a1, fd);
+            if (first_time(nr, a1)) log("arm32: unhandled fcntl %u on fd %d", a1, fd);
             return err(EINVAL);
         }
     }
@@ -1768,7 +1778,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             return 0;
         }
         default:
-            log("arm32: unhandled ioctl %#x on fd %d", a1, fd);
+            if (first_time(nr, a1)) log("arm32: unhandled ioctl %#x on fd %d", a1, fd);
             return err(ENOTTY);
         }
     }
@@ -2020,7 +2030,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         case PR_GET_NO_NEW_PRIVS:
             return res(prctl(static_cast<int>(a0), a1, a2, a3, a4));
         default:
-            log("arm32: unhandled prctl %u", a0);
+            if (first_time(nr, a0)) log("arm32: unhandled prctl %u", a0);
             return err(EINVAL);
         }
     }
@@ -2635,14 +2645,9 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         t.tls = a0;
         return 0;
 
-    default: {
-        // Once for each call: a program may try one again and again.
-        static std::mutex lock;
-        static std::set<std::uint32_t> seen;
-        std::lock_guard<std::mutex> g(lock);
-        if (seen.insert(nr).second) log("arm32: unhandled system call %u (r0 %#x r1 %#x r2 %#x) at pc %#x", nr, a0, a1, a2, r[15]);
+    default:
+        if (first_time(nr)) log("arm32: unhandled system call %u (r0 %#x r1 %#x r2 %#x) at pc %#x", nr, a0, a1, a2, r[15]);
         return err(ENOSYS);
-    }
     }
 }
 

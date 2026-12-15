@@ -3,7 +3,7 @@
 // structures, the old stat call's 64-byte structure, output pointers that are NULL, which must
 // fail with EFAULT instead of bringing the process down, the auxiliary vector read as a file,
 // the process's own memory read through the kernel, the calls with 64-bit times that newer
-// kernels have, and named pipes. Prints one line per check.
+// kernels have, named pipes, and what the log says of calls it does not know. Prints one line per check.
 #define _GNU_SOURCE
 #include <elf.h>
 #include <errno.h>
@@ -18,7 +18,9 @@
 #include <signal.h>
 #include <sys/auxv.h>
 #include <sys/epoll.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -135,10 +137,39 @@ static int named_pipe(int how) {
     return fifo && through && twice;
 }
 
+// How many lines of the log speak of `what` after this program made a call the runtime does not know many times. The
+// runtime logs to the process's own standard error, which is a file meanwhile.
+static int lines_about(const char* what, int (*call)(void)) {
+    const int before = dup(2), file = open("calls.log", O_RDWR | O_CREAT | O_TRUNC | O_APPEND, 0600);
+    dup2(file, 2);
+    int refused = 1;
+    for (int i = 0; i < 100; i++) refused = refused && call() == -1;
+    dup2(before, 2);
+    close(before);
+    char text[8192];
+    lseek(file, 0, SEEK_SET);
+    const ssize_t n = read(file, text, sizeof text - 1);
+    close(file);
+    unlink("calls.log");
+    text[n > 0 ? n : 0] = 0;
+    int lines = 0;
+    for (const char* at = text; (at = strstr(at, what)); at++) lines++;
+    return refused ? lines : -1;
+}
+static int odd_ioctl(void) { return ioctl(1, 0x5a5a, NULL); }
+static int odd_fcntl(void) { return fcntl(1, 0x5a5a, 0); }
+static int odd_prctl(void) { return prctl(0x5a5a, 0, 0, 0, 0); }
+static int odd_call(void) { return (int)syscall(0x5a5a); }
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     signal_calls();
     CHECK("mkfifo, mknod and mknodat make a named pipe", named_pipe(0) & named_pipe(1) & named_pipe(2));
+    // A program may ask over and over, and the report keeps only so many lines.
+    const int told[4] = {lines_about("unhandled ioctl 0x5a5a", odd_ioctl), lines_about("unhandled fcntl 23130", odd_fcntl),
+                         lines_about("unhandled prctl 23130", odd_prctl), lines_about("unhandled system call 23130", odd_call)};
+    printf("     lines for 100 calls each: ioctl %d, fcntl %d, prctl %d, a system call %d\n", told[0], told[1], told[2], told[3]);
+    CHECK("the log names a call it does not know once", told[0] == 1 && told[1] == 1 && told[2] == 1 && told[3] == 1);
 
     // More events than any program has descriptors: a program gives the room it has, however much.
     {
