@@ -7,7 +7,7 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Fixes to the first release.
+Fixes to the first release, and an interface that says more plainly what it does and what it waits for.
 
 ### Added
 
