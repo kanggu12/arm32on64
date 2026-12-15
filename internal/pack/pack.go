@@ -204,6 +204,9 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if err := checkNativeStarts(base.Manifest, in.Info().Label, p.guestLibs(), proxy, o.Runtime.Version); err != nil {
 		return Result{}, err
 	}
+	if err := p.checkNames(guestFiles); err != nil {
+		return Result{}, err
+	}
 
 	// The base manifest's edits, before anything is written.
 	minSDK, err := p.editManifest(base.Manifest, settings, o.Version)
@@ -421,6 +424,9 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if err := checkNativeStarts(base.Manifest, in.Info().Label, p.guestLibs(), proxy, o.Runtime.Version); err != nil {
 		return core.PackPlan{}, err
 	}
+	if err := p.checkNames(o.Runtime.GuestFiles(o.HostABI)); err != nil {
+		return core.PackPlan{}, err
+	}
 	// The manifest's edits, made on the copy read into memory: the file stays as it is.
 	minSDK, err := p.editManifest(base.Manifest, settings, o.Version)
 	if err != nil {
@@ -498,6 +504,22 @@ func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 		}
 	}
 	return p, nil
+}
+
+// checkNames refuses an app with a 32-bit library under a name of the files packing adds
+// to the 64-bit folder, where its proxy goes: the two would be one file there.
+func (p *plan) checkNames(guest []runtime.GuestFile) error {
+	taken := map[string]bool{apk.RuntimeLib: true, SettingsLib: true}
+	for _, g := range guest {
+		taken[g.Name] = true
+	}
+	for _, lib := range p.guestLibs() {
+		// The libraries' own copies, and the guest system's files, all start with a prefix.
+		if taken[lib] || strings.HasPrefix(lib, guestPrefix) || strings.HasPrefix(lib, systemPrefix) {
+			return fmt.Errorf("%s cannot be packed: the app has its own %s, a name the runtime uses", filepath.Base(p.in.Path), lib)
+		}
+	}
+	return nil
 }
 
 // guestLibs lists the app's 32-bit libraries by file name, in every APK of it.
