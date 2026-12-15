@@ -123,6 +123,8 @@ Fixes to the first release, and an interface that says more plainly what it does
 - An app's atomic instructions notice a write of another thread also when that write puts the old value back. With
   `accuracy=fast`, the default, it went unseen, and an app that keeps a list without locks that way could lose entries
   of it or use one twice.
+- On an x86_64 emulator, a thread takes signals, and runs code that another thread replaced, also while it is in a loop
+  made of jumps through registers or a table alone, as an interpreter's may be; it stayed in its loop.
 
 ## [0.1.0] - 2026-12-15
 

@@ -209,6 +209,7 @@ run guest "
   \$cc -O2 -Wno-inline-asm -o \$out/atomics \$t/atomics.c
   \$cc -O2 -o \$out/restart \$t/restart.c
   \$cc -O2 -o \$out/coherence \$t/coherence.c
+  \$cc -O2 -Wno-inline-asm -o \$out/loops \$t/loops.c
   \$cc -O2 -o \$out/threads \$t/threads.c
   \$cc -O2 -o \$out/cache \$t/cache.c
   \$cc -O2 -o \$out/memory \$t/memory.c
