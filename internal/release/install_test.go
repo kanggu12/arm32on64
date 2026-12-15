@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -100,11 +101,38 @@ func from(dir string) string {
 	return "ARM32ON64_BASE_URL=" + u.String()
 }
 
+// powershell runs a command in PowerShell with these variables and no others, and returns what it printed and its exit
+// status.
+func powershell(t *testing.T, env []string, command string) (string, int) {
+	t.Helper()
+	// On Windows the installer would change the PATH of the person who runs the tests.
+	if runtime.GOOS != "linux" {
+		t.Skip("install.ps1 is run with the PowerShell for Linux here; CI installs with it on Windows")
+	}
+	pwsh, err := exec.LookPath("pwsh")
+	if err != nil {
+		t.Skip("no PowerShell (pwsh) to run install.ps1 with")
+	}
+	return start(t, exec.Command(pwsh, "-NoProfile", "-Command", command), env)
+}
+
+// start runs a command with these variables and no others.
+func start(t *testing.T, cmd *exec.Cmd, env []string) (string, int) {
+	t.Helper()
+	// Never nil, which would hand over every variable this test has.
+	cmd.Env = append([]string{}, env...)
+	out, err := cmd.CombinedOutput()
+	if _, ok := err.(*exec.ExitError); err != nil && !ok {
+		t.Fatal(err)
+	}
+	return string(out), cmd.ProcessState.ExitCode()
+}
+
 // install runs a system's installer from the mirror as the Quick start does, from a pipe, with these variables and no
 // others, and returns what it printed and its exit status.
 func install(t *testing.T, dir, system string, env ...string) (string, int) {
 	t.Helper()
-	cmd := exec.Command("sh")
+	env = append([]string{from(dir)}, env...)
 	if system == "windows" {
 		// Without the part that puts the folder on the PATH: it is in the registry, which only Windows has.
 		b, err := os.ReadFile(filepath.Join(dir, "windows-installer.ps1"))
@@ -119,27 +147,16 @@ func install(t *testing.T, dir, system string, env ...string) (string, int) {
 		if err := os.WriteFile(path, []byte(text+"\n}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		pwsh, err := exec.LookPath("pwsh")
-		if err != nil {
-			t.Skip("no PowerShell (pwsh) to run the Windows installer with")
-		}
-		// The name goes in quotes, which its folder may hold too: two of them stand for one.
-		cmd = exec.Command(pwsh, "-NoProfile", "-Command", "Get-Content -Raw '"+strings.ReplaceAll(path, "'", "''")+"' | Invoke-Expression")
-	} else {
-		f, err := os.Open(filepath.Join(dir, system+"-installer.sh"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		cmd.Stdin = f
+		return powershell(t, append(env, "INSTALLER="+path), "Get-Content -Raw $env:INSTALLER | Invoke-Expression")
 	}
-	// Never nil, which would hand over every variable this test has.
-	cmd.Env = append([]string{from(dir)}, env...)
-	out, err := cmd.CombinedOutput()
-	if _, ok := err.(*exec.ExitError); err != nil && !ok {
+	f, err := os.Open(filepath.Join(dir, system+"-installer.sh"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	return string(out), cmd.ProcessState.ExitCode()
+	defer f.Close()
+	cmd := exec.Command("sh")
+	cmd.Stdin = f
+	return start(t, cmd, env)
 }
 
 // unix skips a test of the Linux and macOS installers on Windows, which has its own.
@@ -207,9 +224,6 @@ func TestInstallerWithFewVariables(t *testing.T) {
 
 // TestWindowsInstallerWithFewVariables does the same for the Windows installer, as far as PowerShell on Linux runs it.
 func TestWindowsInstallerWithFewVariables(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("PowerShell on Linux runs it here; CI installs with it on Windows")
-	}
 	dir := mirror(t, runs)
 	t.Run("with a folder named", func(t *testing.T) {
 		bin := filepath.Join(t.TempDir(), "tools")
@@ -237,4 +251,63 @@ func TestWindowsInstallerWithFewVariables(t *testing.T) {
 			t.Errorf("exit %d: %s", code, out)
 		}
 	})
+}
+
+// TestInstallerCutOffInstallsNothing runs the installer with its end missing, as when the connection drops while curl
+// hands it to sh: no part of it runs, and the command fails, so that a script that installs with it notices.
+func TestInstallerCutOffInstallsNothing(t *testing.T) {
+	unix(t)
+	dir := mirror(t, runs)
+	for _, system := range []string{"linux", "macos"} {
+		path := filepath.Join(dir, system+"-installer.sh")
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
+		// All that does something is between these two lines; the ones above only set names.
+		start, end := slices.Index(lines, "main() {\n"), len(lines)-1
+		for end > start && lines[end] != "}\n" {
+			end--
+		}
+		if start < 0 || end == start || lines[len(lines)-1] != `main "$@"` {
+			t.Fatalf("install.sh is no longer a function that its last line calls: %d, %d", start, end)
+		}
+		home := t.TempDir()
+		for n := start + 1; n <= end; n++ {
+			if err := os.WriteFile(path, []byte(strings.Join(lines[:n], "")), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			out, code := install(t, dir, system, "HOME="+home)
+			// Nothing at all in the folder: no program, and no folder for one.
+			left, _ := os.ReadDir(home)
+			if code == 0 || strings.Contains(out, "downloading") || len(left) != 0 {
+				t.Fatalf("cut off after line %d (%q): exit %d, %v: %s", n, strings.TrimSpace(lines[n-1]), code, left, out)
+			}
+		}
+	}
+}
+
+// TestWindowsInstallerCutOffInstallsNothing does the same with the Windows installer, in one PowerShell for all the
+// places to cut it off at.
+func TestWindowsInstallerCutOffInstallsNothing(t *testing.T) {
+	dir := mirror(t, runs)
+	bin := filepath.Join(t.TempDir(), "tools")
+	out, code := powershell(t, []string{from(dir), "HOME=" + t.TempDir(), "ARM32ON64_BIN_DIR=" + bin, "INSTALLER=" + filepath.Join(dir, "windows-installer.ps1")}, `
+$lines = Get-Content $env:INSTALLER
+$first = [Array]::IndexOf($lines, '& {')
+if ($first -lt 0 -or $lines[-1] -ne '}') { 'install.ps1 is no longer one block'; exit 1 }
+$refused = 0
+foreach ($n in $first..($lines.Count - 2)) {
+  try { $lines[0..$n] -join "`+"`n"+`" | Invoke-Expression } catch [System.Management.Automation.ParseException] { $refused++ }
+}
+"$refused of $($lines.Count - 1 - $first)"`)
+	// Each of them was refused as a script that has no end, before a line of it ran.
+	var refused, places int
+	if _, err := fmt.Sscanf(out, "%d of %d", &refused, &places); err != nil || code != 0 || refused != places || places < 50 {
+		t.Errorf("exit %d: %s", code, out)
+	}
+	if _, err := os.Stat(bin); !os.IsNotExist(err) {
+		t.Errorf("a script cut off made %s: %v", bin, err)
+	}
 }

@@ -14,6 +14,8 @@ Fixes to the first release.
 - The Linux and macOS installers no longer end with an error after installing where `SHELL` is not set, as in a
   container or a CI step, and take `ARM32ON64_BIN_DIR` without a `HOME`. The Windows one asks Windows for its folder
   where `LOCALAPPDATA` is not set. Each says what to set when there is no folder to install in.
+- A Linux or macOS installer that is cut off while it is downloaded installs nothing and fails, where it could stop
+  halfway and report success.
 
 ## [0.1.0] - 2026-12-15
 
