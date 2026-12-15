@@ -232,6 +232,7 @@ fi
 out=$("$bin" install "$apps/jni-test.apk" --set hud=on 2>&1)
 last=$out
 check "install again updates" has "$out" "updated (its data kept) JNI Test 1.0 on $serial"
+check "the same expansion file is not copied again" has "$out" "$obb is on the device already"
 run_app $jni
 runs=$(printf '%s\n' "$log" | sed -n 's/.*runs: \([0-9]*\).*/\1/p' | tail -n 1)
 check "the update keeps the app's data (runs: ${runs:-none})" [ "${runs:-0}" -ge 3 ]

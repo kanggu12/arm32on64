@@ -204,6 +204,9 @@ the file unchanged, for an app that needs no packing.`,
 			for _, o := range res.OBBs {
 				fmt.Fprintf(w, "  copied %s\n", o)
 			}
+			for _, o := range res.OBBsKept {
+				fmt.Fprintf(w, "  %s is on the device already\n", o)
+			}
 			// Only when -o asked for it; otherwise the packed file went with the work folder.
 			if res.Pack.Output != "" {
 				fmt.Fprintf(w, "  kept the packed app at %s%s\n", res.Pack.Output, replacedWords(res.Pack))

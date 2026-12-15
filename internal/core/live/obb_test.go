@@ -103,9 +103,9 @@ func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 	}
 	defer in.Close()
 	var steps []core.Step
-	done, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, work, func(st core.Step) { steps = append(steps, st) })
-	if err != nil || len(done) != 1 {
-		t.Fatalf("copied %v: %v", done, err)
+	done, kept, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, work, func(st core.Step) { steps = append(steps, st) })
+	if err != nil || len(done) != 1 || len(kept) != 0 {
+		t.Fatalf("copied %v, kept %v: %v", done, kept, err)
 	}
 	if !bytes.Equal(fake.Stdin(), obb) {
 		t.Fatalf("the app was fed %d bytes, not the file's %d", len(fake.Stdin()), len(obb))
@@ -135,7 +135,7 @@ func obbInput(files ...string) *apk.Input {
 }
 
 // pushAll copies the app's expansion files with a client of the fake adb.
-func pushAll(t *testing.T, in *apk.Input) ([]string, error) {
+func pushAll(t *testing.T, in *apk.Input) (copied, kept []string, err error) {
 	t.Helper()
 	s := New(Options{})
 	c, err := s.client(context.Background())
@@ -143,6 +143,30 @@ func pushAll(t *testing.T, in *apk.Input) ([]string, error) {
 		t.Fatal(err)
 	}
 	return s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, t.TempDir(), nil)
+}
+
+// has is the app's answer about a file that was copied there.
+func has(data string) string {
+	return fmt.Sprintf("Result: Bundle[{parts=true, sha256=%x, size=%d}]\n", sha256.Sum256([]byte(data)), len(data))
+}
+
+// TestOBBsTheDeviceHas copies only what the device lacks: a file with the same size and the hash the app kept is the
+// same one, one of the same size with another hash is not.
+func TestOBBsTheDeviceHas(t *testing.T) {
+	fake := adbtest.New(t,
+		adbtest.Rule{Match: `--method obb --arg 'same\.obb'`, Out: has("level data")},
+		adbtest.Rule{Match: `--method obb --arg 'changed\.obb'`, Out: has("level DATA")},
+		adbtest.Rule{Match: `--method obb --arg 'longer\.obb'`, Out: has("level")},
+		adbtest.Rule{Match: `exec-in content write`},
+		adbtest.Rule{Match: `--method obb-done`, Out: "Result: Bundle[mParcelledData=null]\n"},
+	)
+	copied, kept, err := pushAll(t, obbInput("same.obb", "level data", "changed.obb", "level data", "longer.obb", "level data"))
+	if err != nil || strings.Join(copied, " ") != "changed.obb longer.obb" || strings.Join(kept, " ") != "same.obb" {
+		t.Errorf("copied %v, kept %v: %v", copied, kept, err)
+	}
+	if calls := strings.Join(fake.Calls(), "\n"); strings.Contains(calls, "obb/same.obb") {
+		t.Errorf("the same file was copied again:\n%s", calls)
+	}
 }
 
 // TestOBBNameOfOtherLetters sends a name of other letters in plain ASCII, whatever the device's shell makes of them.
@@ -153,7 +177,7 @@ func TestOBBNameOfOtherLetters(t *testing.T) {
 		adbtest.Rule{Match: `exec-in content write .*/obb/` + name + `\.part'`},
 		adbtest.Rule{Match: `--method obb-done --arg '` + name + `'`, Out: "Result: Bundle[mParcelledData=null]\n"},
 	)
-	if copied, err := pushAll(t, obbInput("데이터 2.obb", "data")); err != nil || len(copied) != 1 {
+	if copied, _, err := pushAll(t, obbInput("데이터 2.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v", copied, err)
 	}
 }
@@ -169,13 +193,13 @@ func TestOBBToAnAppPacked0_1(t *testing.T) {
 		adbtest.Rule{Match: `shell mkdir`},
 		adbtest.Rule{Match: ` push `, Err: "adb: error: remote couldn't create file: Permission denied\n", Code: 1},
 	)
-	if copied, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data")); err != nil || len(copied) != 1 {
+	if copied, _, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v", copied, err)
 	}
 	if calls := strings.Join(fake.Calls(), "\n"); strings.Contains(calls, ".part") || !strings.Contains(calls, "/obb/main.7.org.example.sample.obb'") {
 		t.Errorf("not as 0.1 does it:\n%s", calls)
 	}
-	_, err := pushAll(t, obbInput("data.obb", "data"))
+	_, _, err := pushAll(t, obbInput("data.obb", "data"))
 	const want = "it was packed by an arm32on64 that only copies files named main.<version>.org.example.sample.obb; pack the original app again"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("got  %v\nwant %s", err, want)
@@ -191,7 +215,7 @@ func TestOBBThroughTheShell(t *testing.T) {
 		adbtest.Rule{Match: ` push \S+ /sdcard/Android/obb/org\.example\.sample/data\.obb\.part$`},
 		adbtest.Rule{Match: `shell mv -f '/sdcard/Android/obb/org\.example\.sample/data\.obb\.part' '/sdcard/Android/obb/org\.example\.sample/data\.obb'$`},
 	)
-	if copied, err := pushAll(t, obbInput("data.obb", "data")); err != nil || len(copied) != 1 {
+	if copied, _, err := pushAll(t, obbInput("data.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v\n%s", copied, err, strings.Join(fake.Calls(), "\n"))
 	}
 }
@@ -239,7 +263,7 @@ func TestOBBKeptFromTheShell(t *testing.T) {
 		adbtest.Rule{Match: ` push `, Err: "adb: error: failed to copy 'main.7.org.example.sample.obb' to " +
 			"'/sdcard/Android/obb/org.example.sample/main.7.org.example.sample.obb': remote couldn't create file: Permission denied\n", Code: 1},
 	)
-	_, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data"))
+	_, _, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data"))
 	// No provider is not a slow one: asked once, not again and again for five seconds. Counted, as a slow computer takes
 	// its time for one question too.
 	asked := 0

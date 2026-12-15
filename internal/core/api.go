@@ -150,6 +150,8 @@ type InstallResult struct {
 	Serial  string     `json:"serial"`         // the device it went to
 	Updated bool       `json:"updated"`        // true when an earlier install was updated and its data kept
 	OBBs    []string   `json:"obbs,omitempty"` // expansion files copied to the device
+	// OBBsKept are the expansion files that were not copied, as the device has the same ones from an earlier install.
+	OBBsKept []string `json:"obbs_kept,omitempty"`
 	// Storage is true when the app was given the shared storage with the install, as an app
 	// made before Android 6 expects to have it when it starts.
 	Storage bool `json:"storage"`

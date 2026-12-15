@@ -9,6 +9,11 @@ notes then say. Each release's section here is its release notes.
 
 Fixes to the first release.
 
+### Changed
+
+- `install` leaves out an expansion file that the phone has from an earlier install and that is the same, and says so
+  (`obbs_kept` in JSON): an update of an app with a large one takes seconds.
+
 ### Fixed
 
 - The Linux and macOS installers no longer end with an error after installing where `SHELL` is not set, as in a

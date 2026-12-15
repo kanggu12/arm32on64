@@ -49,7 +49,8 @@ that comes as several APKs goes in as one bundle, and a zip of them named `.apks
 included. An app installed before from the same key is updated and keeps its data. Nothing stays on the computer unless
 `-o` names a file: the app is packed in the temporary folder, and expansion files go from the bundle straight to the
 device. Each takes the place of the one that is there when all of it has arrived, so an `install` that is stopped
-leaves the app with the files it had.
+leaves the app with the files it had. One that the phone has from an earlier install, with the same contents, is not
+copied again.
 
 | Flag | What it does |
 |:---|:---|
@@ -160,8 +161,8 @@ $ arm32on64 inspect game.xapk --json
 
 `pack --json` gives the output file, the list of changes, what the packed file is, and whether a signing key was made
 for it; `pack --dry-run --json` gives the changes and the SDK levels; `install --json` adds the device, whether the app
-was updated, whether it was given the shared storage and which expansion files were copied, and its `output` is empty
-unless `-o` kept a file. `set --json` gives `package`, `serial` and the `settings` given; `start --json` gives `package`
+was updated, whether it was given the shared storage, which expansion files were copied (`obbs`) and which the device
+had already (`obbs_kept`), and its `output` is empty unless `-o` kept a file. `set --json` gives `package`, `serial` and the `settings` given; `start --json` gives `package`
 and `serial`; `report --json` and `key export --json` give the `path` written; `key import --json` gives the
 `fingerprint` and the file the replaced key is kept in (`replaced`, empty when there was none).
 

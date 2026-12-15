@@ -64,8 +64,9 @@ so expansion files and reports go through the packed app's own content provider 
 expansion files by `adb push` where an app has none. An expansion file inside a bundle is streamed out of it, so that
 gigabytes are not copied on the computer first. It is written beside the file the app has, under a name ending in
 `.part`, and a call (`content call`) with its size and SHA-256 has the provider put it in that file's place; the provider
-refuses while bytes are missing, and keeps the hash. An app packed by 0.1 has no such call, and takes the file under its
-final name. Settings go through the provider too, into the app's private data.
+refuses while bytes are missing, and keeps the hash. Before a copy the provider is asked for the size and hash of the
+file it has, and one with the same contents is not copied again. An app packed by 0.1 has no such calls, and takes the
+file under its final name. Settings go through the provider too, into the app's private data.
 
 adb starts its server when the connection to it is refused. WSL with mirrored networking refuses nothing and lets adb
 wait for two minutes, so on Linux `EnsureServer` starts the server itself when the port stays silent for a second.

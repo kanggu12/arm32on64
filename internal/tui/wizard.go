@@ -1545,6 +1545,9 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 		if n := len(wz.res.OBBs); n > 0 {
 			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))
 		}
+		if n := len(wz.res.OBBsKept); n > 0 {
+			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" on the device already", w)))
+		}
 		if len(files) > 0 {
 			rest = append(rest, append([]string{"", bold(t.ink).Render("Files")}, files...))
 		}
@@ -1620,7 +1623,8 @@ func (m model) lastStep() core.Step {
 // onDevice reports whether the app itself is on the device already: it goes
 // there before its expansion files, and the result names the device then.
 func (m model) onDevice() bool {
-	return m.lastStep().Name == "Copying expansion files" || m.wiz.res.Serial != ""
+	step := m.lastStep().Name
+	return step == "Comparing expansion files" || step == "Copying expansion files" || m.wiz.res.Serial != ""
 }
 
 // stopWords say what stopping the work now leaves behind.

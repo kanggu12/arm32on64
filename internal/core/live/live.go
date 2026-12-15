@@ -299,9 +299,8 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		}
 	}
 	// After the install: the provider that takes them is part of the new app.
-	obbs, err := s.pushOBBs(ctx, c, serial, pkg, in, work, progress)
 	// The ones copied before a failure are still reported.
-	out.OBBs = obbs
+	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, pkg, in, work, progress)
 	return out, err
 }
 
@@ -357,7 +356,7 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 	if !updated {
 		out.Storage = grantStorage(ctx, c, serial, in.Base().Info)
 	}
-	out.OBBs, err = s.pushOBBs(ctx, c, serial, info.Package, in, work, progress)
+	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, info.Package, in, work, progress)
 	return out, err
 }
 

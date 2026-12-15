@@ -3,12 +3,15 @@ package live
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +19,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/stopio"
 )
 
 // An app's expansion files go to /sdcard/Android/obb/<package>/. Android 11 and later keep that folder from the shell, so
@@ -27,9 +31,17 @@ const obbPart = ".part"
 
 // obbThere is what an installed app says of an expansion file before it is copied.
 type obbThere struct {
-	parts bool  // the app takes a copy beside its file; one packed by 0.1 writes over that file
-	err   error // why the app takes no copy, nil when it does
+	parts  bool   // the app takes a copy beside its file; one packed by 0.1 writes over that file
+	size   int64  // the size and
+	sha256 string // the hash of the file it has, "" when it does not know the hash
+	err    error  // why the app takes no copy, nil when it does
 }
+
+// The two facts in what the content tool prints for a call: "Result: Bundle[{size=3, sha256=..., parts=true}]".
+var (
+	bundleSize = regexp.MustCompile(`\bsize=([0-9]+)`)
+	bundleHash = regexp.MustCompile(`\bsha256=([0-9a-f]{64})\b`)
+)
 
 // obbCall calls the app's provider about an expansion file. The name goes as in a URI, which is plain ASCII, whatever
 // the device's shell and this computer's make of other letters.
@@ -59,40 +71,92 @@ func askOBB(ctx context.Context, c *adb.Client, serial, pkg, name string) (obbTh
 		}
 		return obbThere{}, nil
 	}
-	return obbThere{parts: true}, nil
+	there := obbThere{parts: true}
+	// Both or nothing: a size alone says nothing about what is in the file.
+	size, hash := bundleSize.FindStringSubmatch(out), bundleHash.FindStringSubmatch(out)
+	if size != nil && hash != nil {
+		there.size, _ = strconv.ParseInt(size[1], 10, 64)
+		there.sha256 = hash[1]
+	}
+	return there, nil
 }
 
-// pushOBBs copies the app's expansion files to its folder and returns the names of the
-// ones copied.
-func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg string, in *apk.Input, work string, progress func(core.Step)) ([]string, error) {
+// pushOBBs copies the app's expansion files to its folder and returns the names of the ones copied, and of the ones the
+// app had already, as they were copied there before.
+func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg string, in *apk.Input, work string, progress func(core.Step)) (copied, kept []string, err error) {
 	// The original input: expansion files are not part of the packed APKs.
 	if len(in.OBBs) == 0 {
-		return nil, nil
+		return nil, nil, nil
+	}
+	// Asked of all of them first: what is there decides how much there is to do.
+	there := make([]obbThere, len(in.OBBs))
+	// The files that may be the same: the app has one of that name and size, and knows its hash.
+	var same int64
+	for i, o := range in.OBBs {
+		if there[i], err = askOBB(ctx, c, serial, pkg, o.Name); err != nil {
+			return nil, nil, err
+		}
+		if there[i].sha256 != "" && there[i].size == o.Size {
+			same += o.Size
+		}
+	}
+	// Read here and compared by hash: much faster than a copy, which an update would make every time.
+	var left []int
+	var done int64
+	for i, o := range in.OBBs {
+		if there[i].sha256 == "" || there[i].size != o.Size {
+			left = append(left, i)
+			continue
+		}
+		before := done
+		hash, err := hashOBB(ctx, o, func(n int64) { stepBytes(progress, "Comparing expansion files", before+n, same) })
+		if err != nil {
+			return nil, kept, apk.Damaged(in.Path, err)
+		}
+		done += o.Size
+		if hash != there[i].sha256 {
+			left = append(left, i)
+			continue
+		}
+		kept = append(kept, o.Name)
+	}
+	if len(left) == 0 {
+		return nil, kept, nil
 	}
 	// Progress in bytes, not files: expansion files can be gigabytes each, and one of them
 	// is often most of the wait.
 	const name = "Copying expansion files"
 	var total, sent int64
-	for _, o := range in.OBBs {
-		total += o.Size
+	for _, i := range left {
+		total += in.OBBs[i].Size
 	}
-	var done []string
 	stepBytes(progress, name, 0, total)
-	for _, o := range in.OBBs {
-		there, err := askOBB(ctx, c, serial, pkg, o.Name)
-		if err != nil {
-			return done, err
-		}
+	for _, i := range left {
+		o := in.OBBs[i]
 		// Each file's bytes as they go, on top of the files before it.
 		before := sent
-		if err := pushOBB(ctx, c, serial, pkg, work, o, there, func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
-			return done, apk.Damaged(in.Path, err)
+		if err := pushOBB(ctx, c, serial, pkg, work, o, there[i], func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
+			return copied, kept, apk.Damaged(in.Path, err)
 		}
 		sent += o.Size
 		stepBytes(progress, name, sent, total)
-		done = append(done, o.Name)
+		copied = append(copied, o.Name)
 	}
-	return done, nil
+	return copied, kept, nil
+}
+
+// hashOBB is the SHA-256 of an expansion file, as hex. read is told how many of its bytes are done.
+func hashOBB(ctx context.Context, o apk.OBB, read func(int64)) (string, error) {
+	rc, err := o.Open()
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, stopio.Reader(ctx, &counter{r: rc, report: read})); err != nil {
+		return "", fmt.Errorf("reading %s: %w", o.Name, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // counter passes reads through and reports how many bytes have gone, about every MiB:
@@ -195,7 +259,7 @@ func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB,
 		return in, err
 	}
 	defer rc.Close()
-	// The hash is taken on the way, for the app to keep with the file.
+	// The hash is taken on the way: the app keeps it, and the next install compares.
 	h := sha256.New()
 	in.r = io.TeeReader(rc, h)
 	uri := "content://" + pkg + bootstrap.AuthoritySuffix + "/obb"
