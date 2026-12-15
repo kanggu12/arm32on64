@@ -223,7 +223,6 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 			return Result{}, err
 		}
 		o.step("Adding the runtime", int64(i), int64(len(in.APKs)))
-		unsigned := filepath.Join(work, fmt.Sprintf("%02d-unsigned.apk", i))
 		add := adds{}
 		if i == 0 {
 			manifest, err := base.Manifest.Bytes()
@@ -237,25 +236,22 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		if i == p.runtime {
 			add.runtime = true
 		}
-		n, err := p.writeAPK(ctx, a, unsigned, add, apkFiles{
-			runtime: runtimeLib, proxy: proxy, guest: guestFiles, bundle: o.Runtime, settings: settingsFile,
-		})
-		if err != nil {
-			return Result{}, err
-		}
-		libCount += n
-		o.step("Signing", int64(i), int64(len(in.APKs)))
-		out := filepath.Join(work, apkName(in, a))
 		// The v1 digest goes by the APK's own minimum SDK: a split names none, and
 		// verifiers then check it from the oldest Android.
 		signMin := a.Info.MinSDK
 		if i == 0 {
 			signMin = minSDK
 		}
-		if err := sign.File(ctx, unsigned, out, o.Key, signMin); err != nil {
-			return Result{}, fmt.Errorf("signing %s: %w", a.Name, err)
+		// Written signed, in one pass: no unsigned copy needs the room of another APK.
+		out := filepath.Join(work, apkName(in, a))
+		n, err := p.writeAPK(ctx, a, out, add, apkFiles{
+			runtime: runtimeLib, proxy: proxy, guest: guestFiles, bundle: o.Runtime, settings: settingsFile,
+		}, o.Key, signMin)
+		if err != nil {
+			return Result{}, err
 		}
-		os.Remove(unsigned)
+		libCount += n
+		o.step("Signing", int64(i), int64(len(in.APKs)))
 		signed = append(signed, out)
 	}
 	o.step("Signing", int64(len(in.APKs)), int64(len(in.APKs)))
@@ -603,15 +599,17 @@ type apkFiles struct {
 	settings       []byte
 }
 
-// writeAPK writes one APK with its additions, unsigned, and returns how many 32-bit
-// libraries it carries.
-func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, files apkFiles) (int, error) {
+// writeAPK writes one APK with its additions, signed with k, and returns how many 32-bit
+// libraries it carries. minSDK decides the v1 digest.
+func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, files apkFiles, k *sign.Key, minSDK int) (int, error) {
 	f, err := os.Create(out)
 	if err != nil {
 		return 0, err
 	}
 	defer f.Close()
-	w := zipx.NewWriter(stopio.Writer(ctx, f), flate.DefaultCompression)
+	// The signature is made on the way: each entry's digest as it goes in, the signing block
+	// from the file as written.
+	w := sign.NewWriter(ctx, f, k, minSDK)
 	hostDir := "lib/" + p.host + "/"
 	guestDir := "lib/" + p.guestABI + "/"
 	var guests []*zip.File
@@ -707,7 +705,7 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 		}
 	}
 	if err := w.Close(); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("signing %s: %w", a.Name, err)
 	}
 	return libs, f.Close()
 }
@@ -806,6 +804,10 @@ func writeOutput(ctx context.Context, in *apk.Input, signed []string, output str
 	for _, s := range signed {
 		if err := w.AddFile(filepath.Base(s), s); err != nil {
 			return err
+		}
+		// In the archive now: nobody else wants the file, and its room is free at once.
+		if !keep {
+			os.Remove(s)
 		}
 	}
 	// The expansion files, under the folder Android keeps them in, copied as they were.

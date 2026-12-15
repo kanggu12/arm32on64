@@ -370,6 +370,22 @@ func (w *Writer) Close() error {
 	return w.put(end[:])
 }
 
+// Finish ends the archive as Close does, but returns the central directory and its end
+// record instead of writing them, with the offset the directory starts at: a signer puts
+// its block between the entries and the directory. The archive is whole once the two are
+// written after whatever goes there, with the directory's offset in the end record moved
+// by that much. Without Zip64, the end record is the last 22 bytes.
+func (w *Writer) Finish() (dir []byte, start uint64, err error) {
+	start = w.off
+	// The directory goes to memory; the offsets in it still count from the archive's start.
+	var b bytes.Buffer
+	out := w.w
+	w.w = &b
+	err = w.Close()
+	w.w = out
+	return b.Bytes(), start, err
+}
+
 // zip64End writes the zip64 end record, with the directory's entries, size and start in
 // full, and the locator that says where that record is.
 func (w *Writer) zip64End(count, size, start uint64) error {

@@ -9,9 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/binary"
-	"errors"
 	"io"
-	"os"
 
 	"github.com/kanggu12/arm32on64/internal/stopio"
 )
@@ -39,67 +37,23 @@ const chunkSize = 1 << 20
 // blockMagic ends the APK Signing Block.
 var blockMagic = []byte("APK Sig Block 42")
 
-// zipLayout is where the parts of a zip file are.
-type zipLayout struct {
-	cdOffset int64 // the central directory's start
-	cdSize   int64 // its size
-	eocd     int64 // the end of central directory record's start
-	size     int64 // the file's size
-}
-
-// findLayout reads the end of central directory record of a zip with no comment or a
-// short one.
-func findLayout(f *os.File) (zipLayout, error) {
-	st, err := f.Stat()
-	if err != nil {
-		return zipLayout{}, err
-	}
-	size := st.Size()
-	// The record is 22 bytes plus a comment of at most 65535 bytes.
-	tail := int64(22 + 65535)
-	if tail > size {
-		tail = size
-	}
-	buf := make([]byte, tail)
-	if _, err := f.ReadAt(buf, size-tail); err != nil && err != io.EOF {
-		return zipLayout{}, err
-	}
-	for i := len(buf) - 22; i >= 0; i-- {
-		if binary.LittleEndian.Uint32(buf[i:]) != 0x06054b50 {
-			continue
-		}
-		// The comment's length must reach exactly to the end of the file.
-		if int(binary.LittleEndian.Uint16(buf[i+20:]))+i+22 != len(buf) {
-			continue
-		}
-		l := zipLayout{
-			cdSize:   int64(binary.LittleEndian.Uint32(buf[i+12:])),
-			cdOffset: int64(binary.LittleEndian.Uint32(buf[i+16:])),
-			eocd:     size - tail + int64(i),
-			size:     size,
-		}
-		if l.cdOffset+l.cdSize != l.eocd {
-			return zipLayout{}, errors.New("the zip has data between its central directory and its end record")
-		}
-		return l, nil
-	}
-	return zipLayout{}, errors.New("not a zip file: no end of central directory record")
-}
-
 // chunkedDigest is the SHA-256 chunked digest of the entries, the central directory and
-// the end record, as v2 and v3 sign it.
-func chunkedDigest(ctx context.Context, f *os.File, l zipLayout) ([]byte, error) {
+// the end record, as v2 and v3 sign it: the sections in that order. The end record is as
+// it is before the signing block goes in: its central directory offset is where the block
+// will begin, which is what a verifier puts back before it checks.
+func chunkedDigest(ctx context.Context, sections ...*io.SectionReader) ([]byte, error) {
 	var chunks [][]byte
 	buf := make([]byte, chunkSize)
 	// Each section in chunks of 1 MiB; a chunk never spans two sections.
-	section := func(r io.Reader, n int64) error {
+	for _, r := range sections {
+		n := r.Size()
 		for n > 0 {
 			size := int64(chunkSize)
 			if n < size {
 				size = n
 			}
 			if _, err := io.ReadFull(stopio.Reader(ctx, r), buf[:size]); err != nil {
-				return err
+				return nil, err
 			}
 			h := sha256.New()
 			var head [5]byte
@@ -110,18 +64,6 @@ func chunkedDigest(ctx context.Context, f *os.File, l zipLayout) ([]byte, error)
 			chunks = append(chunks, h.Sum(nil))
 			n -= size
 		}
-		return nil
-	}
-	if err := section(io.NewSectionReader(f, 0, l.cdOffset), l.cdOffset); err != nil {
-		return nil, err
-	}
-	if err := section(io.NewSectionReader(f, l.cdOffset, l.cdSize), l.cdSize); err != nil {
-		return nil, err
-	}
-	// The end record as it is now: its central directory offset is where the signing
-	// block will begin, which is what a verifier puts back before it checks.
-	if err := section(io.NewSectionReader(f, l.eocd, l.size-l.eocd), l.size-l.eocd); err != nil {
-		return nil, err
 	}
 	top := sha256.New()
 	var head [5]byte
