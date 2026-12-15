@@ -476,8 +476,8 @@ func (c *Client) Grant(ctx context.Context, serial, pkg, permission string) bool
 
 // installFailures are the install errors a person can act on, and what to do.
 var installFailures = []struct{ code, say string }{
-	{"INSTALL_FAILED_UPDATE_INCOMPATIBLE", "the app is installed already, signed with another key: uninstall it first " +
-		"(its data goes with it), or import the key it was packed with (arm32on64 key import)"},
+	// Whether a key import helps depends on what is installed, which the caller finds out.
+	{OtherKey, "the app is installed already, signed with another key: uninstall it first (its data goes with it)"},
 	{"INSTALL_FAILED_VERSION_DOWNGRADE", "a newer version of the app is installed: uninstall it first"},
 	// Android says this one by number: -26 is INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE.
 	{"doesn't support runtime permissions", "the installed app targets a newer Android than this one " +
@@ -489,6 +489,17 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_INVALID_APK", "the device found the APK broken"},
 	{"INSTALL_PARSE_FAILED_NO_CERTIFICATES", "the app file is not signed, or its signature is broken, and Android installs no such app: get the app again from where it came from"},
 }
+
+// OtherKey is Android's code for an update signed with another key than the installed app.
+const OtherKey = "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+
+// InstallError is an install the device refused for a reason a person can act on.
+type InstallError struct {
+	Code string // Android's code, or the words it gave instead of one
+	Say  string // what it means, and what to do
+}
+
+func (e *InstallError) Error() string { return fmt.Sprintf("install failed: %s (%s)", e.Say, e.Code) }
 
 // lostWords are how adb words a device or a server that went away while it worked.
 var lostWords = regexp.MustCompile(`error: closed|device offline|device '[^']*' not found|no devices/emulators found|protocol fault|` +
@@ -519,7 +530,8 @@ func explainInstall(err error) error {
 	}
 	for _, f := range installFailures {
 		if strings.Contains(ae.Msg, f.code) {
-			return fmt.Errorf("install failed: %s (%s)", f.say, f.code)
+			// Typed, so that the caller can say more of what it knows about the installed app.
+			return &InstallError{Code: f.code, Say: f.say}
 		}
 	}
 	if Lost(err) {

@@ -279,7 +279,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	step(progress, "Installing", 0, 0)
 	// One install-multiple for a bundle: Android takes its parts together or not at all.
 	if err := c.Install(ctx, serial, res.APKs); err != nil {
-		return failed, err
+		return failed, otherKey(ctx, c, serial, pkg, err)
 	}
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: updated}
@@ -295,6 +295,28 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	// The ones copied before a failure are still reported.
 	out.OBBs = obbs
 	return out, err
+}
+
+// otherKey says what is in the way when Android refuses a packed app for its key: the
+// original app, which no key of this computer updates, or one packed with another key,
+// which the key it was packed with does. Other errors pass as they are.
+func otherKey(ctx context.Context, c *adb.Client, serial, pkg string, err error) error {
+	var ie *adb.InstallError
+	if !errors.As(err, &ie) || ie.Code != adb.OtherKey {
+		return err
+	}
+	// A packed app has the bootstrap's provider; what has none came from somewhere else.
+	pkgs, lerr := packedPackages(ctx, c, serial)
+	if lerr != nil {
+		// Not known: the refusal as the device gave it.
+		return err
+	}
+	if contains(pkgs, pkg) {
+		return &adb.InstallError{Code: ie.Code, Say: "the app is installed already, packed with another key: import the key it was packed with " +
+			"(arm32on64 key import), or uninstall it first (its data goes with it)"}
+	}
+	return &adb.InstallError{Code: ie.Code, Say: "the original app is installed, and Android updates an app only with one signed by the same key: " +
+		"uninstall it first (its data goes with it)"}
 }
 
 // installAsIs installs an app file unchanged, with its expansion files: for an app that

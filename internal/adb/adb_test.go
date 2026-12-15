@@ -70,7 +70,7 @@ func TestInstall(t *testing.T) {
 func TestInstallFailures(t *testing.T) {
 	for out, want := range map[string]string{
 		"adb: failed to install app.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.example.app " +
-			"signatures do not match previously installed version; ignoring!]": "arm32on64 key import",
+			"signatures do not match previously installed version; ignoring!]": "signed with another key: uninstall it first",
 		"adb: failed to install app.apk: Failure [-26: Package org.example.app new target SDK 22 doesn't support " +
 			"runtime permissions but the old target SDK 24 does.]": "uninstall it first",
 		"adb: failed to install app.apk: Failure [INSTALL_PARSE_FAILED_NO_CERTIFICATES: Failed to collect certificates from " +
@@ -96,7 +96,7 @@ func TestInstallSession(t *testing.T) {
 	const dir = "/data/local/tmp/arm32on64-install"
 	for _, c := range []struct{ name, commit, want string }{
 		{"installed", "Success\n", ""},
-		{"refused", "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.example.app signatures do not match]\n", "arm32on64 key import"},
+		{"refused", "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package org.example.app signatures do not match]\n", "signed with another key"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cl, f := client(t,
