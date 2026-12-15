@@ -116,7 +116,7 @@ that runs 32-bit code itself. A device the app cannot go to is listed with the r
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screen-home-dark.png">
-    <img alt="The interface's first page in a terminal. Left, the devices, with one that needs arm32on64 for 32-bit apps, and the packed apps on it: GLES Test, whose HUD setting was changed, and JNI Test with its defaults. Right, the selected app's package, version, engine and device, and its settings, the changed one first, with where it was set. Below, the keys." src="assets/screen-home-light.png">
+    <img alt="The interface's first page in a terminal. Left, the devices, with one that needs arm32on64 for 32-bit apps, and the packed apps on it: GLES Test, whose HUD setting was changed, and JNI Test with its defaults. Right, the selected app's settings, the changed one first with where it was set, then its package, version, engine and device. Below, the keys." src="assets/screen-home-light.png">
   </picture>
 </p>
 
