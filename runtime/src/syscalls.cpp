@@ -1795,12 +1795,15 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return 0;
     }
     case 45: {  // brk
-        if (a0 <= m.brk_end) return m.brk_end;
+        // Below where the heap starts (brk(0) asks where the break is): the break stays, as on Linux.
+        if (a0 < m.brk_start) return m.brk_end;
         gaddr old_top = static_cast<gaddr>(page_up(m.brk_end));
         gaddr new_top = static_cast<gaddr>(page_up(a0));
         // Something else lives there, with access or without (a guard page has none): the break stays, as on Linux.
         if (new_top > old_top && m.any_mapped(old_top, new_top - old_top)) return m.brk_end;
         if (new_top > old_top && m.map(old_top, new_top - old_top, kProtRead | kProtWrite, true, "[heap]") < 0) return m.brk_end;
+        // Shrinking: the whole pages above the new break go back, and read as zero when the heap grows over them again.
+        if (new_top < old_top) m.unmap(new_top, old_top - new_top);
         m.brk_end = a0;
         return a0;
     }

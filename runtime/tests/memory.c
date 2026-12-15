@@ -77,6 +77,29 @@ static void heap_guard(void) {
     munmap(guard, kPage);
 }
 
+// The heap's break shrinks too: the pages above it go back, and it never goes below where it started.
+static void heap_shrink(void) {
+    const uintptr_t start = set_break(0);
+    // The first whole page the heap may take.
+    const uintptr_t top = (start + kPage - 1) & ~(uintptr_t)(kPage - 1);
+    const uintptr_t up = set_break(top + 2 * kPage);
+    CHECK("brk grows the heap by two pages", up == top + 2 * kPage && listed(top, 2 * kPage));
+    if (up != top + 2 * kPage) return;
+    memset((void*)top, 'H', 2 * kPage);
+    const uintptr_t down = set_break(top + kPage);
+    char perms[5];
+    perms_at(top + kPage, perms);
+    CHECK("brk shrinks it, and the page above goes", down == top + kPage && perms[0] == 0 && ((char*)top)[0] == 'H');
+    // Grown again, the page that went reads as new memory.
+    const uintptr_t again = set_break(top + 2 * kPage);
+    CHECK("grown again, the page given back reads as zero", again == top + 2 * kPage && ((char*)top)[kPage] == 0 && ((char*)top)[0] == 'H');
+    // Below where it started it does not go: the break stays.
+    CHECK("brk below its start keeps the break", set_break(start - kPage) == top + 2 * kPage);
+    const uintptr_t back = set_break(start);
+    perms_at(top, perms);
+    CHECK("brk back to its start, the heap's pages gone", back == start && perms[0] == 0);
+}
+
 // The process's resident memory in bytes, as /proc/self/statm counts it.
 static long resident(void) {
     FILE* f = fopen("/proc/self/statm", "r");
@@ -370,6 +393,7 @@ int main(void) {
           past == MAP_FAILED && past_errno == ENOMEM && last != MAP_FAILED && last[0] == 'L');
 
     heap_guard();
+    heap_shrink();
     shared_files();
     private_files();
     beside_others();
