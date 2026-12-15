@@ -368,6 +368,8 @@ static struct {
     char apart[4096];
     volatile unsigned other;
 } cells __attribute__((aligned(64)));
+// A page of 16 KB, as the host's may be: of a smaller one its other pages would keep the host's page open.
+enum { kPage = 16384 };
 static volatile unsigned* page;  // a word in a page of its own, whose access the helper takes away
 
 // Loads *from exclusively, gives the helper its turn when there is something for it to do, waits for it, and stores to
@@ -413,7 +415,7 @@ static void* monitor_helper(void* arg) {
             __atomic_fetch_add(&cells.w, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.w, 1, __ATOMIC_SEQ_CST);
             __atomic_fetch_add(&cells.d, 1, __ATOMIC_SEQ_CST), __atomic_fetch_sub(&cells.d, 1, __ATOMIC_SEQ_CST);
         } else if (what == kTakeAway) {
-            mprotect((void*)page, 4096, PROT_NONE);
+            mprotect((void*)page, kPage, PROT_NONE);
         } else {
             // The handler ends the turn. One signal only: a second would come in the middle of another case.
             pthread_kill(monitor_main, SIGUSR1);
@@ -441,7 +443,7 @@ static void monitor_fault(int sig, siginfo_t* info, void* context) {
     (void)sig, (void)context;
     if (info->si_addr != (void*)page) _exit(3);
     monitor_faults++;
-    mprotect((void*)page, 4096, PROT_READ | PROT_WRITE);
+    mprotect((void*)page, kPage, PROT_READ | PROT_WRITE);
 }
 
 // Whether a pair that has to fail stored: its status says so, or the word it stores to changed.
@@ -461,7 +463,7 @@ static void monitor_fault(int sig, siginfo_t* info, void* context) {
 
 static void run_monitor(void) {
     monitor_main = pthread_self();
-    page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    page = mmap(NULL, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     struct sigaction sa, old_usr, old_segv;
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = monitor_signal;
@@ -507,7 +509,7 @@ static void run_monitor(void) {
     pthread_join(helper, NULL);
     sigaction(SIGUSR1, &old_usr, NULL);
     sigaction(SIGSEGV, &old_segv, NULL);
-    munmap((void*)page, 4096);
+    munmap((void*)page, kPage);
     check("stores done behind two writes of another thread", wrong[0], 0);
     check("stores done behind a signal", wrong[1], 0);
     check("stores done to another address", wrong[2], 0);
