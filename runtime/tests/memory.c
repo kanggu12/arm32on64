@@ -1,7 +1,8 @@
 // Memory system calls at their edges: mprotect of no bytes, mremap growing the start of a larger
 // mapping, madvise(MADV_DONTNEED) on anonymous and on file memory, mincore over a hole, files mapped
-// shared, whose mapping must be the file both ways, files mapped at a fixed address beside other memory, and where mmap puts
-// a mapping whose hint is below the lowest guest address the runtime hands out.
+// shared, whose mapping must be the file both ways, also from places that are no multiple of 16 KB, files mapped at a
+// fixed address beside other memory, where mmap puts a mapping whose hint is below the lowest guest address the runtime
+// hands out, and the heap's break growing and shrinking.
 // Prints one line per check.
 #define _GNU_SOURCE
 #include <errno.h>
@@ -169,6 +170,60 @@ static void shared_files(void) {
     close(again);
     munmap(part, 60 * kPage);
     munmap(r, 8 * kPage);
+    unlink(name);
+}
+
+// A file mapped MAP_SHARED from a place that is no multiple of 16 KB: still the file both ways where the host's pages are
+// 16 KB, at an address of the runtime's choice and at a fixed one as far into a 16 KB page as the place is into the file.
+static void shared_at_places(void) {
+    char name[] = "places-XXXXXX", buf[8] = "";
+    int fd = mkstemp(name);
+    ftruncate(fd, 16 * kPage);
+    // From 4, 8 and 12 KB into a 16 KB page of the file.
+    int both = 1;
+    for (int into = 1; into < 4; into++) {
+        const off_t at = (4 + into) * kPage;
+        char* w = mmap(NULL, 2 * kPage, PROT_READ | PROT_WRITE, MAP_SHARED, fd, at);
+        both = both && w != MAP_FAILED;
+        if (w == MAP_FAILED) continue;
+        strcpy(w + 10, "mapped");
+        both = both && pread(fd, buf, 7, at + 10) == 7 && !strcmp(buf, "mapped");
+        pwrite(fd, "written", 8, at + kPage + 20);
+        both = both && !strcmp(w + kPage + 20, "written");
+        munmap(w, 2 * kPage);
+    }
+    CHECK("a shared mapping from a place in the file that is no multiple of 16 KB is the file both ways", both);
+    // Through a descriptor that only reads: what is written to the file later shows.
+    const int in = open(name, O_RDONLY);
+    char* r = mmap(NULL, kPage, PROT_READ, MAP_SHARED, in, kPage);
+    close(in);
+    pwrite(fd, "later", 6, kPage + 30);
+    CHECK("and, read only, sees what is written to the file later", r != MAP_FAILED && !strcmp(r + 30, "later"));
+    if (r != MAP_FAILED) munmap(r, kPage);
+
+    // At a fixed address 4 KB into a free 16 KB page, from 4 KB into one of the file.
+    char* space = mmap(NULL, 16 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    char* const page = (char*)(((uintptr_t)space + 4 * kPage - 1) & ~(uintptr_t)(4 * kPage - 1));
+    munmap(space, 16 * kPage);
+    char* f = mmap(page + kPage, 2 * kPage, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 5 * kPage);
+    const int placed = f == page + kPage;
+    if (placed) strcpy(f + 40, "fixed");
+    pwrite(fd, "seen", 5, 6 * kPage + 40);
+    CHECK("at a fixed address as far into a 16 KB page, the file both ways",
+          placed && pread(fd, buf, 6, 5 * kPage + 40) == 6 && !strcmp(buf, "fixed") && !strcmp(f + kPage + 40, "seen"));
+    // Grown to more of the file, wherever it moves.
+    pwrite(fd, "far", 4, 12 * kPage);
+    char* g = placed ? mremap(f, 2 * kPage, 8 * kPage, MREMAP_MAYMOVE) : MAP_FAILED;
+    const int grown = g != MAP_FAILED && !strcmp(g + 7 * kPage, "far") && !strcmp(g + 40, "fixed");
+    if (grown) strcpy(g + 7 * kPage, "new");
+    CHECK("grown with mremap, still the file", grown && pread(fd, buf, 4, 12 * kPage) == 4 && !strcmp(buf, "new"));
+    if (g != MAP_FAILED) munmap(g, 8 * kPage);
+    else if (placed) munmap(f, 2 * kPage);
+    // All gone: the whole 16 KB page is free again, and new memory there is empty.
+    char* again = mmap(page, 4 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    CHECK("nothing of it is left after munmap", again == page && again[0] == 0 && again[kPage + 40] == 0 && again[3 * kPage] == 0);
+    if (again != MAP_FAILED) munmap(again, 4 * kPage);
+    close(fd);
     unlink(name);
 }
 
@@ -395,6 +450,7 @@ int main(void) {
     heap_guard();
     heap_shrink();
     shared_files();
+    shared_at_places();
     private_files();
     beside_others();
     partly_unmapped();

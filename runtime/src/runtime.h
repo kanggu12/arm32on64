@@ -153,13 +153,17 @@ private:
     bool host_page_in_use(std::size_t hp) const;
     // Puts `whole` bytes of a file that the host has mapped at `pages` into the guest's memory instead, `asked` of them
     // asked for. They are unmapped where they were, also when it fails. `fd` is the file, mapped again with the host's
-    // protection `access` where its pages cannot be moved; -1 when there is none. The guest address, or a negative errno.
+    // protection `access` where its pages cannot be moved; -1 when there is none. `offset` is the place in the file of the
+    // first host page, and the guest's pages start `lead` bytes into it. The guest address, or a negative errno.
     std::int64_t place_file(void* pages, int fd, int access, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
-                            const std::string& name, std::uint64_t offset);
+                            const std::string& name, std::uint64_t offset, std::uint64_t lead);
     // Makes a host page of a file an ordinary one with the same contents; false when the host has no memory for it.
     bool detach(std::size_t hp);
     // Where a range that ends with a file mapping's last byte asked for really ends: after its padding.
     std::uint64_t with_padding(std::uint64_t end) const;
+    // Where a range that starts with a shared file mapping's first page really starts: with the bytes of its first host page
+    // before it (place_file), which go when that page does.
+    gaddr with_head(gaddr start) const;
     void insert(gaddr start, Vma vma);
     void erase(gaddr start, gaddr end);
 

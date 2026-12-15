@@ -301,9 +301,11 @@ std::int64_t Memory::map(gaddr hint, std::uint32_t length, int prot, bool fixed,
         // neither cleared nor taken away.
         if (std::uint64_t{hint} + len > 0xfffff000ull) return -ENOMEM;
         start = hint;
-        erase(hint, static_cast<gaddr>(hint + len));
-        set_access(hint, static_cast<gaddr>(hint + len), false);
-        release(hint, static_cast<gaddr>(hint + len));
+        // From the bytes before a shared file's first page, which go with it.
+        const gaddr from = with_head(hint);
+        erase(from, static_cast<gaddr>(hint + len));
+        set_access(from, static_cast<gaddr>(hint + len), false);
+        release(from, static_cast<gaddr>(hint + len));
     } else {
         start = find_free(static_cast<gaddr>(page_down(hint)), static_cast<std::uint32_t>(len));
         if (start < 0) return start;
@@ -328,22 +330,39 @@ std::uint64_t Memory::with_padding(std::uint64_t end) const {
     return v.padding && end < v.end && v.end - end <= v.padding ? v.end : end;
 }
 
+gaddr Memory::with_head(gaddr start) const {
+    auto it = vmas_.lower_bound(start);
+    if (it == vmas_.begin()) return start;
+    const auto& [from, v] = *std::prev(it);
+    // A mapping that ends right there and is all padding: the bytes of a shared file's first host page before its pages.
+    return v.end == start && v.padding && v.padding == v.end - from ? from : start;
+}
+
 std::int64_t Memory::map_file(gaddr hint, std::uint32_t length, int prot, bool fixed, bool shared, const std::string& name, std::uint64_t offset,
                               int fd) {
-    const std::uint64_t asked = page_up(length), whole = (asked + host_page_ - 1) / host_page_ * host_page_;
+    // A shared mapping starts as far into its first host page as its place is into one of the file's: the host maps whole
+    // pages of the file from the one that holds that place, and the guest's part of them is the file itself. A private one
+    // from such a place is a copy, which is the same to the guest.
+    const std::uint64_t lead = shared ? offset % host_page_ : 0;
+    const std::uint64_t asked = page_up(length), whole = (lead + asked + host_page_ - 1) / host_page_ * host_page_;
     if (asked == 0 || whole > 0xffffffffull) return -EINVAL;
-    if (offset % host_page_ || (fixed && hint % host_page_)) return -ENOTSUP;
+    if (offset % host_page_ != lead || (fixed && hint % host_page_ != lead)) return -ENOTSUP;
     // No other thread may map anything between what is looked at here and the pages put in their place.
     std::lock_guard<std::recursive_mutex> g(lock_);
-    // The last host page reaches past a fixed range. What the guest has there is not the file's to take: a library's
-    // neighbour, for one, or the end of what can be mapped (map).
-    if (fixed && (hint + whole > 0xfffff000ull || any_mapped(static_cast<gaddr>(hint + asked), static_cast<std::uint32_t>(whole - asked)))) return -ENOTSUP;
+    // The first and the last host page reach past a fixed range. What the guest has there is not the file's to take: a
+    // library's neighbour, for one, or the end of what can be mapped (map).
+    if (fixed && (hint - lead + whole > 0xfffff000ull || any_mapped(static_cast<gaddr>(hint + asked), static_cast<std::uint32_t>(whole - lead - asked)) ||
+                  any_mapped(static_cast<gaddr>(hint - lead), static_cast<std::uint32_t>(lead)))) {
+        return -ENOTSUP;
+    }
     // Mapped somewhere else first: a file that cannot be must leave the guest's range as it was. Of a private mapping every
     // page can be written, whatever the file was opened for.
     if (!shared) {
         void* pages = mmap(nullptr, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, static_cast<off_t>(offset));
-        return pages == MAP_FAILED ? -ENOTSUP : place_file(pages, fd, PROT_READ | PROT_WRITE, hint, asked, whole, prot, fixed, shared, name, offset);
+        return pages == MAP_FAILED ? -ENOTSUP : place_file(pages, fd, PROT_READ | PROT_WRITE, hint, asked, whole, prot, fixed, shared, name, offset, 0);
     }
+    // From the start of the host page that holds the place.
+    offset -= lead;
     // A file not open for writing is mapped for reading, which shows what others write to it.
     const bool writes = (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDWR;
     if ((prot & kProtWrite) && !writes) return -EACCES;
@@ -357,13 +376,14 @@ std::int64_t Memory::map_file(gaddr hint, std::uint32_t length, int prot, bool f
         pages = mmap(nullptr, whole, access, MAP_SHARED, fd, static_cast<off_t>(offset));
     }
     if (pages == MAP_FAILED) return -ENOTSUP;
-    return place_file(pages, fd, access, hint, asked, whole, prot, fixed, shared, name, offset);
+    return place_file(pages, fd, access, hint, asked, whole, prot, fixed, shared, name, offset, lead);
 }
 
 std::int64_t Memory::place_file(void* pages, int fd, int access, gaddr hint, std::uint64_t asked, std::uint64_t whole, int prot, bool fixed, bool shared,
-                                const std::string& name, std::uint64_t offset) {
+                                const std::string& name, std::uint64_t offset, std::uint64_t lead) {
     std::lock_guard<std::recursive_mutex> g(lock_);
-    std::int64_t at = hint;
+    // The host pages start `lead` bytes before the guest's address.
+    std::int64_t at = fixed ? static_cast<std::int64_t>(hint - lead) : hint;
     if (!fixed) {
         // Room for the range at a host page's start, wherever the free range found begins.
         at = find_free(static_cast<gaddr>(page_down(hint)), static_cast<std::uint32_t>(whole + host_page_ - kPageSize));
@@ -406,6 +426,23 @@ std::int64_t Memory::place_file(void* pages, int fd, int access, gaddr hint, std
     Vma& v = vmas_[static_cast<gaddr>(at)];
     v.file = shared;
     v.padding = static_cast<std::uint32_t>(whole - asked);
+    if (lead) {
+        const gaddr start = static_cast<gaddr>(static_cast<std::uint64_t>(at) + lead);
+        // The guest's part, after the bytes of the first host page before it.
+        Vma part = v;
+        part.offset = offset + lead;
+        part.padding = static_cast<std::uint32_t>(whole - lead - asked);
+        insert(start, part);
+        // Those bytes stay a mapping of their own that is all padding: nothing else is put there (find_free), the guest is
+        // not shown it (maps_text, any_mapped) and cannot reach it, and it goes when the guest's first page does (unmap).
+        Vma& head = vmas_[static_cast<gaddr>(at)];
+        head.end = start;
+        head.prot = 0;
+        head.padding = static_cast<std::uint32_t>(lead);
+        set_access(static_cast<gaddr>(at), start, false);
+        sync_host_access(static_cast<gaddr>(at), start);
+        return start;
+    }
     return at;
 }
 
@@ -466,6 +503,7 @@ int Memory::unmap(gaddr addr, std::uint32_t length) {
     gaddr end = static_cast<gaddr>(std::min<std::uint64_t>(std::uint64_t{addr} + len, 0xfffff000ull));
     if (end <= addr) return 0;
     end = static_cast<gaddr>(with_padding(end));
+    addr = with_head(addr);
     erase(addr, end);
     set_access(addr, end, false);
     release(addr, end);
@@ -538,12 +576,15 @@ std::int64_t Memory::remap(gaddr old_addr, std::uint32_t old_len, std::uint32_t 
     // Pages shared with a file: mapped again at the new length, as the pages that come in are the file's too. What the old ones
     // hold is in the file, and so needs no copying.
     if (v.file) {
-        if (!may_move || old_addr % host_page_) return -ENOMEM;
-        const std::uint64_t whole = (nlen + host_page_ - 1) / host_page_ * host_page_;
+        if (!may_move) return -ENOMEM;
+        // Its pages start as far into a host page as their place into one of the file's (map_file): the new ones too, from
+        // the start of that host page.
+        const std::uint64_t lead = old_addr % host_page_;
+        const std::uint64_t whole = (lead + nlen + host_page_ - 1) / host_page_ * host_page_;
         // From no bytes of a shared mapping the host makes a second one of the same file at the same place.
-        void* pages = mremap(base_ + old_addr, 0, whole, MREMAP_MAYMOVE);
+        void* pages = mremap(base_ + old_addr - lead, 0, whole, MREMAP_MAYMOVE);
         if (pages == MAP_FAILED) return -errno;
-        const std::int64_t at = place_file(pages, -1, 0, 0, nlen, whole, v.prot, false, true, v.name, v.offset + (old_addr - vstart));
+        const std::int64_t at = place_file(pages, -1, 0, 0, nlen, whole, v.prot, false, true, v.name, v.offset + (old_addr - vstart) - lead, lead);
         if (at >= 0) unmap(old_addr, static_cast<std::uint32_t>(olen));
         return at;
     }
@@ -641,8 +682,8 @@ bool Memory::any_mapped(gaddr addr, std::uint32_t length) const {
     for (auto it = vmas_.lower_bound(static_cast<gaddr>(std::min<std::uint64_t>(end, UINT32_MAX))); it != vmas_.begin();) {
         const Vma& v = (--it)->second;
         if (end_of(v) <= page_down(addr)) return false;
-        // Its padding is nothing the guest knows of.
-        if (end_of(v) - v.padding > page_down(addr)) return true;
+        // Its padding is nothing the guest knows of, and a mapping that is all padding is not there for it at all.
+        if (end_of(v) - v.padding > page_down(addr) && end_of(v) - v.padding > it->first) return true;
     }
     return false;
 }
@@ -691,6 +732,8 @@ std::string Memory::maps_text() const {
     std::string out;
     char line[512];
     for (auto& [start, v] : vmas_) {
+        // All padding: the bytes of a host page before a shared file's pages (place_file), which the guest did not map.
+        if (v.padding && v.padding == v.end - start) continue;
         std::snprintf(line, sizeof line, "%08x-%08x %c%c%c%c %08" PRIx64 " 00:00 0          %s\n", start, v.end,
                       (v.prot & kProtRead) ? 'r' : '-', (v.prot & kProtWrite) ? 'w' : '-', (v.prot & kProtExec) ? 'x' : '-',
                       v.file ? 's' : 'p', v.offset, v.name.c_str());
