@@ -91,8 +91,13 @@ func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	in, err := apk.Open(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
 	var steps []core.Step
-	done, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", input, work, func(st core.Step) { steps = append(steps, st) })
+	done, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, work, func(st core.Step) { steps = append(steps, st) })
 	if err != nil || len(done) != 1 {
 		t.Fatalf("copied %v: %v", done, err)
 	}

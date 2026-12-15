@@ -68,6 +68,9 @@ type Options struct {
 	Progress func(core.Step) // called as the work goes on; may be nil
 	WorkDir  string          // where to keep the signed APKs as separate files; "" for none
 	APKsOnly bool            // the files in WorkDir are all that is wanted: no packed file is written
+	// In is Input opened already, which Pack uses as it is and leaves open: a bundle's
+	// compressed APKs are unpacked when it is opened, and once is enough. nil opens Input.
+	In *apk.Input
 }
 
 // Result is what Pack made.
@@ -154,11 +157,14 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		return Result{}, errors.New("packing needs a runtime and a signing key")
 	}
 	o.step("Reading", 0, 0)
-	in, err := apk.Open(o.Input)
-	if err != nil {
-		return Result{}, err
+	in := o.In
+	if in == nil {
+		var err error
+		if in, err = apk.Open(o.Input); err != nil {
+			return Result{}, err
+		}
+		defer in.Close()
 	}
-	defer in.Close()
 	p, err := newPlan(in, o.HostABI)
 	if err != nil {
 		return Result{}, err

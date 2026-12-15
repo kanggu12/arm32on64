@@ -149,8 +149,13 @@ func tempFolder() (string, error) {
 
 // Pack writes a packed copy of an app file.
 func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
+	in, err := apk.Open(opts.Input)
+	if err != nil {
+		return core.PackResult{}, err
+	}
+	defer in.Close()
 	// No folder for the APKs: pack keeps only the file the person asked for.
-	res, err := s.pack(ctx, opts, progress, "")
+	res, err := s.pack(ctx, opts, in, progress, "")
 	return res.PackResult, err
 }
 
@@ -179,16 +184,13 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	return pack.Preview(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version})
 }
 
-// pack packs with the runtime and key, keeping the signed APKs in workDir when given;
-// with that and no output asked for, they are all it makes.
-func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func(core.Step), workDir string) (pack.Result, error) {
-	// The runtime and the app file first: a broken bundle or a file that is not an app is
-	// found before a key is made, so a new key is reported with the app it signed.
+// pack packs the opened app file in with the runtime and key, keeping the signed APKs in
+// workDir when given; with that and no output asked for, they are all it makes.
+func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input, progress func(core.Step), workDir string) (pack.Result, error) {
+	// The runtime first, and the app file was opened: a broken bundle or a file that is not
+	// an app is found before a key is made, so a new key is reported with the app it signed.
 	b, err := s.bundle()
 	if err != nil {
-		return pack.Result{}, err
-	}
-	if _, err := apk.Inspect(opts.Input); err != nil {
 		return pack.Result{}, err
 	}
 	k, made, err := s.key()
@@ -196,7 +198,7 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, progress func
 		return pack.Result{}, err
 	}
 	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version,
-		Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == ""})
+		Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == "", In: in})
 	// Said once, with the first app signed: whoever loses the key cannot update the apps.
 	res.NewKey = made
 	return res, err
@@ -248,8 +250,16 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if err != nil {
 		return core.InstallResult{}, err
 	}
+	// Opened once for the whole install: a bundle's compressed APKs are unpacked when it is
+	// opened, and packing and the copy of the expansion files read the same.
+	step(progress, "Reading", 0, 0)
+	in, err := apk.Open(opts.Input)
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	defer in.Close()
 	if opts.AsIs {
-		return s.installAsIs(ctx, c, serial, opts.Input, progress)
+		return s.installAsIs(ctx, c, serial, in, progress)
 	}
 	// Packed for the device at hand, unless --host-abi chose.
 	if opts.HostABI == "" {
@@ -263,7 +273,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return core.InstallResult{}, err
 	}
 	defer os.RemoveAll(work)
-	res, err := s.pack(ctx, opts, progress, work)
+	res, err := s.pack(ctx, opts, in, progress, work)
 	// A key made on the way is told with every failure below: no later pack tells it again.
 	failed := core.InstallResult{Pack: core.PackResult{NewKey: res.NewKey}}
 	if err != nil {
@@ -291,7 +301,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		}
 	}
 	// After the install: the provider that takes them is part of the new app.
-	obbs, err := s.pushOBBs(ctx, c, serial, pkg, opts.Input, work, progress)
+	obbs, err := s.pushOBBs(ctx, c, serial, pkg, in, work, progress)
 	// The ones copied before a failure are still reported.
 	out.OBBs = obbs
 	return out, err
@@ -322,13 +332,8 @@ func otherKey(ctx context.Context, c *adb.Client, serial, pkg string, err error)
 // installAsIs installs an app file unchanged, with its expansion files: for an app that
 // needs no packing. Without the bootstrap, expansion files go where the shell may write
 // them.
-func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial, input string, progress func(core.Step)) (core.InstallResult, error) {
-	step(progress, "Reading", 0, 0)
-	in, err := apk.Open(input)
-	if err != nil {
-		return core.InstallResult{}, err
-	}
-	defer in.Close()
+func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string, in *apk.Input, progress func(core.Step)) (core.InstallResult, error) {
+	input := in.Path
 	// A bundle's APKs as files for install-multiple; removed after.
 	work, err := tempFolder()
 	if err != nil {
@@ -354,7 +359,7 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial, input 
 	if !updated {
 		out.Storage = grantStorage(ctx, c, serial, in.Base().Info)
 	}
-	out.OBBs, err = s.pushOBBs(ctx, c, serial, info.Package, input, work, progress)
+	out.OBBs, err = s.pushOBBs(ctx, c, serial, info.Package, in, work, progress)
 	return out, err
 }
 
@@ -398,13 +403,9 @@ func stepBytes(progress func(core.Step), name string, done, total int64) {
 // pushOBBs copies the app's expansion files to its folder, /sdcard/Android/obb/<package>/.
 // Android 11 and later keep that folder from the shell, so the file goes through the
 // app's bootstrap provider; older Android takes a plain copy.
-func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg, input, work string, progress func(core.Step)) ([]string, error) {
+func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg string, in *apk.Input, work string, progress func(core.Step)) ([]string, error) {
 	// The original input: expansion files are not part of the packed APKs.
-	in, err := apk.Open(input)
-	if err != nil {
-		return nil, err
-	}
-	defer in.Close()
+	input := in.Path
 	if len(in.OBBs) == 0 {
 		return nil, nil
 	}
