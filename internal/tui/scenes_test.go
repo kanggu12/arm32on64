@@ -108,6 +108,8 @@ var scenes = []scene{
 	{name: "app-sources", keys: "tab down down enter right right right"},
 	{name: "app-pending", keys: "tab enter enter down down enter right down enter up enter"},
 	{name: "app-applied", keys: "tab enter enter down down enter a"},
+	// One that a property went over: it is applied, and the property gone.
+	{name: "app-applied-property", keys: "tab down down enter right right right enter down enter a"},
 	{name: "app-leave", keys: "tab enter enter down down enter esc"},
 	{name: "app-quit", keys: "tab enter enter down down enter q"},
 	{name: "app-set-error", keys: "tab enter enter down down enter a", setup: func(s *testService) {

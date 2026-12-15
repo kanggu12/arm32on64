@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pixel Farm                         ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  net.example.pixelfarm · 3.0.1 · Cocos2d-x · packed with arm32on64 0.1.0       
+                                                                                
+  Settings                                                                      
+                                                                                
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ✓ Applied 1 setting to Pixel Farm                           │        
+        │                                                              │        
+        │    From the app's next start.                                │        
+        │                                                              │        
+        │    Removed the device property debug.arm32on64.hud=on,       │        
+        │    which went over it in every packed app.                   │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Close                                                                      

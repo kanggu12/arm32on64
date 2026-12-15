@@ -191,6 +191,7 @@ type (
 	setMsg struct {
 		from appPage
 		s    core.Settings
+		res  core.SetResult
 		err  error
 	}
 	reportMsg struct {

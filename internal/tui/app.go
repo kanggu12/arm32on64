@@ -190,8 +190,8 @@ func (m model) apply() (tea.Model, tea.Cmd) {
 	from, s := *p, p.pending()
 	p.applying = s
 	return m, func() tea.Msg {
-		_, err := svc.Set(ctx, from.serial, from.app.Package, s)
-		return setMsg{from: from, s: s, err: err}
+		res, err := svc.Set(ctx, from.serial, from.app.Package, s)
+		return setMsg{from: from, s: s, res: res, err: err}
 	}
 }
 
@@ -224,7 +224,18 @@ func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 		}
 		p.app.Settings, p.settings = applied, shown
 	}
-	m.toast = &toast{cat: catNative, text: fmt.Sprintf("Applied %s, from the next start of %s", plural(len(msg.s), "setting", "settings"), msg.from.app.Label)}
+	applied := "Applied " + plural(len(msg.s), "setting", "settings")
+	if notes := msg.res.Notes(); len(notes) == 0 {
+		m.toast = &toast{cat: catNative, text: applied + ", from the next start of " + msg.from.app.Label}
+	} else {
+		// What else that did, which other apps may notice too, has no room
+		// on the status line.
+		d := &dialog{cat: catNative, mark: "✓", title: applied + " to " + msg.from.app.Label, text: []string{"From the app's next start."}}
+		for _, n := range notes {
+			d.text = append(d.text, sentence(errors.New(n)))
+		}
+		m = m.tell(d)
+	}
 	m, cmd := m.reload()
 	return m, cmd
 }

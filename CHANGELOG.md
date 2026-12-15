@@ -107,6 +107,8 @@ Fixes to the first release.
 - The interface and `inspect` say the same of an app file, and an app that cannot be packed, such as one for x86
   alone, ends on its page with the reason and leads to another file. It was announced as one that packing makes run,
   and failed three pages later.
+- Applying a setting in the interface that a device property went over no longer ends in "Could not apply the
+  settings" with the change still waiting: it is applied, and a box names the property that was removed.
 
 ## [0.1.0] - 2026-12-15
 

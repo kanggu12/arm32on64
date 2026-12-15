@@ -1670,7 +1670,7 @@ func TestWhereAValueComesFromReadsAsWords(t *testing.T) {
 			{"a default", field, ""},
 			{"a packed value", exact, "Exact, from packing"},
 			{"a value set on the device", pixel, "60 fps, set on this phone"},
-			{"a property's value", hud, "On, from a system property"},
+			{"a property's value", hud, "On, from a system property, until the device restarts or"},
 		} {
 			page := ansi.Strip(c.m.render())
 			if c.want != "" && !strings.Contains(strings.Join(strings.Fields(page), " "), c.want) {
@@ -1819,5 +1819,27 @@ func TestFilesLeftBehindAreNoChange(t *testing.T) {
 		if strings.Contains(page, "✓ Not carried") || !strings.Contains(page, "Not carried: Android/data/") || strings.Count(page, "Not carried") != 1 {
 			t.Errorf("%s:\n%s", keys, page)
 		}
+	}
+}
+
+// TestASettingOverAPropertyIsApplied holds Apply for a value that a system
+// property went over: it is applied, a box says so and which property went,
+// and no change is left to apply or to ask about on the way out.
+func TestASettingOverAPropertyIsApplied(t *testing.T) {
+	s := newTestService()
+	// Pixel Farm, its performance HUD, which a property turned on, off.
+	m := press(start(s, 80, 24), strings.Fields("tab down down enter right right right enter down enter a")...)
+	page := strings.Join(strings.Fields(ansi.Strip(m.render())), " ")
+	for _, w := range []string{"✓ Applied 1 setting to Pixel Farm", "From the app's next start.", "debug.arm32on64.hud=on", "in every packed app"} {
+		if !strings.Contains(page, w) {
+			t.Errorf("the box does not say %q:\n%s", w, ansi.Strip(m.render()))
+		}
+	}
+	m = press(m, "enter")
+	if page = ansi.Strip(m.render()); strings.Contains(page, "to apply") || strings.Contains(page, "system property") || m.ap.app.Settings[core.KeyHUD] == "on" {
+		t.Errorf("the page after the box, HUD %q:\n%s", m.ap.app.Settings[core.KeyHUD], page)
+	}
+	if m = press(m, "esc"); m.screen != scrHome || m.dlg != nil {
+		t.Errorf("leaving asks about a change: %+v", m.dlg)
 	}
 }

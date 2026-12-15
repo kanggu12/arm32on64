@@ -13,8 +13,8 @@
                                                               │  Android  17 · SDK 37                                   
   Frame rate and frame times drawn over the app.              │  Serial   R5CX10ABCDE                                   
                                                               │                                                         
-  On, from a system property: it goes over what is applied    │  Report                                                 
-  here, until the device restarts                             │  None saved yet                                         
+  On, from a system property, until the device restarts or    │  Report                                                 
+  it is changed here                                          │  None saved yet                                         
                                                               │                                                         
                                                               │                                                         
                                                               │                                                         

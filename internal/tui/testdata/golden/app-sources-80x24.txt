@@ -12,11 +12,11 @@
                                                                                 
   Frame rate and frame times drawn over the app.                                
                                                                                 
-  On, from a system property: it goes over what is applied here, until the      
-  device restarts                                                               
+  On, from a system property, until the device restarts or it is changed here   
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
+                                                                                
                                                                                 
                                                                                 
                                                                                 

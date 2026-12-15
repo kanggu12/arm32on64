@@ -221,8 +221,8 @@ type tileState struct {
 var sourceWords = map[string]string{core.SourcePacked: "from packing", core.SourceDevice: "set on this phone",
 	core.SourceProperty: "from a system property"}
 
-// propertyWords say what a property means for what the page sets.
-const propertyWords = ": it goes over what is applied here, until the device restarts"
+// propertyWords say how long a property goes over what the app has itself.
+const propertyWords = ", until the device restarts or it is changed here"
 
 // sourceLines say, under the settings, where the chosen one's value comes
 // from; none for the default, which comes from nowhere, and for one changed
