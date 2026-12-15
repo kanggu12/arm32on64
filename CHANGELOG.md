@@ -55,6 +55,8 @@ Fixes to the first release.
   JSON wherever its `--json` is: `list --bad --json` printed nothing on standard output.
 - `install` says what to do when another app on the phone is in the way, with its name: one with the same permission or
   the same content provider, or one that shares its data with the new app. It passed on Android's codes.
+- A graphics buffer that cannot be mapped because the app has no memory addresses left stays usable: the app's other way
+  to fill it works.
 
 ## [0.1.0] - 2026-12-15
 

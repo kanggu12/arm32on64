@@ -301,7 +301,8 @@ GLbitfield host_access(GLbitfield access) {
     return access;
 }
 
-std::uint64_t map_range(GLenum target, GLsizeiptr length, GLbitfield access, void* host) {
+// The guest's copy of what the driver mapped at `host`; `undo` is the driver's unmap for that kind of map.
+std::uint64_t map_range(GLenum target, GLsizeiptr length, GLbitfield access, void* host, GLboolean (*undo)(GLenum)) {
     if (!host || length <= 0) return 0;
     GLuint name = bound_buffer(target);
     // The driver mapped this buffer, so a mapping of it still listed here is stale: the buffer
@@ -316,7 +317,15 @@ std::uint64_t map_range(GLenum target, GLsizeiptr length, GLbitfield access, voi
         }
     }
     Block b = take_block(static_cast<std::uint32_t>(length));
-    if (!b.at) return 0;
+    if (!b.at) {
+        // No addresses left for a copy: the app takes the null for a map that was not made, and goes on to write to the
+        // buffer another way, which the driver refuses while it has it mapped.
+        // Told once: an app may try again every frame.
+        static std::atomic<bool> told{false};
+        if (!told.exchange(true)) log("arm32: gl: no addresses left for a mapped buffer of %lld bytes", static_cast<long long>(length));
+        if (undo) undo(target);
+        return 0;
+    }
     if (needs_contents(access)) std::memcpy(gmem().host(b.at), host, static_cast<std::size_t>(length));
     active.push_back(Mapping{target, name, host, b, static_cast<std::uint32_t>(length), access});
     return b.at;
@@ -348,29 +357,33 @@ std::uint64_t flush_range(GLenum target, GLintptr offset, GLsizeiptr length, voi
 
 std::uint64_t gl_special_glMapBufferRange(Thread& t) {
     ARM32_FN(void* (*)(GLenum, GLintptr, GLsizeiptr, GLbitfield), glMapBufferRange);
+    static auto undo = reinterpret_cast<GLboolean (*)(GLenum)>(gl_proc("glUnmapBuffer"));
     Words w{t};
     auto target = static_cast<GLenum>(w.u32());
     auto offset = static_cast<GLintptr>(static_cast<std::int32_t>(w.u32()));
     auto length = static_cast<GLsizeiptr>(static_cast<std::int32_t>(w.u32()));
     auto access = static_cast<GLbitfield>(w.u32());
     if (!fn) return gl_missing("glMapBufferRange");
-    return map_range(target, length, access, fn(target, offset, length, host_access(access)));
+    return map_range(target, length, access, fn(target, offset, length, host_access(access)), undo);
 }
 
 std::uint64_t gl_special_glMapBufferRangeEXT(Thread& t) {
     ARM32_FN(void* (*)(GLenum, GLintptr, GLsizeiptr, GLbitfield), glMapBufferRangeEXT);
+    // The extension takes its unmap from the older one, GL_OES_mapbuffer.
+    static auto undo = reinterpret_cast<GLboolean (*)(GLenum)>(gl_proc("glUnmapBufferOES"));
     Words w{t};
     auto target = static_cast<GLenum>(w.u32());
     auto offset = static_cast<GLintptr>(static_cast<std::int32_t>(w.u32()));
     auto length = static_cast<GLsizeiptr>(static_cast<std::int32_t>(w.u32()));
     auto access = static_cast<GLbitfield>(w.u32());
     if (!fn) return gl_missing("glMapBufferRangeEXT");
-    return map_range(target, length, access, fn(target, offset, length, host_access(access)));
+    return map_range(target, length, access, fn(target, offset, length, host_access(access)), undo);
 }
 
 std::uint64_t gl_special_glMapBufferOES(Thread& t) {
     ARM32_FN(void* (*)(GLenum, GLenum), glMapBufferOES);
     static auto get_param = reinterpret_cast<void (*)(GLenum, GLenum, GLint*)>(gl_proc("glGetBufferParameteriv"));
+    static auto undo = reinterpret_cast<GLboolean (*)(GLenum)>(gl_proc("glUnmapBufferOES"));
     Words w{t};
     auto target = static_cast<GLenum>(w.u32());
     auto access = static_cast<GLenum>(w.u32());
@@ -379,7 +392,7 @@ std::uint64_t gl_special_glMapBufferOES(Thread& t) {
     get_param(target, GL_BUFFER_SIZE, &size);
     // The whole buffer, write-only, nothing given up: the copy starts as the buffer's contents
     // (the drivers' mappings are ordinary memory, though OES_mapbuffer does not promise reads).
-    return map_range(target, size, GL_MAP_WRITE_BIT, fn(target, access));
+    return map_range(target, size, GL_MAP_WRITE_BIT, fn(target, access), undo);
 }
 
 std::uint64_t gl_special_glDeleteBuffers(Thread& t) {

@@ -27,9 +27,47 @@ static int pixel_is(int r, int g, int b) {
     return px[0] == r && px[1] == g && px[2] == b;
 }
 
-// OpenGL ES 3 checks of mapped buffers and fences, bits 512 to 4096.
+// A map that fails for want of addresses leaves the buffer as if it had not been asked for: the app writes to it the
+// other way then, which a mapped buffer refuses.
+static int map_without_room(void) {
+    // Larger than the copies the runtime keeps for later maps, so that this one needs addresses of its own.
+    enum { kLarge = 16 << 20, kPieces = 512 };
+    static void* pieces[kPieces];
+    static size_t sizes[kPieces];
+    GLuint b;
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_ARRAY_BUFFER, b);
+    glBufferData(GL_ARRAY_BUFFER, kLarge, NULL, GL_DYNAMIC_DRAW);
+    // Every stretch of addresses of that length taken, the largest pieces first.
+    int n = 0;
+    for (size_t size = 512 << 20; size >= kLarge / 4; size /= 2) {
+        while (n < kPieces) {
+            void* p = mmap(NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            if (p == MAP_FAILED) break;
+            pieces[n] = p;
+            sizes[n++] = size;
+        }
+    }
+    while (glGetError() != GL_NO_ERROR) {}
+    void* none = glMapBufferRange(GL_ARRAY_BUFFER, 0, kLarge, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT);
+    while (n > 0) --n, munmap(pieces[n], sizes[n]);
+    // What an app does with the null: it writes the bytes through the driver.
+    const unsigned char bytes[4] = {9, 8, 7, 6};
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof bytes, bytes);
+    const int written = glGetError() == GL_NO_ERROR;
+    // With room again the same buffer maps, and has them.
+    unsigned char* back = glMapBufferRange(GL_ARRAY_BUFFER, 0, sizeof bytes, GL_MAP_READ_BIT);
+    const int same = back && !memcmp(back, bytes, sizeof bytes);
+    glUnmapBuffer(GL_ARRAY_BUFFER);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glDeleteBuffers(1, &b);
+    return !none && written && same;
+}
+
+// OpenGL ES 3 checks of mapped buffers and fences, bits 512 to 4096, and 16384.
 static int es3_checks(EGLDisplay d) {
     int ok = 0;
+    if (map_without_room()) ok |= 16384;
     GLuint b[3];
     glGenBuffers(3, b);
     // A write-only map without an invalidate flag keeps the bytes the guest does not write.
@@ -119,7 +157,7 @@ static int same_names(EGLDisplay d, EGLConfig cfg, EGLSurface s) {
     return right;
 }
 
-// Bit per check; 16383 when all pass.
+// Bit per check; 32767 when all pass.
 jint media_gl(JNIEnv* e, jclass c) {
     (void)e, (void)c;
     int ok = 0;
@@ -191,7 +229,7 @@ jint media_gl(JNIEnv* e, jclass c) {
     glDeleteSync((GLsync)d);
     if (eglQueryString(d, EGL_VENDOR) != NULL) ok |= 256;
     glGetError();  // what the stray delete left
-    ok |= ctx_attrs[1] == 3 ? es3_checks(d) : 512 | 1024 | 2048 | 4096;
+    ok |= ctx_attrs[1] == 3 ? es3_checks(d) : 512 | 1024 | 2048 | 4096 | 16384;
     eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(d, ctx);
     if (same_names(d, cfg, s)) ok |= 8192;

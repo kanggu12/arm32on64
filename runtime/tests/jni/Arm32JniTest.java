@@ -323,7 +323,7 @@ public class Arm32JniTest {
         threads(4);
         check("four 32-bit threads attach and call Java", counter == 400);
         int g = gl();
-        check("EGL and OpenGL ES from 32-bit code (" + g + "/16383)", g == 16383);
+        check("EGL and OpenGL ES from 32-bit code (" + g + "/32767)", g == 32767);
         // The fixed-function pipeline of ES 1, which older engines draw with: its own library, functions ES 2/3 do
         // not have, client arrays and fixed-point arguments.
         int g1 = gles1();
