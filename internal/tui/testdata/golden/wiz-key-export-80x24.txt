@@ -12,7 +12,7 @@
         │     ~/arm32on64-signing-key.json▌                            │        
         │                                                              │        
         │    Password                                                  │        
-        │      8 characters or more                                    │        
+        │     8 characters or more                                     │        
         │                                                              │        
         │    Password again                                            │        
         │                                                              │        

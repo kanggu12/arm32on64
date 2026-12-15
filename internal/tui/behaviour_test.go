@@ -1881,3 +1881,15 @@ func TestAnAppliedValueIsSetOnThePhoneAtOnce(t *testing.T) {
 		t.Errorf("the page does not say that the value was set on the phone:\n%s", page)
 	}
 }
+
+// TestAHintStandsWhereTheTextWill holds a field's hint and what is typed to
+// one left edge.
+func TestAHintStandsWhereTheTextWill(t *testing.T) {
+	f := field{label: "Password", hint: "8 characters or more"}
+	empty := ansi.Strip(f.view(newTheme(true, false), 40, false)[1])
+	f.paste("typed")
+	full := ansi.Strip(f.view(newTheme(true, false), 40, false)[1])
+	if at, want := strings.Index(empty, "8"), strings.Index(full, "typed"); at != want {
+		t.Errorf("the hint starts in cell %d, the text in cell %d", at, want)
+	}
+}

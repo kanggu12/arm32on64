@@ -82,23 +82,19 @@ func (f field) view(t theme, w int, focused bool) []string {
 	style := lipgloss.NewStyle().Foreground(t.ink)
 	line := ""
 	switch {
-	case shown == "" && f.hint != "":
-		line = fg(t.muted).Render(fit(f.hint, room))
 	case lipgloss.Width(shown) > room:
 		// The end of a long path stays in sight, where the typing is.
 		line = style.Render("…" + ansi.TruncateLeft(shown, lipgloss.Width(shown)-room+1, ""))
 	default:
 		line = style.Render(shown)
 	}
-	cursor := " "
 	if focused {
-		cursor = fg(t.brand).Render("▌")
+		line += fg(t.brand).Render("▌")
 	}
-	if shown == "" && f.hint != "" {
-		// The hint stands after the cursor, as a prompt's does.
-		line = cursor + fg(t.muted).Render(fit(f.hint, room))
-	} else {
-		line += cursor
+	if shown == "" {
+		// The hint stands where the text will, after the cursor when it is
+		// here.
+		line += fg(t.muted).Render(fit(f.hint, room))
 	}
 	label := fg(t.muted).Render(f.label)
 	if focused {
