@@ -38,53 +38,70 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
 
 ## Quick start
 
-On Linux:
+**1. Install the command.** On Linux:
 
 ```sh
-# 1. Install the command (to ~/.local/bin; it says how to add that to PATH where needed)
 curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.2.0/arm32on64-0.2.0-linux-installer.sh \
   | sh
-
-# 2. Connect the phone with USB debugging on, and see that it is listed
-arm32on64 devices
-
-# 3. Pack the app and install it on the phone
-arm32on64 install game.apk
 ```
 
-On macOS, step 1 is:
+On macOS:
 
 ```sh
 curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.2.0/arm32on64-0.2.0-macos-installer.sh \
   | sh
 ```
 
-And on Windows, in PowerShell:
+On Windows, in PowerShell:
 
 ```powershell
 iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.2.0/arm32on64-0.2.0-windows-installer.ps1)
 ```
 
-It talks to the phone through Android's `adb`, and says how to get it when there is none. `arm32on64` alone opens the
-interface, which goes through the same steps page by page. [Setup](docs/setup.md) covers USB debugging, wireless
-debugging and other ways to install.
+**2. Connect the phone** with USB debugging on, and see that it is listed:
+
+```sh
+arm32on64 devices
+```
+
+**3. Pack the app** and install it on the phone, in one step:
+
+```sh
+arm32on64 install game.apk
+```
+
+Then open it on the phone like any other app. `arm32on64` alone opens the interface above, which goes through the same
+steps page by page. Both talk to the phone through Android's `adb`, and say how to get it when there is none.
+[Setup](docs/setup.md) covers USB debugging, wireless debugging and other ways to install.
+
+<p align="center">
+  <img alt="A phone held sideways, running a packed app: the arm32on64 logo in 3D, its blue tile rising from the seat in the gray slab. At the top left is the performance HUD: 60 FPS, 16.7 ms a frame, a graph of the frame times and the CPU use." src="docs/assets/running.png" width="640">
+  <br>
+  <i>A 32-bit test app of this repository, packed, on an Android 15 emulator that has no 32-bit support. The box at the
+  top left is the performance HUD, which <code>--set hud=on</code> turns on.</i>
+</p>
 
 ## What it does
 
-- **Packs APKs and bundles.** It reads `.apk`, `.apks`, `.xapk` and `.apkm` files and leaves them as they are; the
-  packed app is a new file.
-- **Installs in one step.** `install` packs for the connected phone, installs every split and copies the expansion
-  files (OBB) to where the app looks for them. Packing a newer version updates the app and keeps its data.
+**Packing**
+
+- **APKs and bundles.** It reads `.apk`, `.apks`, `.xapk` and `.apkm` files and leaves them as they are: the packed app
+  is a new file. `install` also copies the expansion files (OBB) to where the app looks for them.
 - **One packed app for every phone.** A phone that still runs 32-bit code loads the app's own libraries, without the
   runtime.
-- **Paces frames.** Each frame stays on screen for a whole number of display refreshes, and the window asks the
-  display for the app's rate. A Unity game's own frame cap can be raised to follow the display.
-- **Changes settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start
-  and lasts through updates.
-- **Shows how an app runs.** The performance HUD draws the frame rate, the frame times and the CPU use over the app,
-  and `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
-- **Signs with your own key.** The first pack makes it; `key export` and `key import` take it to another computer.
-- **Works in scripts.** Everything the interface does is also a command, with `--json` for what it found.
+- **Your own signing key.** The first pack makes it. A newer version packed with the same key updates the app and keeps
+  its data.
+
+**Running**
+
+- **Even frames.** Each frame stays on screen for the same number of display refreshes, and the window asks the display
+  for the app's rate. A Unity game's own frame cap can be raised to follow the display.
+- **Settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start and lasts
+  through updates.
+- **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
+  `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
+
+Everything the interface does is also a command, with `--json` for scripts.
 
 ## How it works
 
@@ -95,7 +112,7 @@ loaded.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img alt="Inside a packed app on a 64-bit-only phone, one process. The app's Java code runs on the phone's ART. Beside it is the 32-bit side, in a 4 GB block of memory: the app's libraries, the linker and C library of Android 6.0, and stand-ins for the phone's system libraries. That side rides on the runtime, libarm32.so: a JNI bridge for calls between Java and the libraries, Dynarmic, which translates their ARM code as it runs, the system calls, signals and threads of 32-bit Linux, and bridges to graphics, sound and input. Under the runtime is the phone." src="docs/assets/architecture-light.svg">
+    <img alt="Inside a packed app on a phone that only runs 64-bit code, drawn as three shapes set into one another. The outermost is the phone: at its side the app's Java code runs on the phone's own ART, and along its foot are the CPU, the Linux kernel and the system libraries. Seated in it is the runtime, libarm32.so, and seated in the runtime the app's 32-bit side, 4 GB of memory of its own. Three things pass from that side through the runtime to the phone. The app's own library, libgame.so, has the instruction vadd.f32 s0, s1, s2; Dynarmic translates it, and the CPU runs fadd s0, s1, s2. The C library of Android 6.0 makes the system call mmap2; the runtime converts it, and the kernel gets mmap. A stand-in for libGLESv2.so takes the call glDrawArrays; a bridge passes it on to the phone's libGLESv2.so. Between the Java code and the 32-bit side the runtime's JNI bridge carries calls both ways." src="docs/assets/architecture-light.svg" width="100%">
   </picture>
 </p>
 
