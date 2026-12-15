@@ -24,6 +24,8 @@ Messages say what happened and what to do next; this page has the longer story, 
   packages usually brings the rule for it; [Android's page](https://developer.android.com/studio/run/device) has the
   rest. Then plug the phone in again.
 - **`offline`**: plug the phone in again. Over Wi-Fi, run `adb connect ADDRESS` again.
+- **`not answering`**: adb still has the phone, but it said nothing for 5 seconds: it left the Wi-Fi, or it hangs. Wake
+  it, then run `adb connect ADDRESS` again, or plug it in again.
 - **"adb 1.0.N is too old"**: another, older adb comes first. The message names it; `ARM32ON64_ADB` picks a newer one.
 
 ## The app is not packed

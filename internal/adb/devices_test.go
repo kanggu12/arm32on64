@@ -13,7 +13,7 @@ func TestDeviceSerialWithSpace(t *testing.T) {
 	c, _ := client(t,
 		// One device whose serial has a space, waiting for USB debugging to be allowed.
 		adbtest.Rule{Match: `^devices$`, Out: "List of devices attached\nexample serial 1\tunauthorized\n\n"})
-	got, err := c.Devices(context.Background())
+	got, err := c.Devices(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

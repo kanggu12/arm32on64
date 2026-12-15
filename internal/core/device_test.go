@@ -38,6 +38,10 @@ func TestNotReady(t *testing.T) {
 		{Device{Serial: "R5CX10ABCDE", State: "no permissions"}, "add a udev rule"},
 		{Device{Serial: "R5CX10ABCDE", State: "recovery"}, "start Android on it normally"},
 		{Device{Serial: "R5CX10ABCDE", State: "connecting"}, "wait a moment"},
+		{Device{Serial: "R5CX10ABCDE", State: Asking}, "wait a moment"},
+		{Device{Serial: "R5CX10ABCDE", State: NotAnswering}, "unplug it and plug it in again"},
+		{Device{Serial: "192.0.2.7:5555", State: NotAnswering}, "run `adb connect 192.0.2.7:5555` again"},
+		{Device{Serial: "emulator-5554", State: NotAnswering}, "start the emulator again"},
 		{Device{Serial: "R5CX10ABCDE", State: "host"}, "reconnect it"},
 	} {
 		got := NotReady(tc.d)

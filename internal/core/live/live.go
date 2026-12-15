@@ -117,13 +117,13 @@ func (s *Service) key() (k *sign.Key, made string, err error) {
 	return k, made, err
 }
 
-// Devices lists the devices adb sees.
-func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
+// Devices lists the devices adb sees, and tells got of them as they answer.
+func (s *Service) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	c, err := s.client(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return c.Devices(ctx)
+	return c.Devices(ctx, got)
 }
 
 // Inspect reads an app file.
@@ -205,21 +205,18 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input
 // device returns a device adb may talk to.
 func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (core.Device, error) {
 	// Asked fresh each time: a phone can be unplugged between two commands.
-	devices, err := c.Devices(ctx)
+	d, ok, err := c.Device(ctx, serial)
 	if err != nil {
 		return core.Device{}, err
 	}
-	for _, d := range devices {
-		if d.Serial != serial {
-			continue
-		}
-		// Each state adb knows gets the step that gets it ready.
-		if why := core.NotReady(d); why != "" {
-			return d, errors.New(why)
-		}
-		return d, nil
+	if !ok {
+		return core.Device{}, fmt.Errorf("adb sees no device %s: connect it, or pick one that `arm32on64 devices` lists", serial)
 	}
-	return core.Device{}, fmt.Errorf("adb sees no device %s: connect it, or pick one that `arm32on64 devices` lists", serial)
+	// Each state gets the step that gets it ready.
+	if why := core.NotReady(d); why != "" {
+		return d, errors.New(why)
+	}
+	return d, nil
 }
 
 // hostABI is the 64-bit ABI to pack for, the one Devices names (core.PackABIFor). An

@@ -45,14 +45,14 @@ type testService struct {
 func newTestService() *testService { return &testService{Service: fake.New()} }
 
 // Devices lists the made-up devices, or none.
-func (s *testService) Devices(ctx context.Context) ([]core.Device, error) {
+func (s *testService) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	if s.none {
 		return nil, nil
 	}
 	if s.devices != nil {
 		return s.devices, nil
 	}
-	devs, err := s.Service.Devices(ctx)
+	devs, err := s.Service.Devices(ctx, got)
 	if s.listed++; s.leaveAfter > 0 && s.listed > s.leaveAfter && len(devs) > 0 {
 		devs = devs[1:]
 	}

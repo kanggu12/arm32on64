@@ -34,7 +34,7 @@ func client(t *testing.T, rules ...adbtest.Rule) (*adb.Client, *adbtest.Fake) {
 // adb lists them.
 func TestDevices(t *testing.T) {
 	c, _ := client(t, adbtest.DeviceRules()...)
-	got, err := c.Devices(context.Background())
+	got, err := c.Devices(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

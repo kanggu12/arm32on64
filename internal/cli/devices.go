@@ -25,7 +25,7 @@ phone, x86_64 for an x86_64 emulator (a test build). A phone without 32-bit
 support is what packed apps are for; one with it runs them natively.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			devices, err := newService(g).Devices(cmd.Context())
+			devices, err := newService(g).Devices(cmd.Context(), nil)
 			if err != nil {
 				return err
 			}
@@ -106,7 +106,7 @@ func pickDevice(ctx context.Context, s core.Service, serial string) (string, err
 	if env := os.Getenv("ANDROID_SERIAL"); env != "" {
 		return env, nil
 	}
-	devices, err := s.Devices(ctx)
+	devices, err := s.Devices(ctx, nil)
 	if err != nil {
 		return "", err
 	}

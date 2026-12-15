@@ -15,8 +15,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/arm32on64/internal/core"
 )
@@ -256,9 +258,86 @@ func (c *Client) Shell(ctx context.Context, serial, command string) (string, err
 	return c.run(ctx, serial, "shell", command)
 }
 
-// Devices lists the devices adb sees; for those it may talk to, their model, Android and
-// native code.
-func (c *Client) Devices(ctx context.Context) ([]core.Device, error) {
+// answerWithin is how long a device has to say what it is. adb goes on listing one that left the Wi-Fi, or that hangs,
+// as a device, and a question to it would wait for minutes. A device that is well answers within a second.
+var answerWithin = 5 * time.Second
+
+// Devices lists the devices adb sees; for those it may talk to, their model, Android and native code. All are asked at
+// once, so that one that does not answer holds up none. got, when it is not nil, is given the whole list each time it
+// grows: at once as adb has it, with the devices still being asked in the state core.Asking, then again after each
+// answer. Each is a list of its own, and the last one is what Devices returns.
+func (c *Client) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
+	devices, err := c.list(ctx)
+	if err != nil {
+		return nil, err
+	}
+	type answer struct {
+		i int // the device's place in the list
+		d core.Device
+	}
+	answers := make(chan answer)
+	asked := 0
+	for i, d := range devices {
+		// The others told adb nothing, and their state says why.
+		if d.State != "device" {
+			continue
+		}
+		asked++
+		devices[i].State = core.Asking
+		go func() { answers <- answer{i, c.ask(ctx, d)} }()
+	}
+	if got != nil {
+		got(slices.Clone(devices))
+	}
+	// Every question ends, by its answer or its time, so none is left waiting here.
+	for ; asked > 0; asked-- {
+		a := <-answers
+		devices[a.i] = a.d
+		// Stopped by the person: a question cut off says nothing about its device.
+		if got != nil && ctx.Err() == nil {
+			got(slices.Clone(devices))
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return devices, nil
+}
+
+// Device is the device with that serial, with its details; false when adb sees none. No other device is asked anything.
+func (c *Client) Device(ctx context.Context, serial string) (core.Device, bool, error) {
+	devices, err := c.list(ctx)
+	if err != nil {
+		return core.Device{}, false, err
+	}
+	for _, d := range devices {
+		if d.Serial != serial {
+			continue
+		}
+		if d.State == "device" {
+			d = c.ask(ctx, d)
+		}
+		return d, true, ctx.Err()
+	}
+	return core.Device{}, false, nil
+}
+
+// ask fills in a device's details, or says in its state why there are none.
+func (c *Client) ask(ctx context.Context, d core.Device) core.Device {
+	ctx, stop := context.WithTimeout(ctx, answerWithin)
+	defer stop()
+	switch err := c.describe(ctx, &d); {
+	case errors.Is(err, context.DeadlineExceeded):
+		d.State = core.NotAnswering
+	case err != nil:
+		// It went away in between, which adb's next list says too.
+		d.State = "offline"
+	}
+	return d
+}
+
+// list is what adb devices says: the serials and their states.
+func (c *Client) list(ctx context.Context) ([]core.Device, error) {
 	out, err := c.run(ctx, "", "devices")
 	if err != nil {
 		return nil, err
@@ -278,14 +357,7 @@ func (c *Client) Devices(ctx context.Context) ([]core.Device, error) {
 			// No tab at all: an adb that writes spaces, whose serials have none.
 			serial = f[0]
 		}
-		d := core.Device{Serial: serial, State: deviceState(line, f)}
-		if d.State == "device" {
-			if err := c.describe(ctx, &d); err != nil {
-				// A device that stops answering is listed with what adb said of it.
-				d.State = "offline"
-			}
-		}
-		devices = append(devices, d)
+		devices = append(devices, core.Device{Serial: serial, State: deviceState(line, f)})
 	}
 	return devices, nil
 }

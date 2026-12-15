@@ -241,7 +241,7 @@ const hostile = "\x1b[41mBad\x1b]0;title\a\x1b[2J\rna\nme\t\u009b5m\u202eemag\x0
 type hostileService struct{ *testService }
 
 // Devices lists a phone with such a name.
-func (h hostileService) Devices(ctx context.Context) ([]core.Device, error) {
+func (h hostileService) Devices(ctx context.Context, _ func([]core.Device)) ([]core.Device, error) {
 	if err := h.testService.Fail["Devices"]; err != "" {
 		return nil, errors.New(err)
 	}

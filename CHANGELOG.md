@@ -29,6 +29,10 @@ Fixes to the first release.
   after it was installed. Any other name is refused before anything is packed.
 - An expansion file takes the place of the one on the phone only once all of it is there: an `install` that is stopped
   or loses the connection leaves the app with the file it had.
+- A device that adb lists but that does not answer, such as a phone that left the Wi-Fi, no longer holds up `devices` and
+  every other command: it is `not answering` after 5 seconds, with what to do about it, and the others are listed.
+  `-s` asks no other device. <kbd>ctrl</kbd>+<kbd>c</kbd> while devices are asked ends the command as stopped, with
+  status 130, where it listed every device as offline.
 
 ## [0.1.0] - 2026-12-15
 

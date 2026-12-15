@@ -682,11 +682,11 @@ type slowToStop struct {
 }
 
 // Devices lists the devices.
-func (s *slowToStop) Devices(ctx context.Context) ([]core.Device, error) {
+func (s *slowToStop) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	if s.onDevices != nil {
 		s.onDevices()
 	}
-	return s.testService.Devices(ctx)
+	return s.testService.Devices(ctx, got)
 }
 
 // Install waits for the stop, then for somebody to wait, and deletes.

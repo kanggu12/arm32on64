@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -13,9 +14,14 @@ import (
 func TestInstallAddsAndSetChanges(t *testing.T) {
 	ctx := context.Background()
 	s := New()
-	devices, err := s.Devices(ctx)
+	// As adb lists them first, then with what each answers.
+	var listed [][]core.Device
+	devices, err := s.Devices(ctx, func(d []core.Device) { listed = append(listed, d) })
 	if err != nil || len(devices) != 3 || devices[0].Supports32 || devices[2].State != "unauthorized" {
 		t.Fatalf("devices: %v %+v", err, devices)
+	}
+	if len(listed) != 3 || listed[0][0].State != core.Asking || listed[0][0].Model != "" || !reflect.DeepEqual(listed[2], devices) {
+		t.Fatalf("on the way: %+v", listed)
 	}
 	serial := devices[0].Serial
 	before, _ := s.List(ctx, serial)
@@ -61,7 +67,7 @@ func TestInstallAddsAndSetChanges(t *testing.T) {
 func TestFailIsReturned(t *testing.T) {
 	s := New()
 	s.Fail["Devices"] = "adb is not installed: install Android platform-tools"
-	if _, err := s.Devices(context.Background()); err == nil {
+	if _, err := s.Devices(context.Background(), nil); err == nil {
 		t.Fatal("want the planned error")
 	}
 }

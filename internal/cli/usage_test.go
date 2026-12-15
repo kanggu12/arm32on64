@@ -15,9 +15,9 @@ type askedService struct {
 	asked *bool
 }
 
-func (s askedService) Devices(ctx context.Context) ([]core.Device, error) {
+func (s askedService) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	*s.asked = true
-	return s.Service.Devices(ctx)
+	return s.Service.Devices(ctx, got)
 }
 
 func (s askedService) Set(ctx context.Context, serial, pkg string, set core.Settings) error {

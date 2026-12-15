@@ -148,7 +148,9 @@ type devicesOnly struct {
 }
 
 // Devices returns the devices the test chose.
-func (s devicesOnly) Devices(ctx context.Context) ([]core.Device, error) { return s.devices, nil }
+func (s devicesOnly) Devices(ctx context.Context, _ func([]core.Device)) ([]core.Device, error) {
+	return s.devices, nil
+}
 
 // TestDevicesSaysWhatToDo follows the table with the step that gets each device ready that
 // is not.

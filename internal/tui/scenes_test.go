@@ -122,7 +122,7 @@ var scenes = []scene{
 
 // packedOnOldPhone puts a packed app on the phone that runs 32-bit code itself.
 func packedOnOldPhone(s *testService) {
-	devices, _ := s.Service.Devices(context.Background())
+	devices, _ := s.Service.Devices(context.Background(), nil)
 	for _, d := range devices {
 		if d.Supports32 {
 			s.Service.Install(context.Background(), d.Serial, core.PackOptions{Input: "/home/user/Downloads/marble-run.apk"}, func(core.Step) {})

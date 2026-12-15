@@ -15,7 +15,8 @@
 **`arm32on64 devices`** lists the devices adb sees, with their model, their Android version and the native code they
 run. `32-BIT` says whether the device runs 32-bit code itself. `PACKS FOR` is what `install` packs for there:
 `arm64-v8a` on a phone, `x86_64 (test build)` on an x86_64 emulator, `nothing (32-bit)` on a device without 64-bit
-code.
+code. A device that is not ready is listed with its state and what gets it ready; one that says nothing for 5 seconds is
+`not answering`.
 
 **`arm32on64 inspect FILE`** says what an app file is, without changing it: its name, package and version, the Android
 versions it asks for, its native code, the [engine](compatibility.md#engines) it was made with, its split APKs and

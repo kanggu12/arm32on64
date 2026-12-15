@@ -11,7 +11,7 @@ import (
 // Device is one Android device that adb can see.
 type Device struct {
 	Serial     string   `json:"serial"`     // adb's name for the device, as `adb devices` prints it
-	State      string   `json:"state"`      // adb's state: "device", "unauthorized", "offline", "no permissions" (NotReady says why)
+	State      string   `json:"state"`      // adb's state: "device", "unauthorized", "offline", "no permissions" (NotReady says why), or one of the two below
 	Model      string   `json:"model"`      // ro.product.model, for people to tell devices apart
 	Android    string   `json:"android"`    // ro.build.version.release, such as "17"
 	SDK        int      `json:"sdk"`        // ro.build.version.sdk, which decides what an install needs
@@ -19,6 +19,12 @@ type Device struct {
 	Supports32 bool     `json:"supports32"` // true when ro.product.cpu.abilist32 is not empty: 32-bit code runs natively
 	PackABI    string   `json:"pack_abi"`   // what install packs for here: arm64-v8a, x86_64 (an emulator's test build), or "" (32-bit)
 }
+
+// The states a device has here that adb has no word for.
+const (
+	Asking       = "asking"        // adb lists it, and it has not said yet what it is; only in the lists Devices gives on the way
+	NotAnswering = "not answering" // adb lists it as a device, but it did not answer
+)
 
 // PackABIFor is the 64-bit ABI install packs an app for on a device with these ABIs, in
 // the device's order of preference: the first of arm64-v8a and x86_64. An x86_64 emulator
@@ -46,6 +52,17 @@ func NotReady(d Device) string {
 		return d.Serial + " waits for USB debugging to be allowed: unlock it and confirm the prompt on its screen"
 	case "authorizing", "connecting":
 		return d.Serial + " is still connecting: wait a moment and try again"
+	case Asking:
+		return d.Serial + " has not said yet what it is: wait a moment"
+	case NotAnswering:
+		if wireless {
+			return d.Serial + " does not answer: wake it and check that it is on this Wi-Fi, then run `adb connect " + d.Serial + "` again"
+		}
+		// An emulator has no cable.
+		if strings.HasPrefix(d.Serial, "emulator-") {
+			return d.Serial + " does not answer: start the emulator again"
+		}
+		return d.Serial + " does not answer: unlock it, or unplug it and plug it in again"
 	case "offline":
 		if wireless {
 			return d.Serial + " is offline: run `adb connect " + d.Serial + "` again, or pair it again in its wireless debugging settings"
@@ -194,8 +211,12 @@ type Step struct {
 // Service is every action. A method returns an error whose text is one plain sentence a
 // person can act on; the command line prints it and the terminal interface shows it.
 type Service interface {
-	// Devices lists the devices adb can see, with what each runs natively.
-	Devices(ctx context.Context) ([]Device, error)
+	// Devices lists the devices adb can see, with what each runs natively. got, when it is
+	// not nil, is given the list as it grows: at once with what adb says, the devices still
+	// being asked in the state Asking, then again as each has answered or had its time. It
+	// is called by one goroutine at a time, with a list of its own each time, and not any
+	// more once Devices has returned.
+	Devices(ctx context.Context, got func([]Device)) ([]Device, error)
 	// Inspect reads an app file and says what it is and whether it needs packing.
 	Inspect(ctx context.Context, path string) (ApkInfo, error)
 	// Pack writes a packed copy of an app file. PackResult.NewKey is filled in with an error

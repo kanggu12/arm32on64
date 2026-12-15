@@ -14,6 +14,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -86,12 +87,12 @@ func (s *Service) failed(method string) error {
 }
 
 // Devices returns the three made-up devices, the 64-bit-only phone first.
-func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
+func (s *Service) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	// A planned failure stands for adb missing or refusing.
 	if err := s.failed("Devices"); err != nil {
 		return nil, err
 	}
-	return []core.Device{
+	devices := []core.Device{
 		// A recent phone, under a made-up name: its chip has no 32-bit mode, so abilist32 is empty.
 		{Serial: "R5CX10ABCDE", State: "device", Model: "Example Phone X9", Android: "17", SDK: 37,
 			ABIs: []string{"arm64-v8a"}, Supports32: false, PackABI: "arm64-v8a"},
@@ -100,7 +101,24 @@ func (s *Service) Devices(ctx context.Context) ([]core.Device, error) {
 			ABIs: []string{"arm64-v8a", "armeabi-v7a", "armeabi"}, Supports32: true, PackABI: "arm64-v8a"},
 		// A phone on which USB debugging has not been allowed yet: adb knows nothing more of it.
 		{Serial: "0B3F2C7A19DE", State: "unauthorized"},
-	}, nil
+	}
+	// As the real service tells it: adb's list first, then each device's answer.
+	if got != nil {
+		seen := slices.Clone(devices)
+		for i, d := range seen {
+			if d.State == "device" {
+				seen[i] = core.Device{Serial: d.Serial, State: core.Asking}
+			}
+		}
+		got(slices.Clone(seen))
+		for i, d := range devices {
+			if d.State == "device" {
+				seen[i] = d
+				got(slices.Clone(seen))
+			}
+		}
+	}
+	return devices, nil
 }
 
 // Inspect describes a made-up app named after the file, whatever the file holds: a
@@ -264,7 +282,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	// A device that runs 32-bit code itself does so with a packed app too.
 	native := false
-	devices, _ := s.Devices(ctx)
+	devices, _ := s.Devices(ctx, nil)
 	for _, d := range devices {
 		native = native || (d.Serial == serial && d.Supports32)
 	}

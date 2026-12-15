@@ -263,7 +263,7 @@ func (m model) animate() (model, tea.Cmd) {
 func (m model) loadDevices() tea.Cmd {
 	ctx, svc, n := m.ctx, m.svc, m.read
 	return func() tea.Msg {
-		devs, err := svc.Devices(ctx)
+		devs, err := svc.Devices(ctx, nil)
 		if err != nil {
 			return devicesMsg{read: n, err: err}
 		}
