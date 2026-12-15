@@ -240,3 +240,38 @@ func TestLongValuesKeepWholeWords(t *testing.T) {
 		}
 	}
 }
+
+// TestTheListPaneFitsItsNames holds the home screen's left pane to what its
+// columns need on a wide screen, so a wider screen shows more of a name,
+// not less: from its least width up to six tenths of the screen, the right
+// pane keeping its own least width.
+func TestTheListPaneFitsItsNames(t *testing.T) {
+	long := "Example Phone With A Long Name"
+	for _, sz := range [][2]int{{100, 30}, {120, 40}, {160, 50}, {220, 60}} {
+		// paneRule is the cell of the rule between the panes, on the row of
+		// the devices' title.
+		paneRule := func(m model) int {
+			for _, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+				if i := strings.Index(l, "DEVICES"); i >= 0 {
+					return ansi.StringWidth(l[:strings.Index(l, "│")])
+				}
+			}
+			return -1
+		}
+		short := start(manyRows(2, 2), sz[0], sz[1])
+		if got := paneRule(short); got != 58 {
+			t.Errorf("%dx%d: short names, the rule is at %d, want 58", sz[0], sz[1], got)
+		}
+		s := manyRows(2, 2)
+		s.devices[0].Model = long
+		m := start(s, sz[0], sz[1])
+		col := paneRule(m)
+		if col > sz[0]*6/10 || sz[0]-col-1 < 41 {
+			t.Errorf("%dx%d: the rule is at %d", sz[0], sz[1], col)
+		}
+		// From 120 columns on, there is room for the name whole.
+		if page := ansi.Strip(m.render()); sz[0] >= 120 && !strings.Contains(page, block+" "+long) {
+			t.Errorf("%dx%d: the name is cut:\n%s", sz[0], sz[1], page)
+		}
+	}
+}

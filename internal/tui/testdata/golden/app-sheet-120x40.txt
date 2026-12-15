@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
- ───────────────────────────────────────────────────────────┬────────────────                                           
-  Settings                                                  │  Field Notes                                              
-                                                            │  Packed with ar   Frame rate                              
-  ▌ Frame rate                   Frame pacing               │                   How often the app may draw a frame.     
-  ▌ Automatic                    On                         │  App              Automatic is 60 fps, or the display's   
-                                                            │  Package  com.e   own rate in a Unity game set to match   
-    CPU accuracy                 Performance HUD            │  Version  2.4     it.                                     
-    Exact • packed               Off                        │  Engine   Nativ                                           
-                                                            │                   ▌ ● Automatic                           
-    Statistics                   Trace log                  │  Device             ○ 30 fps                              
-    Off                          Off                        │  Model    Examp     ○ 60 fps                              
-                                                            │  Android  17 ·      ○ 90 fps                              
-  How often the app may draw a frame. Automatic is 60 fps,  │  Serial   R5CX1     ○ 120 fps                             
-  or the display's own rate in a Unity game set to match    │                     ○ As the app sets                     
-  it.                                                       │  Report                                                   
-                                                            │  None saved yet                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
-                                                            │                                                           
+ ─────────────────────────────────────────────────────────────┬──────────────                                           
+  Settings                                                    │  Field Notes                                            
+                                                              │  Packed with    Frame rate                              
+  ▌ Frame rate                    Frame pacing                │                 How often the app may draw a frame.     
+  ▌ Automatic                     On                          │  App            Automatic is 60 fps, or the display's   
+                                                              │  Package  com   own rate in a Unity game set to match   
+    CPU accuracy                  Performance HUD             │  Version  2.4   it.                                     
+    Exact • packed                Off                         │  Engine   Nat                                           
+                                                              │                 ▌ ● Automatic                           
+    Statistics                    Trace log                   │  Device           ○ 30 fps                              
+    Off                           Off                         │  Model    Exa     ○ 60 fps                              
+                                                              │  Android  17      ○ 90 fps                              
+  How often the app may draw a frame. Automatic is 60 fps,    │  Serial   R5C     ○ 120 fps                             
+  or the display's own rate in a Unity game set to match it.  │                   ○ As the app sets                     
+                                                              │  Report                                                 
+                                                              │  None saved y                                           
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
                                                                                                                         
   ↑↓  Choose   ⏎  Set   esc  Close                                                                                      

@@ -188,9 +188,60 @@ func (m model) homeBody() ([]string, []hit) {
 	return m.homeNarrow(h)
 }
 
-// listWidth is the left pane's width on a wide screen: half of it, with room
-// at the least for the names and all the columns the narrow screen shows.
-func (m model) listWidth() int { return min(66, max(58, m.width/2)) }
+// The home tables' columns: the runtime's width, the settings' least and
+// most, and the cells around the columns: the row's lead, the square and
+// the gaps between, and a cell before the pane's edge.
+const (
+	rtW, minSetW, maxSetW = 7, 14, 32
+	tableFixed            = 2 + 2 + 2 + 2 + 2 + 1
+)
+
+// The left pane's least width on a wide screen, the right pane's, and the
+// most of the screen the left one takes, in tenths.
+const (
+	minListW, minDetailsW, maxListTenths = 58, 41, 6
+)
+
+// tableColumns are the widths the home tables' columns want: the names as
+// wide as the longest name and a little room, both tables' in one column so
+// their columns line up; the versions as the longest version or Android
+// version, up to a cap; the settings as the longest of them, up to a cap.
+type tableColumns struct{ name, ver, set int }
+
+// tableColumns measures the home tables' columns from their rows.
+func (m model) tableColumns() tableColumns {
+	longest, ver, set := 12, 8, minSetW
+	for _, d := range m.devices {
+		longest = max(longest, lipgloss.Width(deviceName(d)))
+		ver = max(ver, lipgloss.Width(d.Android))
+	}
+	for _, a := range m.appsOn() {
+		longest = max(longest, lipgloss.Width(a.Label))
+		ver = max(ver, lipgloss.Width(clean(a.VersionName)))
+		set = max(set, lipgloss.Width(settingsBrief(a.Settings)))
+	}
+	return tableColumns{name: longest + 4, ver: min(ver, maxVersionW), set: min(set, maxSetW)}
+}
+
+// listWidth is the left pane's width on a wide screen: what the tables'
+// columns want, and their titles with which rows are in sight, from the
+// least width up to six tenths of the screen, the right pane keeping its
+// own least width.
+func (m model) listWidth() int {
+	c := m.tableColumns()
+	need := tableFixed + c.name + c.ver + rtW + c.set
+	// A title row's words, then two cells and which rows are in sight.
+	devRoom, appRoom := m.tableRooms(m.bodyHeight())
+	pos := func(n int) int { return 2 + lipgloss.Width(fmt.Sprintf("%d–%d of %d", n, n, n)) + 1 }
+	if n := len(m.devices); n > devRoom {
+		need = max(need, 2+c.name+2+2+c.ver+2+lipgloss.Width("32-BIT APPS")+pos(n))
+	}
+	if n := len(m.appsOn()); n > appRoom {
+		need = max(need, 2+c.name+2+2+c.ver+2+rtW+2+lipgloss.Width("SETTINGS")+pos(n))
+	}
+	most := min(m.width*maxListTenths/10, m.width-1-minDetailsW)
+	return max(minListW, min(need, most))
+}
 
 // homeWide is the two panes: the tables on the left, the selected row's
 // details on the right, a rule between.
@@ -237,29 +288,12 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	// The devices: name, Android version, what it means for 32-bit apps.
 	// The apps: name, version, what packed it, its settings. The second
 	// columns are one width, so that the third ones start together too.
-	const rtW, setW = 7, 14
-	// The versions' column is as wide as the longest version or Android
-	// version, up to a cap: a long one shows whole, and a very long one
-	// does not take the names' room.
-	verW := 8
-	for _, d := range m.devices {
-		verW = max(verW, lipgloss.Width(d.Android))
-	}
-	for _, a := range m.appsOn() {
-		verW = max(verW, lipgloss.Width(clean(a.VersionName)))
-	}
-	verW = min(verW, maxVersionW)
-	androidW := verW
-	// Both tables' names take the same column, as wide as the longest name
-	// and a little room, so their columns line up under each other.
-	longest := 12
-	for _, d := range m.devices {
-		longest = max(longest, lipgloss.Width(deviceName(d)))
-	}
-	for _, a := range m.appsOn() {
-		longest = max(longest, lipgloss.Width(a.Label))
-	}
-	nameW := min(longest+4, w-2-2-2-verW-2-rtW-2-setW-1)
+	cols := m.tableColumns()
+	verW, androidW, setW := cols.ver, cols.ver, cols.set
+	// The names take what the other columns leave of w, as much as they
+	// want at most; the settings then what the names leave.
+	nameW := min(cols.name, w-tableFixed-verW-rtW-minSetW)
+	setW = max(minSetW, min(setW, w-tableFixed-verW-rtW-nameW))
 	head := func(cols ...string) string { return "  " + fg(t.muted).Render(strings.Join(cols, "")) }
 	// The rows the two tables share, the selected rows in sight: what the
 	// titles and the blank row between leave, and in one column what the
