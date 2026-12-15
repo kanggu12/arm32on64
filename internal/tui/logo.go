@@ -6,32 +6,31 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// logoPixels is the mark: a 32-bit register riding on a 64-bit one. The
-// tile "t" is half as wide as the slab "s" under it and sits over its low
-// half, drawn on the right as register diagrams draw bit 0, in the brand's
-// colour; the slab is in ink; two rows of nothing keep the layers apart.
-// Two square pixels stack in a terminal cell, which is about twice as tall
-// as it is wide, so 8×8 pixels draw as 8 cells by 4 rows, the size of the
-// family's marks; each layer is a lower half block over an upper one, never
-// a full block, so the layers stay light.
+// logoPixels is the mark: a 32-bit register seated in a 64-bit one. The slab
+// "s" has a seat cut out of its low half, drawn on the right as register
+// diagrams draw bit 0, and the tile "t", half as wide, sits in it and stands
+// out above, in the brand's colour; the slab is in ink. A pixel of nothing
+// runs all the way between the two. Two square pixels stack in a terminal
+// cell, which is about twice as tall as it is wide, so 8×8 pixels draw as 8
+// cells by 4 rows, the size of the family's marks.
 var logoPixels = []string{
-	"........",
 	"....tttt",
 	"....tttt",
-	"........",
-	"........",
+	"....tttt",
+	"sss.tttt",
+	"sss.tttt",
+	"sss.....",
 	"ssssssss",
 	"ssssssss",
-	"........",
 }
 
 // logoASCII is the mark for a console that draws blocks two cells wide:
-// one character a cell, the same size.
+// one character a cell, the same size, with "t" and "s" for the colours.
 var logoASCII = []string{
-	"    ####",
-	"        ",
-	"########",
-	"        ",
+	"    tttt",
+	"sss tttt",
+	"sss     ",
+	"ssssssss",
 }
 
 // logoWidth and logoHeight are the mark's size in cells.
@@ -56,12 +55,21 @@ func (t theme) logo() []string {
 	if markSet == MarksASCII {
 		out := make([]string, len(logoASCII))
 		for i, l := range logoASCII {
-			// The tile's row in the brand, the slab's in ink.
-			p := byte('t')
-			if i > 0 {
-				p = 's'
+			// Each run of one layer in its colour, as one character.
+			var b strings.Builder
+			for j := 0; j < len(l); {
+				n := j + 1
+				for n < len(l) && l[n] == l[j] {
+					n++
+				}
+				if l[j] == ' ' {
+					b.WriteString(l[j:n])
+				} else {
+					b.WriteString(paint(l[j]).Render(strings.Repeat("#", n-j)))
+				}
+				j = n
 			}
-			out[i] = strings.ReplaceAll(l, "#", paint(p).Render("#"))
+			out[i] = b.String()
 		}
 		return out
 	}
@@ -81,7 +89,7 @@ func (t theme) logo() []string {
 				b.WriteString(paint(hi).Render("█"))
 			default:
 				// Two layers in one cell: never in this mark, which keeps a
-				// row between them, but drawn right if it ever is.
+				// pixel between them, but drawn right if it ever is.
 				b.WriteString(paint(hi).Background(t.ink).Render("▀"))
 			}
 		}

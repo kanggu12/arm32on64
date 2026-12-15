@@ -5,10 +5,10 @@
                                                                                 
                                                                                 
                                                                                 
-              ▄▄▄▄                                                              
-              ▀▀▀▀                                                              
-          ▄▄▄▄▄▄▄▄                                                              
-          ▀▀▀▀▀▀▀▀                                                              
+              ████                                                              
+          ▄▄▄ ████                                                              
+          ███ ▀▀▀▀                                                              
+          ████████                                                              
                                                                                 
           No device is connected                                                
           Turn on USB debugging in the phone's developer options, plug          
