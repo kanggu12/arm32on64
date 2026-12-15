@@ -22,7 +22,7 @@ func TestInstallAsIs(t *testing.T) {
 	key := filepath.Join(dir, "config", "signing-key.pem")
 	f := adbtest.New(t, append(adbtest.DeviceRules(),
 		adbtest.Rule{Match: `shell pm path org\.example\.sample$`, Out: "package:/data/app/base.apk\n"},
-		adbtest.Rule{Match: `^-s emulator-5554 install -r `, Out: "Performing Streamed Install\nSuccess\n"},
+		adbtest.Rule{Match: `^-s emulator-5554 install -r -t `, Out: "Performing Streamed Install\nSuccess\n"},
 	)...)
 	res, err := New(Options{KeyPath: key}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
 	if err != nil {
@@ -32,7 +32,7 @@ func TestInstallAsIs(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 	// The file itself, not a copy of it: adb is given the path as it came.
-	if !f.Called(`^-s emulator-5554 install -r ` + regexp.QuoteMeta(input) + `$`) {
+	if !f.Called(`^-s emulator-5554 install -r -t ` + regexp.QuoteMeta(input) + `$`) {
 		t.Fatalf("calls %q", f.Calls())
 	}
 	if _, err := os.Stat(key); !os.IsNotExist(err) {
@@ -72,7 +72,7 @@ func TestInstallAsIsBundle(t *testing.T) {
 	out.Close()
 	f := adbtest.New(t, append(adbtest.DeviceRules(),
 		adbtest.Rule{Match: `shell pm path`, Code: 1},
-		adbtest.Rule{Match: `install-multiple -r `, Out: "Success\n"},
+		adbtest.Rule{Match: `install-multiple -r -t `, Out: "Success\n"},
 	)...)
 	res, err := New(Options{}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
 	if err != nil || res.Updated {
@@ -81,7 +81,7 @@ func TestInstallAsIsBundle(t *testing.T) {
 	// Both parts in one install, since Android takes a bundle whole or not at all.
 	var files []string
 	for _, c := range f.Calls() {
-		if _, rest, ok := strings.Cut(c, "install-multiple -r "); ok {
+		if _, rest, ok := strings.Cut(c, "install-multiple -r -t "); ok {
 			files = strings.Fields(rest)
 		}
 	}

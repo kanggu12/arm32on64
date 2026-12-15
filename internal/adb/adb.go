@@ -375,10 +375,12 @@ func (c *Client) Installed(ctx context.Context, serial, pkg string) (bool, error
 
 // Install installs APKs: one with install, several (a bundle's splits) with
 // install-multiple. An installed app of that package is updated and keeps its data.
+// An app marked testOnly installs too: the person chose to install it.
 func (c *Client) Install(ctx context.Context, serial string, apks []string) error {
-	args := []string{"install", "-r"}
+	// -r updates an installed app; -t lets an app marked testOnly in.
+	args := []string{"install", "-r", "-t"}
 	if len(apks) > 1 {
-		args = []string{"install-multiple", "-r"}
+		args = []string{"install-multiple", "-r", "-t"}
 	}
 	out, err := c.run(ctx, serial, append(args, apks...)...)
 	if err != nil {
@@ -418,7 +420,8 @@ func (c *Client) installSession(ctx context.Context, serial string, apks []strin
 	}
 	// The copies go also when the install was cancelled, which ends ctx.
 	defer func() { _, _ = c.Shell(context.WithoutCancel(ctx), serial, "rm -rf "+dir) }()
-	out, err := shell("pm install-create -r")
+	// The same flags as install: an update, and a testOnly app let in.
+	out, err := shell("pm install-create -r -t")
 	if err != nil {
 		return explainInstall(err)
 	}

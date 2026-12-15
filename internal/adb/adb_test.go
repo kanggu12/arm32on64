@@ -49,7 +49,8 @@ func TestDevices(t *testing.T) {
 	}
 }
 
-// TestInstall uses install for one APK and install-multiple for a bundle's splits.
+// TestInstall uses install for one APK and install-multiple for a bundle's splits, both
+// with -t so that an app marked testOnly installs too.
 func TestInstall(t *testing.T) {
 	c, f := client(t, adbtest.Rule{Match: `install`, Out: "Performing Streamed Install\nSuccess\n"})
 	ctx := context.Background()
@@ -59,7 +60,7 @@ func TestInstall(t *testing.T) {
 	if err := c.Install(ctx, "emulator-5554", []string{"base.apk", "config.arm64_v8a.apk"}); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-s emulator-5554 install -r app.apk", "-s emulator-5554 install-multiple -r base.apk config.arm64_v8a.apk"}
+	want := []string{"-s emulator-5554 install -r -t app.apk", "-s emulator-5554 install-multiple -r -t base.apk config.arm64_v8a.apk"}
 	if !reflect.DeepEqual(f.Calls(), want) {
 		t.Fatalf("calls %q", f.Calls())
 	}
@@ -114,6 +115,8 @@ func TestInstallSession(t *testing.T) {
 			// Both files under names of their own, and nothing left behind, however it ended.
 			calls := strings.Join(f.Calls(), "\n")
 			for _, want := range []string{
+				// -t as install takes it: an app marked testOnly installs this way too.
+				"pm install-create -r -t",
 				"pm install-write 1262391184 0.apk " + dir + "/0.apk",
 				"pm install-write 1262391184 1.apk " + dir + "/1.apk",
 			} {
