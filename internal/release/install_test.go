@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -188,8 +189,9 @@ func TestInstallerWithFewVariables(t *testing.T) {
 			if code != 0 || !installed(t, bin, "arm32on64") || !strings.Contains(out, "installed arm32on64 1.2.3 in "+bin) {
 				t.Fatalf("exit %d: %s", code, out)
 			}
-			// With no shell known, the line for any of them.
-			if !strings.Contains(out, `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile`) {
+			// With no shell known, the line for any of them. Where sh is bash, as on a Mac and on Fedora, it names the
+			// person's shell itself, and the line is the one for that.
+			if !regexp.MustCompile(`echo 'export PATH="\$HOME/\.local/bin:\$PATH"' >> ~/\.(profile|bashrc|bash_profile) `).MatchString(out) {
 				t.Errorf("no line for the PATH: %s", out)
 			}
 		})
