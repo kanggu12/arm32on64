@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,7 +42,8 @@ func TestInstallAsIs(t *testing.T) {
 }
 
 // TestInstallAsIsBundle installs the APKs inside a bundle together, base first, from a
-// work folder that is gone afterwards.
+// work folder that is gone afterwards, and names the file that stays behind: the app asks
+// for it as a packed one does.
 func TestInstallAsIsBundle(t *testing.T) {
 	dir := t.TempDir()
 	base := filepath.Join(dir, "base.apk")
@@ -68,6 +70,9 @@ func TestInstallAsIsBundle(t *testing.T) {
 	inner.Close()
 	w, _ = zw.Create("org.example.sample.apk")
 	w.Write(data)
+	// A file for the phone's storage, which no install puts there.
+	w, _ = zw.Create("Android/data/org.example.sample/files/levels.dat")
+	w.Write([]byte("levels"))
 	zw.Close()
 	out.Close()
 	f := adbtest.New(t, append(adbtest.DeviceRules(),
@@ -77,6 +82,10 @@ func TestInstallAsIsBundle(t *testing.T) {
 	res, err := New(Options{}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, nil)
 	if err != nil || res.Updated {
 		t.Fatalf("result %+v: %v", res, err)
+	}
+	const left = "not carried: Android/data/org.example.sample/files/levels.dat, which the bundle has for the phone's storage"
+	if !slices.Contains(res.Pack.Changes, left) {
+		t.Errorf("says %q, want also %q", res.Pack.Changes, left)
 	}
 	// Both parts in one install, since Android takes a bundle whole or not at all.
 	var files []string
