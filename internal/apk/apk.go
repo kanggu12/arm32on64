@@ -67,7 +67,8 @@ type Input struct {
 	// NotCarried are a bundle's other files for the phone's storage (Android/data/...), by their names in it.
 	NotCarried []string
 	closers    []io.Closer
-	tmp        string // a folder for inner APKs that had to be unpacked, removed by Close
+	tmp        string        // a folder for inner APKs that had to be unpacked, removed by Close
+	info       *core.ApkInfo // what Info gives, once it was asked for
 }
 
 // Base returns the base APK, the one without a split name.

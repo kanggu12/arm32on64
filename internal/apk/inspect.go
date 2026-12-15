@@ -17,8 +17,19 @@ import (
 // list, and small enough to pass around.
 const iconSize = 192
 
-// Info says what the app file is, as core.ApkInfo.
+// Info says what the app file is, as core.ApkInfo. It is worked out once: the icon alone
+// is a picture to read, shrink and write, and a pack asks for the app's name several times.
+// Its lists are shared: whoever changes one copies it first.
 func (in *Input) Info() core.ApkInfo {
+	if in.info == nil {
+		info := in.describe()
+		in.info = &info
+	}
+	return *in.info
+}
+
+// describe works Info out.
+func (in *Input) describe() core.ApkInfo {
 	// The base APK holds the manifest that names the app; splits only add to it.
 	base := in.Base()
 	info := core.ApkInfo{

@@ -368,7 +368,8 @@ func (p *plan) readBack(apks []string) (core.ApkInfo, error) {
 		info.ABIs = nil
 	}
 	if !slices.Contains(info.ABIs, p.host) {
-		info.ABIs = append(info.ABIs, p.host)
+		// A list of its own: the app's is still what the original has.
+		info.ABIs = append(slices.Clone(info.ABIs), p.host)
 		slices.Sort(info.ABIs)
 	}
 	// The packed APKs' sizes, with the expansion files as they were.
