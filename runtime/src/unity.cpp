@@ -43,6 +43,8 @@ int g_wanted = 0;
 int g_overrides = 0;
 // Turns since the runtime last set the target, where it cannot read the app's own.
 unsigned g_unread = 0;
+// Turns on which IL2CPP did not know the setter yet.
+unsigned g_resolve_tries = 0;
 
 // A number setting: `when_auto` for "auto" or nothing set, `when_off` for "off", the number otherwise (an unreadable
 // one counts as nothing set, and is logged once by the caller's first read).
@@ -124,16 +126,21 @@ void unity_render(Thread& th) {
     // Before il2cpp_init, or on a thread IL2CPP does not know, its API must not be used: the current IL2CPP thread is
     // null there (a thread-local read, safe at any time).
     if (!th.call(g_thread_current, {})) return;
-    if (!g_getter) {
-        // The names with their parameters, as IL2CPP registers internal calls; it also tries them without.
-        g_getter = static_cast<gaddr>(th.call(g_resolve, {guest_string("UnityEngine.Application::get_targetFrameRate()")}));
-        g_setter = static_cast<gaddr>(th.call(g_resolve, {guest_string("UnityEngine.Application::set_targetFrameRate(System.Int32)")}));
+    if (!g_setter) {
+        // The names with their parameters, as IL2CPP's own code asks; it also tries them without.
+        const gaddr getter = static_cast<gaddr>(th.call(g_resolve, {guest_string("UnityEngine.Application::get_targetFrameRate()")}));
+        const gaddr setter =
+            static_cast<gaddr>(th.call(g_resolve, {guest_string("UnityEngine.Application::set_targetFrameRate(System.Int32)")}));
+        // Unity registers its internal calls while it starts, which may still be going on at the first frames: asked
+        // again on every turn (six times a second) for about ten seconds before the cap is left alone.
+        if (!setter && ++g_resolve_tries < 60) return;
+        if (g_trace) log("trace: unity: resolved after %u tries, getter %#x, setter %#x", g_resolve_tries, getter, setter);
+        g_getter = getter ? getter : 1;
+        g_setter = setter ? setter : 1;
         // Unity 2022 and later keep the getter in managed code: with the setter alone the runtime cannot read the app's
         // own target, and sets its own again from time to time instead (below).
-        if (!g_setter) log("arm32: unity: Application.targetFrameRate has no internal setter here; its frame cap stays");
-        else if (!g_getter) log("arm32: unity: Application.targetFrameRate has no internal getter here; set about once a second");
-        if (!g_getter) g_getter = 1;
-        if (!g_setter) g_setter = 1;
+        if (!setter) log("arm32: unity: Application.targetFrameRate has no internal setter here; its frame cap stays");
+        else if (!getter) log("arm32: unity: Application.targetFrameRate has no internal getter here; set about once a second");
     }
     if (g_setter == 1) return;
     // What the app aims at now, for the pace check of a followed frame rate (follow.cpp); -1 where it cannot be read.
