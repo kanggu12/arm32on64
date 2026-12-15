@@ -184,6 +184,9 @@ static void timers(void) {
     CHECK("a timer descriptor that is not set has nothing to read", timer >= 0 && read(timer, &ticks, sizeof ticks) == -1 && errno == EAGAIN);
     // After 50 ms, and every 20 ms from then on.
     struct itimerspec every = {{0, 20000000}, {0, 50000000}}, now, old;
+    // From before it is set: a timer is never early, however long this thread is kept from going on in between.
+    struct timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     int set = timerfd_settime(timer, 0, &every, NULL);
     int got = timerfd_gettime(timer, &now);
     CHECK("a timer tells its interval and the time left", set == 0 && got == 0 && now.it_interval.tv_sec == 0 &&
@@ -191,11 +194,10 @@ static void timers(void) {
     int ep = epoll_create1(EPOLL_CLOEXEC);
     struct epoll_event ev = {EPOLLIN, {.u32 = 5}}, out;
     epoll_ctl(ep, EPOLL_CTL_ADD, timer, &ev);
-    struct timespec t0;
-    clock_gettime(CLOCK_MONOTONIC, &t0);
     int n = epoll_wait(ep, &out, 1, 5000);
     long ms = ms_since(&t0);
-    CHECK("epoll wakes when a timer expires", n == 1 && out.data.u32 == 5 && ms >= 30 && ms < 2000);
+    printf("     %d event after %ld ms\n", n, ms);
+    CHECK("epoll wakes when a timer expires", n == 1 && out.data.u32 == 5 && ms >= 49 && ms < 2000);
     usleep(50000);
     CHECK("a timer read gives the times it expired", read(timer, &ticks, sizeof ticks) == sizeof ticks && ticks >= 2 && ticks < 1000);
     struct itimerspec off = {{0, 0}, {0, 0}};
