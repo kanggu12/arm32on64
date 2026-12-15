@@ -53,6 +53,8 @@ Fixes to the first release.
   and ended with 0, as if the key had been exported. The same goes for `completion` and `help`.
 - `version` takes `--json`, as the docs say of every command that prints a result, and a wrong command line answers in
   JSON wherever its `--json` is: `list --bad --json` printed nothing on standard output.
+- `install` says what to do when another app on the phone is in the way, with its name: one with the same permission or
+  the same content provider, or one that shares its data with the new app. It passed on Android's codes.
 
 ## [0.1.0] - 2026-12-15
 

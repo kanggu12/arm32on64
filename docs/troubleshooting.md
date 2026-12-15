@@ -48,6 +48,11 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"signed with another key"**: the app is on the phone already, from its publisher or packed with another key. Android
   updates an app only with the same key, so uninstall it first, and its data goes with it. When it was packed on another
   computer, [bring that key over](setup.md#the-signing-key) instead, and the data stays.
+- **"has a permission of the same name and another key"**, **"shares its data with an app that is on the device with
+  another key"**: another app of the same publisher is on the phone, and Android lets the two work together only under
+  one key. Packing gives an app your key, so uninstall the other one, then pack and install both. Its data goes with it.
+- **"has a content provider of the same name"**: an app on the phone, often another edition of the same one, has a name
+  that Android gives to one app only. Uninstall that app first.
 - **"Google Play Protect asks about the app on the device"**, and the install waits: on the phone, choose
   <kbd>More details</kbd>, then <kbd>Install anyway</kbd>. Play Protect asks about apps built for an older Android, as
   a packed app is ([why](settings.md#target-sdk)), once for each app.

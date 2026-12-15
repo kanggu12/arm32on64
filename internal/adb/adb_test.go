@@ -78,6 +78,18 @@ func TestInstallFailures(t *testing.T) {
 		// What a phone said when the person chose OK at Google Play Protect's question.
 		"adb: failed to install app.apk: Failure [INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed for " +
 			"file:///data/app/vmdl1.tmp]": "Google Play Protect) did not let the app in: install again, and on the device choose More details",
+		// Another app in the way is named, and what gets it out of the way said.
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_DUPLICATE_PERMISSION: Package org.example.app attempting to " +
+			"redeclare permission org.example.SHARED already owned by org.example.sister]": "org.example.sister on the device has a " +
+			"permission of the same name and another key: uninstall it first (its data goes with it), then pack both apps with one key",
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_CONFLICTING_PROVIDER: Scanning Failed.: Can't install because " +
+			"provider name org.example.files (in package org.example.app) is already used by org.example.sister]": "org.example.sister " +
+			"on the device has a content provider of the same name: uninstall it first (its data goes with it)",
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_SHARED_USER_INCOMPATIBLE: Reconciliation failed...: Reconcile " +
+			"failed: Package org.example.app has no signatures that match those in shared user org.example.uid; ignoring!]": "shares " +
+			"its data with an app that is on the device with another key: uninstall that one first",
+		// In words this tool has not seen, it is still another app.
+		"adb: failed to install app.apk: Failure [INSTALL_FAILED_CONFLICTING_PROVIDER]": "another app on the device has a content provider",
 		// One without advice of its own comes in Android's words, without the temporary file's name.
 		"adb: failed to install /tmp/a b/app.apk: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]": "install failed: Failure [INSTALL_FAILED_SOMETHING_NEW: what it was]",
 		// A cable pulled out half way: adb stops in the middle of its sentence, or names the device.

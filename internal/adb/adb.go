@@ -582,7 +582,21 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_VERIFICATION_FAILURE", "the device's app check (Google Play Protect) did not let the app in: " +
 		"install again, and on the device choose More details, then Install anyway"},
 	{"INSTALL_PARSE_FAILED_NO_CERTIFICATES", "the app file is not signed, or its signature is broken, and Android installs no such app: get the app again from where it came from"},
+	// Packing changes the key, so an app and its sister from the same publisher no longer match unless both are packed.
+	{"INSTALL_FAILED_DUPLICATE_PERMISSION", otherApp + " on the device has a permission of the same name and another key: " +
+		"uninstall it first (its data goes with it), then pack both apps with one key"},
+	{"INSTALL_FAILED_SHARED_USER_INCOMPATIBLE", "the app shares its data with an app that is on the device with another key: " +
+		"uninstall that one first (its data goes with it), then pack both apps with one key"},
+	// No key helps here: Android gives a provider's name to one app only.
+	{"INSTALL_FAILED_CONFLICTING_PROVIDER", otherApp + " on the device has a content provider of the same name: " +
+		"uninstall it first (its data goes with it)"},
 }
+
+// otherApp stands in installFailures for the app in the way, which Android names.
+const otherApp = "OTHER-APP"
+
+// ownedBy finds that app in Android's words.
+var ownedBy = regexp.MustCompile(`already (?:owned|used) by ([A-Za-z0-9_.]+)`)
 
 // OtherKey is Android's code for an update signed with another key than the installed app.
 const OtherKey = "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
@@ -624,8 +638,12 @@ func explainInstall(err error) error {
 	}
 	for _, f := range installFailures {
 		if strings.Contains(ae.Msg, f.code) {
+			other := "another app"
+			if m := ownedBy.FindStringSubmatch(ae.Msg); m != nil {
+				other = m[1]
+			}
 			// Typed, so that the caller can say more of what it knows about the installed app.
-			return &InstallError{Code: f.code, Say: f.say}
+			return &InstallError{Code: f.code, Say: strings.ReplaceAll(f.say, otherApp, other)}
 		}
 	}
 	if Lost(err) {
