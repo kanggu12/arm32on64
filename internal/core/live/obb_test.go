@@ -212,7 +212,7 @@ func TestOBBThroughTheShell(t *testing.T) {
 	fake := adbtest.New(t,
 		adbtest.Rule{Match: `shell content`, Out: "java.lang.IllegalStateException: Could not find provider: org.example.sample.arm32on64\n"},
 		adbtest.Rule{Match: `shell mkdir -p /sdcard/Android/obb/org\.example\.sample$`},
-		adbtest.Rule{Match: ` push \S+ /sdcard/Android/obb/org\.example\.sample/data\.obb\.part$`},
+		adbtest.Rule{Match: ` push .+ /sdcard/Android/obb/org\.example\.sample/data\.obb\.part$`},
 		adbtest.Rule{Match: `shell mv -f '/sdcard/Android/obb/org\.example\.sample/data\.obb\.part' '/sdcard/Android/obb/org\.example\.sample/data\.obb'$`},
 	)
 	if copied, _, err := pushAll(t, obbInput("data.obb", "data")); err != nil || len(copied) != 1 {
