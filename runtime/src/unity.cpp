@@ -41,6 +41,8 @@ std::atomic<bool> g_ready{false};
 // The target the runtime asked for last (0: none yet), and how often the app set another one since the first.
 int g_wanted = 0;
 int g_overrides = 0;
+// Turns since the runtime last set the target, where it cannot read the app's own.
+unsigned g_unread = 0;
 
 // A number setting: `when_auto` for "auto" or nothing set, `when_off` for "off", the number otherwise (an unreadable
 // one counts as nothing set, and is logged once by the caller's first read).
@@ -126,17 +128,22 @@ void unity_render(Thread& th) {
         // The names with their parameters, as IL2CPP registers internal calls; it also tries them without.
         g_getter = static_cast<gaddr>(th.call(g_resolve, {guest_string("UnityEngine.Application::get_targetFrameRate()")}));
         g_setter = static_cast<gaddr>(th.call(g_resolve, {guest_string("UnityEngine.Application::set_targetFrameRate(System.Int32)")}));
-        if (!g_getter || !g_setter) log("arm32: unity: Application.targetFrameRate has no internal %s here; its frame cap stays",
-                                        !g_getter ? "getter" : "setter");
+        // Unity 2022 and later keep the getter in managed code: with the setter alone the runtime cannot read the app's
+        // own target, and sets its own again from time to time instead (below).
+        if (!g_setter) log("arm32: unity: Application.targetFrameRate has no internal setter here; its frame cap stays");
+        else if (!g_getter) log("arm32: unity: Application.targetFrameRate has no internal getter here; set about once a second");
         if (!g_getter) g_getter = 1;
         if (!g_setter) g_setter = 1;
     }
-    if (g_getter == 1) return;
-    // What the app aims at now, for the pace check of a followed frame rate (follow.cpp).
-    const auto target = static_cast<std::int32_t>(th.call(g_getter, {}));
-    if (g_target.exchange(target, std::memory_order_relaxed) != target && g_stats) log("stats: app frame target %d", target);
+    if (g_setter == 1) return;
+    // What the app aims at now, for the pace check of a followed frame rate (follow.cpp); -1 where it cannot be read.
+    std::int32_t target = -1;
+    if (g_getter != 1) {
+        target = static_cast<std::int32_t>(th.call(g_getter, {}));
+        if (g_target.exchange(target, std::memory_order_relaxed) != target && g_stats) log("stats: app frame target %d", target);
+    }
     const float unity = unityfps_setting();
-    if (unity == 0 || g_setter == 1) return;
+    if (unity == 0) return;
     if (!g_ready.exchange(true, std::memory_order_relaxed)) {
         // The first turn on which the cap can be set: from now on the frame rate may follow the display, and the window
         // asks for its highest rate instead of 60.
@@ -150,13 +157,17 @@ void unity_render(Thread& th) {
     const int want = static_cast<int>(rate * (pacing_active() ? 2.0f : 1.0f));
     // A frame rate of 0 (framerate=0 with unityfps=auto) asks for nothing: the app keeps its own cap.
     if (want <= 0 || target == want) return;
+    // Without a getter: set when the wish changes, and then on every sixth turn (about once a second at 60 fps), which
+    // undoes a target the app set of its own within a second.
+    if (target < 0 && want == g_wanted && ++g_unread % 6) return;
     th.call(g_setter, {static_cast<std::uint32_t>(want)});
     g_target.store(want, std::memory_order_relaxed);
     // Logged when the runtime's own wish changes; the app setting its own again, the first few times and with tracing.
     if (want != g_wanted) {
-        log("arm32: unity: Application.targetFrameRate %d -> %d", target, want);
+        if (target < 0) log("arm32: unity: Application.targetFrameRate set to %d", want);
+        else log("arm32: unity: Application.targetFrameRate %d -> %d", target, want);
         g_wanted = want;
-    } else if (++g_overrides <= 3 || g_trace) {
+    } else if (target >= 0 && (++g_overrides <= 3 || g_trace)) {
         log("arm32: unity: the app set its frame target to %d; back to %d", target, want);
     }
 }
