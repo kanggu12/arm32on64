@@ -56,6 +56,19 @@ func Execute() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
+	// Output to a pipe nobody reads any more (`| head` that has read enough) stops the work
+	// the same way, through closedPipe below.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// Caught, so that such a write fails instead of killing the command before it cleans
+	// up. The signal itself says nothing more: a pipe to adb that closes fails its write too,
+	// and adb's own words say why.
+	pipes := make(chan os.Signal, 1)
+	signal.Notify(pipes, syscall.SIGPIPE)
+	go func() {
+		for range pipes {
+		}
+	}()
 	// Asked twice, it ends at once, whatever it is in the middle of.
 	go func() {
 		<-ctx.Done()
@@ -63,10 +76,26 @@ func Execute() int {
 	}()
 	root := newRoot(&globals{})
 	// Results on stdout, messages on stderr, so a result can be piped.
-	root.SetOut(os.Stdout)
-	root.SetErr(os.Stderr)
+	root.SetOut(closedPipe{os.Stdout, cancel})
+	root.SetErr(closedPipe{os.Stderr, cancel})
 	err := root.ExecuteContext(ctx)
 	return report(err, ctx, os.Stderr)
+}
+
+// closedPipe writes to stdout or stderr, and stops the command when nobody reads them any
+// more: what is left to print has no reader, and the work it reports on would go on unseen.
+type closedPipe struct {
+	f    *os.File
+	stop context.CancelFunc
+}
+
+func (p closedPipe) Write(b []byte) (int, error) {
+	n, err := p.f.Write(b)
+	// The reader went away; any other error is the caller's to handle.
+	if errors.Is(err, syscall.EPIPE) {
+		p.stop()
+	}
+	return n, err
 }
 
 // report prints what an error means and gives the exit status for it.
