@@ -34,8 +34,9 @@ waits for, and more than thirty faults of the first release are fixed.
   they are 1.4 to 4.5 times as fast on 16 bytes, and 8 to 100 times on 4 KB.
 - An atomic addition or exchange in 32-bit code, as reference counts use it, takes two fifths less time on phones.
 - 32-bit code runs faster on phones where it jumps to an address it has in a register, as it does to call C++'s virtual
-  functions: such a call takes a third less time, one into Android's own libraries a quarter less, and so does code that
-  runs for the first time.
+  functions: such a call takes a third less time, and one into Android's own libraries a quarter less.
+- An app's new threads start sooner on phones, and take over code that others have translated already: twelve at once, each
+  with the same small work, are done in 21 ms instead of 59.
 - On phones with 16 KB pages, an app's large 32-bit libraries load faster and take memory only for what is used of them:
   a 48 MB one took all of its size before.
 - On a device that runs 32-bit code itself the interface installs the original app, without packing and without
@@ -63,8 +64,8 @@ waits for, and more than thirty faults of the first release are fixed.
 - `list` shows the settings that are not the default, or `defaults`, however an app was packed. `list --json` has
   them all.
 - The statistics (`stats=on`) no longer count exclusive stores (`strex`): most are done without the runtime seeing them.
-- What a packed app keeps in memory about the 32-bit code it has translated takes a quarter of the room on phones: 0.9 MB
-  less for every thousand pieces of code that a thread has run.
+- What a packed app keeps in memory about the 32-bit code it has translated takes a quarter of the room on phones: almost
+  5 MB less when it starts, and 0.9 MB less for every thousand pieces of code that a thread has run.
 
 ### Fixed
 
@@ -137,7 +138,8 @@ waits for, and more than thirty faults of the first release are fixed.
   was cut.
 - An app's atomic instructions notice a write of another thread also when that write puts the old value back. With
   `accuracy=fast`, the default, it went unseen, and an app that keeps a list without locks that way could lose entries
-  of it or use one twice.
+  of it or use one twice. Where several threads change one address all the time, each change takes about twice as long
+  for that.
 - On an x86_64 emulator, a thread takes signals, and runs code that another thread replaced, also while it is in a loop
   made of jumps through registers or a table alone, as an interpreter's may be; it stayed in its loop.
 - 32-bit code that calls Java classes which an app loads and drops again, as plugins and ad libraries are, no longer
