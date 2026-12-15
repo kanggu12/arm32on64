@@ -5,6 +5,10 @@ PREFIX  ?= $(HOME)/.local
 # The runtime bundle to build into the binary (runtime/build.sh makes it).
 BUNDLE  ?= build/runtime/bundle
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
+# The project's Go files that are there: those git tracks and new ones it does not ignore, not what lies in a folder of
+# notes or copies beside them. Without git, as from a source archive, every file. And the packages they make.
+GOFILES  = $(wildcard $(shell git ls-files -co --exclude-standard -- '*.go' 2>/dev/null || find . -name '*.go'))
+PACKAGES = $(addprefix ./,$(patsubst %/,%,$(sort $(dir $(GOFILES)))))
 
 .PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps notices dist clean
 
@@ -24,26 +28,26 @@ install: build
 check: fmt vet lint test
 
 fmt:
-	@out=$$(gofmt -l .); if [ -n "$$out" ]; then echo "not gofmt'ed:"; echo "$$out"; exit 1; fi
+	@out=$$(gofmt -l $(GOFILES)); if [ -n "$$out" ]; then echo "not gofmt'ed:"; echo "$$out"; exit 1; fi
 
 vet:
-	go vet ./...
+	go vet $(PACKAGES)
 
 ## lint: the shell scripts of the release, the tools and the tests, with shellcheck
 lint:
 	shellcheck scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/*.sh
 
 test:
-	go test -count=1 ./...
+	go test -count=1 $(PACKAGES)
 
 ## race: the tests with Go's race detector, in a temporary folder with a space in its name, as a person's may have
 race:
-	@d=$$(mktemp -d) && mkdir "$$d/a folder" && trap 'rm -rf "$$d"' EXIT && TMPDIR="$$d/a folder" go test -race -count=1 ./...
+	@d=$$(mktemp -d) && mkdir "$$d/a folder" && trap 'rm -rf "$$d"' EXIT && TMPDIR="$$d/a folder" go test -race -count=1 $(PACKAGES)
 
 ## vuln: known vulnerabilities in the code the command runs, Go's own library included, on each system
 vuln:
 	go install $(GOVULNCHECK)
-	for os in linux darwin windows; do GOOS=$$os $$(go env GOPATH)/bin/govulncheck ./... || exit 1; done
+	for os in linux darwin windows; do GOOS=$$os $$(go env GOPATH)/bin/govulncheck $(PACKAGES) || exit 1; done
 
 ## runtime: copy the runtime bundle into internal/runtime/embedded, where the build embeds it
 runtime:
