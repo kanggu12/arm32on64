@@ -243,12 +243,20 @@ host=$(on "$native")
 for options in "default:--fastmem --fast-neon --fast-atomics" "exact:--fp-flags"; do
     guest=$(on "$runner --sysroot $sysroot ${options#*:} $dir/bench")
     echo "bench, ${options%%:*} (guest / native):"
-    for name in sieve matmul memcpy atomic clock shared neon; do
+    for name in sieve matmul memcpy atomic clock shared neon call host leave first short long; do
         # Each line's name, then its number (seconds or nanoseconds; the same unit in both runs).
         g=$(echo "$guest" | awk -v k=$name '$1 == k { print $2; exit }')
         n=$(echo "$host" | awk -v k=$name '$1 == k { print $2; exit }')
         awk -v k=$name -v g="${g:-0}" -v n="${n:-0}" 'BEGIN { if (g > 0 && n > 0) printf "  %-7s guest %9.3f  native %9.3f  x%.2f\n", k, g, n, g / n; else printf "  %-7s missing\n", k }'
     done
+    # The string functions one by one, each with the time it takes on so many bytes.
+    printf '%s\n' "$host" "$guest" | awk '
+        # Their lines follow the one with the sizes, the native run first. Each run starts with sieve, and has another
+        # line named memcpy before the sizes.
+        $1 == "sieve" { on = 0 }
+        $1 == "bytes" { run++; on = 1; if (run == 1) { printf "  guest / native ns on bytes:"; for (i = 2; i <= NF; i++) printf "%16s", $i; print "" } next }
+        on && run == 1 { native[$1] = $0 }
+        on && run == 2 && ($1 in native) { split(native[$1], n); printf "  %-27s", $1; for (i = 2; i <= NF; i++) printf "%16s", $i " / " n[i]; print "" }'
 done
 
 echo "$passed passed"

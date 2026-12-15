@@ -126,7 +126,8 @@ under fast memory, the app bridge from four and from eight host threads, the JNI
 with app_process under a package name) with the settings file, the properties, the saved settings, the report
 folder and the overlay on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the
 benchmark against the same code built natively, with each line's ratio, run with an app's default settings and with
-`accuracy=exact`. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it,
+`accuracy=exact`. Beside plain loops it times calls through pointers, calls of the runtime's own functions, new threads
+and each string function on 1 to 4096 bytes. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it,
 and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes
 back, and draws the overlay in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
 

@@ -69,6 +69,14 @@ int call_mode(const std::string& sysroot, const std::string& agent, int argc, ch
     _exit(0);
 }
 
+// What the benchmark calls to see what a call of the runtime costs: one function of either kind, and neither does anything.
+void register_nothing() {
+    using namespace arm32;
+    constexpr std::uint32_t kNothing = 0xfff0;  // within kHostRange, above all that the stub libraries use
+    register_host_fn(kHostBase + kNothing, [](Thread&) -> std::uint64_t { return 0; });
+    register_host_fn(kReentrantBase + kNothing, [](Thread&) -> std::uint64_t { return 0; });
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -115,6 +123,7 @@ int main(int argc, char** argv) {
         proc.envp = {"PATH=/system/bin", "ANDROID_ROOT=/system", "ANDROID_DATA=/data"};
     }
 
+    register_nothing();
     // Interrupts blocked host system calls of a guest thread that has a signal to handle.
     install_interrupt_handler();
 
