@@ -317,6 +317,27 @@ int main(void) {
         close(quiet[1]);
     }
 
+    // A signal that waits blocked and whose action is to ignore it, let in by a wait's own mask: no handler runs, and
+    // the thread's own mask is back after the call all the same.
+    {
+        struct pollfd none_ready = {-1, 0, 0};
+        sigset_t winch, none, old, after;
+        sigemptyset(&winch);
+        sigaddset(&winch, SIGWINCH);
+        sigemptyset(&none);
+        pthread_sigmask(SIG_SETMASK, &winch, &old);
+        // SIGWINCH is ignored when nothing handles it, and kept pending while it is blocked.
+        raise(SIGWINCH);
+        struct timespec limit = {0, 100 * 1000000L};
+        int r = ppoll(&none_ready, 1, &limit, &none);
+        int e = errno;
+        pthread_sigmask(SIG_SETMASK, NULL, &after);
+        const int kept = sigismember(&after, SIGWINCH) == 1;
+        pthread_sigmask(SIG_SETMASK, &old, NULL);
+        printf("     (ppoll returned %d, errno %d)\n", r, r < 0 ? e : 0);
+        CHECK("the thread's mask is back after a wait for an ignored signal", (r == 0 || (r == -1 && e == EINTR)) && kept);
+    }
+
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;
 }

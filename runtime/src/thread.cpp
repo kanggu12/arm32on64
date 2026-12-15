@@ -619,8 +619,15 @@ bool Thread::deliver_signal() {
     ready |= pending.load() & ((1ull << (SIGKILL - 1)) | (1ull << (SIGSTOP - 1)));
     if (!ready) return false;
     int sig = __builtin_ctzll(ready) + 1;
+    // No handler runs for it: the thread's own mask comes back now from a wait that had one of its own (rt_sigsuspend,
+    // ppoll, pselect6, epoll_pwait), which a handler's return would otherwise have put back.
+    auto dropped = [this] {
+        if (suspend_saved_mask) sigmask = *suspend_saved_mask;
+        suspend_saved_mask.reset();
+        return true;
+    };
     const std::optional<SigInfo> info = take_signal(sig);
-    if (!info) return true;
+    if (!info) return dropped();
     if (g_trace) log("trace: %d delivers %d at pc %#x", tid, sig, jit_->Regs()[15]);
     Process::SigAction act;
     {
@@ -628,10 +635,10 @@ bool Thread::deliver_signal() {
         act = proc.sigactions[sig];
         if (act.handler > 1 && (act.flags & kSaResethand)) proc.sigactions[sig].handler = 0;
     }
-    if (act.handler == 1 /* SIG_IGN */) return true;
+    if (act.handler == 1 /* SIG_IGN */) return dropped();
     if (act.handler == 0 /* SIG_DFL */) {
         // Default action: ignored for these, fatal for the rest.
-        if (sig == SIGCHLD || sig == SIGURG || sig == SIGWINCH || sig == SIGCONT) return true;
+        if (sig == SIGCHLD || sig == SIGURG || sig == SIGWINCH || sig == SIGCONT) return dropped();
         log("arm32: guest killed by signal %d", sig);
         exit_now(128 + sig);
     }
