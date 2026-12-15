@@ -26,7 +26,7 @@ GL_DETACHED_BASE = 0x2000
 
 # Implemented by hand in gl_special.cpp.
 SPECIAL = {
-    "glGetString", "glGetStringi", "glMapBufferRange", "glMapBufferRangeEXT", "glMapBufferOES",
+    "glGetString", "glGetStringi", "glGetIntegerv", "glGetInteger64v", "glMapBufferRange", "glMapBufferRangeEXT", "glMapBufferOES",
     "glUnmapBuffer", "glUnmapBufferOES", "glFlushMappedBufferRange", "glFlushMappedBufferRangeEXT",
     "glGetBufferPointerv", "glGetBufferPointervOES", "glGetPointerv", "glGetPointervKHR",
     "glGetVertexAttribPointerv", "glShaderSource", "glTransformFeedbackVaryings",

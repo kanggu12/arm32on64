@@ -93,6 +93,26 @@ gaddr gl_string(const GLubyte* s) { return arena_string(reinterpret_cast<const c
 
 #define ARM32_FN(type, name) static auto fn = reinterpret_cast<type>(gl_proc(#name))
 
+// The driver's own numbered list of extensions in the current context, for the guest's list made from it.
+const char* driver_extension(unsigned i) {
+    static auto at = reinterpret_cast<const GLubyte* (*)(GLenum, GLuint)>(gl_proc("glGetStringi"));
+    return at ? reinterpret_cast<const char*>(at(GL_EXTENSIONS, i)) : nullptr;
+}
+
+// How many extensions the driver has in the current context (what an app reads as GL_NUM_EXTENSIONS before this bridge).
+unsigned driver_extension_count() {
+    static auto get = reinterpret_cast<void (*)(GLenum, GLint*)>(gl_proc("glGetIntegerv"));
+    GLint count = 0;
+    if (get) get(GL_NUM_EXTENSIONS, &count);
+    // A context of OpenGL ES 2 has no such number: the driver leaves it at zero, and so the list is empty, as it is there.
+    return count > 0 ? static_cast<unsigned>(count) : 0;
+}
+
+// Of the driver's count, how many the guest is told of.
+unsigned offered_extension_count(unsigned count) {
+    return gl_offered_count(count, [](unsigned i) { return driver_extension(i); });
+}
+
 }  // namespace
 
 std::uint64_t gl_special_glGetString(Thread& t) {
@@ -109,11 +129,44 @@ std::uint64_t gl_special_glGetStringi(Thread& t) {
     Words w{t};
     auto name = static_cast<GLenum>(w.u32());
     auto index = static_cast<GLuint>(w.u32());
-    const GLubyte* text = fn ? fn(name, index) : nullptr;
-    // The count (GL_NUM_EXTENSIONS) stays the driver's: in place of an extension the guest is not told of it gets the name
-    // of another one, which it then finds twice.
-    if (text && name == GL_EXTENSIONS && gl_withheld_extension(reinterpret_cast<const char*>(text))) text = fn(name, index ? 0 : 1);
-    return gl_string(text);
+    if (!fn) return 0;
+    // An extension's number is the guest's, in the list without the withheld ones (gl_extensions.h): the driver's number
+    // is found by walking its list. Any other name has the driver's numbers.
+    if (name == GL_EXTENSIONS) {
+        const unsigned count = driver_extension_count();
+        // Without a count (a context of OpenGL ES 2) the driver's own numbers stay, and it answers as it would have.
+        if (count) index = gl_driver_index(index, count, [](unsigned i) { return driver_extension(i); });
+    }
+    return gl_string(fn(name, index));
+}
+
+std::uint64_t gl_special_glGetIntegerv(Thread& t) {
+    ARM32_FN(void (*)(GLenum, GLint*), glGetIntegerv);
+    if (!fn) return gl_missing("glGetIntegerv");
+    Words w{t};
+    auto name = static_cast<GLenum>(w.u32());
+    auto* value = static_cast<GLint*>(gl_ptr(w.u32()));
+    fn(name, value);
+    // The count of the guest's list, which glGetStringi numbers (gl_special_glGetStringi). Asked of the driver again rather
+    // than read from the app's memory: a context without the number leaves there whatever the app had.
+    if (name == GL_NUM_EXTENSIONS && value) {
+        if (const unsigned count = driver_extension_count()) *value = static_cast<GLint>(offered_extension_count(count));
+    }
+    return 0;
+}
+
+std::uint64_t gl_special_glGetInteger64v(Thread& t) {
+    ARM32_FN(void (*)(GLenum, GLint64*), glGetInteger64v);
+    if (!fn) return gl_missing("glGetInteger64v");
+    Words w{t};
+    auto name = static_cast<GLenum>(w.u32());
+    auto* value = static_cast<GLint64*>(gl_ptr(w.u32()));
+    fn(name, value);
+    // As glGetIntegerv: the same count whichever way it is asked for.
+    if (name == GL_NUM_EXTENSIONS && value) {
+        if (const unsigned count = driver_extension_count()) *value = offered_extension_count(count);
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 #include "gl_extensions.h"
 
 #include <cstdio>
+#include <vector>
 
 namespace {
 
@@ -47,8 +48,32 @@ void egl_lists() {
 
 }  // namespace
 
+// The numbered list (GL_NUM_EXTENSIONS, glGetStringi) of a driver that has these names: how many the guest is told of, and
+// the driver's number for each of the guest's, up to one past the last.
+void numbered(std::vector<const char*> driver, unsigned count, std::vector<unsigned> numbers, const char* what) {
+    const arm32::GlNameAt name = [&](unsigned i) { return i < driver.size() ? driver[i] : nullptr; };
+    const auto n = static_cast<unsigned>(driver.size());
+    bool right = arm32::gl_offered_count(n, name) == count;
+    for (unsigned i = 0; i < numbers.size(); i++) right = right && arm32::gl_driver_index(i, n, name) == numbers[i];
+    check(right, what);
+}
+
+void numbered_lists() {
+    numbered({}, 0, {0}, "numbered: an empty list");
+    numbered({"GL_OES_mapbuffer", "GL_EXT_robustness"}, 2, {0, 1, 2}, "numbered: a list without it keeps its numbers");
+    numbered({"GL_OES_mapbuffer", "GL_EXT_buffer_storage", "GL_EXT_robustness"}, 2, {0, 2, 3},
+             "numbered: those after it move up one");
+    numbered({"GL_EXT_buffer_storage", "GL_OES_mapbuffer"}, 1, {1, 2}, "numbered: from the start");
+    numbered({"GL_OES_mapbuffer", "GL_EXT_buffer_storage"}, 1, {0, 2}, "numbered: from the end, past it is none");
+    numbered({"GL_EXT_buffer_storage"}, 0, {1}, "numbered: the only one");
+    // A driver that answers nothing for a number it counted: that name is the guest's too, as the driver gives it.
+    numbered({"GL_OES_mapbuffer", nullptr, "GL_EXT_buffer_storage", "GL_EXT_robustness"}, 3, {0, 1, 3, 4},
+             "numbered: a missing name stays in its place");
+}
+
 int main() {
     egl_lists();
+    numbered_lists();
     offered("", "", "an empty list");
     offered("GL_OES_mapbuffer GL_EXT_robustness ", "GL_OES_mapbuffer GL_EXT_robustness ", "a list without it stays as it is");
     offered("GL_OES_mapbuffer GL_EXT_buffer_storage GL_EXT_robustness", "GL_OES_mapbuffer GL_EXT_robustness", "from the middle");

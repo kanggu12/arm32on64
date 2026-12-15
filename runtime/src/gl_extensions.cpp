@@ -19,6 +19,28 @@ bool gl_withheld_extension(const char* name) {
     return false;
 }
 
+unsigned gl_offered_count(unsigned count, const GlNameAt& name) {
+    unsigned offered = 0;
+    // Every name is asked for: a driver may have the withheld one anywhere in its list, or not at all.
+    for (unsigned i = 0; i < count; i++) {
+        const char* at = name(i);
+        if (!at || !gl_withheld_extension(at)) offered++;
+    }
+    return offered;
+}
+
+unsigned gl_driver_index(unsigned index, unsigned count, const GlNameAt& name) {
+    // Walked up to the index-th offered name: those before a withheld one keep their numbers, those after it move up one.
+    // An app asks for its names once, at start, so walking the list again for each costs little.
+    unsigned seen = 0;
+    for (unsigned i = 0; i < count; i++) {
+        const char* at = name(i);
+        if (at && gl_withheld_extension(at)) continue;
+        if (seen++ == index) return i;
+    }
+    return count;
+}
+
 bool gl_withheld_function(const char* name) {
     for (std::string_view f : kFunctions) {
         if (f == name) return true;
