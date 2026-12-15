@@ -56,7 +56,7 @@ $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
 sleep 7
 frames=$(count "$t0" "a32test.*frames [0-9]+ mean")
 log_since "$t0" | grep -q "a32test.*started: " && [ "$frames" -ge 2 ] && code=0 || code=1
-result $code start "$(log_since "$t0" | grep -E "a32test|cannot" | tail -n 5)"
+result "$code" start "$(log_since "$t0" | grep -E "a32test|cannot" | tail -n 5)"
 echo "    $(log_since "$t0" | grep "a32test.*frames" | tail -n 1 | sed 's/.*a32test *: //')"
 
 # Newer Android tells at an old app's first start, in a window over it, that it was made for an older version: closed, as
@@ -81,7 +81,7 @@ downs=$(count "$t1" "trace: input: touch down")
 ups=$(count "$t1" "trace: input: touch up")
 frames=$(count "$t1" "a32test.*frames [0-9]+ mean")
 [ "$downs" -ge 2 ] && [ "$ups" -ge 2 ] && [ "$frames" -ge 1 ] && code=0 || code=1
-result $code touch "$downs presses, $ups releases, $frames frame lines after them"
+result "$code" touch "$downs presses, $ups releases, $frames frame lines after them"
 echo "    $downs presses, $ups releases"
 
 # Background: home pauses the activity and takes its window (the app stops its EGL context), and starting it again
@@ -90,18 +90,18 @@ t2=$(now)
 $adb shell input keyevent KEYCODE_HOME
 sleep 3
 log_since "$t2" | grep -q "threaded_app.*Pause:" && log_since "$t2" | grep -q "threaded_app.*NativeWindowDestroyed" && code=0 || code=1
-result $code pause "$(log_since "$t2" | grep threaded_app | tail -n 6)"
+result "$code" pause "$(log_since "$t2" | grep threaded_app | tail -n 6)"
 t3=$(now)
 $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
 sleep 6
 frames=$(count "$t3" "a32test.*frames [0-9]+ mean")
 log_since "$t3" | grep -q "threaded_app.*Resume:" && log_since "$t3" | grep -q "a32test.*started: " && [ "$frames" -ge 2 ] && code=0 || code=1
-result $code resume "$(log_since "$t3" | grep -E "threaded_app.*(Resume|NativeWindowCreated)|a32test" | tail -n 5)"
+result "$code" resume "$(log_since "$t3" | grep -E "threaded_app.*(Resume|NativeWindowCreated)|a32test" | tail -n 5)"
 
 # Still the same process, and no fault on the way.
 crashes=$($adb logcat -d -T "$t0" -b crash | tr -d '\r' | grep -c "$package" || true)
 $adb shell pidof $package >/dev/null && [ "$crashes" = 0 ] && code=0 || code=1
-result $code alive "$crashes crash lines"
+result "$code" alive "$crashes crash lines"
 $adb shell am force-stop $package
 
 # The performance overlay, set for the app as properties (cleared again on the way out): drawn every frame, costing
@@ -122,7 +122,7 @@ cost=$(log_since "$t4" | grep "stats: hud " | sed -n 's/.*stats: hud \([0-9.]*\)
 $adb shell am force-stop $package
 clear_props
 [ -n "$renderer" ] && [ "$checks" -ge 2 ] && [ "$unlike" = 0 ] && awk -v c="$cost" 'BEGIN { exit !(c != "" && c < 0.3) }' && code=0 || code=1
-result $code hud "$(log_since "$t4" | grep -E "hud" | tail -n 6)"
+result "$code" hud "$(log_since "$t4" | grep -E "hud" | tail -n 6)"
 echo "    $cost ms a frame, $checks state checks of 600 frames matched, on $renderer"
 
 echo "$passed passed"

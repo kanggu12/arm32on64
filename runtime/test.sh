@@ -113,7 +113,7 @@ tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes ato
 for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
     text=$(on "$runner --sysroot $sysroot $dir/$test")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result $code "${test%% *}" "$text"
+    result "$code" "${test%% *}" "$text"
 done
 echo "signals ran $runs times"
 
@@ -123,7 +123,7 @@ for options in "--host-page 16384" "--host-page 16384 --fastmem"; do
     for test in memory calls descriptors threads cxx "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
         text=$(on "$runner --sysroot $sysroot $options $dir/$test")
         echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-        result $code "${test%% *} $options" "$text"
+        result "$code" "${test%% *} $options" "$text"
     done
 done
 
@@ -131,40 +131,40 @@ done
 # guest has no handler for it and ends there, so the line after the store never prints.
 text=$(on "$runner --sysroot $sysroot --fastmem $dir/guard")
 echo "$text" | grep -q "touching a PROT_NONE page" && ! echo "$text" | grep -q "did not fault" && code=0 || code=1
-result $code guard "$text"
+result "$code" guard "$text"
 
 # Faults that the guest handles itself, through the guest page table (above) and the host's.
 # The second way has atomic operations as apps do by default.
 for options in "--fastmem" "--fastmem --fast-atomics"; do
     text=$(on "$runner --sysroot $sysroot $options $dir/faults")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result $code "faults $options" "$text"
+    result "$code" "faults $options" "$text"
 done
 
 # More threads than there can be at once.
 text=$(on "$runner --sysroot $sysroot --max-threads 40 $dir/threads 40")
 echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-result $code "threads at the limit" "$text"
+result "$code" "threads at the limit" "$text"
 
 # More code than there is room for.
 text=$(on "$runner --sysroot $sysroot --code-cache 5 $dir/cache")
 echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-result $code "a full code cache" "$text"
+result "$code" "a full code cache" "$text"
 
 # The app bridge: four host threads become guest threads and call into a guest library.
 text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
 [ "$(echo "$text" | grep -c 'returned 1005')" = 4 ] && code=0 || code=1
-result $code bridge "$text"
+result "$code" bridge "$text"
 # The guest's own process id there, in the calls that take one.
 text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_knows_itself")
 echo "$text" | grep -q 'returned 42$' && code=0 || code=1
-result $code bridge-pid "$text"
+result "$code" bridge-pid "$text"
 # Eight host threads become guest threads, 5 ms apart, while the ones already running create and
 # join guest threads: every clone must run its own start routine, none may land on a host thread
 # that waits for a guest thread. Each guest thread ends with its host thread.
 text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_spawn --threads 8 --stagger 5 100")
 [ "$(echo "$text" | grep -c 'returned 100$')" = 8 ] && code=0 || code=1
-result $code bridge-spawn "$text"
+result "$code" bridge-spawn "$text"
 
 if [ "$mode" = adb ]; then
     # JNI in ART: an app-style library folder (runtime, proxy, guest files under their prefixes, the settings file) and a
@@ -194,16 +194,16 @@ if [ "$mode" = adb ]; then
     jni() { $adb shell "app_process -cp $app/test.dex /system/bin --nice-name=$package Arm32JniTest $app ${1:-} 2>&1" | tr -d '\r' || true; }
     text=$(jni)
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result $code jni "$text"
+    result "$code" jni "$text"
     # The file's settings, read as written.
     echo "$text" | grep -q "arm32: settings: unityfps=auto (file), stats=on (file)" && code=0 || code=1
-    result $code settings-file "$(echo "$text" | grep 'settings:' || echo 'no settings line')"
+    result "$code" settings-file "$(echo "$text" | grep 'settings:' || echo 'no settings line')"
     # The app's own property comes before the file, the device-wide one after the app's.
     $adb shell "setprop debug.arm32on64.$package.stats off; setprop debug.arm32on64.stats on; setprop debug.arm32on64.trace on"
     text=$(jni)
     $adb shell "setprop debug.arm32on64.$package.stats ''; setprop debug.arm32on64.stats ''; setprop debug.arm32on64.trace ''"
     echo "$text" | grep -q "arm32: settings: unityfps=auto (file), stats=off (app), trace=on (device)" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result $code settings-properties "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
+    result "$code" settings-properties "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
     # The app's saved settings, in its private data folder, which only root can write for an app_process run: they come
     # after the device-wide property and before the baked file.
     saved=/data/user/0/$package/files/arm32on64
@@ -212,7 +212,7 @@ if [ "$mode" = adb ]; then
         text=$(jni)
         $adb shell "setprop debug.arm32on64.stats ''; rm -rf /data/user/0/$package"
         echo "$text" | grep -q "arm32: settings: unityfps=30 (saved), stats=on (device), trace=on (saved)" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-        result $code settings-saved "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
+        result "$code" settings-saved "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
     else
         echo "SKIP settings-saved (the shell user may not write $saved; adb root first)"
     fi
@@ -221,7 +221,7 @@ if [ "$mode" = adb ]; then
     text=$(jni hud)
     $adb shell "setprop debug.arm32on64.$package.hud ''"
     echo "$text" | grep -q "arm32: hud: drawing with" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result $code hud "$text"
+    result "$code" hud "$text"
     if [ "$can_report" = 1 ]; then
         # Two more sessions: four in all, of which the report folder keeps the last three, each starting with the header.
         jni >/dev/null
@@ -230,7 +230,7 @@ if [ "$mode" = adb ]; then
         header=$($adb shell "head -n 1 \$(ls -d $reports/session-*.log | tail -n 1)" | tr -d '\r')
         lines=$($adb shell "cat $reports/session-*.log | wc -l" | tr -d '\r ')
         [ "$sessions" = 3 ] && echo "$header" | grep -q "^arm32on64 runtime " && [ "$lines" -gt 10 ] && code=0 || code=1
-        result $code reports "$sessions sessions kept, $lines lines; header: $header"
+        result "$code" reports "$sessions sessions kept, $lines lines; header: $header"
         $adb shell "rm -rf /sdcard/Android/data/$package"
     else
         echo "SKIP reports (the shell user may not make $reports; adb root first)"
