@@ -113,7 +113,7 @@ with it:
 
 | System | Kept at |
 |:---|:---|
-| Linux | `~/.config/arm32on64/signing-key.pem` |
+| Linux | `~/.config/arm32on64/signing-key.pem`, or under `$XDG_CONFIG_HOME` when that is set |
 | macOS | `~/Library/Application Support/arm32on64/signing-key.pem` |
 | Windows | `%AppData%\arm32on64\signing-key.pem` |
 
