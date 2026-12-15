@@ -96,6 +96,9 @@ phone: adb's usual server on port 5037 takes up every emulator it finds on this 
 report, and checks what the apps and the runtime log. It runs only on an emulator, named in `ANDROID_SERIAL`, that the
 adb server sees alone, and leaves it without the test apps. CI uses an Android 11 (API 30, google_apis, x86_64) image.
 
+A Go test that needs what this computer lacks, such as the Android SDK or PowerShell, is left out, and `make test` ends
+with a line for each one that was. On CI that fails the run, but for the few that `internal/testrun` lists with the reason.
+
 Code that differs by system: run `GOOS=darwin go vet ./...` and `GOOS=windows go vet ./...` before pushing it. CI
 runs the unit tests on macOS and Windows too. The interface's tests compare frames with `internal/tui/testdata`:
 `go test ./internal/tui -update` writes them anew, and the diff shows what changed on screen.

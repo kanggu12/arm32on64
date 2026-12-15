@@ -58,8 +58,15 @@ func Tool(t *testing.T, name string) string {
 	if bt == "" {
 		t.Skip("no Android SDK build-tools: set ANDROID_HOME to run this test")
 	}
-	path := filepath.Join(bt, name)
-	if _, err := os.Stat(path); err != nil {
+	// The SDK for Windows has them as programs, and those that run in Java as scripts.
+	path := ""
+	for _, end := range []string{"", ".exe", ".bat"} {
+		if _, err := os.Stat(filepath.Join(bt, name+end)); err == nil {
+			path = filepath.Join(bt, name+end)
+			break
+		}
+	}
+	if path == "" {
 		t.Skipf("no %s in %s", name, bt)
 	}
 	// The Java-based tools need java on PATH.

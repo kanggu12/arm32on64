@@ -262,8 +262,8 @@ func checkWithSDK(t *testing.T, path string, nativeCode ...string) {
 	if err != nil {
 		t.Fatalf("aapt2: %v\n%s", err, out)
 	}
-	// The minimum SDK's line is sdkVersion up to build-tools 34 and minSdkVersion from 35 on.
-	if !regexp.MustCompile(`(?m)^(sdkVersion|minSdkVersion):'24'$`).Match(out) {
+	// The minimum SDK's line is sdkVersion up to build-tools 34 and minSdkVersion from 35 on. On Windows it ends in CRLF.
+	if !regexp.MustCompile(`(?m)^(sdkVersion|minSdkVersion):'24'\r?$`).Match(out) {
 		t.Fatalf("badging lacks a minimum SDK of 24:\n%s", out)
 	}
 	for _, want := range append([]string{"targetSdkVersion:'24'"}, nativeCode...) {

@@ -37,12 +37,13 @@ vet:
 lint:
 	shellcheck scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/*.sh
 
+## test: go test, with a line for each test that did not run; on CI one that is not listed as such fails the run
 test:
-	go test -count=1 $(PACKAGES)
+	go run ./internal/testrun -count=1 $(PACKAGES)
 
 ## race: the tests with Go's race detector, in a temporary folder with a space in its name, as a person's may have
 race:
-	@d=$$(mktemp -d) && mkdir "$$d/a folder" && trap 'rm -rf "$$d"' EXIT && TMPDIR="$$d/a folder" go test -race -count=1 $(PACKAGES)
+	@d=$$(mktemp -d) && mkdir "$$d/a folder" && trap 'rm -rf "$$d"' EXIT && TMPDIR="$$d/a folder" go run ./internal/testrun -race -count=1 $(PACKAGES)
 
 ## vuln: known vulnerabilities in the code the command runs, Go's own library included, on each system
 vuln:
