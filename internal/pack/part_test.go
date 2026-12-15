@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +38,9 @@ func TestLeavesOtherFilesAlone(t *testing.T) {
 
 // TestPacksOfOneBundleAtOnce has several packs of one bundle to one output end well, whichever puts its file there last.
 func TestPacksOfOneBundleAtOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows replaces no file that another pack is reading back")
+	}
 	o := options(t, sampleBundle(t, t.TempDir()))
 	var packs sync.WaitGroup
 	for range 4 {

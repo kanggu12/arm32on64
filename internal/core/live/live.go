@@ -117,6 +117,19 @@ func (s *Service) key() (k *sign.Key, made string, err error) {
 	return k, made, err
 }
 
+// keyThere loads the signing key when there is one, and returns nil when there is none yet.
+func (s *Service) keyThere() (*sign.Key, error) {
+	p, err := s.keyPath()
+	if err != nil {
+		return nil, err
+	}
+	if there, err := sign.Exists(p); err != nil || !there {
+		return nil, err
+	}
+	k, _, err := s.key()
+	return k, err
+}
+
 // Devices lists the devices adb sees, and tells got of them as they answer.
 func (s *Service) Devices(ctx context.Context, got func([]core.Device)) ([]core.Device, error) {
 	c, err := s.client(ctx)
@@ -164,20 +177,10 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	if err != nil {
 		return core.PackPlan{}, err
 	}
-	var k *sign.Key
-	p, err := s.keyPath()
-	if err != nil {
-		return core.PackPlan{}, err
-	}
 	// Loaded only when it is there: a plan changes nothing on the computer.
-	there, err := sign.Exists(p)
+	k, err := s.keyThere()
 	if err != nil {
 		return core.PackPlan{}, err
-	}
-	if there {
-		if k, _, err = s.key(); err != nil {
-			return core.PackPlan{}, err
-		}
 	}
 	return pack.Preview(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version})
 }
@@ -185,17 +188,21 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 // pack packs the opened app file in with the runtime and key, keeping the signed APKs in
 // workDir when given; with that and no output asked for, they are all it makes.
 func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input, progress func(core.Step), workDir string) (pack.Result, error) {
-	// The runtime first, and the app file was opened: a broken bundle or a file that is not
-	// an app is found before a key is made, so a new key is reported with the app it signed.
 	b, err := s.bundle()
 	if err != nil {
 		return pack.Result{}, err
 	}
-	k, made, err := s.key()
+	k, err := s.keyThere()
 	if err != nil {
 		return pack.Result{}, err
 	}
-	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version,
+	// The first key's file, once the app has passed every check and is to be signed.
+	made := ""
+	makeKey := func() (k *sign.Key, err error) {
+		k, made, err = s.key()
+		return k, err
+	}
+	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, MakeKey: makeKey, Version: s.opts.Version,
 		Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == "", In: in})
 	// Said once, with the first app signed: whoever loses the key cannot update the apps.
 	res.NewKey = made

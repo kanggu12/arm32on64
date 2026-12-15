@@ -63,8 +63,11 @@ const proxyMark = "\narm32on64 proxy for "
 // Options says what to pack and how.
 type Options struct {
 	core.PackOptions
-	Runtime  *runtime.Bundle // the runtime to add
-	Key      *sign.Key       // the key to sign with
+	Runtime *runtime.Bundle // the runtime to add
+	Key     *sign.Key       // the key to sign with; nil when there is none yet
+	// MakeKey makes the key when there is none. It is called once nothing is left that could refuse the app, so that a
+	// first key comes with the first packed app.
+	MakeKey  func() (*sign.Key, error)
 	Version  string          // this tool's version, for the marker
 	Progress func(core.Step) // called as the work goes on; may be nil
 	WorkDir  string          // where to keep the signed APKs as separate files; "" for none
@@ -155,7 +158,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if o.Runtime == nil || o.Key == nil {
+	if o.Runtime == nil || o.Key == nil && o.MakeKey == nil {
 		return Result{}, errors.New("packing needs a runtime and a signing key")
 	}
 	o.step("Reading", 0, 0)
@@ -220,6 +223,12 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	minSDK, err := p.editManifest(base.Manifest, settings, o.Version)
 	if err != nil {
 		return Result{}, err
+	}
+	// Nothing is left to refuse: from here on there is something to sign.
+	if o.Key == nil {
+		if o.Key, err = o.MakeKey(); err != nil {
+			return Result{}, err
+		}
 	}
 	label := in.Info().Label
 	settingsFile := SettingsFile(Facts{App: label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}, settings)
@@ -427,8 +436,8 @@ func staysBehind(in *apk.Input, output string) string {
 
 // Preview says what Pack would do with the same options, and writes nothing: what the app
 // is packed for, its minimum and target SDK once packed, and the lines Pack would print.
-// It refuses what Pack refuses, with the same words. o.Key may be nil when there is no
-// key yet; o.Output only says what stays in another folder.
+// It refuses what Pack refuses, with the same words. It makes no key when there is none
+// yet; o.Output only says what stays in another folder.
 func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if o.HostABI == "" {
 		o.HostABI = "arm64-v8a"

@@ -46,6 +46,7 @@ Fixes to the first release.
   and `inspect` name the files of a bundle that are not carried, such as those for `Android/data` (`not_carried` in JSON).
 - Packing a bundle leaves a file named like the output with `.part` at its end alone, and two packs of one bundle at once
   both end well.
+- The signing key is made when the first app is signed, no longer for a file that is then refused.
 
 ## [0.1.0] - 2026-12-15
 

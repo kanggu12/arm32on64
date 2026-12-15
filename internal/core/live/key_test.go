@@ -88,6 +88,63 @@ func TestNewKeyReportedOnce(t *testing.T) {
 	}
 }
 
+// TestNoKeyForARefusal makes no key, and speaks of none, when there is nothing to sign: the first words of a first use
+// would be about a key to keep a copy of, for an app that was not packed.
+func TestNoKeyForARefusal(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	key := filepath.Join(dir, "config", "signing-key.pem")
+	s := New(Options{Version: "0.1.0", RuntimeDir: rt, KeyPath: key})
+	app := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, app)
+	// The same app with 64-bit code beside: it needs no packing.
+	both := filepath.Join(dir, "both.apk")
+	addEntry(t, app, both, "lib/arm64-v8a/libmain.so")
+	for name, o := range map[string]core.PackOptions{
+		"64-bit code":         {Input: both, HostABI: "arm64-v8a"},
+		"no folder for it":    {Input: app, HostABI: "arm64-v8a", Output: filepath.Join(dir, "none", "packed.apk")},
+		"a wrong output name": {Input: app, HostABI: "arm64-v8a", Output: filepath.Join(dir, "packed.zip")},
+	} {
+		res, err := s.Pack(context.Background(), o, nil)
+		if err == nil || res.NewKey != "" {
+			t.Errorf("%s: key %q, %v", name, res.NewKey, err)
+		}
+		if _, err := os.Stat(key); !os.IsNotExist(err) {
+			t.Fatalf("%s: a key was made: %v", name, err)
+		}
+	}
+}
+
+// addEntry copies a zip with one more entry.
+func addEntry(t *testing.T, from, to, name string) {
+	t.Helper()
+	r, err := zip.OpenReader(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	f, err := os.Create(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := zip.NewWriter(f)
+	for _, e := range r.File {
+		if err := w.Copy(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e, err := w.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Write([]byte("\x7fELF"))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestNewKeyToldWithFailure says where the key made on the way is when the install after it
 // fails: no later pack makes one to tell about.
 func TestNewKeyToldWithFailure(t *testing.T) {
