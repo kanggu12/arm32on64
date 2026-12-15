@@ -424,8 +424,9 @@ std::uint32_t control_to_guest(Process& p, msghdr& h, gaddr at, std::uint32_t si
         const std::size_t fits = room > sizeof(CmsghdrArm) ? std::min<std::size_t>(data.size(), room - sizeof(CmsghdrArm)) : 0;
         if (fits < data.size()) {
             h.msg_flags |= MSG_CTRUNC;
-            // Descriptors that came but that the guest is not told of would stay open for good.
-            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+            // Descriptors that came but that the guest is not told of would stay open for good: those passed, and the
+            // sender's own (SCM_PIDFD, 4, from Linux 6.5 with SO_PASSPIDFD).
+            if (c->cmsg_level == SOL_SOCKET && (c->cmsg_type == SCM_RIGHTS || c->cmsg_type == 4)) {
                 for (std::size_t k = fits / 4; k < data.size() / 4; ++k) {
                     int fd;
                     std::memcpy(&fd, &data[k * 4], sizeof fd);

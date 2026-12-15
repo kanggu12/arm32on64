@@ -270,6 +270,9 @@ static void messages(void) {
     setsockopt(d[1], SOL_SOCKET, SO_TIMESTAMP, &yes, sizeof yes);
     setsockopt(d[1], SOL_SOCKET, SO_TIMESTAMPING, &timing, sizeof timing);
     setsockopt(d[1], SOL_SOCKET, SO_PASSCRED, &yes, sizeof yes);
+    // A descriptor of the sending process too, where the kernel has them (Linux 6.5 and later).
+    const int pidfds = setsockopt(d[1], SOL_SOCKET, 76 /* SO_PASSPIDFD */, &yes, sizeof yes) == 0;
+    printf("     (%s)\n", pidfds ? "with the sender's pidfd" : "this kernel sends no pidfd");
     int stray = 0;
     for (size_t size = 1; size <= 160; size++) {
         // One descriptor of the pipe with each datagram.
@@ -290,7 +293,7 @@ static void messages(void) {
         recvmsg(d[1], &msg, 0);
         // What the program was told of it closes; nothing else may be open.
         for (c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {
-            if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
+            if (c->cmsg_level != SOL_SOCKET || (c->cmsg_type != SCM_RIGHTS && c->cmsg_type != 0x04 /* SCM_PIDFD */)) continue;
             for (size_t k = 0; k + sizeof(int) <= c->cmsg_len - CMSG_LEN(0); k += sizeof(int)) {
                 int fd;
                 memcpy(&fd, CMSG_DATA(c) + k, sizeof fd);
