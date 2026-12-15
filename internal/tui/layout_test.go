@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -296,5 +297,19 @@ func TestNoDescriptionEndsInALoneWord(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestTheScreenIsDrawnAsOftenAsTheAnimationNeeds holds the renderer to a
+// rate well under its default of 60 frames a second, which wakes an idle
+// screen hundreds of times a second, and to one whose frames fall evenly
+// on the animation's: each of its frames waits as long for the screen.
+func TestTheScreenIsDrawnAsOftenAsTheAnimationNeeds(t *testing.T) {
+	frame := time.Second / time.Duration(frameRate)
+	if frameRate > 30 || frameRate < 20 {
+		t.Errorf("the screen is drawn %d times a second", frameRate)
+	}
+	if animationStep%frame != 0 {
+		t.Errorf("a step of the animation, %v, is not a whole number of frames of %v", animationStep, frame)
 	}
 }

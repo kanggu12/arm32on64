@@ -231,12 +231,22 @@ func (m model) busy() bool {
 		m.ap.working || m.key.working || m.key.loading
 }
 
+// animationStep is how long each frame of the animation stays: the
+// spinner's and the logo's tile's.
+const animationStep = 120 * time.Millisecond
+
+// frameRate is how many times a second the screen is drawn at most. The
+// renderer wakes that often even on a still screen, so it is the least
+// that keeps the animation smooth: three of its frames are one of the
+// animation's, so each of these waits as long for the screen.
+const frameRate = 25
+
 // tickCmd is the next frame of the animation; none in a snapshot.
 func (m model) tickCmd() tea.Cmd {
 	if m.still {
 		return nil
 	}
-	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return tickMsg{} })
+	return tea.Tick(animationStep, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
 // animate starts the animation if it is not running.

@@ -37,7 +37,10 @@ func Run(ctx context.Context, s core.Service) error {
 // run shows the interface until it is closed or its context ends.
 func (m model) run(opts ...tea.ProgramOption) error {
 	// Signals are the command line's to take: they end the context.
-	opts = append(opts, tea.WithContext(m.ctx), tea.WithoutSignalHandler())
+	opts = append(opts, tea.WithContext(m.ctx), tea.WithoutSignalHandler(),
+		// Drawn no more often than the animation needs: the default rate
+		// wakes a still screen far more often.
+		tea.WithFPS(frameRate))
 	last, err := tea.NewProgram(m, opts...).Run()
 	if end, ok := last.(model); ok && end.wiz.run != nil {
 		// However the interface ended, the program ending must not cut the
