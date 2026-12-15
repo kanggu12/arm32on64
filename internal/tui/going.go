@@ -76,6 +76,12 @@ func (m model) goingTo(d core.Device) verdict {
 		// folder there, and a packed one takes them in.
 		say := "packed for its expansion files"
 		return is(goesPlain, catNative, "runs natively: "+say, say)
+	case runs && !m.appsKnown(d.Serial):
+		// Whether the packed app is there decides it: a moment later.
+		return is(goesNowhere, catOff, readingWord, readingWord)
+	case runs && m.appsErr[d.Serial] != nil:
+		// A packed one goes over the packed app too, should it be there.
+		return is(goesPlain, catNative, "runs natively: packed, its apps were not read", "packed, its apps were not read")
 	case runs:
 		return is(goesAsIs, catNative, "runs natively: installs the original", "installs the original")
 	case d.PackABI == "":
@@ -89,6 +95,10 @@ func (m model) goingTo(d core.Device) verdict {
 	}
 	return is(goesPacked, cat, word, word)
 }
+
+// undecided reports whether how the app gets on a device hangs on what the
+// device has still to say.
+func (m model) undecided(d core.Device) bool { return m.goingTo(d).word == readingWord }
 
 // packedOn reports whether the chosen app is on a device already, packed.
 func (m model) packedOn(d core.Device) bool {

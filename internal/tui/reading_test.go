@@ -187,3 +187,57 @@ func TestTheListGrowsWhileDevicesAnswer(t *testing.T) {
 		t.Errorf("all has been read, and the page says otherwise:\n%s", page)
 	}
 }
+
+// TestTheOriginalWaitsForTheApps holds a phone that runs 32-bit code itself
+// back until its packed apps are read: over the packed app the original does
+// not install. One whose apps could not be read gets the app packed, which
+// installs over either.
+func TestTheOriginalWaitsForTheApps(t *testing.T) {
+	// Marble Run is on this phone, packed.
+	has := phone("R5CX10ABCDE", "Example One", "12", 31, "arm64-v8a", "armeabi-v7a", "armeabi")
+	s := newTestService()
+	s.devices, s.unlisted = []core.Device{has}, has.Serial
+	m := press(start(s, 80, 24), "p", "enter", "enter")
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Android 12  ") || !strings.Contains(page, "reading") || strings.Contains(page, "original") {
+		t.Errorf("before its apps are read:\n%s", page)
+	}
+	// Neither the phone nor only a file is chosen for a quick ⏎.
+	if m = press(m, "enter"); m.wiz.step != wDevice || !m.wiz.to.none() {
+		t.Fatalf("⏎ went on to step %d with %+v", m.wiz.step, m.wiz.to)
+	}
+	apps, _ := s.Service.List(context.Background(), has.Serial)
+	next, cmd := m.Update(appsMsg{read: m.read, serial: has.Serial, apps: apps})
+	if m = next.(model).settle(cmd); !strings.Contains(ansi.Strip(m.render()), "runs natively: updates the packed app") || m.wiz.to.dev.Serial != has.Serial {
+		t.Errorf("once they are read, with %+v:\n%s", m.wiz.to, ansi.Strip(m.render()))
+	}
+	if press(m, "enter"); s.packed.AsIs || s.installedOn != has.Serial {
+		t.Errorf("installed on %q, as it is: %v", s.installedOn, s.packed.AsIs)
+	}
+
+	s = newTestService()
+	s.devices = []core.Device{has}
+	s.Fail["List"] = "the device stopped answering"
+	m = press(start(s, 80, 24), "p", "enter", "enter")
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "packed, its apps were not read") {
+		t.Errorf("with its apps not read:\n%s", page)
+	}
+	if press(m, "enter"); s.packed.AsIs || s.installedOn != has.Serial {
+		t.Errorf("with its apps not read, installed on %q, as it is: %v", s.installedOn, s.packed.AsIs)
+	}
+}
+
+// TestTheSelectedPhoneIsWaitedFor holds the choice made on the first page: the
+// phone selected there is not passed over for another one while its packed
+// apps are read.
+func TestTheSelectedPhoneIsWaitedFor(t *testing.T) {
+	s := newTestService()
+	s.devices, s.unlisted = mixed[:2], mixed[1].Serial
+	m := press(start(s, 80, 24), "down", "p", "enter", "enter")
+	if !m.wiz.to.none() {
+		t.Errorf("suggested %+v while the selected phone's apps are read", m.wiz.to)
+	}
+	next, cmd := m.Update(appsMsg{read: m.read, serial: mixed[1].Serial})
+	if m = next.(model).settle(cmd); m.wiz.to.dev.Serial != mixed[1].Serial {
+		t.Errorf("suggested %+v, not the selected phone", m.wiz.to)
+	}
+}

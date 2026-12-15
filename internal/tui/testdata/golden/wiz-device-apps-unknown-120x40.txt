@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                              step 3 of 5 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ File                                                                                                                
+  ✓ The app       Install it on                                                                                         
+  ▪ Device                                                                                                              
+  ▪ Packing       ▌ ● Example One   Android 12  runs natively: packed, its apps were not read                           
+  ▪ Done                                                                                                                
+                    ○ Only pack it  a file to install later                                                             
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Pack and install   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                                                   

@@ -23,6 +23,9 @@ type hit struct {
 // device asks on its own screen, which they may not be looking at.
 const waitsForYou = "Waiting for you on the phone"
 
+// readingWord stands in a device's row while what it says is on its way.
+const readingWord = "reading"
+
 // deviceVerdict is what a device means for 32-bit apps: its category, the
 // word in the table, and the sentence in its details.
 func deviceVerdict(d core.Device) (category, string, string) {
@@ -35,7 +38,7 @@ func deviceVerdict(d core.Device) (category, string, string) {
 	case "unauthorized":
 		return catWarn, "allow debugging", waitsForYou
 	case core.Asking:
-		return catOff, "reading", "Reading the device"
+		return catOff, readingWord, "Reading the device"
 	}
 	return catOff, clean(d.State), "Not ready yet"
 }

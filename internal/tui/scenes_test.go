@@ -164,6 +164,10 @@ var scenes = []scene{
 	{name: "wiz-device-asking", keys: "p enter enter", setup: oneUnheard},
 	{name: "home-not-answering", keys: "up", setup: func(s *testService) { s.devices = oneSilent }},
 	{name: "wiz-device-not-answering", keys: "p enter enter", setup: func(s *testService) { s.devices = oneSilent }},
+	// A phone that runs 32-bit code itself whose packed apps are still read,
+	// and one that did not say which it has.
+	{name: "wiz-device-apps-reading", keys: "p enter enter", setup: func(s *testService) { s.devices, s.unlisted = mixed[:2], mixed[1].Serial }},
+	{name: "wiz-device-apps-unknown", keys: "p enter enter", setup: func(s *testService) { s.devices = mixed[1:2]; s.Fail["List"] = "the device stopped answering" }},
 	// An app with an expansion file, for a phone that runs 32-bit code itself.
 	{name: "wiz-device-obb", keys: "p enter enter down", setup: func(s *testService) { s.file = withObb }},
 	{name: "wiz-app-scrolled", keys: "p enter pgdown"},

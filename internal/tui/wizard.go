@@ -139,15 +139,22 @@ func (m model) openWizard() (tea.Model, tea.Cmd) {
 // they selected on the home screen when it is ready, else the first that needs
 // arm32on64, else the first ready one, else only a file. While a device may
 // still turn out to be the one that needs it, none of the last two is
-// suggested.
+// suggested, and nothing at all while that is open for the selected one.
 func (m model) suggest() target {
-	if d, ok := m.device(); ok && m.picked && m.canGo(target{dev: d}) {
-		return target{dev: d}
+	if d, ok := m.device(); ok && m.picked {
+		switch {
+		case m.canGo(target{dev: d}):
+			return target{dev: d}
+		case m.undecided(d):
+			return target{}
+		}
 	}
 	var rest target
+	open := m.asking
 	for _, d := range m.targets() {
 		switch {
 		case !m.canGo(d):
+			open = open || m.undecided(d.dev)
 		case !d.file && !d.dev.Supports32:
 			return d
 		case rest.none():
@@ -155,7 +162,7 @@ func (m model) suggest() target {
 			rest = d
 		}
 	}
-	if m.asking {
+	if open {
 		return target{}
 	}
 	return rest
@@ -1496,8 +1503,13 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 			android = "Android " + d.Android
 		}
 		note := "  " + fg(t.muted).Render(fit(android, androidW)) + fg(ink).Render(word)
-		if d.State == core.Asking {
-			note = "  " + m.spinner() + " " + fg(t.muted).Render(word)
+		if word == readingWord {
+			// Before the word, or where the word is when there is no Android yet.
+			note = "  "
+			if android != "" {
+				note += fg(t.muted).Render(fit(android, androidW))
+			}
+			note += m.spinner() + " " + fg(t.muted).Render(word)
 		}
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
 		lines = append(lines, fit(m.option(m.chosenRow() == i, v.going != goesNowhere, m.nameIn(d, nameW), note, nameW), w))

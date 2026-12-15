@@ -29,6 +29,8 @@ type testService struct {
 	// unheard is the serial of a device that has not said yet what it is:
 	// the reading stays under way, with the others known.
 	unheard string
+	// unlisted is the serial of a device whose packed apps are still read.
+	unlisted string
 	// silent makes the first app listed one that stops when it starts, of
 	// which only the device's own words are known.
 	silent bool
@@ -81,6 +83,9 @@ func (s *testService) Devices(ctx context.Context, got func([]core.Device)) ([]c
 // List lists the made-up apps, their settings copied: what was read before
 // an Apply does not change with it, as with a real device.
 func (s *testService) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
+	if serial == s.unlisted {
+		return nil, errStillRunning
+	}
 	apps, err := s.Service.List(ctx, serial)
 	for i := range apps {
 		apps[i].Settings, apps[i].Sources = maps.Clone(apps[i].Settings), maps.Clone(apps[i].Sources)
