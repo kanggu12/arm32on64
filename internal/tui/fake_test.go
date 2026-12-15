@@ -31,6 +31,9 @@ type testService struct {
 	// holdAfter is how many progress reports a pack makes before it is
 	// held there; 0 lets it run to its end.
 	holdAfter int
+	// asks, when set, is what the device asks the person while the app is
+	// installed: the install is held there, as it is until they answer.
+	asks string
 	// noKey stands for a computer that has made no key yet.
 	noKey bool
 	// imported is set once a key was imported: it has a new fingerprint.
@@ -80,9 +83,16 @@ const obbBytes = 2_147_483_648 + 123_456_789
 // hold passes progress on until the pack is to be held, and says whether
 // it was.
 func (s *testService) hold(progress func(core.Step)) (func(core.Step), func() bool) {
-	n := 0
+	n, asked := 0, false
 	return func(st core.Step) {
 			n++
+			if st.Name == "Installing" && s.asks != "" {
+				// Asked at once, and nothing more is said until the answer.
+				if asked = true; st.Done == 0 {
+					progress(core.Step{Name: st.Name, Asks: s.asks})
+				}
+				return
+			}
 			if st.Name == "Copying expansion files" {
 				st.Done, st.Total, st.Bytes = st.Done*obbBytes/st.Total, obbBytes, true
 			}
@@ -90,7 +100,7 @@ func (s *testService) hold(progress func(core.Step)) (func(core.Step), func() bo
 				progress(st)
 			}
 		}, func() bool {
-			return s.holdAfter > 0 && n > s.holdAfter
+			return asked || s.holdAfter > 0 && n > s.holdAfter
 		}
 }
 

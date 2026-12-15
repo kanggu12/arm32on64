@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0                       ▪ 2 devices ready  ·  3 packed apps 
+ ────────────────────────────────────────────────────────────────────────────── 
+    DEVICES                     ANDROID   32-BIT APPS                           
+  ▪ Example Phone X9 Ultra      17        needs arm32on64                       
+  ▪ Example Phone X9 Ultra      17        needs arm32on64                       
+                                                                                
+    PACKED APPS                 VERSION   RUNTIME  SETTINGS                     
+  ▪ Field Notes                 2.4       0.1.0    exact CPU                    
+  ▪ Marble Run                  1.8.2     0.1.0    defaults                     
+  ▪ Pixel Farm                  3.0.1     0.1.0    60 fps · HUD                 
+                                                                                
+  Example Phone X9 Ultra                                                        
+  Needs arm32on64 for 32-bit apps                                               
+                                                                                
+  CPU code                                                                      
+  ✓ arm64-v8a     64-bit                                                        
+  ✗ armeabi-v7a   32-bit                                                        
+  ✗ armeabi       32-bit                                                        
+                                                                                
+  Device                                                                        
+  Android  17 · SDK 37                                                          
+  Serial   R5CX10ABCDE                                                          
+                                                                                
+  p  Pack an app   tab  Apps   k  Signing key   r  Reload   ?  Help   q  Quit   

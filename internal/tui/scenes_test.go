@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -118,6 +119,65 @@ var scenes = []scene{
 	{name: "key-import-confirm", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter"},
 	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter enter"},
 	{name: "help", keys: "?"},
+	// Devices whose names say the same: two phones of one model, and one
+	// phone that is there over its cable and over Wi-Fi.
+	{name: "home-twins", setup: func(s *testService) { s.devices = twins }},
+	{name: "home-both-ways", setup: func(s *testService) { s.devices = bothWays }},
+	{name: "wiz-device-twins", keys: "p enter enter", setup: func(s *testService) { s.devices = twins }},
+	{name: "wiz-device-both-ways", keys: "p enter enter", setup: func(s *testService) { s.devices = bothWays }},
+	{name: "wiz-installed-twin", keys: toPacked, setup: func(s *testService) { s.devices = twins }},
+	// A phone that runs 32-bit code itself, alone: it gets the original.
+	{name: "wiz-native-app", keys: "p enter", setup: func(s *testService) { s.devices = mixed[1:2] }},
+	{name: "wiz-native-device", keys: "p enter enter", setup: func(s *testService) { s.devices = mixed[1:2] }},
+	{name: "wiz-native-installed", keys: "p enter enter enter", setup: func(s *testService) { s.devices = mixed[1:2] }},
+	// Every kind of device at once, the ones the app cannot go to with why.
+	{name: "wiz-device-mixed", keys: "p enter enter", setup: func(s *testService) { s.devices = mixed }},
+	{name: "wiz-device-waiting", keys: "p enter enter", setup: func(s *testService) { s.devices = waiting }},
+	{name: "home-waiting", setup: func(s *testService) { s.devices = waiting }},
+	// The phone asks the person something while the app is installed.
+	{name: "wiz-asks", keys: toPacked, setup: func(s *testService) {
+		s.asks = "Google Play Protect asks about the app on the device: choose More details, then Install anyway"
+	}},
+	{name: "wiz-key-export", keys: toPacked + " down enter", setup: func(s *testService) { s.noKey = true }},
+	{name: "wiz-key-kept", keys: toPacked + " down enter ctrl+u type:~/key-copy.json tab type:password1 tab type:password1 enter", setup: func(s *testService) { s.noKey = true }},
+	{name: "wiz-settings-tile", keys: toSettings + " up up right"},
+	{name: "wiz-cut-file", keys: "p enter", setup: func(s *testService) {
+		s.Fail["Inspect"] = "marble-run.apk is cut short or damaged: get it again"
+	}},
+	{name: "home-started", keys: "tab s"},
+	{name: "home-app-scrolled", keys: "tab pgdown"},
+	{name: "wiz-app-scrolled", keys: "p enter pgdown"},
+}
+
+// phone is a made-up ready phone.
+func phone(serial, model, android string, sdk int, abis ...string) core.Device {
+	d := core.Device{Serial: serial, State: "device", Model: model, Android: android, SDK: sdk, ABIs: abis, PackABI: core.PackABIFor(abis)}
+	for _, a := range abis {
+		d.Supports32 = d.Supports32 || a != "arm64-v8a" && a != "x86_64"
+	}
+	return d
+}
+
+// twins are two phones of one model.
+var twins = []core.Device{
+	phone("R5CX10ABCDE", "Example Phone X9 Ultra", "17", 37, "arm64-v8a"),
+	phone("R5CX10ABCFG", "Example Phone X9 Ultra", "17", 37, "arm64-v8a"),
+}
+
+// bothWays is one phone, there over its cable and over Wi-Fi.
+var bothWays = []core.Device{
+	phone("R5CX10ABCDE", "Example Phone X9 Ultra", "17", 37, "arm64-v8a"),
+	phone("192.0.2.10:41235", "Example Phone X9 Ultra", "17", 37, "arm64-v8a"),
+}
+
+// mixed is one device of each kind: one that needs arm32on64, one that runs
+// 32-bit code itself, one older than the apps ask for, and one without ARM
+// code at all.
+var mixed = []core.Device{
+	phone("R5CX10ABCDE", "Example Phone X9", "17", 37, "arm64-v8a"),
+	phone("HT7A1B2C3D4", "Example One", "12", 31, "arm64-v8a", "armeabi-v7a", "armeabi"),
+	phone("OLD32BIT01", "Old Tab", "4.0", 14, "armeabi-v7a", "armeabi"),
+	phone("X86BOX0001", "Example TV Box", "9", 28, "x86"),
 }
 
 // packedOnOldPhone puts a packed app on the phone that runs 32-bit code itself.
@@ -181,20 +241,26 @@ func TestWriteFrames(t *testing.T) {
 		}
 		at = [][2]int{{w, h}}
 	}
-	for _, sc := range scenes {
-		for _, sz := range at {
-			for _, dark := range []bool{true, false} {
-				bg := "light"
-				if dark {
-					bg = "dark"
-				}
-				f := sc.draw(sz[0], sz[1], dark)
-				base := filepath.Join(dir, sc.name+"-"+itoa(sz[0])+"x"+itoa(sz[1])+"-"+bg)
-				if err := os.WriteFile(base+".ansi", []byte(f), 0o644); err != nil {
+	// A64_SCENES, a pattern, draws only the scenes whose names it is in.
+	only := regexp.MustCompile(os.Getenv("A64_SCENES"))
+	// The third look is the one without colour: NO_COLOR's, and a terminal's
+	// with 16 colours.
+	for _, look := range []string{"dark", "light", "plain"} {
+		if look == "plain" {
+			t.Setenv("NO_COLOR", "1")
+		}
+		for _, sc := range scenes {
+			if !only.MatchString(sc.name) {
+				continue
+			}
+			for _, sz := range at {
+				f := sc.draw(sz[0], sz[1], look != "light")
+				base := filepath.Join(dir, sc.name+"-"+itoa(sz[0])+"x"+itoa(sz[1]))
+				if err := os.WriteFile(base+"-"+look+".ansi", []byte(f), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				if dark {
-					os.WriteFile(filepath.Join(dir, sc.name+"-"+itoa(sz[0])+"x"+itoa(sz[1])+".txt"), []byte(ansi.Strip(f)+"\n"), 0o644)
+				if look == "dark" {
+					os.WriteFile(base+".txt", []byte(ansi.Strip(f)+"\n"), 0o644)
 				}
 			}
 		}
