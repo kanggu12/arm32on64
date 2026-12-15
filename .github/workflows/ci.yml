@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a branch ends the run of the one before. Each run on a tag has a group of its own, so that the one a
+# release waits for neither ends nor waits.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref_type == 'tag' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: lint and unit tests
@@ -54,8 +60,9 @@ jobs:
       - run: go vet ./...
       - run: go test -count=1 ./...
 
+  # Nothing but the build: the emulators wait for it. The tests that need no device have the job below.
   runtime:
-    name: runtime build and tests
+    name: runtime build
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -75,11 +82,45 @@ jobs:
           key: runtime-cache-${{ hashFiles('runtime/build.sh', 'runtime/patches/**') }}
       - name: the runtime for phones and emulators, in its container
         run: runtime/bundle.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-bundle
+          path: build/runtime/bundle
+          retention-days: 7
+      # What the emulator jobs need for the runtime's own tests, as one archive: an artifact's files lose their
+      # permissions.
+      - name: the runner and the libraries for emulators, and what the tests run
+        run: |
+          tar -C build/runtime -czf "$RUNNER_TEMP/runtime-x86_64.tar.gz" \
+            x86_64/arm32run x86_64/libarm32.so x86_64/libarm32proxy.so x86_64/bench-native guest sysroot
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-x86_64
+          path: ${{ runner.temp }}/runtime-x86_64.tar.gz
+          retention-days: 7
+
+  # Beside the job above: the runner for Linux is one that no other job builds, and the guest programs are made again on
+  # the way, which takes less time than waiting for that job's.
+  runtime-linux:
+    name: runtime tests on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: the host unit tests
         run: runtime/test.sh host
+      - name: NDK r25c
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" >/dev/null
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
+      # The same as in the job above.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/cache
+          key: runtime-cache-${{ hashFiles('runtime/build.sh', 'runtime/patches/**') }}
       - name: the guest tests on Linux, in the build's container
         run: runtime/build.sh linux && runtime/test.sh linux
-      # What the job below needs to run them on arm64, as one archive: an artifact's files lose their permissions.
+      # What the job below needs to run them on arm64, as an archive like the one above.
       - name: the runner for arm64 Linux, and what it runs
         run: |
           runtime/build.sh linux-arm64
@@ -89,17 +130,12 @@ jobs:
           name: runtime-linux-arm64
           path: ${{ runner.temp }}/runtime-linux-arm64.tar.gz
           retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: runtime-bundle
-          path: build/runtime/bundle
-          retention-days: 7
 
   # Phones are arm64, and the translator's code for them is another than the one for x86-64, which is all that the jobs on
   # x86-64 machines and their emulators run. The NDK does not run here: the programs come from the job above.
   runtime-arm64:
     name: runtime tests on arm64
-    needs: runtime
+    needs: runtime-linux
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
@@ -335,7 +371,6 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" \
             "build-tools;34.0.0" platform-tools emulator "$IMAGE" >/dev/null
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/25.2.9519653" >>"$GITHUB_ENV"
           echo "$ANDROID_HOME/platform-tools" >>"$GITHUB_PATH"
           # Where XDG_CONFIG_HOME is set, as it is here, avdmanager makes a device in another folder
           # than the emulator looks in. Both use the one this names, and so does the end-to-end test,
@@ -357,19 +392,20 @@ jobs:
       # The command against the emulator: install, settings, restart, update, report.
       - name: end to end
         run: tests/e2e.sh
-      # The same cache the runtime job fills: the x86_64 runtime for the runtime's own tests.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/cache
-          key: runtime-cache-${{ hashFiles('runtime/build.sh', 'runtime/patches/**') }}
-      # The runtime's own tests on the device: its guest programs, the app bridge, the JNI
-      # test in ART and the benchmark.
-      - name: the runtime's tests on the emulator
-        run: runtime/build.sh x86_64 && runtime/test.sh
       # The NativeActivity test app packed with the runtime: it starts, takes touches, pauses
       # and resumes, and draws the overlay.
       - name: the NativeActivity test app on the emulator
         run: runtime/test_apps.sh
+      # The runtime's own tests on the device, with what the runtime job built: its guest
+      # programs, the app bridge, the JNI test in ART and the benchmark.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-x86_64
+          path: ${{ runner.temp }}
+      - name: the runtime's tests on the emulator
+        run: |
+          tar -C build/runtime -xzf "$RUNNER_TEMP/runtime-x86_64.tar.gz"
+          runtime/test.sh
       - name: the device's log, when something failed
         if: failure()
         # The emulator's own log too, for one that did not start: logcat waits for a device for ever.

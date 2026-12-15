@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  # A wrong tag stops here, before the hour CI takes.
+  # A wrong tag stops here, before all that CI runs.
   tag:
     name: the tag, the code's version and the notes agree
     runs-on: ubuntu-latest
