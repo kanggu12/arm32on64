@@ -74,12 +74,18 @@ func Execute() int {
 		<-ctx.Done()
 		stop()
 	}()
-	root := newRoot(&globals{})
+	g := &globals{}
+	root := newRoot(g)
 	// Results on stdout, messages on stderr, so a result can be piped.
 	root.SetOut(closedPipe{os.Stdout, cancel})
 	root.SetErr(closedPipe{os.Stderr, cancel})
 	err := root.ExecuteContext(ctx)
-	return report(err, ctx, os.Stderr)
+	status := report(err, ctx, os.Stderr)
+	// A program that asked for JSON gets the failure as JSON too, where it reads the result.
+	if status != exitOK && g.jsonOut {
+		printFailure(os.Stdout, err, status)
+	}
+	return status
 }
 
 // closedPipe writes to stdout or stderr, and stops the command when nobody reads them any

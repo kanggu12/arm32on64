@@ -128,7 +128,7 @@ that fit. An app that needs no packing, or was packed before, is installed as it
 Results go to standard output; steps, progress and errors go to standard error. The exit status is 0 when it is done,
 1 when something failed, 2 for a wrong command line, and 130 when stopped with <kbd>ctrl</kbd>+<kbd>c</kbd>.
 
-`devices`, `inspect`, `pack`, `install`, `list`, `settings` and `key show` take `--json`:
+Every command that prints a result takes `--json`:
 
 ```console
 $ arm32on64 inspect game.xapk --json
@@ -160,7 +160,12 @@ $ arm32on64 inspect game.xapk --json
 `pack --json` gives the output file, the list of changes, what the packed file is, and whether a signing key was made
 for it; `pack --dry-run --json` gives the changes and the SDK levels; `install --json` adds the device, whether the app
 was updated, whether it was given the shared storage and which expansion files were copied, and its `output` is empty
-unless `-o` kept a file.
+unless `-o` kept a file. `set --json` gives `package`, `serial` and the `settings` given; `start --json` gives `package`
+and `serial`; `report --json` and `key export --json` give the `path` written; `key import --json` gives the
+`fingerprint` and the file the replaced key is kept in (`replaced`, empty when there was none).
+
+A command that fails under `--json` prints the error and the exit status on standard output too:
+`{"error": "...", "status": 1}`.
 
 `list`, `set`, `start`, `install` and `report` take the device as `-s` (`--serial`) `SERIAL`, else from
 `$ANDROID_SERIAL`, else the only one connected. Every command also takes `--runtime DIR`, a [runtime

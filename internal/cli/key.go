@@ -78,12 +78,16 @@ $` + PasswordEnv + `). It never writes over an existing file.`,
 			if err := newService(g).ExportKey(cmd.Context(), args[0], pw); err != nil {
 				return err
 			}
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), pathResult{Path: absPath(args[0])})
+			}
 			// The whole path: the person has to find the file to keep it.
 			fmt.Fprintf(cmd.OutOrStdout(), "exported the signing key to %s\n", absPath(args[0]))
 			return nil
 		},
 	}
 	export.Flags().StringVar(&passwordFile, "password-file", "", "read the password from this file's first line")
+	addJSON(export, g)
 	// import: the key exported on another computer becomes this one's.
 	imp := &cobra.Command{
 		Use:   "import FILE",
@@ -108,6 +112,9 @@ as .old-2, .old-3 and so on.`,
 			if err != nil {
 				return err
 			}
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), importResult{Fingerprint: info.Fingerprint, Replaced: old})
+			}
 			fmt.Fprintf(cmd.OutOrStdout(), "imported the signing key %s\n", info.Fingerprint)
 			// Where the one before it is: the apps it signed need it for their updates.
 			if old != "" {
@@ -117,6 +124,7 @@ as .old-2, .old-3 and so on.`,
 		},
 	}
 	imp.Flags().StringVar(&passwordFile, "password-file", "", "read the password from this file's first line")
+	addJSON(imp, g)
 	// In the order a person meets them: look, keep, bring back.
 	c.AddCommand(show, export, imp)
 	return c

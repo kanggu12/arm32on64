@@ -335,6 +335,9 @@ until the app is uninstalled. KEY= with no value goes back to the packed setting
 			if err := svc.Set(cmd.Context(), dev, args[0], s); err != nil {
 				return err
 			}
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), setResult{Package: args[0], Serial: dev, Settings: s})
+			}
 			// The runtime reads settings when the app starts: a running app keeps its old ones.
 			fmt.Fprintf(cmd.OutOrStdout(), "set %s for %s on %s: it applies from the app's next start\n",
 				strings.Join(args[1:], " "), args[0], dev)
@@ -342,6 +345,7 @@ until the app is uninstalled. KEY= with no value goes back to the packed setting
 		},
 	}
 	addSerial(c, &serial)
+	addJSON(c, g)
 	return c
 }
 
@@ -368,12 +372,16 @@ a quick way to see a packed app run after install or set.`,
 			if err := svc.Start(cmd.Context(), dev, args[0]); err != nil {
 				return err
 			}
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), startResult{Package: args[0], Serial: dev})
+			}
 			// Said, since the app opens on the device and not here.
 			fmt.Fprintf(cmd.OutOrStdout(), "started %s on %s\n", args[0], dev)
 			return nil
 		},
 	}
 	addSerial(c, &serial)
+	addJSON(c, g)
 	return c
 }
 
@@ -402,6 +410,9 @@ left out. Attach it to a bug report.`,
 			if err != nil {
 				return err
 			}
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), pathResult{Path: path})
+			}
 			// The path, for the person to attach the file.
 			fmt.Fprintf(cmd.OutOrStdout(), "wrote %s\n", path)
 			return nil
@@ -410,5 +421,6 @@ left out. Attach it to a bug report.`,
 	addSerial(c, &serial)
 	// The current folder by default: where a person running the command looks first.
 	c.Flags().StringVarP(&out, "output", "o", ".", "the folder to write the zip to")
+	addJSON(c, g)
 	return c
 }
