@@ -360,3 +360,28 @@ func TestTheScreenIsDrawnAsOftenAsTheAnimationNeeds(t *testing.T) {
 		t.Errorf("a step of the animation, %v, is not a whole number of frames of %v", animationStep, frame)
 	}
 }
+
+// TestANumberStaysWithItsUnit holds a number and the unit after it on one
+// line wherever text wraps: "60" at a line's end and "fps" at the next
+// one's start read as two things.
+func TestANumberStaysWithItsUnit(t *testing.T) {
+	texts := []string{"Copied 2.3 GB of 4 GB, at 120 MB a second.", "Every 5 ms, 60 Hz, 512 KB and 50 % done."}
+	for _, c := range catalogue {
+		texts = append(texts, c.about)
+	}
+	for _, s := range texts {
+		for w := 8; w <= 90; w++ {
+			lines := wrap(s, w)
+			for i := 1; i < len(lines); i++ {
+				prev := strings.Fields(lines[i-1])
+				next := strings.Fields(lines[i])
+				if len(prev) == 0 || len(next) == 0 {
+					continue
+				}
+				if isNumber(prev[len(prev)-1]) && isUnit(next[0]) {
+					t.Errorf("at %d %q is split from %q: %q", w, prev[len(prev)-1], next[0], lines)
+				}
+			}
+		}
+	}
+}

@@ -324,12 +324,46 @@ func wrap(s string, w int) []string {
 // lone reports whether the last of some lines is a single word.
 func lone(lines []string) bool { return !strings.Contains(lines[len(lines)-1], " ") }
 
+// units are the words a number is measured in, as the screens write them.
+var units = map[string]bool{"fps": true, "ms": true, "s": true, "Hz": true, "B": true, "KB": true, "MB": true,
+	"GB": true, "TB": true, "KiB": true, "MiB": true, "GiB": true, "%": true, "bit": true, "bits": true}
+
+// isNumber reports whether a word is a number: digits, with a point or a
+// comma between them.
+func isNumber(word string) bool {
+	if word == "" || word[0] < '0' || word[0] > '9' {
+		return false
+	}
+	return strings.Trim(word, "0123456789.,") == ""
+}
+
+// isUnit reports whether a word is a unit, a comma or a full stop after it
+// or not.
+func isUnit(word string) bool { return units[strings.TrimRight(word, ".,;:)")] }
+
+// glueUnits joins each number to the unit after it, "60" and "fps" into
+// "60 fps", so a line never breaks between the two. It is done here rather
+// than with a no-break space in the words: it holds for the service's words
+// too, and the text stays plain, which the ASCII consoles need.
+func glueUnits(words []string) []string {
+	out := make([]string, 0, len(words))
+	for i := 0; i < len(words); i++ {
+		if i+1 < len(words) && isNumber(words[i]) && isUnit(words[i+1]) {
+			out = append(out, words[i]+" "+words[i+1])
+			i++
+			continue
+		}
+		out = append(out, words[i])
+	}
+	return out
+}
+
 // wrapLines breaks one paragraph into lines of w cells at most, between
 // words, each line as full as it goes.
 func wrapLines(para string, w int) []string {
 	var out []string
 	line := ""
-	for _, word := range strings.Fields(clean(para)) {
+	for _, word := range glueUnits(strings.Fields(clean(para))) {
 		switch {
 		case line == "":
 			line = word
