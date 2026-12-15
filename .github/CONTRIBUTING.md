@@ -40,7 +40,7 @@ the runtime is built in a container.
   the real service; `internal/core/fake` stands in for it in the interface's tests.
 - **Packing** (`internal/pack`) opens an APK or a bundle of split APKs with `internal/apk`, edits the manifest with
   `internal/axml` and reads resources with `internal/arsc`, adds the runtime and the bootstrap, writes the zip with
-  `internal/zipx` and signs it with `internal/sign` (APK signature schemes v1, v2 and v3, in Go).
+  `internal/zipx` and signs it with `internal/sign` (APK signature schemes v2 and v3, in Go).
 - **The runtime** (`runtime/`) runs the app's 32-bit ARM code inside its 64-bit process. `runtime/build.sh` builds it
   with the Android NDK in a container, and `runtime/bundle.sh` collects it into `build/runtime/bundle`
   ([runtime/BUNDLE.md](../runtime/BUNDLE.md)). `make build` copies the bundle into `internal/runtime/embedded`, so the
