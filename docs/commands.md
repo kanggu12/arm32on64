@@ -35,11 +35,13 @@ the reason (`"problem"` in JSON), and `report` collects what its log says.
 ## Packing and installing
 
 **`arm32on64 pack FILE`** writes a packed copy of an app and leaves `FILE` as it was. `FILE` is a plain `.apk` or a
-bundle: `.apks`, `.xapk` or `.apkm`. A bundle gives an `.apks` file, with its expansion files inside. An expansion
-file that lies beside a plain APK under its own name (`main.12.com.example.game.obb`) counts as part of the app: `install`
-copies it, and `pack` leaves it where it is, so copy it along when the packed app goes to another folder. `pack` says so
-then. Files that a bundle has for `Android/data` are not carried, and `inspect`, `pack` and `install` name them. An app
-that comes as several APKs goes in as one bundle, and a zip of them named `.apks` is one.
+bundle: `.apks`, `.xapk` or `.apkm`. A bundle gives an `.apks` file, with its expansion files inside.
+
+- An app that comes as several APKs goes in as one bundle; a zip of them named `.apks` is one.
+- An expansion file that lies beside a plain APK under its own name (`main.12.com.example.game.obb`) counts as part of
+  the app. `install` copies it. `pack` leaves it where it is and says so: copy it along when the packed app goes to
+  another folder.
+- Files that a bundle has for `Android/data` are not carried, and `inspect`, `pack` and `install` name them.
 
 | Flag | What it does |
 |:---|:---|
@@ -49,12 +51,15 @@ that comes as several APKs goes in as one bundle, and a zip of them named `.apks
 | `--host-abi ABI` | `arm64-v8a` (the default) for phones; `x86_64` makes a test build for an x86_64 emulator |
 
 **`arm32on64 install FILE`** packs an app for the connected device and installs it, splits and expansion files
-included. An app installed before from the same key is updated and keeps its data. Nothing stays on the computer unless
-`-o` names a file: the app is packed in the temporary folder, and expansion files go from the bundle straight to the
-device. Each takes the place of the one that is there when all of it has arrived, so an `install` that is stopped
-leaves the app with the files it had. A phone with room for the new one alone has the old one removed first; one without
-that much room is left as it is, and `install` says how many MB are missing. One that the phone has from an earlier
-install, with the same contents, is not copied again.
+included. An app installed before from the same key is updated and keeps its data.
+
+- Nothing stays on the computer unless `-o` names a file. The app is packed in the temporary folder, and expansion files
+  go from the bundle straight to the device.
+- An expansion file takes the place of the one that is there when all of it has arrived, so an `install` that is
+  stopped leaves the app with the files it had. One that the phone has already, with the same contents, is not copied
+  again.
+- A phone with room for the new expansion file alone has the old one removed first. One without that much room is left
+  as it is, and `install` says how many MB are missing.
 
 | Flag | What it does |
 |:---|:---|
@@ -165,14 +170,18 @@ $ arm32on64 inspect game.xapk --json
 }
 ```
 
-`pack --json` gives the output file, the list of changes, what the packed file is, and whether a signing key was made
-for it; `pack --dry-run --json` gives the changes and the SDK levels; `install --json` adds the device, whether the app
-was updated, whether it was given the shared storage, which expansion files were copied (`obbs`) and which the device
-had already (`obbs_kept`), and its `output` is empty unless `-o` kept a file. `set --json` gives `package`, `serial`,
-the `settings` given and, when there were any, the properties it removed (`removed_properties`); `start --json` gives
-`package` and `serial`; `report --json` and `key export --json` give the `path` written; `key import --json` gives the
-`fingerprint` and the file the replaced key is kept in (`replaced`, empty when there was none); `version --json` gives
-the `version`.
+The others give:
+
+| Command | With `--json` |
+|:---|:---|
+| `pack` | the output file, the list of changes, what the packed file is, and whether a signing key was made for it |
+| `pack --dry-run` | the changes and the SDK levels |
+| `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`); `output` is empty unless `-o` kept a file |
+| `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) |
+| `start` | `package` and `serial` |
+| `report`, `key export` | the `path` written |
+| `key import` | the `fingerprint`, and the file the replaced key is kept in (`replaced`, empty when there was none) |
+| `version` | the `version` |
 
 A command that fails under `--json` prints the error and the exit status on standard output too:
 `{"error": "...", "status": 1}`. A wrong command line does so as well, wherever its `--json` is before a `--`.

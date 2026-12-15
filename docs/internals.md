@@ -15,6 +15,13 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 
 ## Layout
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/code-dark.svg">
+    <img alt="The parts of the command, from top to bottom. The command line, internal/cli, and the interface, internal/tui, stand on one core.Service, whose actions are Devices, Inspect, Plan, Pack, Install, List, Set, Report and Start, and the signing key's. Under it are two parts. internal/pack goes from an app file to the packed one in four steps: apk reads it, axml changes its manifest, bootstrap and runtime are added, and zipx and sign write it. internal/adb runs adb, which talks to the phone." src="assets/code-light.svg" width="100%">
+  </picture>
+</p>
+
 | Path | Holds |
 |:---|:---|
 | `cmd/arm32on64` | the executable's `main` |
@@ -62,15 +69,20 @@ the other.
 ## Talking to a device
 
 arm32on64 runs `adb` and reads what it prints. Since Android 11 the shell may not read or write another app's folders,
-so expansion files and reports go through the packed app's own content provider (`content write`, `content read`), and
-expansion files by `adb push` where an app has none. An expansion file inside a bundle is streamed out of it, so that
-gigabytes are not copied on the computer first. It is written beside the file the app has, under a name ending in
-`.part`, and a call (`content call`) with its size and SHA-256 has the provider put it in that file's place; the provider
-refuses while bytes are missing, and keeps the hash. Before a copy the provider is asked for the size and hash of the
-file it has and for the free room. One with the same contents is not copied again, and where there is no room for a new
-file beside the old one, the old one is removed first (`content delete`). An app packed by 0.1 has no such calls: the
-room comes from the shell's `df`, and the app takes the file under its final name. The same question before the app is
-installed stops an install whose files would not fit. Settings go through the provider too, into the app's private data.
+so settings, expansion files and reports go through the packed app's own content provider (`content write`, `content
+read`), and expansion files by `adb push` where an app has none. An expansion file can be gigabytes, so it is copied
+with care:
+
+1. The provider is asked for the size and hash of the file it has, and for the free room. A file with the same contents
+   is not copied again. The same question before the app is installed stops an install whose files would not fit.
+2. Where there is no room for a new file beside the old one, the old one is removed first (`content delete`).
+3. A file inside a bundle is streamed out of it, without a copy on the computer, and written beside the one the app has,
+   under a name ending in `.part`.
+4. A call (`content call`) with its size and SHA-256 has the provider put it in that file's place. The provider refuses
+   while bytes are missing, and keeps the hash for the next time.
+
+An app packed by 0.1 has no such calls: the room comes from the shell's `df`, and the app takes the file under its final
+name.
 
 adb starts its server when the connection to it is refused. WSL with mirrored networking refuses nothing and lets adb
 wait for two minutes, so on Linux `EnsureServer` starts the server itself when the port stays silent for a second.
@@ -101,19 +113,25 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `hud.cpp`, `hud_layout.cpp` | the performance HUD |
 | `settings.cpp`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |
 
-`tools/gen_gl.py` writes the OpenGL ES bridge from the headers, function by function, and `gl_special.cpp` has those
-that need more than converted arguments. `tools/gen_stubs.py` writes the 32-bit stand-ins from the lists in `guest/`, and
-`tools/gen_absent.py` those of functions with nothing behind them, from the lists in `guest/absent/`. They are all in one
-library, `libarm32absent.so`, which the guest's C library brings along. So the linker finds them for an app linked to
-them, while `dlsym` on their own library does not, and an app that can do without them takes its other way. If the
-linker misses even one name a library needs, that library does not load at all, so the build compares the guest's libraries with all that
-the NDK lets an app link to (`tools/check_symbols.py`), and a test loads libraries that refer to every one of them.
-`guest/compat.c` is the library of what the C library gained after Android 6, and `guest/compat.map` lists it;
-`tools/add_needed.py` has the 32-bit libc bring it along. `tools/host_strings.py` leads that library's `memcpy`, `strlen`
-and the like to `strings.cpp`, where the phone's own functions do the work; `tests/strings.c` calls each both ways.
-The bundle that packing reads is described in [BUNDLE.md](../runtime/BUNDLE.md).
+The scripts in `runtime/tools` write what is too long to write by hand, and change the Android 6.0 libraries:
 
-Frame pacing looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
+| In `runtime/tools` | What it does |
+|:---|:---|
+| `gen_gl.py` | writes the OpenGL ES bridge from the headers, function by function; `gl_special.cpp` has those that need more than converted arguments |
+| `gen_stubs.py` | writes the 32-bit stand-ins from the lists in `guest/` |
+| `gen_absent.py` | writes those of functions with nothing behind them, from the lists in `guest/absent/` |
+| `check_symbols.py` | compares the guest's libraries with all that the NDK lets an app link to |
+| `add_needed.py` | has the 32-bit libc bring along `guest/compat.c`, the functions the C library gained after Android 6 (`guest/compat.map` lists them) |
+| `move_errno.py` | moves `errno` out of the place in a thread's storage that apps have had for themselves since Android 10 |
+| `host_strings.py` | leads the 32-bit libc's `memcpy`, `strlen` and the like to `strings.cpp`, where the phone's own functions do the work; `runtime/tests/strings.c` calls each both ways |
+| `bundle_manifest.py` | writes the list of the files that packing reads, described in [BUNDLE.md](../runtime/BUNDLE.md) |
+
+**Functions with nothing behind them** are all in one library, `libarm32absent.so`, which the guest's C library brings
+along. So the linker finds them for an app linked to them, while `dlsym` on their own library does not, and an app that
+can do without them takes its other way. If the linker misses even one name a library needs, that library does not load
+at all: that is why `check_symbols.py` runs in the build, and a test loads libraries that refer to every one of them.
+
+**Frame pacing** looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
 between swaps can be half a refresh off while every frame still gets its own refresh.
 
 ## Tests
