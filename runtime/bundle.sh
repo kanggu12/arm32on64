@@ -20,7 +20,8 @@ for abi in $abis; do
         *) echo "usage: $0 [arm64-v8a] [x86_64]" >&2; exit 2 ;;
     esac
 done
-find_ndk
+find_sdk
+get_ndk
 
 # What the manifest records: the version build.sh gave the runtime, from the one place it is written, the Dynarmic
 # commit built, and this source's commit (with -dirty when it has changes not committed).

@@ -112,3 +112,71 @@ func TestEmulatorScriptFindsTheSDK(t *testing.T) {
 		t.Errorf("exit %d: %s", code, out)
 	}
 }
+
+// TestRuntimeBuildsWithTheReleasesNDK runs runtime/build.sh with stand-ins for docker and git that build nothing, and
+// looks at the folders it gives the build's containers: the SDK and the NDK that the other scripts find.
+func TestRuntimeBuildsWithTheReleasesNDK(t *testing.T) {
+	unix(t)
+	const fetched = "/repo/build/cache/ndk/android-ndk-r25c"
+	for _, c := range []struct {
+		name string
+		ndks []string
+		env  string
+		ndk  string
+		says string
+	}{
+		{"r25c and a newer one", []string{"/Android/Sdk/ndk/25.2.9519653", "/Android/Sdk/ndk/27.1.12297006"}, "", "/Android/Sdk/ndk/25.2.9519653", ""},
+		{"a newer one, and r25c fetched before", []string{"/Android/Sdk/ndk/27.1.12297006", fetched}, "", fetched, ""},
+		{"a newer one alone", []string{"/Android/Sdk/ndk/27.1.12297006"}, "", "/Android/Sdk/ndk/27.1.12297006", "taking the Android NDK 27.1.12297006"},
+		{"none", nil, "", fetched, "fetching the Android NDK"},
+		// Asked for by name: another is neither taken nor fetched in its place.
+		{"one that is not there", []string{"/Android/Sdk/ndk/25.2.9519653"}, "/gone", "", "which has no compilers for linux-x86_64"},
+	} {
+		home := t.TempDir()
+		repo := filepath.Join(home, "repo")
+		for _, name := range []string{"runtime/build.sh", "runtime/ndk.sh", "scripts/android.sh", "internal/version/version.go"} {
+			b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, repo, map[string]string{name: string(b)})
+		}
+		// The container that fetches the NDK has the folder it goes to as /n: one appears there.
+		write(t, home, map[string]string{
+			"Android/Sdk/build-tools/34.0.0/d8":                       "",
+			"repo/runtime/patches/dynarmic/x.patch":                   "",
+			"repo/build/cache/dynarmic/.git/HEAD":                     "",
+			"fetched/source.properties":                               "Pkg.Revision = 25.2.9519653\n",
+			"fetched/toolchains/llvm/prebuilt/linux-x86_64/bin/clang": "",
+			"bin/git":    "#!/bin/sh\necho x\n",
+			"bin/docker": "#!/bin/sh\nprintf \"%s \" \"$@\" | head -n 1 >>\"$HOME/docker.log\"\nfor a in \"$@\"; do case \"$a\" in *:/n) cp -R \"$HOME/fetched\" \"${a%:/n}/android-ndk-r25c\" ;; esac; done\n",
+		})
+		for _, n := range c.ndks {
+			ndk(t, filepath.Join(home, n), filepath.Base(strings.Replace(n, "android-ndk-r25c", "25.2.9519653", 1)), "linux-x86_64")
+		}
+		for _, name := range []string{"git", "docker"} {
+			if err := os.Chmod(filepath.Join(home, "bin", name), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		env := []string{"HOME=" + home, "PATH=" + filepath.Join(home, "bin") + ":" + os.Getenv("PATH")}
+		if c.env != "" {
+			env = append(env, "ANDROID_NDK="+home+c.env)
+		}
+		out, code := start(t, exec.Command("sh", filepath.Join(repo, "runtime", "build.sh"), "x86_64"), env)
+		if (code == 0) != (c.ndk != "") || !strings.Contains(out, c.says) {
+			t.Errorf("%s: exit %d, want %q in: %s", c.name, code, c.says, out)
+		}
+		log, _ := os.ReadFile(filepath.Join(home, "docker.log"))
+		// The step that compiles the runtime, with both folders, to read only.
+		built := false
+		for _, l := range strings.Split(string(log), "\n") {
+			if strings.Contains(l, "a32o64-runtime-cmake-x86_64-") {
+				built = strings.Contains(l, " "+home+c.ndk+":/ndk:ro") && strings.Contains(l, " "+home+"/Android/Sdk:/sdk:ro")
+			}
+		}
+		if built != (c.ndk != "") {
+			t.Errorf("%s: the build did not get %s and the SDK:\n%s", c.name, c.ndk, log)
+		}
+	}
+}

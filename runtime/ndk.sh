@@ -1,14 +1,19 @@
 # shellcheck shell=sh
-# Sourced by build.sh and bundle.sh: sets ndk to the Android NDK to use, for someone who has never heard of one too.
-# $cache and $image are the caller's (build/cache, and the build image's tag).
-# shellcheck disable=SC2154,SC2012 # assigned by the caller; and no NDK folder has an odd letter in its name
+# Sourced by build.sh and bundle.sh: find_sdk sets sdk to the Android SDK (scripts/android.sh), and get_ndk sets ndk to the
+# NDK to use, for someone who has never heard of one too.
+# $here, $cache and $image are the caller's (runtime, build/cache, and the build image's tag).
+# shellcheck disable=SC2154
+# shellcheck source=scripts/android.sh
+. "$here/../scripts/android.sh"
 ndk_url=https://dl.google.com/android/repository/android-ndk-r25c-linux.zip
 ndk_sha1=53af80a1cce9144025b81c78c8cd556bff42bd0e
 
-find_ndk() {
-    # Asked for by name, or one that is there already: an SDK's, or the one fetched before.
-    ndk=${ANDROID_NDK:-$(ls -d "$HOME"/android-sdk/ndk/* "$cache"/ndk/android-ndk-* 2>/dev/null | sort -V | tail -n 1)}
-    [ -n "$ndk" ] && [ -d "$ndk" ] && return 0
+get_ndk() {
+    # Asked for by name, or one that is there already: an SDK's, or the one fetched before. The containers are x86-64
+    # Linux on every machine, and so are the compilers.
+    find_ndk linux-x86_64 "$cache/ndk/android-ndk-r25c" && return 0
+    # The one asked for is not there, as find_ndk said.
+    [ -z "${ANDROID_NDK:-}" ] || exit 1
     # None: once, in a container, since a host may have neither curl nor unzip. About 600 MB, 2 GB unpacked.
     echo "runtime: fetching the Android NDK (once; about 600 MB)" >&2
     mkdir -p "$cache/ndk"
@@ -23,5 +28,5 @@ find_ndk() {
       unzip -q ndk.zip -d part
       mv part/android-ndk-* .
       rm -rf part ndk.zip"
-    ndk=$(ls -d "$cache"/ndk/android-ndk-* | sort -V | tail -n 1)
+    find_ndk linux-x86_64 "$cache/ndk/android-ndk-r25c"
 }

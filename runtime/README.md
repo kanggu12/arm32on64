@@ -97,8 +97,8 @@ runtime writes nothing there that names a person or a device (no account, serial
 
 ## Build
 
-Needs Docker; everything else is fetched into `build/cache` on first use (the Android NDK r25c unless one is under
-`~/android-sdk/ndk` or in `ANDROID_NDK`, Dynarmic, the AOSP system image).
+Needs Docker; everything else is fetched into `build/cache` on first use (the Android NDK r25c unless the Android
+SDK has an NDK or `ANDROID_NDK` names one, Dynarmic, the AOSP system image).
 
 ```sh
 runtime/build.sh arm64-v8a      # phones: build/runtime/arm64-v8a
@@ -108,8 +108,8 @@ runtime/build.sh linux-arm64    # the same for an arm64 Linux: build/runtime/lin
 runtime/bundle.sh               # both Android ABIs into build/runtime/bundle (BUNDLE.md)
 ```
 
-Each build also makes the 32-bit test programs (`build/runtime/guest`), and, with an Android SDK (`ANDROID_HOME` or
-`~/android-sdk`), the JNI test's dex.
+Each build also makes the 32-bit test programs (`build/runtime/guest`), and, with an Android SDK (`ANDROID_HOME`, or
+where Android Studio puts it), the JNI test's dex.
 
 ## Test
 

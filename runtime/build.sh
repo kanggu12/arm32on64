@@ -6,10 +6,10 @@
 # arm64-v8a and x86_64 are Android hosts: the runner arm32run, libarm32.so and libarm32proxy.so in build/runtime/<abi>.
 # linux is this machine's own (x86-64 Linux): arm32run alone, in build/runtime/linux, to run the guest tests without a
 # device. linux-arm64 is the same for an arm64 Linux, in build/runtime/linux-arm64: it has the translator that phones have,
-# which an x86-64 machine does not run. Needs Docker. The Android NDK is ANDROID_NDK, or the newest one under
-# ~/android-sdk/ndk, or fetched once into build/cache/ndk. The JNI test also wants an SDK with build-tools and a platform
-# (ANDROID_HOME, or ~/android-sdk). On first use it fetches Dynarmic and the 32-bit system libraries of the AOSP Android
-# 6.0 image into build/cache.
+# which an x86-64 machine does not run. Needs Docker. The Android NDK is ANDROID_NDK, or r25c in the SDK
+# or fetched once into build/cache/ndk. The JNI test also wants the SDK with build-tools and a platform (ANDROID_HOME, or
+# where Android Studio puts it: scripts/android.sh). On first use it fetches Dynarmic and the 32-bit system libraries of
+# the AOSP Android 6.0 image into build/cache.
 set -eu
 abi=${1:-arm64-v8a}
 case "$abi" in
@@ -22,7 +22,7 @@ cache=$repo/build/cache
 out=$repo/build/runtime
 image=arm32on64-runtime-dev:local
 . "$here/ndk.sh"
-sdk=${ANDROID_HOME:-$HOME/android-sdk}
+find_sdk
 # The runtime is released with the command and has its version, which is written in one place.
 version=$(sed -n 's/^const Release = "\([^"]*\)".*/\1/p' "$repo/internal/version/version.go")
 dynarmic_url=https://github.com/azahar-emu/dynarmic
@@ -38,9 +38,9 @@ if [ "$abi" = linux-arm64 ]; then
     image=arm32on64-runtime-arm64:local
     docker build -q --platform linux/amd64 --target arm64 -t "$image" "$here" >/dev/null
 fi
-find_ndk
+get_ndk
 # One step in a container of its own, named for it, removed when it ends. The SDK only when it is there (only the JNI
-# test needs it): docker run -v makes a missing folder, as root, which would leave a root-owned ~/android-sdk the user
+# test needs it): docker run -v makes a missing folder, as root, which would leave a root-owned ~/Android/Sdk the user
 # cannot install the SDK into.
 run() {
     step=$1
