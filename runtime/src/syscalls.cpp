@@ -1422,6 +1422,14 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (!path_arg(nr == 39 ? a0 : a1, hp)) return err(EFAULT);
         return nr == 39 ? res(mkdir(hp.c_str(), a1)) : res(mkdirat(dirfd(a0), hp.c_str(), a2));
     }
+    case 14:     // mknod(path, mode, device)
+    case 324: {  // mknodat(dir, path, mode, device)
+        std::string hp;
+        if (!path_arg(nr == 14 ? a0 : a1, hp)) return err(EFAULT);
+        // The kernel's own call, as the device number is in its 32-bit form; what a program may make (a named pipe, a
+        // socket, a plain file) is the kernel's answer too.
+        return nr == 14 ? res(syscall(__NR_mknodat, AT_FDCWD, hp.c_str(), a1, a2)) : res(syscall(__NR_mknodat, dirfd(a0), hp.c_str(), a2, a3));
+    }
     case 40: {  // rmdir
         std::string hp;
         if (!path_arg(a0, hp)) return err(EFAULT);

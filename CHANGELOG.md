@@ -57,6 +57,7 @@ Fixes to the first release.
   the same content provider, or one that shares its data with the new app. It passed on Android's codes.
 - A graphics buffer that cannot be mapped because the app has no memory addresses left stays usable: the app's other way
   to fill it works.
+- `mkfifo` and `mknod` work in an app's own folders.
 
 ## [0.1.0] - 2026-12-15
 

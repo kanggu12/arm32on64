@@ -2,8 +2,8 @@
 // sched_getaffinity with the C library's 4-byte CPU set, fcntl locks and owners with 32-bit
 // structures, the old stat call's 64-byte structure, output pointers that are NULL, which must
 // fail with EFAULT instead of bringing the process down, the auxiliary vector read as a file,
-// the process's own memory read through the kernel, and the calls with 64-bit times that newer
-// kernels have. Prints one line per check.
+// the process's own memory read through the kernel, the calls with 64-bit times that newer
+// kernels have, and named pipes. Prints one line per check.
 #define _GNU_SOURCE
 #include <elf.h>
 #include <errno.h>
@@ -21,6 +21,7 @@
 #include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/system_properties.h>
 #include <sys/time.h>
@@ -108,9 +109,36 @@ static void signal_calls(void) {
     CHECK("SIGKILL has no handler", syscall(__NR_rt_sigaction, SIGKILL, &ignore, NULL, 8) == -1 && errno == EINVAL);
 }
 
+// A named pipe made as `how` (the C library's way, the calls behind it), and a byte through it. Where the device's rules
+// keep this program from making one, as they do for a shell's, the answer is theirs.
+static int named_pipe(int how) {
+    const char* const name = "calls.fifo";
+    unlink(name);
+    errno = 0;
+    const int made = how == 0 ? mkfifo(name, 0600)
+                     : how == 1 ? (int)syscall(__NR_mknod, name, S_IFIFO | 0600, 0)
+                                : (int)syscall(__NR_mknodat, AT_FDCWD, name, S_IFIFO | 0600, 0);
+    if (made != 0) {
+        printf("     not made: %s\n", strerror(errno));
+        return errno == EACCES || errno == EPERM;
+    }
+    struct stat st;
+    const int fifo = stat(name, &st) == 0 && S_ISFIFO(st.st_mode) && (st.st_mode & 0777) == 0600;
+    // For reading and writing at once, which waits for no other end.
+    const int fd = open(name, O_RDWR | O_CLOEXEC);
+    char c = 0;
+    const int through = write(fd, "p", 1) == 1 && read(fd, &c, 1) == 1 && c == 'p';
+    close(fd);
+    errno = 0;
+    const int twice = mkfifo(name, 0600) == -1 && errno == EEXIST;
+    unlink(name);
+    return fifo && through && twice;
+}
+
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     signal_calls();
+    CHECK("mkfifo, mknod and mknodat make a named pipe", named_pipe(0) & named_pipe(1) & named_pipe(2));
 
     // More events than any program has descriptors: a program gives the room it has, however much.
     {
