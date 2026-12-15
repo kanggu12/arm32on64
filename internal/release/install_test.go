@@ -311,3 +311,112 @@ foreach ($n in $first..($lines.Count - 2)) {
 		t.Errorf("a script cut off made %s: %v", bin, err)
 	}
 }
+
+// TestInstallerTakesOnlyTheReleasesProgram puts a program in place only when its archive is the one the release's
+// checksums are of and it runs: otherwise the one that was there stays, and the installer says why and fails.
+func TestInstallerTakesOnlyTheReleasesProgram(t *testing.T) {
+	unix(t)
+	takesOnlyTheReleasesProgram(t, "linux", "arm32on64")
+	takesOnlyTheReleasesProgram(t, "macos", "arm32on64")
+}
+
+// TestWindowsInstallerTakesOnlyTheReleasesProgram is the same for the Windows installer.
+func TestWindowsInstallerTakesOnlyTheReleasesProgram(t *testing.T) {
+	takesOnlyTheReleasesProgram(t, "windows", "arm32on64.exe")
+}
+
+// takesOnlyTheReleasesProgram checks it for one system, where the program is the file of that name.
+func takesOnlyTheReleasesProgram(t *testing.T, system, file string) {
+	const before = "#!/bin/sh\necho the program that was there\n"
+	for _, c := range []struct {
+		name, program string
+		change        func(t *testing.T, dir string) // what happens to the release after its checksums are written
+		says          string                         // in what the installer prints
+		taken         bool
+	}{
+		{"the release as it is", runs, nil, "installed arm32on64 1.2.3 in ", true},
+		{"an archive that was changed", runs, func(t *testing.T, dir string) {
+			// Whole archives with another program, as someone who can change the files would put there.
+			for _, arch := range []string{"x64", "arm64"} {
+				write(t, dir, map[string]string{
+					"arm32on64-1.2.3-linux-" + arch + ".tar.gz": string(tarball(t, "arm32on64-1.2.3-linux-"+arch, runs+"# changed\n")),
+					"arm32on64-1.2.3-macos-" + arch + ".tar.gz": string(tarball(t, "arm32on64-1.2.3-macos-"+arch, runs+"# changed\n")),
+					"arm32on64-1.2.3-windows-" + arch + ".zip":  string(zipped(t, "arm32on64-1.2.3-windows-"+arch, runs+"# changed\n")),
+				})
+			}
+		}, "checksum mismatch for arm32on64-1.2.3-", false},
+		{"an archive the checksums do not name", runs, func(t *testing.T, dir string) {
+			write(t, dir, map[string]string{"arm32on64-1.2.3-checksums.txt": ""})
+		}, "is not in arm32on64-1.2.3-checksums.txt", false},
+		{"a program that does not run", "#!/bin/sh\nexit 3\n", nil, "does not run", false},
+	} {
+		t.Run(system+" with "+c.name, func(t *testing.T) {
+			dir := mirror(t, c.program)
+			if c.change != nil {
+				c.change(t, dir)
+			}
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, file), []byte(before), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			out, code := install(t, dir, system, "HOME="+t.TempDir(), "ARM32ON64_BIN_DIR="+bin)
+			if (code == 0) != c.taken || !strings.Contains(out, c.says) {
+				t.Errorf("exit %d: %s", code, out)
+			}
+			want := before
+			if c.taken {
+				want = runs
+			}
+			// The one program, and nothing left beside it.
+			files, _ := os.ReadDir(bin)
+			if got, err := os.ReadFile(filepath.Join(bin, file)); err != nil || string(got) != want || len(files) != 1 {
+				t.Errorf("the folder has %v with the program %q: %v", files, got, err)
+			}
+		})
+	}
+}
+
+// TestInstallerAsksForHTTPSAlone has everything from GitHub fetched over HTTPS, redirects too, and with a TLS that can be
+// trusted: a checksum that came another way says nothing of the archive beside it. A stand-in for curl writes down how it
+// was called, and gives the mirror's files.
+func TestInstallerAsksForHTTPSAlone(t *testing.T) {
+	unix(t)
+	dir := mirror(t, runs)
+	tools := t.TempDir()
+	calls := filepath.Join(tools, "calls")
+	write(t, tools, map[string]string{"curl": `#!/bin/sh
+echo "$*" >> "$CALLS"
+while [ $# -gt 1 ]; do
+  [ "$1" = -o ] && to=$2
+  shift
+done
+case "$1" in
+  */releases/latest) echo https://github.com/kanggu12/arm32on64/releases/tag/v1.2.3 ;;
+  *) cp "$MIRROR/${1##*/}" "$to" ;;
+esac
+`})
+	if err := os.Chmod(filepath.Join(tools, "curl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The repository's own copy, which first asks which release is the latest.
+	out, code := start(t, exec.Command("sh", filepath.Join("..", "..", "scripts", "install.sh")),
+		[]string{"HOME=" + t.TempDir(), "PATH=" + tools + ":" + os.Getenv("PATH"), "CALLS=" + calls, "MIRROR=" + dir})
+	if code != 0 || !strings.Contains(out, "installed arm32on64 1.2.3") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	b, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(asked) != 3 {
+		t.Errorf("curl was called %d times, want for the latest release, the archive and the checksums: %q", len(asked), asked)
+	}
+	for _, a := range asked {
+		for _, want := range []string{"--proto =https ", "--proto-redir =https ", "--tlsv1.2 ", " https://github.com/kanggu12/arm32on64/releases/"} {
+			if !strings.Contains(a, want) {
+				t.Errorf("curl %s: no %q", a, strings.TrimSpace(want))
+			}
+		}
+	}
+}
