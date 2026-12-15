@@ -35,7 +35,7 @@ vet:
 
 ## lint: the shell scripts of the release, the tools and the tests, with shellcheck
 lint:
-	shellcheck scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/*.sh
+	shellcheck -x scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/*.sh
 
 ## test: go test, with a line for each test that did not run; on CI one that is not listed as such fails the run
 test:

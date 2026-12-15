@@ -56,7 +56,8 @@ the runtime is built in a container.
 You need Go (the version in `go.mod`; `go` fetches it if yours is older) and shellcheck. Docker builds the runtime. The
 test apps and the bootstrap need a JDK and the Android SDK with platform 34, build-tools 34 and NDK r25c
 (`sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;25.2.9519653"`); `runtime/build.sh` downloads the NDK
-itself when there is none.
+itself when there is none. The scripts find the SDK where `ANDROID_HOME` says or where Android Studio puts it, and in it
+NDK r25c before any other, which they name when they take it (`scripts/android.sh`).
 
 ```sh
 git clone https://github.com/kanggu12/arm32on64 && cd arm32on64

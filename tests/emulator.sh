@@ -15,7 +15,8 @@
 #
 # start leaves the server and the emulator running for the tests, and checks that the
 # server lists the emulator and nothing else; stop ends both. The SDK is ANDROID_HOME, or
-# ~/android-sdk; ANDROID_AVD_HOME picks where the AVD is, as for the emulator itself.
+# where Android Studio puts it; ANDROID_AVD_HOME picks where the AVD is, as for the
+# emulator itself.
 set -eu
 
 fail() {
@@ -26,7 +27,9 @@ usage() {
   echo "usage: ANDROID_ADB_SERVER_PORT=N $0 start AVD PORT | stop PORT" >&2
   exit 2
 }
-sdk=${ANDROID_HOME:-$HOME/android-sdk}
+# shellcheck source=scripts/android.sh
+. "$(dirname "$0")/../scripts/android.sh"
+find_sdk
 adb=$sdk/platform-tools/adb
 emulator=$sdk/emulator/emulator
 server=${ANDROID_ADB_SERVER_PORT:-}

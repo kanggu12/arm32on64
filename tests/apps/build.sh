@@ -19,33 +19,19 @@ root=$(cd "$here/../.." && pwd)
 out=$root/build/test-apps
 mkdir -p "$out"
 
-# The SDK and its parts.
-# ANDROID_HOME or ANDROID_SDK_ROOT when set, else the first of the usual places that has one:
-# Android Studio's on Linux and on macOS, then a folder of its own in the home folder.
-sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
-if [ -z "$sdk" ]; then
-    for d in "$HOME/Android/Sdk" "$HOME/Library/Android/sdk" "$HOME/android-sdk"; do
-        if [ -d "$d/build-tools" ]; then
-            sdk=$d
-            break
-        fi
-    done
-fi
-sdk=${sdk:-$HOME/Android/Sdk}
+# The SDK and its parts, and the NDK.
+# shellcheck source=scripts/android.sh
+. "$root/scripts/android.sh"
+find_sdk
 jar=$sdk/platforms/android-34/android.jar
 bt=$sdk/build-tools/34.0.0
-# The newest NDK 25 in the SDK: the glob lists them in order. Only without one is the NDK
-# ANDROID_NDK_HOME names taken: a CI runner sets it to a newer NDK of its own, and those
-# have no compiler for API 19 any more.
-ndk=
-for d in "$sdk"/ndk/25.*; do
-    [ -d "$d" ] && ndk=$d
-done
-ndk=${ndk:-${ANDROID_NDK_HOME:-}}
-llvm=$ndk/toolchains/llvm/prebuilt/linux-x86_64
+find_ndk || {
+    echo "build.sh: no Android NDK in $sdk/ndk: install ndk;$ndk_version" >&2
+    exit 1
+}
 for f in "$jar" "$bt/aapt2" "$bt/d8" "$bt/apksigner" "$bt/zipalign" "$llvm/bin/armv7a-linux-androideabi19-clang"; do
     if [ ! -e "$f" ]; then
-        echo "build.sh: $f is missing: install platforms;android-34, build-tools;34.0.0 and ndk;25.2.9519653" >&2
+        echo "build.sh: $f is missing: install platforms;android-34, build-tools;34.0.0 and ndk;$ndk_version" >&2
         exit 1
     fi
 done

@@ -9,18 +9,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 
 # The SDK, its platform 34 and build-tools 34, which the dex is made with.
-# ANDROID_HOME or ANDROID_SDK_ROOT when set, else the first of the usual places that has one:
-# Android Studio's on Linux and on macOS, then a folder of its own in the home folder.
-sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
-if [ -z "$sdk" ]; then
-    for d in "$HOME/Android/Sdk" "$HOME/Library/Android/sdk" "$HOME/android-sdk"; do
-        if [ -d "$d/build-tools" ]; then
-            sdk=$d
-            break
-        fi
-    done
-fi
-sdk=${sdk:-$HOME/Android/Sdk}
+# shellcheck source=scripts/android.sh
+. "$root/scripts/android.sh"
+find_sdk
 jar=$sdk/platforms/android-34/android.jar
 d8=$sdk/build-tools/34.0.0/d8
 for f in "$jar" "$d8"; do
