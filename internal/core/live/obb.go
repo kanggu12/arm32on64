@@ -187,11 +187,19 @@ func full(err error) bool {
 }
 
 // pushOBBs copies the app's expansion files to its folder and returns the names of the ones copied, and of the ones the
-// app had already, as they were copied there before.
-func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg string, in *apk.Input, work string, progress func(core.Step)) (copied, kept []string, err error) {
+// app had already, as they were copied there before. updated says that the app was there before this install.
+func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg string, in *apk.Input, work string, updated bool, progress func(core.Step)) (copied, kept []string, err error) {
 	// The original input: expansion files are not part of the packed APKs.
 	if len(in.OBBs) == 0 {
 		return nil, nil, nil
+	}
+	// Progress in bytes, not files: expansion files can be gigabytes each, and one of them
+	// is often most of the wait.
+	keeps := updated
+	tell := func(name string, done, total int64) {
+		if progress != nil {
+			progress(core.Step{Name: name, Done: done, Total: total, Bytes: true, Keeps: keeps})
+		}
 	}
 	// Asked of all of them first: what is there decides how much there is to do.
 	there, err := askOBBs(ctx, c, serial, pkg, in.OBBs)
@@ -214,7 +222,7 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 			continue
 		}
 		before := done
-		hash, err := hashOBB(ctx, o, func(n int64) { stepBytes(progress, "Comparing expansion files", before+n, same) })
+		hash, err := hashOBB(ctx, o, func(n int64) { tell("Comparing expansion files", before+n, same) })
 		if err != nil {
 			return nil, kept, apk.Damaged(in.Path, err)
 		}
@@ -232,20 +240,24 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 	if err := fitOBBs(in.OBBs, there, left); err != nil {
 		return nil, kept, err
 	}
-	// Progress in bytes, not files: expansion files can be gigabytes each, and one of them
-	// is often most of the wait.
 	const name = "Copying expansion files"
 	var total, sent int64
 	for _, i := range left {
 		total += in.OBBs[i].Size
 	}
-	stepBytes(progress, name, 0, total)
+	tell(name, 0, total)
 	for _, i := range left {
 		o := in.OBBs[i]
 		// Each file's bytes as they go, on top of the files before it.
 		before := sent
 		push := func() error {
-			return pushOBB(ctx, c, serial, pkg, work, o, there[i], func(n int64) { stepBytes(progress, name, before+n, total) })
+			// The old file goes before the new one is there. An app packed by 0.1 writes over it.
+			over := !there[i].parts && there[i].err == nil
+			if there[i].size != 0 && (there[i].first || over) {
+				keeps = false
+				tell(name, before, total)
+			}
+			return pushOBB(ctx, c, serial, pkg, work, o, there[i], func(n int64) { tell(name, before+n, total) })
 		}
 		err := push()
 		// Less room than it said, or nobody could tell: the file that is there makes some.
@@ -260,7 +272,9 @@ func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg strin
 			return copied, kept, apk.Damaged(in.Path, err)
 		}
 		sent += o.Size
-		stepBytes(progress, name, sent, total)
+		// In its place: the app has the ones after it as they were.
+		keeps = updated
+		tell(name, sent, total)
 		copied = append(copied, o.Name)
 	}
 	return copied, kept, nil

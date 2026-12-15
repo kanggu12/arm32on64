@@ -307,7 +307,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	// After the install: the provider that takes them is part of the new app.
 	// The ones copied before a failure are still reported.
-	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, pkg, in, work, progress)
+	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, pkg, in, work, updated, progress)
 	return out, err
 }
 
@@ -369,7 +369,7 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 	if !updated {
 		out.Storage = grantStorage(ctx, c, serial, in.Base().Info)
 	}
-	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, info.Package, in, work, progress)
+	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, info.Package, in, work, updated, progress)
 	return out, err
 }
 
@@ -437,13 +437,6 @@ func step(progress func(core.Step), name string, done, total int64) {
 	// Tests and programs may pass no listener.
 	if progress != nil {
 		progress(core.Step{Name: name, Done: done, Total: total})
-	}
-}
-
-// stepBytes reports the progress of a copy, counted in bytes, when someone listens.
-func stepBytes(progress func(core.Step), name string, done, total int64) {
-	if progress != nil {
-		progress(core.Step{Name: name, Done: done, Total: total, Bytes: true})
 	}
 }
 

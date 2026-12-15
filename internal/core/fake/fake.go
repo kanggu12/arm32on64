@@ -278,9 +278,18 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	if err := s.failed("Install"); err != nil {
 		return core.InstallResult{}, err
 	}
+	// An app already there goes on with the expansion files it had until the new ones are there.
+	s.mu.Lock()
+	updated := slices.ContainsFunc(s.apps[serial], func(a core.InstalledApp) bool { return a.Package == pack.Info.Package })
+	s.mu.Unlock()
 	// Only an app with expansion files has any to copy.
 	if len(pack.Info.OBBs) > 0 {
-		if err := s.walk(ctx, []string{"Copying expansion files"}, progress); err != nil {
+		keeps := func(st core.Step) {
+			if st.Keeps = updated; progress != nil {
+				progress(st)
+			}
+		}
+		if err := s.walk(ctx, []string{"Copying expansion files"}, keeps); err != nil {
 			return core.InstallResult{}, err
 		}
 	}
@@ -293,11 +302,9 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// An app already there is updated in place and keeps its settings.
-	updated := false
 	for i, a := range s.apps[serial] {
 		if a.Package == pack.Info.Package {
 			s.apps[serial][i].VersionName = pack.Info.VersionName
-			updated = true
 		}
 	}
 	if !updated {

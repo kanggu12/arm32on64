@@ -1714,7 +1714,10 @@ func (m model) doneText(w, h int) []string {
 	tick := fg(t.cat[catNative]).Render("✓")
 	switch {
 	case errors.Is(wz.runErr, context.Canceled):
-		head = []string{bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render(fit(m.stoppedWords(), w))}
+		head = []string{bold(t.cat[catWarn]).Render("! Stopped")}
+		for _, l := range wrap(m.stoppedWords(), w) {
+			head = append(head, fg(t.ink).Render(l))
+		}
 	case wz.runErr != nil:
 		head = []string{bold(t.cat[catFail]).Render(fit("✗ "+m.failed(), w))}
 		// The heading says that the install failed, so this says only why.
@@ -1829,14 +1832,27 @@ func (m model) lastStep() core.Step {
 
 // onDevice reports whether the app itself is on the device already: it goes
 // there before its expansion files, and the result names the device then.
-func (m model) onDevice() bool {
-	step := m.lastStep().Name
-	return step == "Comparing expansion files" || step == "Copying expansion files" || m.wiz.res.Serial != ""
+func (m model) onDevice() bool { return aboutFiles(m.lastStep()) || m.wiz.res.Serial != "" }
+
+// aboutFiles reports whether a step is one of the expansion files'.
+func aboutFiles(s core.Step) bool {
+	return s.Name == "Comparing expansion files" || s.Name == "Copying expansion files"
+}
+
+// keepsFiles reports whether the app was on the device before, and still has
+// the expansion files it had.
+func (m model) keepsFiles() bool {
+	if s := m.lastStep(); aboutFiles(s) {
+		return s.Keeps
+	}
+	return m.wiz.res.Updated
 }
 
 // stopWords say what stopping the work now leaves behind.
 func (m model) stopWords() string {
 	switch {
+	case m.onDevice() && m.keepsFiles():
+		return "The app stays, with its old expansion files until it is installed again."
 	case m.onDevice():
 		return "The app stays, without all its expansion files."
 	case m.asIs():
@@ -1850,6 +1866,8 @@ func (m model) stopWords() string {
 // stoppedWords say what the work that was stopped left behind.
 func (m model) stoppedWords() string {
 	switch {
+	case m.onDevice() && m.keepsFiles():
+		return "Updated, with its old expansion files until it is installed again."
 	case m.onDevice():
 		return partlyInstalled + "."
 	case m.wiz.run.serial == "":
@@ -1865,6 +1883,8 @@ const partlyInstalled = "Installed, without all its expansion files"
 // failed says which part of the work failed, by the step it had reached.
 func (m model) failed() string {
 	switch {
+	case m.onDevice() && m.keepsFiles():
+		return "Updated, but not its expansion files"
 	case m.onDevice():
 		return partlyInstalled
 	case m.lastStep().Name == "Installing" || m.asIs():

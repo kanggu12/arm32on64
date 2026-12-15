@@ -575,22 +575,6 @@ func TestNoKeyActsOnWhatIsNotShown(t *testing.T) {
 	}
 }
 
-// cutShort is a service whose installs end while the expansion files are
-// copied, the app itself on the device, as the real one answers then.
-type cutShort struct {
-	*testService
-	err error
-}
-
-// Install installs the app and answers the error in the end.
-func (c cutShort) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
-	res, err := c.testService.Install(ctx, serial, opts, progress)
-	if err != nil {
-		return res, err
-	}
-	return res, c.err
-}
-
 // TestAnInstallCutShortLeavesTheApp holds what is said of an install stopped
 // or failed while its expansion files are copied: the app is installed, the
 // home screen has read the device again, and going back lands on the app.
@@ -599,7 +583,8 @@ func TestAnInstallCutShortLeavesTheApp(t *testing.T) {
 	bundle := []string{"p", "down", "enter", "enter", "enter", "p"}
 	for _, err := range []error{context.Canceled, errors.New("the device's storage is full")} {
 		s := newTestService()
-		m := press(start(cutShort{s, err}, 80, 24), bundle...)
+		s.cut = err
+		m := press(start(s, 80, 24), bundle...)
 		page := ansi.Strip(m.render())
 		if !strings.Contains(page, "Installed, without all its expansion files") || strings.Contains(page, "Nothing") {
 			t.Errorf("%v:\n%s", err, page)
@@ -607,6 +592,24 @@ func TestAnInstallCutShortLeavesTheApp(t *testing.T) {
 		m = press(m, "esc")
 		if apps := m.appsOn(); m.focus != 1 || m.app >= len(apps) || apps[m.app].Package != m.wiz.info.Package {
 			t.Errorf("%v: back home on table %d, app %d of %+v", err, m.focus, m.app, apps)
+		}
+	}
+	// An update of it: the app has the files it had.
+	for err, want := range map[error]string{
+		context.Canceled:                      "Updated, with its old expansion files until it is installed again.",
+		errors.New("the connection was lost"): "Updated, but not its expansion files",
+	} {
+		s := newTestService()
+		farmInstalled(s)
+		s.cut = err
+		m := press(start(s, 100, 30), bundle...)
+		if page := ansi.Strip(m.render()); !strings.Contains(page, want) || strings.Contains(page, "without") {
+			t.Errorf("an update, %v:\n%s", err, page)
+		}
+		// But for one that had to go to make room for its new one.
+		m.wiz.run.steps[len(m.wiz.run.steps)-1].Keeps = false
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "Installed, without all its expansion files") {
+			t.Errorf("an update that removed a file, %v:\n%s", err, page)
 		}
 	}
 	// A pack into a file that is stopped has nothing to do with a device.
@@ -647,6 +650,15 @@ func TestTheStopBoxSaysWhatStays(t *testing.T) {
 				}
 			}
 		}
+	}
+	// An update keeps the files it had.
+	s := newTestService()
+	farmInstalled(s)
+	s.holdAfter = 50
+	m := press(start(s, 100, 30), strings.Fields("p down enter enter enter p esc")...)
+	const keeps = "The app stays, with its old expansion files until it is installed again."
+	if m.dlg == nil || strings.Join(m.dlg.text, " ") != keeps {
+		t.Errorf("a stop of an update:\n%s", ansi.Strip(m.render()))
 	}
 }
 

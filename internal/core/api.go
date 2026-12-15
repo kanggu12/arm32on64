@@ -255,6 +255,9 @@ type Step struct {
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 	Bytes bool   `json:"bytes,omitempty"` // Done and Total count bytes, worth showing as sizes; otherwise parts of the work
+	// While expansion files are copied: an app that was there before still has all of the ones it had, and goes on with
+	// them if the work ends here. False for a new app, and once one had to go to make room for its new one.
+	Keeps bool `json:"keeps,omitempty"`
 	// What the device asks the person while the step waits for their answer there, and how to answer: the step goes on
 	// once they have. Empty while nothing is asked.
 	Asks string `json:"asks,omitempty"`

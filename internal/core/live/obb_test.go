@@ -105,7 +105,7 @@ func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 	}
 	defer in.Close()
 	var steps []core.Step
-	done, kept, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, work, func(st core.Step) { steps = append(steps, st) })
+	done, kept, err := s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, work, false, func(st core.Step) { steps = append(steps, st) })
 	if err != nil || len(done) != 1 || len(kept) != 0 {
 		t.Fatalf("copied %v, kept %v: %v", done, kept, err)
 	}
@@ -144,7 +144,7 @@ func pushAll(t *testing.T, in *apk.Input) (copied, kept []string, err error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, t.TempDir(), nil)
+	return s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, t.TempDir(), false, nil)
 }
 
 // has is the app's answer about a file that was copied there.
@@ -239,6 +239,46 @@ func TestOBBWithLittleRoom(t *testing.T) {
 			}
 			if !same {
 				t.Errorf("did\n%s\nwant\n%s", strings.Join(did, "\n"), strings.Join(c.want, "\n"))
+			}
+		})
+	}
+}
+
+// TestOBBSaysWhatAStopLeaves holds what is said while files are copied of the ones an updated app had: it keeps them all
+// until one has to go before its new one is there, and a new app had none.
+func TestOBBSaysWhatAStopLeaves(t *testing.T) {
+	const mb = 1 << 20
+	for _, c := range []struct {
+		name    string
+		app     string // what the app says of each of the two files of 3 MB
+		updated bool
+		want    string // for each report, a for one of the files gone
+	}{
+		{"an update", fmt.Sprintf("Result: Bundle[{parts=true, size=%d, room=%d}]\n", 3*mb, 9*mb), true, "all"},
+		{"an update with room for one", fmt.Sprintf("Result: Bundle[{parts=true, size=%d, room=%d}]\n", 3*mb, mb), true, "gone"},
+		{"a new app", fmt.Sprintf("Result: Bundle[{parts=true, room=%d}]\n", 9*mb), false, "none"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			adbtest.New(t,
+				adbtest.Rule{Match: `--method obb `, Out: c.app},
+				adbtest.Rule{Match: `shell content delete|exec-in content write`},
+				adbtest.Rule{Match: `--method obb-done`, Out: "Result: Bundle[mParcelledData=null]\n"},
+			)
+			client, err := New(Options{}).client(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			zeros := strings.Repeat("\x00", 3*mb)
+			_, _, err = New(Options{}).pushOBBs(context.Background(), client, "emulator-5554", "org.example.sample", obbInput("a.obb", zeros, "b.obb", zeros),
+				t.TempDir(), c.updated, func(st core.Step) {
+					// At the start and once a file is in its place, all that are left are there.
+					whole := st.Done%(3*mb) == 0
+					if want := c.want == "all" || c.want == "gone" && whole && st.Keeps; st.Keeps != want {
+						t.Errorf("at %d of %d: keeps %v", st.Done, st.Total, st.Keeps)
+					}
+				})
+			if err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

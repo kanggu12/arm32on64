@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                      step 6 of 6 · Failed 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ✗ Updated, but not its expansion files                                        
+  The connection to the device was lost while copying                           
+  main.104.org.example.pixelfarm.obb: connect it again, then install again.     
+                                                                                
+  ▌ ● Try again                                                                 
+    ○ Change settings                                                           
+    ○ Back to devices                                                           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Do it   ↑↓  Choose   esc  Close                                            

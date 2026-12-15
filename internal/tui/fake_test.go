@@ -40,6 +40,9 @@ type testService struct {
 	// asks, when set, is what the device asks the person while the app is
 	// installed: the install is held there, as it is until they answer.
 	asks string
+	// cut, when set, is how an install ends while the expansion files are
+	// copied, the app itself on the device.
+	cut error
 	// noKey stands for a computer that has made no key yet.
 	noKey bool
 	// imported is set once a key was imported: it has a new fingerprint.
@@ -170,6 +173,9 @@ func (s *testService) Install(ctx context.Context, serial string, opts core.Pack
 	s.described(&res.Pack)
 	if !opts.AsIs {
 		s.makeKey(ctx, &res.Pack)
+	}
+	if err == nil {
+		err = s.cut
 	}
 	return res, err
 }

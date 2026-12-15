@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,6 +73,14 @@ var scenes = []scene{
 	{name: "wiz-packing", keys: toPacked, setup: func(s *testService) { s.holdAfter = 25 }},
 	// An app with an expansion file, held part way through copying it.
 	{name: "wiz-copying", keys: "p down enter enter enter p", setup: func(s *testService) { s.holdAfter = 51 }},
+	// The same as an update, of which a stop takes no file away.
+	{name: "wiz-stop-update", keys: "p down enter enter enter p esc", setup: func(s *testService) { farmInstalled(s); s.holdAfter = 51 }},
+	{name: "wiz-stopped-update", keys: "p down enter enter enter p", setup: func(s *testService) { farmInstalled(s); s.cut = context.Canceled }},
+	{name: "wiz-failed-update", keys: "p down enter enter enter p", setup: func(s *testService) {
+		farmInstalled(s)
+		s.cut = errors.New("the connection to the device was lost while copying main.104.org.example.pixelfarm.obb: connect it again, then install again")
+	}},
+	{name: "wiz-stopped", keys: "p down enter enter enter p", setup: func(s *testService) { s.cut = context.Canceled }},
 	{name: "wiz-stop", keys: toPacked + " esc", setup: func(s *testService) { s.holdAfter = 25 }},
 	{name: "wiz-stopping", keys: toPacked + " esc enter", setup: func(s *testService) { s.holdAfter = 25 }},
 	{name: "wiz-quit", keys: toPacked + " q", setup: func(s *testService) { s.holdAfter = 25 }},
@@ -232,6 +241,12 @@ func packedOnOldPhone(s *testService) {
 			s.Service.Install(context.Background(), d.Serial, core.PackOptions{Input: "/home/user/Downloads/marble-run.apk"}, func(core.Step) {})
 		}
 	}
+}
+
+// farmInstalled puts the bundle with an expansion file on the first phone.
+func farmInstalled(s *testService) {
+	devices, _ := s.Service.Devices(context.Background(), nil)
+	s.Service.Install(context.Background(), devices[0].Serial, core.PackOptions{Input: "/home/user/Downloads/pixel-farm.xapk"}, nil)
 }
 
 // waiting is a lone phone on which USB debugging has not been allowed yet.
