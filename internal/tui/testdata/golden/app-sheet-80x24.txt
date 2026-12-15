@@ -13,7 +13,7 @@
   How often the app may draw a frame. Automatic     ○ 60 fps                    
   own rate in a Unity game set to match it.         ○ 90 fps                    
                                                     ○ 120 fps                   
-  Device  Example Phone X9 · Android 17 · R5CX1     ○ As the app sets           
+  Device  Example Phone X9 · Android 17             ○ As the app sets           
   Report  None saved yet                                                        
                                                                                 
                                                                                 

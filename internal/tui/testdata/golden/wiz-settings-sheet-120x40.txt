@@ -3,7 +3,7 @@
                                                                                                                         
   ✓ File                                                                        Frame rate                              
   ✓ The app       Settings                                                      How often the app may draw a frame.     
-  ✓ Device        Packed into the app; all but Target SDK can change later      Automatic is 60 fps, or the             
+  ✓ Device        All but Target SDK can change later                           Automatic is 60 fps, or the             
   ▪ Settings                                                                    display's own rate in a Unity game      
   ▪ Packing       ▌ Frame rate                        Frame pacing              set to match it.                        
   ▪ Done          ▌ Automatic                         On                                                                

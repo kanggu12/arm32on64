@@ -2,7 +2,7 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
   Settings                                                                      
-  Packed into the app; all but Target SDK can change later                      
+  All but Target SDK can change later                                           
                                                                                 
   ▌ Frame rate                Frame pacing              Unity frame rate        
   ▌ Automatic                 On                        As the game sets        

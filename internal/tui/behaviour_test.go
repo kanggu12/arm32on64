@@ -173,7 +173,7 @@ func TestWhatCanChangeLaterIsTrue(t *testing.T) {
 	}
 	page := ansi.Strip(press(start(newTestService(), 60, 18), strings.Fields(toSettings)...).render())
 	for _, c := range shownSettings(true, "unity-il2cpp") {
-		if said := strings.Contains(page, "all but "+c.name+" can change later"); said == later[c.name] {
+		if said := strings.Contains(strings.ToLower(page), strings.ToLower("all but "+c.name+" can change later")); said == later[c.name] {
 			t.Errorf("%s: changes later %v, the page says not %v:\n%s", c.name, later[c.name], said, page)
 		}
 	}

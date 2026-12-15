@@ -385,3 +385,32 @@ func TestANumberStaysWithItsUnit(t *testing.T) {
 		}
 	}
 }
+
+// TestTextBehindASheetEndsInWholeWords holds the page a sheet is docked on:
+// where the sheet cuts a row of it, the row ends at the end of a word, the
+// word cut in two left out.
+func TestTextBehindASheetEndsInWholeWords(t *testing.T) {
+	pairs := [][2]scene{
+		{{name: "wiz-settings", keys: toSettings}, {name: "wiz-settings-sheet", keys: toSettings + " enter"}},
+		{{name: "app", keys: "tab enter"}, {name: "app-sheet", keys: "tab enter enter"}},
+	}
+	for _, p := range pairs {
+		for _, sz := range [][2]int{{60, 18}, {80, 24}, {100, 30}, {120, 40}, {160, 50}} {
+			base := strings.Split(ansi.Strip(p[0].draw(sz[0], sz[1], true)), "\n")
+			cut := strings.Split(ansi.Strip(p[1].draw(sz[0], sz[1], true)), "\n")
+			// The header and its rule are not under the sheet; the keys
+			// are the sheet's own.
+			for i := 2; i < len(base)-2 && i < len(cut); i++ {
+				b, c := []rune(base[i]), []rune(cut[i])
+				// k is where the row behind the sheet stops being the page's.
+				k := 0
+				for k < len(b) && k < len(c) && b[k] == c[k] {
+					k++
+				}
+				if k > 0 && k < len(b) && b[k-1] != ' ' && b[k] != ' ' && c[k] == ' ' {
+					t.Errorf("%s %dx%d: row %d is cut in a word: %q", p[1].name, sz[0], sz[1], i, strings.TrimRight(string(c[:k]), " "))
+				}
+			}
+		}
+	}
+}

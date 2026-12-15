@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -301,8 +303,9 @@ func (m model) docked(screen string, top int, sheet []string) string {
 			continue
 		}
 		// What stands beside the sheet, dimmed and cut a cell short of it,
-		// where it is cut and with no mark of the cut.
-		plain := padCells(ansi.Truncate(ansi.Strip(rows[i]), left-1, ""), left-1)
+		// with no mark of the cut, at the end of a word: a word the cut
+		// would split goes whole.
+		plain := padCells(wordCut(ansi.Strip(rows[i]), left-1), left-1)
 		if i == top-1 {
 			rows[i] = m.th.dim().Render(plain) + strings.Repeat(" ", sw+1)
 			continue
@@ -310,6 +313,28 @@ func (m model) docked(screen string, top int, sheet []string) string {
 		rows[i] = m.th.dim().Render(plain) + " " + sheet[i-top]
 	}
 	return strings.Join(rows, "\n")
+}
+
+// wordCut is plain text cut to at most w cells, ending where a word ends:
+// a word the cut would split is left out whole.
+func wordCut(plain string, w int) string {
+	cut := ansi.Truncate(plain, w, "")
+	next, _ := utf8.DecodeRuneInString(plain[len(cut):])
+	last, _ := utf8.DecodeLastRuneInString(cut)
+	// Cut between two letters or digits, inside a word: back to the space
+	// before it. A rule or a bar is cut anywhere, as it has no words.
+	if inWord(last) && inWord(next) {
+		cut = strings.TrimRightFunc(cut, func(r rune) bool { return r != ' ' })
+		// A dot that parted the word from the one before goes with it.
+		cut = strings.TrimRight(strings.TrimRight(cut, " "), sep())
+	}
+	return cut
+}
+
+// inWord reports whether a character is part of a word: a letter, a
+// digit, or what joins them, such as a point or a dash.
+func inWord(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(".-_'·•:;,", r) && r != utf8.RuneError
 }
 
 // dialog is a box over the screen: a question, an error, a result, or a
