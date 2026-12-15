@@ -280,7 +280,10 @@ func (m model) keyView() string {
 			body = append(body, "  "+fg(t.ink).Render(l))
 		}
 	case !k.info.Exists:
-		body = []string{"  " + bold(t.ink).Render("No key yet"), "  " + fg(t.muted).Render(fit("The first pack makes one; or import one from another computer.", w))}
+		body = []string{"  " + bold(t.ink).Render("No key yet")}
+		for _, l := range wrap("The first pack makes one; or import one from another computer.", w) {
+			body = append(body, "  "+fg(t.muted).Render(l))
+		}
 	default:
 		info := k.info
 		text := []string{bold(t.cat[catNative]).Render("Packed apps are signed with this key"), "",

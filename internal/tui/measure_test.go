@@ -625,3 +625,23 @@ func TestWhatDoesNotFitIsScrolledTo(t *testing.T) {
 		}
 	}
 }
+
+// TestNoSentenceIsCutAtSixtyColumns holds the words that stand alone on the
+// smallest screen: they go on in the next row, none ends in "…".
+func TestNoSentenceIsCutAtSixtyColumns(t *testing.T) {
+	for _, c := range []struct {
+		name, keys string
+		setup      func(*testService)
+		says       string
+	}{
+		{"the key page without a key", "k", func(s *testService) { s.noKey = true }, "import one from another computer."},
+		{"the longest step", "p down enter enter enter enter", func(s *testService) { s.holdAfter = 51 }, "Copying expansion files"},
+	} {
+		s := newTestService()
+		c.setup(s)
+		page := ansi.Strip(press(start(s, 60, 18), strings.Fields(c.keys)...).render())
+		if words := strings.Join(strings.Fields(page), " "); !strings.Contains(words, c.says) || strings.Contains(page, "…") {
+			t.Errorf("%s does not say %q in full:\n%s", c.name, c.says, page)
+		}
+	}
+}

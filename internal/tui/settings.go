@@ -48,7 +48,7 @@ var catalogue = []setting{
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},
 	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and frame times drawn over the app.", choices: onOff},
 	{key: core.KeyStats, name: "Statistics", about: "Logs performance every five seconds, kept for a report.", choices: onOff},
-	{key: core.KeyTrace, name: "Trace log", about: "Logs signals and hang dumps, kept for a report.", choices: onOff},
+	{key: core.KeyTrace, name: "Trace log", about: "Logs signals, loads and calls, kept for a report.", choices: onOff},
 	{key: core.KeyRaiseTarget, name: "Target SDK", about: "Raises a target below 24, which newer Android refuses.",
 		choices: []choice{{"on", "At least 24"}, {"off", "Keep as it is"}}},
 }

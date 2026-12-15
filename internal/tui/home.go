@@ -523,7 +523,8 @@ func (m model) deviceDetails(w int) (title []string, sections [][]string, tight 
 	case !m.appsKnown(d.Serial):
 		count = "Reading"
 	case m.appsErr[d.Serial] != nil:
-		count, ink = "✗ "+clean(sentence(m.appsErr[d.Serial])), t.cat[catFail]
+		// Their table says why.
+		count = "Not read"
 	case len(apps) > 0:
 		changed := 0
 		for _, a := range apps {

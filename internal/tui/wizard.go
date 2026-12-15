@@ -1603,14 +1603,18 @@ func (m model) packingPage(w int) []string {
 	for _, s := range r.steps {
 		nameW = max(nameW, lipgloss.Width(s.Name))
 	}
-	nameW = min(nameW, w/3)
-	// A copy counted in bytes says how many: its room is kept from the
-	// start, so the bars keep their width when that step comes.
+	// A copy counted in bytes says how many, and has the longest name: the
+	// room for both is kept from the start, so the bars stay where they are
+	// when that step comes.
 	amountW := 4
 	if r.serial != "" && len(m.wiz.info.OBBs) > 0 {
 		amountW = len("99.9 of 99.9 GB")
+		nameW = max(nameW, len("Comparing expansion files"))
 	}
-	barW := min(40, max(8, w-2-nameW-2-2-amountW))
+	// The mark and the gaps between the columns, and the least of a bar.
+	room := w - 2 - 2 - 2 - amountW
+	nameW = min(nameW, room-10)
+	barW := min(40, room-nameW)
 	if len(r.steps) == 0 {
 		lines = append(lines, m.spinner()+" "+fg(t.muted).Render("Starting"))
 	}

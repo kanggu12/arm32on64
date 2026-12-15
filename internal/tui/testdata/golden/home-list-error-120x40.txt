@@ -13,7 +13,7 @@
                                                                │  Serial   R5CX10ABCDE                                  
                                                                │                                                        
                                                                │  Packed apps                                           
-                                                               │  ✗ The device stopped answering.                       
+                                                               │  Not read                                              
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

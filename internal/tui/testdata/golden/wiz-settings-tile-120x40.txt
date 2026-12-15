@@ -14,7 +14,7 @@
                   ▌ Trace log                         Target SDK                                                        
                   ▌ Off                               At least 24                                                       
                                                                                                                         
-                  Logs signals and hang dumps, kept for a report.                                                       
+                  Logs signals, loads and calls, kept for a report.                                                     
                                                                                                                         
                     Pack and install                                                                                    
                                                                                                                         

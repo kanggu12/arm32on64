@@ -114,6 +114,8 @@ Fixes to the first release.
   and failed three pages later.
 - Applying a setting in the interface that a device property went over no longer ends in "Could not apply the
   settings" with the change still waiting: it is applied, and a box names the property that was removed.
+- On a window of 60 columns the interface no longer cuts the words of the signing key's page and the name of the
+  longest step.
 
 ## [0.1.0] - 2026-12-15
 
