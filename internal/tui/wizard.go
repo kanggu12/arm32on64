@@ -854,16 +854,13 @@ func (m model) wizardPageHeight() int {
 	// Under the header, the bar and a blank; above a blank and the keys.
 	h := m.height - 3 - 2
 	if m.wizardWide() {
-		// The panel's blank first row.
-		h--
+		// The panel's blank first and last rows.
+		h -= 2
 	}
 	if m.status() != "" {
 		// What the last key did stands at the page's foot, a blank row over
-		// it, and in the panel one under it.
+		// it.
 		h -= 2
-		if m.wizardWide() {
-			h--
-		}
 	}
 	return h
 }

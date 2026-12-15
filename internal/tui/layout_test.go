@@ -414,3 +414,25 @@ func TestTextBehindASheetEndsInWholeWords(t *testing.T) {
 		}
 	}
 }
+
+// TestThePanelEndsWithABlankRow holds the wizard's panel to a clear row
+// under its text, as over it: a page with more than fits scrolls.
+func TestThePanelEndsWithABlankRow(t *testing.T) {
+	for _, sc := range scenes {
+		// The least height of the panel, one that the last page just fills,
+		// and a roomy one.
+		for _, h := range []int{wideWizardRows, 27, 40} {
+			m := sc.model(120, h, true)
+			// A box or a sheet covers the panel.
+			if m.screen != scrWizard || m.dlg != nil || m.wiz.sheet != nil {
+				continue
+			}
+			rows := strings.Split(ansi.Strip(m.render()), "\n")
+			// Over the keys and the blank row that is nobody's.
+			last := []rune(rows[h-3])
+			if s := strings.TrimSpace(string(last[1+railWidth():])); s != "" {
+				t.Errorf("%s 120x%d: the panel's last row has %q", sc.name, h, s)
+			}
+		}
+	}
+}
