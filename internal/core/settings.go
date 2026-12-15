@@ -22,13 +22,13 @@ type SettingInfo struct {
 
 // Settings' descriptions, by key.
 var settingInfo = map[string]SettingInfo{
-	KeyFrameRate:   {KeyFrameRate, "auto", []string{"auto", "0", "off"}, true, false, "frame rate: auto is 60, or the display's own when unityfps is auto too"},
+	KeyFrameRate:   {KeyFrameRate, "auto", []string{"auto", "0", "off"}, true, false, "frame rate: auto is 60, or what unityfps asks for"},
 	KeyPacing:      {KeyPacing, "on", []string{"on", "off"}, false, false, "hold frames to whole refreshes"},
 	KeyUnityFPS:    {KeyUnityFPS, "off", []string{"off", "auto"}, true, false, "raise a Unity game's own frame cap"},
 	KeyHUD:         {KeyHUD, "off", []string{"on", "off"}, false, false, "frame rate and times over the app"},
-	KeyAccuracy:    {KeyAccuracy, "fast", []string{"fast", "exact"}, false, false, "exact turns unsafe speed-ups off"},
+	KeyAccuracy:    {KeyAccuracy, "fast", []string{"fast", "exact"}, false, false, "exact turns the CPU shortcuts off"},
 	KeyStats:       {KeyStats, "off", []string{"on", "off"}, false, false, "log performance every 5 seconds"},
-	KeyTrace:       {KeyTrace, "off", []string{"on", "off"}, false, false, "log signals and hang dumps"},
+	KeyTrace:       {KeyTrace, "off", []string{"on", "off"}, false, false, "log signals, loads and calls to the phone"},
 	KeyRaiseTarget: {KeyRaiseTarget, "on", []string{"on", "off"}, false, true, "raise a target below 24"},
 }
 

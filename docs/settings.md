@@ -11,7 +11,7 @@ the phone, and the interface offers the same ones.
 | [`accuracy`](#cpu-accuracy) | `fast`, `exact` | `fast` | `exact` turns off the shortcuts in the CPU |
 | [`hud`](#the-overlay) | `on`, `off` | `off` | draws the frame rate, frame times and CPU use over the app |
 | [`stats`](#logs) | `on`, `off` | `off` | logs performance every five seconds |
-| [`trace`](#logs) | `on`, `off` | `off` | logs signals and library loads |
+| [`trace`](#logs) | `on`, `off` | `off` | logs signals, library loads and calls to the phone |
 | [`raisetarget`](#target-sdk) | `on`, `off` | `on` | raises a target SDK that new Android refuses; only while packing |
 
 A rate is a whole number of frames a second, from 1 to 1000.
@@ -22,7 +22,8 @@ A rate is a whole number of frames a second, from 1 to 1000.
 later), and when the display refreshes several times per frame all the same, `pacing` holds every frame for the same
 number of refreshes: a 60 fps app on a 120 Hz display shows each frame for exactly two.
 
-- `auto` is 60, or the display's own rate in a [Unity game](#unity-games) with `unityfps=auto`.
+- `auto` is 60. In a [Unity game](#unity-games) with `unityfps` on, it is the rate `unityfps` asks for: the
+  display's own with `unityfps=auto`.
 - A rate such as `30` or `120` sets it. It paces the frames an app makes and does not make it draw more of them: an
   app that limits itself to 30 stays there.
 - `0`, or `off`, leaves the app's own pace alone.
@@ -58,8 +59,8 @@ app computes something wrong or crashes in its own code.
 ## The overlay
 
 `hud=on` draws a small box at the top left of the app: the frame rate and the mean frame time, the frame times of the
-last two seconds as a graph, where a frame that took more than half again its share is amber, and the CPU use of the
-app's process. It keeps clear of the status bar and a camera cut-out. It is drawn in OpenGL ES 2 and 3.
+last two seconds as a graph, where a frame that took more than one and a half times its share is amber, and the CPU
+use of the app's process. It keeps clear of the status bar and a camera cut-out. It is drawn in OpenGL ES 2 and 3.
 
 <p>
   <img alt="The overlay over a test app that draws a turning triangle, on an emulator: a small dark box at the top left with the frame rate and frame time, a graph of even gray bars with one taller amber bar, and the CPU use." src="assets/overlay.png">
@@ -72,7 +73,8 @@ The runtime keeps the logs of an app's last three runs, at most 4 MB each, in
 
 - `stats=on` adds numbers every five seconds: frame times, CPU use by thread, memory, system calls, sound. When no
   frame has come for eight seconds, or thirty before the first one, it also writes down where every thread stands.
-- `trace=on` adds signals and library loads, and the same record of the threads.
+- `trace=on` adds signals, library loads, and the calls into the phone's graphics, input and Java, and the same
+  record of the threads.
 
 ## Target SDK
 
@@ -81,8 +83,8 @@ targets below 23, and Android 15 can refuse one below 24. Packing raises such a 
 [makes up for what that changes](how-it-works.md#what-packing-changes). `raisetarget=off` keeps the app's own, for a
 phone that installs it. It is the one setting `arm32on64 set` does not take: pack the app again to change it.
 
-Newer Android still tells at such an app's first start that it was built for an older version. <kbd>OK</kbd> closes that
-for good.
+At such an app's first start, newer Android still says that it was built for an older version. <kbd>OK</kbd> closes
+that note for good.
 
 ## Which value wins
 

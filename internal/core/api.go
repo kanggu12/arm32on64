@@ -105,9 +105,9 @@ const (
 	KeyPacing      = "pacing"      // "on" or "off": hold each frame to whole display refreshes
 	KeyUnityFPS    = "unityfps"    // "off", "auto" or a rate: raise a Unity app's own frame cap
 	KeyHUD         = "hud"         // "on" or "off": draw frame rate and frame times on the app's screen
-	KeyAccuracy    = "accuracy"    // "fast" (default) or "exact": exact turns the unsafe speed-ups off
+	KeyAccuracy    = "accuracy"    // "fast" (default) or "exact": exact turns the CPU shortcuts off
 	KeyStats       = "stats"       // "on" or "off": log performance every five seconds
-	KeyTrace       = "trace"       // "on" or "off": log signal traffic and hang dumps
+	KeyTrace       = "trace"       // "on" or "off": log signals, library loads, calls to the phone and hang dumps
 	KeyRaiseTarget = "raisetarget" // packing only: "on" (default) raises a target SDK too low to install
 )
 

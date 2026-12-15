@@ -61,10 +61,10 @@ was made and the file it is kept in; packing makes one if there is none yet.`,
 	addJSON(show, g)
 	// Shared by export and import: only one of them runs at a time.
 	var passwordFile string
-	// export: a sealed copy, to keep safe or carry to another computer.
+	// export: an encrypted copy, to keep safe or carry to another computer.
 	export := &cobra.Command{
 		Use:   "export FILE",
-		Short: "Write the signing key to a file, sealed with a password",
+		Short: "Write the signing key to a file, encrypted with a password",
 		Long: `export writes the signing key to FILE, encrypted with a password of at least 8
 characters (asked for on the terminal, or read with --password-file or from
 $` + PasswordEnv + `). It never writes over an existing file.`,
