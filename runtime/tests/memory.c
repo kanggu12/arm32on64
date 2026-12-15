@@ -315,7 +315,8 @@ static void private_files(void) {
     for (size_t k = 0; all && k < size - 3 * kPage; k += kPage) all = !strcmp(text + k, (k + kPage) % (1 << 20) == 4 * kPage ? "page" : "");
     const long copied = anonymous() - memory;
     printf("     64 MB of a file at a fixed address: %ld KB of them copied\n", copied);
-    CHECK("a library's segment is its file's pages, not a copy", all && copied < 2048);
+    // The runtime's own memory is in the count, and may grow by a few MB between the two readings; a copy is all 64.
+    CHECK("a library's segment is its file's pages, not a copy", all && copied < 16384);
     char perms[5];
     perms_at((uintptr_t)text - kPage, perms);
     CHECK("the room before it stays without access", !strcmp(perms, "---p"));
