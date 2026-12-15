@@ -95,6 +95,10 @@
     # The executable, out of the archive's folder.
     $new = Join-Path $tmp "x\$name\arm32on64.exe"
     if (-not (Test-Path $new)) { throw "arm32on64 install: $archive holds no $name\arm32on64.exe" }
+    # It runs on this PC, and says which release it is, before it takes the place of the one
+    # there: a download that does not run leaves the program that was installed.
+    $installed = & $new --version
+    if ($LASTEXITCODE -ne 0) { throw "arm32on64 install: $new does not run on this PC" }
     New-Item -ItemType Directory -Path $binDir -Force | Out-Null
     $exe = Join-Path $binDir 'arm32on64.exe'
     # Copies an earlier upgrade moved aside, once nothing runs them any more.
@@ -120,9 +124,6 @@
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
   }
 
-  # It runs here, and says which release it is.
-  $installed = & $exe --version
-  if ($LASTEXITCODE -ne 0) { throw "arm32on64 install: $exe does not run on this PC" }
   Write-Host "installed $installed in $binDir"
 
   # The user's PATH gets the folder once, for terminals opened from now on. It is read and
