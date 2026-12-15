@@ -248,6 +248,33 @@ long blocking(Thread& t, bool restart, long nr, std::intptr_t a0 = 0, std::intpt
 }
 constexpr bool kRestart = true, kNoRestart = false;
 
+// The signal mask a wait that takes one (pselect6, ppoll, epoll_pwait) runs with, the guest's at `at` (none when 0), put in
+// place for the call as rt_sigsuspend does. Returns 0, or the error for the guest when the mask cannot be had.
+int begin_wait_mask(Thread& t, gaddr at, std::uint32_t size) {
+    // No mask: the thread's own stays.
+    if (!at) return 0;
+    // The kernel's set is 64 bits, and it takes no other size.
+    if (size != sizeof(std::uint64_t)) return -EINVAL;
+    if (!t.proc.mem.readable(at, sizeof(std::uint64_t))) return -EFAULT;
+    std::uint64_t mask;
+    std::memcpy(&mask, t.proc.mem.host(at), sizeof mask);
+    // The thread's own, for the handler's frame to keep and its return to put back (Thread::enter_handler).
+    t.suspend_saved_mask = t.sigmask;
+    t.sigmask = mask;
+    return 0;
+}
+
+// After the wait: cut short for a signal its mask let in, the handler runs with that mask still in place and its return
+// puts the thread's own back, as on Linux; otherwise the thread's own is back now. rc and errno as blocking() left them.
+void end_wait_mask(Thread& t, long rc) {
+    // There was no mask of the call's own.
+    if (!t.suspend_saved_mask) return;
+    // A handler is to run: it takes the thread's own mask from suspend_saved_mask.
+    if (rc < 0 && errno == EINTR && t.signal_ready()) return;
+    t.sigmask = *t.suspend_saved_mask;
+    t.suspend_saved_mask.reset();
+}
+
 // Adds the time a guest thread spends in a sleep call to its t_guest_sleep_ns.
 class GuestSleep {
 public:
@@ -2342,7 +2369,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         // The kernel counts the timeout down in ts, so a restart waits only for the rest.
         return res(blocking(t, kRestart, __NR_ppoll, P(a0), a1, ms < 0 ? 0 : reinterpret_cast<std::intptr_t>(&ts), 0, 8));
     }
-    case 336: {  // ppoll(fds, n, timeout, sigmask, sigsetsize): the guest's mask is not applied
+    case 336: {  // ppoll(fds, n, timeout, sigmask, sigsetsize): the guest's mask is the thread's for the wait
         timespec ts{};
         timespec* tp = nullptr;
         if (a2) {
@@ -2350,7 +2377,10 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             ts = get_time(a2);
             tp = &ts;
         }
-        return res(blocking(t, kRestart, __NR_ppoll, P(a0), a1, reinterpret_cast<std::intptr_t>(tp), 0, 8));
+        if (const int e = begin_wait_mask(t, a3, a4)) return err(-e);
+        const long rc = blocking(t, kRestart, __NR_ppoll, P(a0), a1, reinterpret_cast<std::intptr_t>(tp), 0, 8);
+        end_wait_mask(t, rc);
+        return res(rc);
     }
     case 142: {  // _newselect: fd_set bit layout matches on little-endian hosts
         // pselect6 is the call both hosts have; like select it leaves the time not slept.
@@ -2370,7 +2400,7 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return res(rc);
     }
     case 335: {  // pselect6(n, in, out, ex, timespec*, sigmask_and_size*): what the C library's
-                 // select() and pselect() make. The guest's mask is not applied, as for ppoll.
+                 // select() and pselect() make. The guest's mask is the thread's for the wait, as for ppoll.
         timespec ts{};
         timespec* tp = nullptr;
         if (a4) {
@@ -2378,7 +2408,15 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
             ts = get_time(a4);
             tp = &ts;
         }
+        // The last argument holds the mask's address and its size, two 32-bit words.
+        std::uint32_t mask[2] = {0, 0};
+        if (a5) {
+            if (!mem_ok(a5, sizeof mask)) return err(EFAULT);
+            std::memcpy(mask, m.host(a5), sizeof mask);
+        }
+        if (const int e = begin_wait_mask(t, mask[0], mask[1])) return err(-e);
         long rc = blocking(t, kRestart, __NR_pselect6, sint(a0), P(a1), P(a2), P(a3), reinterpret_cast<std::intptr_t>(tp), 0);
+        end_wait_mask(t, rc);
         // The kernel counts the timeout down; select() turns what is left back into its timeval.
         if (rc >= 0 && a4) put_time(a4, ts);
         return res(rc);
@@ -2406,7 +2444,10 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         const int max = static_cast<int>(std::min<std::uint32_t>(a2, 4096));
         if (!mem_ok(a1, static_cast<std::uint32_t>(max) * sizeof(EpollEventArm))) return err(EFAULT);
         std::vector<epoll_event> evs(static_cast<std::size_t>(max));
+        // epoll_pwait's mask is the thread's for the wait; epoll_wait has none.
+        if (const int e = nr == 346 ? begin_wait_mask(t, a4, a5) : 0) return err(-e);
         long n = blocking(t, kNoRestart, __NR_epoll_pwait, sint(a0), reinterpret_cast<std::intptr_t>(evs.data()), max, sint(a3), 0, 8);
+        end_wait_mask(t, n);
         if (n < 0) return err(errno);
         for (int i = 0; i < n; ++i) {
             EpollEventArm g{evs[static_cast<std::size_t>(i)].events, 0, evs[static_cast<std::size_t>(i)].data.u64};

@@ -4,7 +4,9 @@
 //     its deadline), so a stream of signals cannot postpone them;
 //   - sigtimedwait gives way to an unblocked signal outside its set (EINTR, the handler runs);
 //   - a signal whose action is to ignore it is dropped when sent: it interrupts no call and does
-//     not end sigsuspend.
+//     not end sigsuspend;
+//   - a signal the thread blocks cuts no wait short;
+//   - pselect, ppoll and epoll_pwait wait with the mask they are given.
 #include <errno.h>
 #include <linux/futex.h>
 #include <poll.h>
@@ -14,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/select.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -251,6 +254,64 @@ int main(void) {
         CHECK("and its handler has not run", atomic_load(&handled) == before);
         pthread_sigmask(SIG_SETMASK, &old, NULL);
         CHECK("it runs once the signal is unblocked", atomic_load(&handled) > before);
+        close(ep);
+        close(quiet[0]);
+        close(quiet[1]);
+    }
+
+    // pselect, ppoll and epoll_pwait wait with the mask they are given, and the thread's own is back afterwards: a signal
+    // the thread blocks and the mask lets in ends the wait and its handler runs, one the thread lets in and the mask
+    // blocks waits until the call is over.
+    {
+        int quiet[2];
+        pipe(quiet);
+        int ep = epoll_create1(0);
+        struct epoll_event ev = {EPOLLIN, {.fd = quiet[0]}};
+        epoll_ctl(ep, EPOLL_CTL_ADD, quiet[0], &ev);
+        struct pollfd pfd = {quiet[0], POLLIN, 0};
+        sigset_t usr1, none, old, after;
+        sigemptyset(&usr1);
+        sigaddset(&usr1, SIGUSR1);
+        sigemptyset(&none);
+        static const char* const names[] = {"pselect", "ppoll", "epoll_pwait"};
+        for (int call = 0; call < 3; call++) {
+            for (int let_in = 1; let_in >= 0; let_in--) {
+                // Blocked by the thread and let in by the call's mask, or the other way round.
+                pthread_sigmask(SIG_SETMASK, let_in ? &usr1 : &none, &old);
+                const sigset_t* during = let_in ? &none : &usr1;
+                struct Stream s;
+                int before = atomic_load(&handled);
+                stream_start(&s, SIGUSR1, 50, let_in ? 60 : 200);
+                // Two seconds where the signal is to end the wait, 300 ms where it is to run out.
+                struct timespec limit = {let_in ? 2 : 0, let_in ? 0 : 300 * 1000000L};
+                long t0 = now_ms();
+                int r;
+                if (call == 0) {
+                    r = pselect(0, NULL, NULL, NULL, &limit, during);
+                } else if (call == 1) {
+                    r = ppoll(&pfd, 1, &limit, during);
+                } else {
+                    r = epoll_pwait(ep, &ev, 1, let_in ? 2000 : 300, during);
+                }
+                int e = errno;
+                long took = now_ms() - t0;
+                // What ran during the call; the thread's mask now, before it is set back.
+                int ran = atomic_load(&handled) - before;
+                pthread_sigmask(SIG_SETMASK, NULL, &after);
+                const int kept = sigismember(&after, SIGUSR1) == let_in;
+                stream_end(&s);
+                pthread_sigmask(SIG_SETMASK, &old, NULL);
+                char name[96];
+                printf("     (%s returned %d, errno %d, after %ld ms)\n", names[call], r, r < 0 ? e : 0, took);
+                if (let_in) {
+                    snprintf(name, sizeof name, "%s's mask lets in a signal the thread blocks", names[call]);
+                    CHECK(name, r == -1 && e == EINTR && took < 1000 && ran > 0 && kept);
+                } else {
+                    snprintf(name, sizeof name, "%s's mask keeps out a signal the thread lets in", names[call]);
+                    CHECK(name, r == 0 && took >= 280 && kept);
+                }
+            }
+        }
         close(ep);
         close(quiet[0]);
         close(quiet[1]);
