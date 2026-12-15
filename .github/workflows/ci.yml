@@ -341,4 +341,7 @@ jobs:
         run: runtime/test_apps.sh
       - name: the device's log, when something failed
         if: failure()
-        run: adb logcat -d | tail -n 300
+        # The emulator's own log too, for one that did not start: logcat waits for a device for ever.
+        run: |
+          tail -n 100 "${TMPDIR:-/tmp}/arm32on64-emulator-5554/emulator.log" || true
+          timeout 60 adb logcat -d | tail -n 300
