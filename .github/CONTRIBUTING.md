@@ -124,8 +124,9 @@ request; a bundle the packer cannot read must stop packing with a message, never
 
 ### The bootstrap
 
-Edit `bootstrap/src`, run `bootstrap/build.sh` and commit the new `internal/bootstrap/bootstrap.dex` with it. It runs
-before the app's own code, so whatever goes wrong in it is logged and ignored.
+Edit `bootstrap/src`, run `bootstrap/build.sh` and commit the new `internal/bootstrap/bootstrap.dex` with it: CI builds
+it again and stops when the committed one differs. The bootstrap runs before the app's own code, so whatever goes wrong
+in it is logged and ignored.
 
 ### The interface
 

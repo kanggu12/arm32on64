@@ -1,7 +1,10 @@
 #!/bin/sh
 # Builds the bootstrap provider into internal/bootstrap/bootstrap.dex, the dex that packing
 # adds to every app. Needs a JDK (javac) and the Android SDK: ANDROID_HOME, or where Android
-# Studio puts it.
+# Studio puts it. The JDK is the one JAVA_HOME names, or the javac on PATH.
+#
+# CI builds it again and compares it with the committed file, with JDK 21, which is the
+# reference, and d8 from build-tools 34.0.0. JDK 17 and 25 give the same bytes.
 set -eu
 
 # This script's folder and the repository's.
@@ -24,6 +27,14 @@ done
 # A folder of its own for the class files, removed at the end.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# One JDK for both steps: d8 is a script that runs the java on PATH, whatever JAVA_HOME says.
+if [ -n "${JAVA_HOME:-}" ]; then
+    # Named and not there: another one in its place would not be what was asked for.
+    [ -x "$JAVA_HOME/bin/javac" ] || { echo "build.sh: JAVA_HOME is $JAVA_HOME, which has no bin/javac" >&2; exit 1; }
+    PATH=$JAVA_HOME/bin:$PATH
+fi
+command -v javac >/dev/null || { echo "build.sh: no javac on PATH: install a JDK, or name it in JAVA_HOME" >&2; exit 1; }
 
 # Java 8 bytecode against Android's classes: what d8 takes for any Android version.
 javac --release 8 -nowarn -Xlint:-options -cp "$jar" -d "$work/classes" "$here"/src/arm32on64/*.java
