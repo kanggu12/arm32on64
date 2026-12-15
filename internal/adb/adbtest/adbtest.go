@@ -101,6 +101,9 @@ func New(t *testing.T, rules ...Rule) *Fake {
 	t.Setenv("ARM32ON64_ADB", exe)
 	// A server named here is adb's to reach: the tests look for none on this computer.
 	t.Setenv("ADB_SERVER_SOCKET", "tcp:localhost:1")
+	// Under go test -race the stand-in is a race build too, which waits a second at its end for other threads' reports.
+	// It has no other threads, and a test makes dozens of calls.
+	t.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
 	return f
 }
 

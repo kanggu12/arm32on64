@@ -6,7 +6,7 @@ PREFIX  ?= $(HOME)/.local
 BUNDLE  ?= build/runtime/bundle
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
-.PHONY: build install check fmt vet test lint vuln runtime bootstrap test-apps notices dist clean
+.PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps notices dist clean
 
 ## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there, and the version
 ## scripts/build-version.sh gives: X.Y.Z on a clean checkout of tag vX.Y.Z, X.Y.Z-dev+<commit> anywhere else
@@ -35,6 +35,10 @@ lint:
 
 test:
 	go test -count=1 ./...
+
+## race: the tests with Go's race detector, in a temporary folder with a space in its name, as a person's may have
+race:
+	@d=$$(mktemp -d) && mkdir "$$d/a folder" && trap 'rm -rf "$$d"' EXIT && TMPDIR="$$d/a folder" go test -race -count=1 ./...
 
 ## vuln: known vulnerabilities in the code the command runs, Go's own library included, on each system
 vuln:

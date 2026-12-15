@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/apk"
@@ -148,7 +147,7 @@ func TestOBBDeviceGone(t *testing.T) {
 // waited for, and that Android 11 and later, which keep the expansion folder from the
 // shell, get one sentence that says what can be done instead, not adb's words twice.
 func TestOBBKeptFromTheShell(t *testing.T) {
-	adbtest.New(t,
+	fake := adbtest.New(t,
 		adbtest.Rule{Match: `exec-in content write`},
 		adbtest.Rule{Match: `shell content query`, Out: "Error while accessing provider:org.example.sample.arm32on64\n" +
 			"java.lang.IllegalStateException: Could not find provider: org.example.sample.arm32on64\n"},
@@ -163,11 +162,17 @@ func TestOBBKeptFromTheShell(t *testing.T) {
 	obb := apk.OBB{Name: "main.7.org.example.sample.obb", Size: 4, Open: func() (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader("data")), nil
 	}}
-	start := time.Now()
 	err = pushOBB(context.Background(), c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {})
-	// No provider is not a slow one: no five seconds of asking it.
-	if took := time.Since(start); took > 2*time.Second {
-		t.Errorf("took %v", took)
+	// No provider is not a slow one: asked once, not again and again for five seconds. Counted, as a slow computer takes
+	// its time for one question too.
+	asked := 0
+	for _, call := range fake.Calls() {
+		if strings.Contains(call, "shell content query") {
+			asked++
+		}
+	}
+	if asked != 1 {
+		t.Errorf("the missing provider was asked %d times", asked)
 	}
 	want := "copying main.7.org.example.sample.obb: on Android 11 and later only the app may write /sdcard/Android/obb/org.example.sample, " +
 		"and arm32on64 has no way into an app installed as it is: copy the file there over USB file transfer"
