@@ -53,6 +53,7 @@ type model struct {
 	screen   screen
 	helpFrom screen // the screen help returns to
 	helpAt   int    // how far help is scrolled
+	detailAt int    // how far the home screen's details are
 
 	// The devices, as last read.
 	loaded  bool

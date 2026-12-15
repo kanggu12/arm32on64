@@ -3,19 +3,19 @@
     DEVICES                 ANDROID   32-BIT APPS             │  Pixel Farm                                             
  ▏▪ Example Phone X9        17        needs arm32on64         │  Packed with arm32on64 0.1.0                            
   ▪ sdk_gphone64_arm64      13        runs natively           │                                                         
-  ▪ 0B3F2C7A19DE            —         allow debugging         │  App                                                    
-                                                              │  Package  net.example.pixelfarm                         
-    PACKED APPS             VERSION   RUNTIME  SETTINGS       │  Version  3.0.1                                         
-  ▪ Field Notes             2.4       0.1.0    exact CPU      │  Engine   Cocos2d-x                                     
-  ▪ Marble Run              1.8.2     0.1.0    defaults       │  Device   Example Phone X9                              
-  ▪ Pixel Farm              3.0.1     0.1.0    60 fps · HUD   │                                                         
-                                                              │  Settings                                               
+  ▪ 0B3F2C7A19DE            —         allow debugging         │  Settings                                               
                                                               │  Frame rate        60 fps • set on this phone           
-                                                              │  Performance HUD   On • from a system property          
-                                                              │  Frame pacing      On                                   
-                                                              │  CPU accuracy      Fast                                 
-                                                              │  Statistics        Off                                  
+    PACKED APPS             VERSION   RUNTIME  SETTINGS       │  Performance HUD   On • from a system property          
+  ▪ Field Notes             2.4       0.1.0    exact CPU      │  Frame pacing      On                                   
+  ▪ Marble Run              1.8.2     0.1.0    defaults       │  CPU accuracy      Fast                                 
+  ▪ Pixel Farm              3.0.1     0.1.0    60 fps · HUD   │  Statistics        Off                                  
                                                               │  Trace log         Off                                  
+                                                              │                                                         
+                                                              │  App                                                    
+                                                              │  Package  net.example.pixelfarm                         
+                                                              │  Version  3.0.1                                         
+                                                              │  Engine   Cocos2d-x                                     
+                                                              │  Device   Example Phone X9                              
                                                               │                                                         
                                                               │                                                         
                                                               │                                                         

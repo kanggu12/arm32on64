@@ -29,6 +29,7 @@ type appPage struct {
 	// applying are the settings on their way to the device.
 	applying core.Settings
 	report   string // the last report saved, this run
+	at       int    // how far what is longer than the screen is scrolled
 }
 
 // appSettings are the settings an app's page offers: the Unity one for a
@@ -120,6 +121,14 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	list := appSettings(p.app)
 	g := m.appGrid()
+	switch key := keyName(k); key {
+	case "pgup", "pgdown":
+		p.at = scrolled(key, p.at, len(m.appText()), m.bodyHeight())
+		return m, nil
+	case "up", "down", "left", "right":
+		// The setting moved to is in sight from the top.
+		p.at = 0
+	}
 	// Without settings to change, only the keys that are not about them.
 	if why, _ := m.noSettings(p.app); why != "" && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, keyName(k)) {
 		return m, nil
@@ -325,123 +334,136 @@ func (m model) appView() string {
 	return screen
 }
 
-// appBody is the page's body, and where its tiles are.
-func (m model) appBody() ([]string, []hit) {
-	t := m.th
-	p := m.ap
-	h := m.bodyHeight()
-	g := m.appGrid()
-	tw := m.appTilesWidth()
-	list := appSettings(p.app)
-	n := len(p.pending())
+// appSettingsPart is the page's own part: the settings, what the chosen one
+// does under them, and where a click selects each, counted from its first
+// line and cell.
+func (m model) appSettingsPart() ([]string, []hit) {
+	t, p := m.th, m.ap
+	w, list := m.appTilesWidth(), appSettings(p.app)
 	title := bold(t.ink).Render("Settings")
-	if n > 0 {
+	if n := len(p.pending()); n > 0 {
 		title += "  " + fg(t.brand).Render(plural(n, "change", "changes")+" to apply")
 	}
-	left := []string{title}
-	if !g.list {
-		left = append(left, "")
-	}
-	// What the chosen setting does, under the tiles.
-	var words []string
-	top := len(left)
 	if why, ink := m.noSettings(p.app); why != "" {
-		list = nil
-		for _, l := range wrap(why, tw) {
-			left = append(left, fg(ink).Render(l))
+		lines := []string{title, ""}
+		for _, l := range wrap(why, w) {
+			lines = append(lines, fg(ink).Render(l))
 		}
-	} else {
-		left = append(left, t.tiles(g, list, p.settings, p.app.Settings, p.tile, surface{t: t})...)
-		c := list[min(p.tile, len(list)-1)]
-		words = append(words, "")
-		for _, l := range wrap(c.about, tw) {
-			words = append(words, fg(t.muted).Render(l))
-		}
-		if from := t.sourceLines(c, p.app, valueOf(p.settings, c), tw); len(from) > 0 {
-			words = append(append(words, ""), from...)
-		}
-		left = append(left, words...)
+		return lines, nil
+	}
+	g := m.appGrid()
+	lines := []string{title}
+	if !g.list {
+		lines = append(lines, "")
 	}
 	hits := g.hits(len(list))
 	for i := range hits {
-		hits[i].y += 2 + top
-		hits[i].x0 += 2
-		hits[i].x1 += 2
+		hits[i].y += len(lines)
 	}
+	lines = append(append(lines, t.tiles(g, list, p.settings, p.app.Settings, p.tile, surface{t: t})...), "")
+	c := list[min(p.tile, len(list)-1)]
+	for _, l := range wrap(c.about, w) {
+		lines = append(lines, fg(t.muted).Render(l))
+	}
+	if from := t.sourceLines(c, p.app, valueOf(p.settings, c), w); len(from) > 0 {
+		lines = append(append(lines, ""), from...)
+	}
+	return lines, hits
+}
+
+// appAbout is what the page says beside the settings: what the app is,
+// where, and its last report, in w cells. On a narrow screen that is a line
+// over the settings and two under them.
+func (m model) appAbout(w int) (over, under []string) {
+	t, p := m.th, m.ap
 	d := p.dev
-	about := "Android " + clean(d.Android)
+	state := [2]string{"Android", fmt.Sprintf("%s %s SDK %d", clean(d.Android), sep(), d.SDK)}
 	if !m.appReady() {
-		about = "Not connected"
+		state = [2]string{"State", "Not connected"}
 		if _, there := m.deviceBySerial(p.serial); there {
-			about = "Not ready"
+			state[1] = "Not ready"
 		}
 	}
 	if m.width < wide {
-		// Narrow: what the app is, in a line over the tiles.
 		parts := []string{p.app.Package, p.app.VersionName}
 		if e := engineWords(p.app.Engine); e != "" {
 			parts = append(parts, e)
 		}
 		parts = append(parts, "p"+packedWith(p.app)[1:])
-		what := fg(t.muted).Render(fitPieces(strings.Join(parts, " "+sep()+" "), m.width-4))
-		out := []string{"  " + what, ""}
-		// On a short screen that line gives way to the last row of tiles.
-		if tiles := len(left) - len(words); len(out)+tiles > h {
-			out = nil
+		about := "Android " + clean(d.Android)
+		if state[0] == "State" {
+			about = state[1]
 		}
-		for i := range hits {
-			hits[i].y += len(out)
-		}
-		for _, l := range left {
-			out = append(out, "  "+l)
-		}
-		out = cutLines(out, h, m.width-2)
-		// Where it is and its report, where there is room under the tiles.
-		facts := m.facts(m.width-4, [2]string{"Device", strings.Join([]string{deviceName(d), about, d.Serial}, " "+sep()+" ")},
-			[2]string{"Report", m.reportWords()})
-		if len(out)+1+len(facts) <= h {
-			out = append(out, "")
-			for _, l := range facts {
-				out = append(out, "  "+l)
-			}
-		}
-		return out, hits
+		joint := " " + sep() + " "
+		return []string{fg(t.muted).Render(fitPieces(strings.Join(parts, joint), w)), ""},
+			append([]string{""}, m.facts(w, [2]string{"Device", strings.Join([]string{deviceName(d), about, d.Serial}, joint)},
+				[2]string{"Report", m.reportWords()})...)
 	}
-	lw := m.listWidth()
-	rw := m.width - lw - 1
-	state := [2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}
-	if !m.appReady() {
-		state = [2]string{"State", about}
-	}
-	right := [][]string{
-		{bold(t.ink).Render(trunc(p.app.Label, rw-4)), bold(t.brand).Render(trunc(packedWith(p.app), rw-4))},
-		append([]string{bold(t.ink).Render("App")}, m.facts(rw-4, appFacts(p.app)...)...),
-		append([]string{bold(t.ink).Render("Device")}, m.facts(rw-4, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),
-	}
-	rep := []string{bold(t.ink).Render("Report"), fg(t.ink).Render(middle(m.reportWords(), rw-4))}
+	report := fg(t.ink).Render(middle(m.reportWords(), w))
 	if p.report == "" {
-		rep[1] = fg(t.faint).Render(m.reportWords())
+		report = fg(t.faint).Render(m.reportWords())
 	}
-	right = append(right, rep)
-	var rl []string
-	for i, s := range right {
-		if i > 0 {
-			rl = append(rl, "")
+	over = []string{bold(t.ink).Render(trunc(p.app.Label, w)), bold(t.brand).Render(trunc(packedWith(p.app), w))}
+	for _, s := range [][]string{
+		append([]string{bold(t.ink).Render("App")}, m.facts(w, appFacts(p.app)...)...),
+		append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),
+		{bold(t.ink).Render("Report"), report},
+	} {
+		over = append(append(over, ""), s...)
+	}
+	return over, nil
+}
+
+// appText is the part of the page that scrolls where it is longer than the
+// screen: the whole of it on a narrow one, what is beside the settings on a
+// wide one.
+func (m model) appText() []string {
+	if m.width >= wide {
+		out, _ := m.appAbout(m.width - m.listWidth() - 1 - 4)
+		return out
+	}
+	over, under := m.appAbout(m.width - 4)
+	set, _ := m.appSettingsPart()
+	return append(append(over, set...), under...)
+}
+
+// appBody is the page's body, and where its tiles are on the screen.
+func (m model) appBody() ([]string, []hit) {
+	h := m.bodyHeight()
+	set, hits := m.appSettingsPart()
+	text := m.th.part(m.appText(), m.ap.at, h, true)
+	// Under the header and its rule, in the page's margin.
+	top := 2
+	if m.width < wide {
+		over, _ := m.appAbout(m.width - 4)
+		top += len(over) - min(m.ap.at, farthest(len(m.appText()), h))
+	}
+	var seen []hit
+	for _, at := range hits {
+		at.y, at.x0, at.x1 = at.y+top, at.x0+2, at.x1+2
+		if at.y >= 2 && at.y < 2+h {
+			seen = append(seen, at)
 		}
-		rl = append(rl, s...)
 	}
 	out := make([]string, h)
+	if m.width < wide {
+		for i := range min(h, len(text)) {
+			out[i] = "  " + text[i]
+		}
+		return out, seen
+	}
+	lw := m.listWidth()
 	for i := range out {
 		l, r := "", ""
-		if i < len(left) {
-			l = "  " + left[i]
+		if i < len(set) {
+			l = "  " + set[i]
 		}
-		if i < len(rl) {
-			r = "  " + rl[i]
+		if i < len(text) {
+			r = "  " + text[i]
 		}
-		out[i] = fit(l, lw) + m.paneRule() + fit(r, rw)
+		out[i] = fit(l, lw) + m.paneRule() + fit(r, m.width-lw-1)
 	}
-	return out, hits
+	return out, seen
 }
 
 // reportWords is the last report saved this run, or that there is none.

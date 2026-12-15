@@ -8,17 +8,17 @@
     PACKED APPS             VERSION   RUNTIME  SETTINGS                         
     ✗ The device stopped answering.                                             
                                                                                 
-  Example Phone X9                                                              
-  Needs arm32on64 for 32-bit apps                                               
+  Example Phone X9  Needs arm32on64 for 32-bit apps                             
+  CPU code     arm64-v8a                                                        
+  Android      17 · SDK 37                                                      
+  Serial       R5CX10ABCDE                                                      
+  Packed apps  ✗ The device stopped answering.                                  
                                                                                 
-  CPU code                                                                      
-  ✓ arm64-v8a     64-bit                                                        
-  ✗ armeabi-v7a   32-bit                                                        
-  ✗ armeabi       32-bit                                                        
                                                                                 
-  Device                                                                        
-  Android  17 · SDK 37                                                          
-  Serial   R5CX10ABCDE                                                          
+                                                                                
+                                                                                
+                                                                                
+                                                                                
                                                                                 
                                                                                 
   p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit  

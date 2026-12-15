@@ -81,6 +81,10 @@ type wizard struct {
 	hidden  int
 	sel     int
 
+	// at is how far the open page is scrolled, where it is longer than its
+	// room.
+	at int
+
 	// The app page: the app, and what packing it would do with the device
 	// and the settings chosen, which planFor names.
 	path       string
@@ -303,7 +307,7 @@ func (m model) gotFolder(msg folderMsg) model {
 
 // inspect reads the chosen app file.
 func (m model) inspect(path string) (model, tea.Cmd) {
-	m.wiz.path, m.wiz.inspecting, m.wiz.step = path, true, wApp
+	m.wiz.path, m.wiz.inspecting, m.wiz.step, m.wiz.at = path, true, wApp, 0
 	ctx, svc := m.ctx, m.svc
 	return m, func() tea.Msg {
 		info, err := svc.Inspect(ctx, path)
@@ -483,7 +487,7 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	if m.quitting {
 		return m, tea.Quit
 	}
-	m.wiz.step, m.wiz.res, m.wiz.runErr, m.wiz.action = wDone, msg.then.res, msg.then.err, 0
+	m.wiz.step, m.wiz.res, m.wiz.runErr, m.wiz.action, m.wiz.at = wDone, msg.then.res, msg.then.err, 0, 0
 	if r.serial != "" {
 		// Read the device again, however it ended: what failed or was
 		// stopped after the install leaves the app there too.
@@ -569,6 +573,9 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "backspace", "left", "shift+tab":
 			w.step = wFile
 			m = m.forget()
+		default:
+			h := m.wizardPageHeight()
+			w.at = scrolled(key, w.at, len(m.appPage(m.wizardPageWidth(), h)), h)
 		}
 	case wDevice:
 		switch key {
@@ -591,7 +598,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.reload()
 		case "backspace", "left", "shift+tab":
 			// The device chosen may change what packing does: ask again.
-			w.step = wApp
+			w.step, w.at = wApp, 0
 			return m.replan()
 		}
 	case wSettings:
@@ -636,6 +643,9 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			w.action = min(len(acts)-1, w.action+1)
 		case "enter":
 			return m.doneAction(acts[w.action])
+		case "pgup", "pgdown":
+			room := m.doneRoom(m.wizardPageHeight())
+			w.at = scrolled(key, w.at, len(m.doneText(m.wizardPageWidth(), room)), room)
 		}
 	}
 	return m, nil
@@ -1051,11 +1061,14 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 	case wFile:
 		return m.filePage(w, h, panel)
 	case wApp:
-		lines := m.appPage(w, h)
+		lines, keys := m.appPage(w, h), [][2]string{{"⏎", "Next"}, back, closeKey}
 		if m.wiz.inspecting {
-			return lines, [][2]string{back, closeKey}, nil
+			return lines, keys[1:], nil
 		}
-		return lines, [][2]string{{"⏎", "Next"}, back, closeKey}, nil
+		if len(lines) > h {
+			keys = slices.Insert(keys, 1, [2]string{"↑↓", "Scroll"})
+		}
+		return m.th.part(lines, m.wiz.at, h, false), keys, nil
 	case wDevice:
 		lines, hits := m.devicePage(w, h)
 		// What ⏎ does when no page follows before the work.
@@ -1120,6 +1133,7 @@ func (m model) filePage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 	var hits []hit
 	rows := max(1, h-len(lines)-2)
 	from := window(len(wz.entries), wz.sel, rows)
+	lines[1] = m.titleRow(strings.TrimRight(lines[1], " "), from, rows, len(wz.entries), w+1)
 	for i := from; i < len(wz.entries) && i < from+rows; i++ {
 		e := wz.entries[i]
 		var row string
@@ -1204,7 +1218,8 @@ func androidOf(sdk int) string {
 
 // appPage is what the chosen app is: its icon beside its name, version
 // and verdict, the facts packing goes by, and what packing it would change,
-// in the packer's own words. On a short screen the icon gives way first.
+// in the packer's own words. On a short screen the icon gives way first,
+// and what is longer still scrolls.
 func (m model) appPage(w, h int) []string {
 	t := m.th
 	if m.wiz.inspecting {
@@ -1227,8 +1242,7 @@ func (m model) appPage(w, h int) []string {
 	if len(page) > h && len(icon) > 0 {
 		page = append(m.appTitle(w, nil, cat, verdict), rest...)
 	}
-	// What is left out then are the last of the changes.
-	return cutLines(page, h, w)
+	return page
 }
 
 // runsItself is what a device is said to do that needs no packed app.
@@ -1411,6 +1425,7 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 	}
 	devRoom = max(1, devRoom)
 	first := window(len(m.devices), m.chosenRow(), devRoom)
+	lines[0] = m.titleRow(lines[0], first, devRoom, len(m.devices), w+1)
 	for i, to := range rows {
 		if !to.file && (i < first || i >= first+devRoom) {
 			continue
@@ -1622,26 +1637,34 @@ func pct(done, total int64) int {
 	return min(99, int(done*100/total))
 }
 
-// donePage is how the pack ended: what changed and where the files are,
-// or why it failed; then what to do next. The choices always stay: on a
-// short screen what is over them gives way, what was said before first.
-func (m model) donePage(w, h int) ([]string, []hit) {
-	t := m.th
-	wz := m.wiz
-	head := []string{}
-	// long is the part as long as the app or the error makes it: each line's
-	// words, and the mark before them.
-	var long, marks []string
-	least := 0
-	var rest [][]string
+// doneText is how the pack ended: what changed and where the files are, or
+// why it failed, in w cells. Where that is more than h rows, what is said
+// this one time comes first and what changed, the longest, last.
+func (m model) doneText(w, h int) []string {
+	t, wz := m.th, m.wiz
+	var head, changes, files, newKey []string
+	// list is lines with a mark before each one's first.
+	list := func(mark string, says []string) (out []string) {
+		for _, s := range says {
+			for i, l := range wrap(capital(s), w-2) {
+				lead := mark + " "
+				if i > 0 {
+					lead = "  "
+				}
+				out = append(out, lead+fg(t.ink).Render(l))
+			}
+		}
+		return out
+	}
+	tick := fg(t.cat[catNative]).Render("✓")
 	switch {
 	case errors.Is(wz.runErr, context.Canceled):
 		head = []string{bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render(fit(m.stoppedWords(), w))}
 	case wz.runErr != nil:
 		head = []string{bold(t.cat[catFail]).Render(fit("✗ "+m.failed(), w))}
-		// Why it failed stays, if only its first line.
-		long, least = wrap(sentence(wz.runErr, m.fileName()), w), 1
-		marks = make([]string, len(long))
+		for _, l := range wrap(sentence(wz.runErr, m.fileName()), w) {
+			head = append(head, fg(t.ink).Render(l))
+		}
 	default:
 		word := "Packed"
 		switch {
@@ -1650,37 +1673,27 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 		case wz.run.serial != "":
 			word = "Installed on " + wz.run.device
 		}
-		head = []string{bold(t.cat[catNative]).Render(fit("✓ "+word, w)), "", bold(t.ink).Render("What changed")}
-		changes := wz.res.Pack.Changes
+		head = []string{bold(t.cat[catNative]).Render(fit("✓ "+word, w))}
+		says := wz.res.Pack.Changes
 		if m.asIs() {
 			// Nothing was: what it is in place of a list.
 			say := "The app as it came: it needs no packing"
 			if m.packable() {
 				say = "The original app, unchanged: the device runs 32-bit code itself"
 			}
-			head, changes = head[:1], nil
 			for _, l := range wrap(say, w) {
 				head = append(head, fg(t.ink).Render(l))
 			}
-			if wz.res.Storage {
-				head = append(head, "")
-			}
+			says = nil
 		}
 		if wz.res.Storage {
-			changes = append(slices.Clone(changes), core.StorageGiven)
+			says = append(slices.Clone(says), core.StorageGiven)
 		}
-		for _, c := range changes {
-			for i, l := range wrap(capital(c), w-2) {
-				mark := fg(t.cat[catNative]).Render("✓") + " "
-				if i > 0 {
-					mark = "  "
-				}
-				long, marks = append(long, l), append(marks, mark)
-			}
+		if len(says) > 0 {
+			changes = append([]string{"", bold(t.ink).Render("What changed")}, list(tick, says)...)
 		}
 		// The packed file, where one was kept, and the expansion files
 		// copied.
-		var files []string
 		if out := wz.res.Pack.Output; out != "" {
 			files = append(files, fg(t.ink).Render(middle(m.tilde(out), w)))
 		}
@@ -1691,56 +1704,33 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" on the device already", w)))
 		}
 		if len(files) > 0 {
-			rest = append(rest, append([]string{"", bold(t.ink).Render("Files")}, files...))
+			files = append([]string{"", bold(t.ink).Render("Files")}, files...)
 		}
 	}
 	// Said the one time it was made, however the pack ended: whoever loses
 	// it can no longer update the apps it signed.
 	if key := wz.res.Pack.NewKey; key != "" {
-		part := []string{"", bold(t.ink).Render("New signing key"), fg(t.ink).Render(middle(m.tilde(key), w))}
+		newKey = []string{"", bold(t.ink).Render("New signing key"), fg(t.ink).Render(middle(m.tilde(key), w))}
 		for _, l := range wrap("Updates of the apps it signs need the same key.", w) {
-			part = append(part, fg(t.muted).Render(l))
-		}
-		rest = append(rest, part)
-	}
-	acts := m.doneActions()
-	// over is how many rows do not fit, a blank one before the choices in.
-	over := func() int {
-		n := len(head) + len(long) + 1 + len(acts) - h
-		for _, r := range rest {
-			n += len(r)
-		}
-		return n
-	}
-	if n := over(); n > 0 && len(long) > 0 {
-		long = cutLines(long, max(least, len(long)-n), w-2)
-		if len(long) == 0 && least == 0 {
-			// Its title goes with the last of the changes.
-			if !m.asIs() {
-				head = head[:1]
-			}
+			newKey = append(newKey, fg(t.muted).Render(l))
 		}
 	}
-	// The parts after it lose their last lines, the first part first.
-	for i := range rest {
-		if n := over(); n > 0 {
-			rest[i] = rest[i][:max(0, len(rest[i])-n)]
-			// A title alone says nothing.
-			if len(rest[i]) < 3 {
-				rest[i] = nil
-			}
-		}
+	if len(head)+len(changes)+len(files)+len(newKey) > h {
+		return slices.Concat(head, newKey, files, changes)
 	}
-	lines := head
-	for i, l := range long {
-		lines = append(lines, marks[i]+fg(t.ink).Render(l))
-	}
-	for _, r := range rest {
-		lines = append(lines, r...)
-	}
-	lines = append(lines, "")
+	return slices.Concat(head, changes, files, newKey)
+}
+
+// doneRoom is the rows over the done page's choices, which always stay, and
+// a blank one over them.
+func (m model) doneRoom(h int) int { return h - 1 - len(m.doneActions()) }
+
+// donePage is how the pack ended, and what to do next.
+func (m model) donePage(w, h int) ([]string, []hit) {
+	t, wz, room := m.th, m.wiz, m.doneRoom(h)
+	lines := append(t.part(m.doneText(w, room), wz.at, room, true), "")
 	var hits []hit
-	for i, a := range acts {
+	for i, a := range m.doneActions() {
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "action", i: i})
 		row := m.option(i == wz.action, true, a, "", 0)
 		if a == keepKey && wz.kept != "" {

@@ -46,6 +46,9 @@ Fixes to the first release.
 - The settings page of packing in the interface opens with "Pack and install" chosen, so <kbd>enter</kbd> goes
   forward on every page; the arrows lead to the settings, and a line says what the chosen one does. On a short
   screen the settings are a list, all in sight.
+- The interface shows an app's changed settings first. What a small window has no room for, such as what packing
+  will change, is scrolled to with the arrows or <kbd>pgup</kbd> and <kbd>pgdn</kbd>, and a line says how much more
+  there is.
 
 ### Fixed
 

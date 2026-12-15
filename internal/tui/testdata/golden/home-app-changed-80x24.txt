@@ -10,15 +10,15 @@
   ▪ Marble Run              1.8.2     0.1.0    defaults                         
   ▪ Pixel Farm              3.0.1     0.1.0    60 fps · HUD                     
                                                                                 
-  Pixel Farm                                                                    
-  Packed with arm32on64 0.1.0                                                   
+  Pixel Farm  Packed with arm32on64 0.1.0                                       
+  Frame rate        60 fps • set on this phone                                  
+  Performance HUD   On • from a system property                                 
+  Frame pacing      On                                                          
+  CPU accuracy      Fast                                                        
+  Statistics        Off                                                         
+  Trace log         Off                                                         
                                                                                 
-  App                                                                           
   Package  net.example.pixelfarm                                                
-  Version  3.0.1                                                                
-  Engine   Cocos2d-x                                                            
-  Device   Example Phone X9                                                     
-                                                                                
-                                                                                
+  ↓ 3 more lines  pgdn                                                          
                                                                                 
   ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 

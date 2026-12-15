@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -237,7 +238,7 @@ func (m model) homeWide(h int) ([]string, []hit) {
 	rw := m.width - lw - 1
 	left, hits := m.homeTables(lw, h)
 	// Two cells in from the rule, and a cell short of the screen's edge.
-	right := m.details(rw-3, h)
+	right := m.th.part(m.details(rw-3, h), m.detailAt, h, true)
 	out := make([]string, h)
 	for i := range out {
 		l, r := "", ""
@@ -252,18 +253,30 @@ func (m model) homeWide(h int) ([]string, []hit) {
 	return out, hits
 }
 
-// homeNarrow is one column: the tables, then as many sections of the
-// selected row's details as fit under them.
+// homeNarrow is one column: the tables, then the selected row's details, as
+// much of them as there are rows left for.
 func (m model) homeNarrow(h int) ([]string, []hit) {
 	lines, hits := m.homeTables(m.width, h)
-	room := h - len(lines) - 1
-	if room >= 3 {
+	if room := h - len(lines) - 1; room >= leastDetails {
 		lines = append(lines, "")
-		for _, l := range m.details(m.width-4, room) {
+		for _, l := range m.th.part(m.details(m.width-4, room), m.detailAt, room, true) {
 			lines = append(lines, "  "+l)
 		}
 	}
 	return lines, hits
+}
+
+// leastDetails are the fewest rows under the tables that details are worth.
+const leastDetails = 3
+
+// detailRoom is the place the details have: cells, and rows.
+func (m model) detailRoom() (w, h int) {
+	h = m.bodyHeight()
+	if m.width >= wide {
+		return m.width - m.listWidth() - 1 - 3, h
+	}
+	tables, _ := m.homeTables(m.width, h)
+	return m.width - 4, h - len(tables) - 1
 }
 
 // homeTables are the devices table and, under it, the packed apps table,
@@ -419,31 +432,26 @@ func (m model) row(content string, selected, focused bool, w int) string {
 	return "  " + content
 }
 
-// details is the selected row's details in w cells and at most h rows: the
-// device's or, when the apps table has the keys, the app's. Whole sections
-// leave from the end when there is no room.
+// details are the selected row's details in w cells: the device's or, when
+// the apps table has the keys, the app's. In sections where all of them fit
+// in h rows; else close together, what matters most first.
 func (m model) details(w, h int) []string {
-	var sections [][]string
+	title, sections, tight := m.deviceDetails(w)
 	if m.focus == 1 && len(m.appsOn()) > 0 {
-		sections = m.appDetails(w)
-	} else {
-		sections = m.deviceDetails(w)
+		title, sections, tight = m.appDetails(w)
 	}
-	var out []string
-	for i, s := range sections {
-		need := len(s)
-		if i > 0 {
-			need++
-		}
-		if len(out)+need > h {
-			break
-		}
-		if i > 0 {
-			out = append(out, "")
-		}
-		out = append(out, s...)
+	out := slices.Clone(title)
+	for _, s := range sections {
+		out = append(append(out, ""), s...)
 	}
-	return out
+	if len(out) <= h {
+		return out
+	}
+	// The name and what it means for 32-bit apps on one row, where they fit.
+	if len(title) > 1 && lipgloss.Width(title[0])+2+lipgloss.Width(title[1]) <= w {
+		title = append([]string{title[0] + "  " + title[1]}, title[2:]...)
+	}
+	return append(slices.Clone(title), tight...)
 }
 
 // facts lays out label and value pairs, the labels in a column.
@@ -460,22 +468,23 @@ func (m model) facts(w int, pairs ...[2]string) []string {
 	return out
 }
 
-// deviceDetails are the selected device's details: its verdict, the CPU
-// code it runs, and what it is.
-func (m model) deviceDetails(w int) [][]string {
+// deviceDetails are the selected device's details: its name and verdict,
+// then the CPU code it runs, what it is and what is packed on it, as
+// sections, and the same close together.
+func (m model) deviceDetails(w int) (title []string, sections [][]string, tight []string) {
 	t := m.th
 	d, _ := m.device()
 	cat, _, verdict := deviceVerdict(d)
-	title := []string{bold(t.ink).Render(m.nameIn(d, w)), bold(t.cat[cat]).Render(fit(verdict, w))}
+	title = []string{bold(t.ink).Render(m.nameIn(d, w)), bold(t.cat[cat]).Render(trunc(verdict, w))}
 	if !ready(d) {
 		for _, l := range wrap(waitingFor(d), w) {
 			title = append(title, fg(t.muted).Render(l))
 		}
 		// Its serial is the title: adb knows nothing more of it yet.
-		return [][]string{title}
+		return title, nil, nil
 	}
 	if testBuild(d) {
-		title = append(title, fg(t.muted).Render(fit("An "+d.PackABI+" emulator: packing makes a test build for it", w)))
+		title = append(title, fg(t.muted).Render(trunc("An "+d.PackABI+" emulator: packing makes a test build for it", w)))
 	}
 	// The code the device runs, in its order, then the ARM code it does
 	// not: what a 64-bit-only phone lacks is what arm32on64 is for.
@@ -490,53 +499,54 @@ func (m model) deviceDetails(w int) [][]string {
 			code = append(code, fg(t.faint).Render("✗")+" "+fg(t.ink).Render(padCells(a, 14))+fg(t.muted).Render(abiBits(a)))
 		}
 	}
-	dev := append([]string{bold(t.ink).Render("Device")}, m.facts(w,
-		[2]string{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)},
-		[2]string{"Serial", d.Serial})...)
+	about := [][2]string{{"Android", fmt.Sprintf("%s %s SDK %d", d.Android, sep(), d.SDK)}, {"Serial", d.Serial}}
+	dev := append([]string{bold(t.ink).Render("Device")}, m.facts(w, about...)...)
 	apps := m.appsOn()
-	packed := []string{bold(t.ink).Render("Packed apps")}
+	count, ink := "None", t.muted
 	switch {
 	case m.appsErr[d.Serial] != nil:
-		packed = append(packed, fg(t.cat[catFail]).Render(fit("✗ "+clean(sentence(m.appsErr[d.Serial])), w)))
-	case len(apps) == 0:
-		packed = append(packed, fg(t.muted).Render("None"))
-	default:
+		count, ink = "✗ "+clean(sentence(m.appsErr[d.Serial])), t.cat[catFail]
+	case len(apps) > 0:
 		changed := 0
 		for _, a := range apps {
 			if changedCount(a.Settings) > 0 {
 				changed++
 			}
 		}
-		line := plural(len(apps), "app", "apps")
+		count, ink = plural(len(apps), "app", "apps"), t.ink
 		if changed > 0 {
-			line += fmt.Sprintf(" %s %d with settings changed", sep(), changed)
+			count += fmt.Sprintf(" %s %d with settings changed", sep(), changed)
 		}
-		packed = append(packed, fg(t.ink).Render(line))
 	}
-	return [][]string{title, code, dev, packed}
+	packed := []string{bold(t.ink).Render("Packed apps"), fg(ink).Render(trunc(count, w))}
+	tight = m.facts(w, append([][2]string{{"CPU code", strings.Join(d.ABIs, " "+sep()+" ")}}, append(about, [2]string{"Packed apps", count})...)...)
+	return title, [][]string{code, dev, packed}, tight
 }
 
-// appDetails are the selected app's details: what packed it, what it is,
-// and its settings, those changed from the default marked.
-func (m model) appDetails(w int) [][]string {
+// appDetails are the selected app's details: its name and what packed it,
+// then its settings, those changed from the default first, and what it is,
+// as sections, and the same close together.
+func (m model) appDetails(w int) (title []string, sections [][]string, tight []string) {
 	t := m.th
 	apps := m.appsOn()
 	a := apps[min(m.app, len(apps)-1)]
 	d, _ := m.device()
-	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit(packedWith(a), w))}
-	app := append([]string{bold(t.ink).Render("App")}, m.facts(w, append(appFacts(a), [2]string{"Device", m.nameIn(d, w-9)})...)...)
-	set := []string{bold(t.ink).Render("Settings")}
+	title = []string{bold(t.ink).Render(trunc(a.Label, w)), bold(t.brand).Render(trunc(packedWith(a), w))}
+	about := m.facts(w, append(appFacts(a), [2]string{"Device", m.nameIn(d, w-9)})...)
+	app := append([]string{bold(t.ink).Render("App")}, about...)
+	head := bold(t.ink).Render("Settings")
 	if why, ink := m.noSettings(a); why != "" {
+		var set []string
 		for _, l := range wrap(why, w) {
 			set = append(set, fg(ink).Render(l))
 		}
-		return [][]string{title, app, set}
+		return title, [][]string{append([]string{head}, set...), app}, append(append(set, ""), about...)
 	}
 	nameW := 0
 	for _, c := range catalogue {
 		nameW = max(nameW, lipgloss.Width(c.name))
 	}
-	var rest []string
+	var changed, rest []string
 	for _, c := range appSettings(a) {
 		v := valueOf(a.Settings, c)
 		name := fg(t.muted).Render(padCells(c.name, nameW+2))
@@ -544,15 +554,15 @@ func (m model) appDetails(w int) [][]string {
 			rest = append(rest, name+fg(t.muted).Render(c.valueWords(v)))
 			continue
 		}
-		// The changed ones first, with where each comes from, quieter, when
-		// the column has room.
+		// With where it comes from, quieter, when the column has room.
 		val := bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
 		if word := sourceWords[a.Sources[c.key]]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
 			val += " " + fg(t.muted).Italic(true).Render(word)
 		}
-		set = append(set, name+val)
+		changed = append(changed, name+val)
 	}
-	return [][]string{title, app, append(set, rest...)}
+	set := append(changed, rest...)
+	return title, [][]string{append([]string{head}, set...), app}, append(append(slices.Clone(set), ""), about...)
 }
 
 // plural is a count with its noun.
@@ -605,6 +615,14 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// Whoever moves on is not taken back to the app just installed.
 	m.land = place{}
+	switch key := keyName(k); key {
+	case "pgup", "pgdown":
+		w, h := m.detailRoom()
+		m.detailAt = scrolled(key, m.detailAt, len(m.details(w, h)), h)
+		return m, nil
+	}
+	// Another row's details start at their top.
+	m.detailAt = 0
 	switch keyName(k) {
 	case "up":
 		if m.focus == 1 {
@@ -694,7 +712,7 @@ func (m model) click(at tea.Mouse) (tea.Model, tea.Cmd) {
 // clicked acts on the row clicked.
 func (m model) clicked(h hit) (tea.Model, tea.Cmd) {
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-	m.land = place{}
+	m.land, m.detailAt = place{}, 0
 	switch h.kind {
 	case "device":
 		if m.focus == 0 && m.dev == h.i {

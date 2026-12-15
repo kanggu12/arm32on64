@@ -8,17 +8,17 @@
     PACKED APPS             VERSION   RUNTIME  SETTINGS                         
     Nothing packed on this device yet                                           
                                                                                 
-  sdk_gphone64_arm64                                                            
-  Runs 32-bit apps natively                                                     
+  sdk_gphone64_arm64  Runs 32-bit apps natively                                 
+  CPU code     arm64-v8a · armeabi-v7a · armeabi                                
+  Android      13 · SDK 33                                                      
+  Serial       emulator-5554                                                    
+  Packed apps  None                                                             
                                                                                 
-  CPU code                                                                      
-  ✓ arm64-v8a     64-bit                                                        
-  ✓ armeabi-v7a   32-bit                                                        
-  ✓ armeabi       32-bit                                                        
                                                                                 
-  Device                                                                        
-  Android  13 · SDK 33                                                          
-  Serial   emulator-5554                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
                                                                                 
                                                                                 
   p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit  

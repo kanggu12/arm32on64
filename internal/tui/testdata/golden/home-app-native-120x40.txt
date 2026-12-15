@@ -3,15 +3,15 @@
     DEVICES                 ANDROID   32-BIT APPS             │  Marble Run                                             
   ▪ Example Phone X9        17        needs arm32on64         │  Packed with arm32on64 0.1.0                            
  ▏▪ sdk_gphone64_arm64      13        runs natively           │                                                         
-  ▪ 0B3F2C7A19DE            —         allow debugging         │  App                                                    
-                                                              │  Package  org.example.marblerun                         
-    PACKED APPS             VERSION   RUNTIME  SETTINGS       │  Version  1.0.4                                         
-  ▪ Marble Run              1.0.4     0.1.0    runs natively  │  Engine   Unity (IL2CPP)                                
-                                                              │  Device   sdk_gphone64_arm64                            
-                                                              │                                                         
-                                                              │  Settings                                               
+  ▪ 0B3F2C7A19DE            —         allow debugging         │  Settings                                               
                                                               │  This device runs the app's 32-bit code itself, without 
-                                                              │  the runtime, so there is nothing to set here.          
+    PACKED APPS             VERSION   RUNTIME  SETTINGS       │  the runtime, so there is nothing to set here.          
+  ▪ Marble Run              1.0.4     0.1.0    runs natively  │                                                         
+                                                              │  App                                                    
+                                                              │  Package  org.example.marblerun                         
+                                                              │  Version  1.0.4                                         
+                                                              │  Engine   Unity (IL2CPP)                                
+                                                              │  Device   sdk_gphone64_arm64                            
                                                               │                                                         
                                                               │                                                         
                                                               │                                                         

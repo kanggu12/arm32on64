@@ -10,15 +10,15 @@
   ▪ Marble Run              1.8.2     0.1.0    defaults                         
   ▪ Pixel Farm              3.0.1     0.1.0    60 fps · HUD                     
                                                                                 
-  Field Notes                                                                   
-  Packed with arm32on64 0.1.0                                                   
+  Field Notes  Packed with arm32on64 0.1.0                                      
+  CPU accuracy      Exact • from packing                                        
+  Frame rate        Automatic                                                   
+  Frame pacing      On                                                          
+  Performance HUD   Off                                                         
+  Statistics        Off                                                         
+  Trace log         Off                                                         
                                                                                 
-  App                                                                           
   Package  com.example.fieldnotes                                               
-  Version  2.4                                                                  
-  Engine   Native code                                                          
-  Device   Example Phone X9                                                     
-                                                                                
-                                                                                
+  ↓ 3 more lines  pgdn                                                          
                                                                                 
   ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 

@@ -2,23 +2,23 @@
  ────────────────────────────────────────────────────────────────────────────── 
                                                                                 
   Devices                                 App settings                          
-    ↑↓      Select a device or an app       ←→↑↓    Choose a setting            
-    tab     Devices or their apps           ⏎       Change it                   
-    ⏎       Open the app's settings         space   Change it too               
-    p       Pack an app                     a       Apply the changes           
-    s       Start the app                   u       Undo the changes            
-    k       Signing key                     r       Save a report               
-    r       Read the devices again          s       Start the app               
-    q       Quit                            esc     Back                        
+    ↑↓         Select a device or app       ←→↑↓       Choose a setting         
+    tab        Devices or their apps        ⏎          Change it                
+    pgup pgdn  Scroll the details           space      Change it too            
+    ⏎          Open the app's settings      a          Apply the changes        
+    p          Pack an app                  pgup pgdn  Scroll                   
+    s          Start the app                u          Undo the changes         
+    k          Signing key                  r          Save a report            
+    r          Read the devices again       s          Start the app            
+    q          Quit                         esc        Back                     
                                                                                 
   Pack an app                             Signing key                           
-    ⏎       Open, choose, next              e       Export the key              
-    ↑↓      Choose                          i       Import a key                
-    pgup    Ten files up                    esc     Back                        
-    pgdown  Ten files down                                                      
-    ← ~     Up a folder, home folder      Boxes and sheets                      
-    /       Type a path                     ⏎       Do it, or set               
-    r       Read the devices again          tab     Next field                  
+    ⏎          Open, choose, next           e          Export the key           
+    ↑↓         Choose                       i          Import a key             
+    pgup pgdn  Ten files, or scroll         esc        Back                     
+    ← ~        Up a folder, home                                                
+    /          Type a path                Boxes and sheets                      
+    r          Read the devices again       ⏎          Do it, or set            
   ↓ 9 more lines                                                                
                                                                                 
   ↑↓  Scroll   esc  Back                                                        

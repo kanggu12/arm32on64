@@ -62,14 +62,14 @@ func TestHelpListsEveryKey(t *testing.T) {
 			}
 		}
 	}
-	for _, k := range []string{"o", "pgup", "pgdown", "space", "?"} {
+	for _, k := range []string{"o", "pgup", "pgdn", "space", "?"} {
 		if !listed[k] {
 			t.Errorf("help does not list %q", k)
 		}
 	}
 	// The page shows them too, at the size most screens have.
 	page := ansi.Strip(press(start(newTestService(), 120, 40), "?").render())
-	for _, w := range []string{"Open the folder", "A page down"} {
+	for _, w := range []string{"Open the folder", "A page up or down"} {
 		if !strings.Contains(page, w) {
 			t.Errorf("help does not say %q:\n%s", w, page)
 		}

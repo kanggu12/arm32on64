@@ -186,9 +186,8 @@ func TestTheDonePageKeepsItsChoices(t *testing.T) {
 }
 
 // TestShortScreensSayWhatIsLeftOut holds the pages with more to say than a
-// short screen has rows: every key in the help is reached by scrolling, an
-// app's last changes end in …, and every tile of an app's settings is on
-// its page.
+// short screen has rows: every key in the help is reached by scrolling, and
+// every one of an app's settings is on its page.
 func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 	for _, sz := range [][2]int{{60, 18}, {80, 18}, {80, 20}} {
 		at := itoa(sz[0]) + "x" + itoa(sz[1])
@@ -211,10 +210,6 @@ func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 		// The end is the end: one row up from it shows at once.
 		if end := m.helpAt; press(m, "up").helpAt != end-1 {
 			t.Errorf("%s: scrolled past the end of the help", at)
-		}
-		app := ansi.Strip(press(start(newTestService(), sz[0], sz[1]), "p", "enter").render())
-		if !strings.Contains(app, "Signs it with the key") && !strings.Contains(app, "…") {
-			t.Errorf("%s: the app's page is cut without a word:\n%s", at, app)
 		}
 		// Marble Run, a Unity app, has one setting more than the others.
 		page := ansi.Strip(press(start(newTestService(), sz[0], sz[1]), "tab", "down", "enter").render())
@@ -571,6 +566,61 @@ func TestADevBuildsVersionFits(t *testing.T) {
 				if n := utf8.RuneCountInString(l); n != sz[0] {
 					t.Errorf("%s %dx%d: line %d is %d cells", sc.name, sz[0], sz[1], i, n)
 				}
+			}
+		}
+	}
+}
+
+// TestWhatDoesNotFitIsScrolledTo holds the pages that say more than a short
+// screen has rows: a sign says that there is more and, where the arrows do
+// something else, which keys show it, and with them all of it is seen.
+func TestWhatDoesNotFitIsScrolledTo(t *testing.T) {
+	newKey := func(s *testService) { s.noKey = true }
+	for _, c := range []struct {
+		name, keys, scroll string
+		setup              func(*testService)
+		says               []string
+	}{
+		{"a device's details", "", "pgdown", nil, []string{"arm64-v8a", "SDK 37", "R5CX10ABCDE", "2 with settings changed"}},
+		{"an app's details", "tab down down", "pgdown", nil,
+			[]string{"60 fps", "Performance HUD", "Trace log", "net.example.pixelfarm", "Cocos2d-x"}},
+		{"an app's page", "tab down down enter", "pgdown", nil,
+			[]string{"Trace log", "How often the app may draw", "set on this phone", "R5CX10ABCDE", "None saved yet"}},
+		{"the app to pack", "p enter", "down", nil,
+			[]string{"armeabi-v7a", "marble-run.apk", "Adds the runtime", "Raises the minimum SDK", "Raises the target SDK", "Signs it with the key"}},
+		{"the last page", "p down down down enter enter enter enter", "pgdown", newKey,
+			[]string{"New signing key", "Updates of the apps it signs", "Added the runtime", "Signed with the key", "1 expansion file copied", "Pack another app"}},
+		{"help", "?", "pgdown", nil, []string{"Pack an app", "Signing key", "Open the folder", "A page up or down"}},
+	} {
+		for _, sz := range measureSizes {
+			s := newTestService()
+			if c.setup != nil {
+				c.setup(s)
+			}
+			m := press(start(s, sz[0], sz[1]), strings.Fields(c.keys)...)
+			first := ansi.Strip(m.render())
+			seen, at := first, m
+			for range 30 {
+				at = press(at, c.scroll)
+				seen += "\n" + ansi.Strip(at.render())
+			}
+			for _, w := range c.says {
+				if !strings.Contains(seen, w) {
+					t.Errorf("%s at %dx%d never says %q:\n%s", c.name, sz[0], sz[1], w, first)
+				}
+			}
+			if at.render() == m.render() {
+				if strings.Contains(first, "more line") {
+					t.Errorf("%s at %dx%d says there is more and does not scroll:\n%s", c.name, sz[0], sz[1], first)
+				}
+				continue
+			}
+			if !strings.Contains(first, "more line") || (c.scroll == "pgdown" && c.name != "help" && !strings.Contains(first, "pgdn")) {
+				t.Errorf("%s at %dx%d does not say that it scrolls:\n%s", c.name, sz[0], sz[1], first)
+			}
+			// Its end is its end: one step back shows at once.
+			if back := map[string]string{"pgdown": "pgup", "down": "up"}[c.scroll]; press(at, back).render() == at.render() {
+				t.Errorf("%s at %dx%d scrolls past its end", c.name, sz[0], sz[1])
 			}
 		}
 	}
