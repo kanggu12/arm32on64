@@ -16,7 +16,7 @@ missing, and fills it with what runs the 32-bit code there.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/packing-dark.svg">
-    <img alt="What packing changes in an APK. Kept as they were: classes.dex, resources.arsc, res, assets and the library folder lib/armeabi-v7a with libgame.so. Changed: AndroidManifest.xml, which gets the SDK levels, the library flags and the bootstrap, and META-INF, signed with your key. Added: classes2.dex with the bootstrap, the licenses in assets/arm32on64, and lib/arm64-v8a with a proxy under the name libgame.so, the app's library again with the same bytes, the runtime, the 32-bit linker and libraries of Android 6.0, and the settings. A phone that runs 32-bit code takes lib/armeabi-v7a, the app's own library; a 64-bit-only phone takes lib/arm64-v8a and runs the same library through the runtime." src="assets/packing-light.svg">
+    <img alt="What packing changes in an APK, as a list of its files. Kept as they were: classes.dex, res, assets and the library folder lib/armeabi-v7a with libgame.so. Changed: AndroidManifest.xml, with the SDK levels, the library flags and the bootstrap, and the signature, which is yours in place of the publisher's. Added: classes2.dex with the bootstrap, the licenses in assets/arm32on64, and lib/arm64-v8a with a proxy under the name libgame.so, the app's library again with the same bytes, the runtime, the 32-bit linker and libraries of Android 6.0, and the settings. A phone that runs 32-bit code takes lib/armeabi-v7a, the app's own library, without the runtime. A phone that only runs 64-bit code takes lib/arm64-v8a, and runs the same library through the runtime." src="assets/packing-light.svg" width="100%">
   </picture>
 </p>
 
@@ -48,6 +48,13 @@ schemes.
 `pack --dry-run` lists these changes for an app without writing anything.
 
 ## When the app starts
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/start-dark.svg">
+    <img alt="What happens from the tap on the app to its first frame, as a path through four lanes. 1, Android: it finds arm64 libraries and starts the app as a 64-bit process. 2, the app's Java code: it calls System.loadLibrary(&quot;game&quot;), as it always did. 3, the runtime: the proxy under that name loads libarm32.so, which makes the 32-bit side. 4, the 32-bit side: the linker of Android 6.0 loads the app's real libgame.so, and its JNI_OnLoad runs. 5, from then on for every frame: the Java code calls a native method, the call goes down through the JNI bridge, the 32-bit code draws, and the bridges pass the picture up to the phone's GPU and display." src="assets/start-light.svg" width="100%">
+  </picture>
+</p>
 
 1. Android finds arm64 libraries and starts the app as any 64-bit process. Its Java code runs on the phone's ART.
 2. The app calls `System.loadLibrary("game")`, and gets the proxy named `libgame.so`.
@@ -92,15 +99,25 @@ its 4 GB, which goes back when the app is done with it.
 ## Frames
 
 An app that limits itself with a timer drifts against a display that refreshes several times per frame: some frames
-stay for two refreshes and some for three, and motion looks uneven. The runtime asks the display for the app's rate,
-and where it keeps its own, holds each frame for the same number of refreshes, by the compositor's timing. On Android
-13 and later it also tells the system how long each frame's work takes, so that the CPU's clock rises before frames are
-late. [Settings](settings.md#frame-rate) says how to choose the rate.
+stay longer than others, and motion looks uneven.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/pacing-dark.svg">
+    <img alt="The same eight frames of a 60 fps app on a display that refreshes 120 times a second, one above the other. On the app's own timer the frames stay for 2, 3, 1, 2, 3, 1, 1 and 3 refreshes: motion looks uneven. Held by the runtime, each stays for exactly 2." src="assets/pacing-light.svg" width="100%">
+  </picture>
+</p>
+
+The runtime asks the display for the app's rate, and where the display keeps its own, holds each frame for the same
+number of refreshes, by the compositor's timing. On Android 13 and later it also tells the system how long each frame's
+work takes, so that the CPU's clock rises before frames are late. [Settings](settings.md#frame-rate) says how to choose
+the rate.
 
 ## Settings and reports
 
 Settings are packed into the app and can be [changed on the phone](commands.md#on-the-phone), where the bootstrap keeps
-them in the app's private data. The runtime reads them once, at the start.
+them in the app's private data. The runtime reads them once, at the start, and [the first place that has a value
+wins](settings.md#which-value-wins).
 
 Each start writes a log in the app's own folder: the runtime's version, the settings in effect, and whatever it could
 not do, such as a system call it does not know. `arm32on64 report` collects those logs.

@@ -65,7 +65,7 @@ built_for runtime/build.sh image_url armeabi-v7a-23_r06.zip
 built_for runtime/ndk.sh ndk_url android-ndk-r25c-linux.zip
 
 # The lettering of the logo and the figures, with the font's license kept next to them.
-font_license=docs/assets/IBMPlexMono-OFL.txt
+font_license=docs/assets/IBMPlex-OFL.txt
 
 out="$tmp/notices.md"
 {
@@ -120,8 +120,8 @@ TABLE
   echo
   echo "## The logo and the figures"
   echo
-  echo "Their lettering is IBM Plex Mono 2.3 (OFL-1.1, https://github.com/IBM/plex), drawn as outlines: no file here"
-  echo "holds the font itself."
+  echo "Their lettering is IBM Plex Mono 2.3 and IBM Plex Sans 3.006 (OFL-1.1, https://github.com/IBM/plex), drawn as"
+  echo "outlines: no file here holds the fonts themselves."
   echo
   echo '```text'
   cat "$font_license"

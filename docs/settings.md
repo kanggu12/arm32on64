@@ -20,7 +20,8 @@ A rate is a whole number of frames a second, from 1 to 1000.
 
 `framerate` is the rate an app is meant to run at. The app's window asks the display for that rate (Android 11 and
 later), and when the display refreshes several times per frame all the same, `pacing` holds every frame for the same
-number of refreshes: a 60 fps app on a 120 Hz display shows each frame for exactly two.
+number of refreshes: a 60 fps app on a 120 Hz display shows each frame for exactly two ([how that
+looks](how-it-works.md#frames)).
 
 - `auto` is 60. In a [Unity game](#unity-games) with `unityfps` on, it is the rate `unityfps` asks for: the
   display's own with `unityfps=auto`.
@@ -59,11 +60,15 @@ and is slower. It is the first thing to try when an app computes something wrong
 ## Performance HUD
 
 `hud=on` draws a small box at the top left of the app: the frame rate and the mean frame time, the frame times of the
-last two seconds as a graph, where a frame that took more than one and a half times its share is amber, and the CPU
-use of the app's process. It keeps clear of the status bar and a camera cut-out. It is drawn in OpenGL ES 2 and 3.
+last two seconds as a graph, where a frame that took more than one and a half times its share is amber, and the CPU use
+of the app's process, where 100% is one core. It keeps clear of the status bar and a camera cut-out. It is drawn in
+OpenGL ES 2 and 3.
 
 <p>
-  <img alt="The performance HUD over a test app that draws a turning triangle, on an emulator: a small dark box at the top left with the frame rate and frame time, a graph of even gray bars with one taller amber bar, and the CPU use." src="assets/overlay.png">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hud-dark.png">
+    <img alt="The performance HUD, cut from a running app, with its parts named. The first line has the frame rate, the frames in the last second, and the mean frame time in milliseconds. Under it is a graph of the last two seconds, the newest at the right, as high as each frame took; two bars are amber, frames that took over 1.5 times their share. The last line is the CPU use of the app, where 100% is one core." src="assets/hud-light.png" width="100%">
+  </picture>
 </p>
 
 ## Logs
@@ -101,6 +106,13 @@ Each setting is read once, when the app starts, from the first of these that has
 3. the value `arm32on64 set` saved in the app's data
 4. the value packed into the app
 5. the default
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/values-dark.svg">
+    <img alt="Which value of a setting wins, as five steps going down, with the performance HUD as the example. 1, the property for this app, is not set. 2, the property for every app, is not set. 3, saved on the phone with arm32on64 set, says on: it is the first with a value, and the app runs with it. 4, packed into the app, says off, and is not looked at. 5, the default, off, neither." src="assets/values-light.svg" width="100%">
+  </picture>
+</p>
 
 Properties are for a quick try over adb. They are gone once the phone restarts, and an empty value removes one:
 

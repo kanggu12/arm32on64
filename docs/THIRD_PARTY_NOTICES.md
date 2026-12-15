@@ -62,8 +62,8 @@ The texts of these licenses travel with the runtime: in `runtime-notices/` in a 
 
 ## The logo and the figures
 
-Their lettering is IBM Plex Mono 2.3 (OFL-1.1, https://github.com/IBM/plex), drawn as outlines: no file here
-holds the font itself.
+Their lettering is IBM Plex Mono 2.3 and IBM Plex Sans 3.006 (OFL-1.1, https://github.com/IBM/plex), drawn as
+outlines: no file here holds the fonts themselves.
 
 ```text
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
