@@ -1,7 +1,7 @@
 # Compatibility
 
-What arm32on64 is for is one kind of app on one kind of phone: an app whose native code is 32-bit ARM only, on a phone
-that runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say which kind yours are.
+arm32on64 is for one kind of app on one kind of phone: an app whose native code is 32-bit ARM only, on a phone that
+runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say which kind yours are.
 
 - [Phones](#phones)
 - [Apps](#apps)
@@ -58,8 +58,8 @@ in the same way. The engine matters for three things:
 - the setting [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`
 - a game made with Godot 4.3 or later draws with the engine's OpenGL renderer, as the runtime has no Vulkan. On a phone
   that runs the 32-bit code itself it keeps the renderer it was made with
-- what an app made with Qt reads of Android's look at its first start is read by the runtime, as the 32-bit code cannot
-  reach it
+- an app made with Qt reads Android's look (colours, fonts, sizes) at its first start; the runtime reads it in its
+  place, as the 32-bit code cannot reach it
 
 ## System libraries
 

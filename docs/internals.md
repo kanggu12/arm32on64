@@ -94,10 +94,10 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 
 `tools/gen_gl.py` writes the OpenGL ES bridge from the headers, function by function, and `gl_special.cpp` has those
 that need more than converted arguments. `tools/gen_stubs.py` writes the 32-bit stand-ins from the lists in `guest/`, and
-`tools/gen_absent.py` those of functions with nothing behind them, from the lists in `guest/absent/`. These are all in one
-library that the guest's C library brings along, `libarm32absent.so`, where the linker finds them for an app that is linked
-to them, and `dlsym` on their own library does not for an app that can do without. A library with one
-name that the linker does not find cannot be loaded at all, so the build compares the guest's libraries with all that
+`tools/gen_absent.py` those of functions with nothing behind them, from the lists in `guest/absent/`. They are all in one
+library, `libarm32absent.so`, which the guest's C library brings along. So the linker finds them for an app linked to
+them, while `dlsym` on their own library does not, and an app that can do without them takes its other way. If the
+linker misses even one name a library needs, that library does not load at all, so the build compares the guest's libraries with all that
 the NDK lets an app link to (`tools/check_symbols.py`), and a test loads libraries that refer to every one of them.
 `guest/compat.c` is the library of what the C library gained after Android 6, and `guest/compat.map` lists it;
 `tools/add_needed.py` has the 32-bit libc bring it along.
