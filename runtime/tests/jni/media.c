@@ -7,8 +7,10 @@
 #include <GLES3/gl3.h>
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
+#include <SLES/OpenSLES_AndroidMetadata.h>
 #include <android/bitmap.h>
 #include <android/native_window_jni.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -445,4 +447,222 @@ jint media_audio(JNIEnv* e, jclass c, jint want) {
     (*mix)->Destroy(mix);
     (*engine)->Destroy(engine);
     return callbacks;
+}
+
+// What a player does not do as Android's own library does for a 64-bit app, by name.
+static char unlike[2048];
+static void need(int ok, const char* player, const char* what) {
+    if (!ok) strcat(strcat(strcat(strcat(unlike, player), ": "), what), "; ");
+}
+
+// What the callbacks of a player were called with: the events of each, and whether the rest was the app's own.
+static volatile SLuint32 prefetch_events, play_events;
+static volatile int others_context;
+static SLPrefetchStatusItf prefetch_asked;
+static SLPlayItf play_asked;
+static void on_prefetch(SLPrefetchStatusItf f, void* context, SLuint32 event) {
+    if (f != prefetch_asked || context != &prefetch_events) others_context = 1;
+    prefetch_events |= event;
+}
+static void on_play(SLPlayItf p, void* context, SLuint32 event) {
+    if (p != play_asked || context != &play_events) others_context = 1;
+    play_events |= event;
+}
+// Waits up to 10 seconds for all of `events`.
+static int came(volatile SLuint32* seen, SLuint32 events) {
+    for (int i = 0; i < 1000 && (*seen & events) != events; i++) usleep(10000);
+    return (*seen & events) == events;
+}
+
+// The interfaces beside the basic ones, of a player of two channels: one of a file that is a second long, or of a queue
+// of buffers.
+static void player_answers(const char* name, SLObjectItf player, int file) {
+    SLSeekItf seek = NULL;
+    SLPrefetchStatusItf prefetch = NULL;
+    SLPlaybackRateItf rate = NULL;
+    SLMuteSoloItf mute = NULL;
+    SLEffectSendItf send = NULL;
+    SLMetadataExtractionItf metadata = NULL;
+    SLPlayItf play = NULL;
+    (*player)->GetInterface(player, SL_IID_PLAY, &play);
+    const int all = (*player)->GetInterface(player, SL_IID_SEEK, &seek) == SL_RESULT_SUCCESS &&
+                    (*player)->GetInterface(player, SL_IID_PREFETCHSTATUS, &prefetch) == SL_RESULT_SUCCESS &&
+                    (*player)->GetInterface(player, SL_IID_PLAYBACKRATE, &rate) == SL_RESULT_SUCCESS &&
+                    (*player)->GetInterface(player, SL_IID_MUTESOLO, &mute) == SL_RESULT_SUCCESS &&
+                    (*player)->GetInterface(player, SL_IID_EFFECTSEND, &send) == SL_RESULT_SUCCESS &&
+                    (*player)->GetInterface(player, SL_IID_METADATAEXTRACTION, &metadata) == SL_RESULT_SUCCESS;
+    need(all && play, name, "its interfaces");
+    if (!all || !play) return;
+    // One that the runtime does not have: refused as by a phone without it, and no pointer given.
+    const void* equalizer = &play;
+    need((*player)->GetInterface(player, SL_IID_EQUALIZER, &equalizer) == SL_RESULT_FEATURE_UNSUPPORTED && !equalizer, name, "no equalizer");
+
+    prefetch_events = play_events = 0;
+    prefetch_asked = prefetch;
+    play_asked = play;
+    (*play)->RegisterCallback(play, on_play, (void*)&play_events);
+    (*play)->SetCallbackEventsMask(play, SL_PLAYEVENT_HEADATEND);
+    const SLuint32 both = SL_PREFETCHEVENT_STATUSCHANGE | SL_PREFETCHEVENT_FILLLEVELCHANGE;
+    SLuint32 mask = 0, status = 0;
+    SLpermille period = 0, level = -1;
+    need((*prefetch)->RegisterCallback(prefetch, on_prefetch, (void*)&prefetch_events) == SL_RESULT_SUCCESS &&
+             (*prefetch)->SetCallbackEventsMask(prefetch, both) == SL_RESULT_SUCCESS &&
+             (*prefetch)->GetCallbackEventsMask(prefetch, &mask) == SL_RESULT_SUCCESS && mask == both &&
+             (*prefetch)->SetFillUpdatePeriod(prefetch, 100) == SL_RESULT_SUCCESS &&
+             (*prefetch)->GetFillUpdatePeriod(prefetch, &period) == SL_RESULT_SUCCESS && period == 100 &&
+             (*prefetch)->GetPrefetchStatus(prefetch, &status) == SL_RESULT_SUCCESS && status == SL_PREFETCHSTATUS_UNDERFLOW,
+         name, "prefetch status");
+    SLboolean loops = 9;
+    SLmillisecond from = 9, to = 9, length = 0;
+    // A queue has no place to go back to, and says so itself.
+    need((*seek)->SetLoop(seek, SL_BOOLEAN_TRUE, 0, SL_TIME_UNKNOWN) == (file ? SL_RESULT_SUCCESS : SL_RESULT_FEATURE_UNSUPPORTED) &&
+             (*seek)->GetLoop(seek, &loops, &from, &to) == SL_RESULT_SUCCESS && loops == (file ? SL_BOOLEAN_TRUE : SL_BOOLEAN_FALSE) &&
+             from == 0 && to == SL_TIME_UNKNOWN, name, "seek");
+    if (file) {
+        (*seek)->SetLoop(seek, SL_BOOLEAN_FALSE, 0, SL_TIME_UNKNOWN);
+        // Paused, it reads the file: the app is told, by the callback and when it asks.
+        (*play)->SetPlayState(play, SL_PLAYSTATE_PAUSED);
+        need(came(&prefetch_events, both), name, "prefetch events");
+        need((*prefetch)->GetPrefetchStatus(prefetch, &status) == SL_RESULT_SUCCESS && status == SL_PREFETCHSTATUS_SUFFICIENTDATA &&
+                 (*prefetch)->GetFillLevel(prefetch, &level) == SL_RESULT_SUCCESS && level > 0 && level <= 1000, name, "filled");
+        need((*play)->GetDuration(play, &length) == SL_RESULT_SUCCESS && length > 900 && length < 1100, name, "duration");
+        need((*seek)->SetPosition(seek, 500, SL_SEEKMODE_ACCURATE) == SL_RESULT_SUCCESS, name, "seek to the middle");
+    }
+
+    SLpermille now = 0, least = 0, most = 0, step = -1;
+    SLuint32 can = 0, is = 0;
+    need((*rate)->GetRate(rate, &now) == SL_RESULT_SUCCESS && now == 1000 &&
+             (*rate)->GetRateRange(rate, 0, &least, &most, &step, &can) == SL_RESULT_SUCCESS && least > 0 && least < 1000 && most > 1000 &&
+             step >= 0 && can && (*rate)->SetPropertyConstraints(rate, can) == SL_RESULT_SUCCESS &&
+             (*rate)->GetProperties(rate, &is) == SL_RESULT_SUCCESS && (is & can) &&
+             (*rate)->GetCapabilitiesOfRate(rate, most, &can) == SL_RESULT_SUCCESS && can &&
+             (*rate)->SetRate(rate, most) == SL_RESULT_SUCCESS && (*rate)->GetRate(rate, &now) == SL_RESULT_SUCCESS && now == most,
+         name, "playback rate");
+
+    SLuint8 channels = 0;
+    SLboolean muted = 9, solo = 9, first = 9;
+    need((*mute)->GetNumChannels(mute, &channels) == SL_RESULT_SUCCESS && channels == 2 &&
+             (*mute)->SetChannelMute(mute, 1, SL_BOOLEAN_TRUE) == SL_RESULT_SUCCESS &&
+             (*mute)->GetChannelMute(mute, 1, &muted) == SL_RESULT_SUCCESS && muted == SL_BOOLEAN_TRUE &&
+             (*mute)->GetChannelMute(mute, 0, &first) == SL_RESULT_SUCCESS && first == SL_BOOLEAN_FALSE &&
+             (*mute)->SetChannelSolo(mute, 0, SL_BOOLEAN_TRUE) == SL_RESULT_SUCCESS &&
+             (*mute)->GetChannelSolo(mute, 0, &solo) == SL_RESULT_SUCCESS && solo == SL_BOOLEAN_TRUE, name, "mute and solo");
+
+    SLmillibel direct = 9;
+    SLboolean sends = 9;
+    need((*send)->SetDirectLevel(send, -600) == SL_RESULT_SUCCESS && (*send)->GetDirectLevel(send, &direct) == SL_RESULT_SUCCESS &&
+             direct == -600 && (*send)->EnableEffectSend(send, NULL, SL_BOOLEAN_TRUE, 0) == SL_RESULT_PARAMETER_INVALID &&
+             (*send)->IsEnabled(send, NULL, &sends) == SL_RESULT_PARAMETER_INVALID, name, "effect send");
+    if (file) {
+        // Its second half, as fast as it goes.
+        (*play)->SetPlayState(play, SL_PLAYSTATE_PLAYING);
+        need(came(&play_events, SL_PLAYEVENT_HEADATEND), name, "plays to its end");
+    }
+    need(!others_context, name, "callbacks with what the app gave");
+}
+
+// What a file holds, asked of a player that gives the app its samples instead of playing them.
+static void file_describes_itself(SLEngineItf eng, SLDataSource* file) {
+    static short samples[2][4096];
+    SLDataLocator_AndroidSimpleBufferQueue loc = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 2};
+    SLDataFormat_PCM fmt = {SL_DATAFORMAT_PCM, 2, SL_SAMPLINGRATE_16, SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16,
+                            SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN};
+    SLDataSink app = {&loc, &fmt};
+    const SLInterfaceID ids[] = {SL_IID_ANDROIDSIMPLEBUFFERQUEUE, SL_IID_PREFETCHSTATUS, SL_IID_METADATAEXTRACTION};
+    const SLboolean required[] = {SL_BOOLEAN_TRUE, SL_BOOLEAN_TRUE, SL_BOOLEAN_TRUE};
+    SLObjectItf player = NULL;
+    if ((*eng)->CreateAudioPlayer(eng, &player, file, &app, 3, ids, required) != SL_RESULT_SUCCESS) {
+        need(0, "decoder", "made");
+        return;
+    }
+    SLPlayItf play = NULL;
+    SLAndroidSimpleBufferQueueItf queue = NULL;
+    SLMetadataExtractionItf metadata = NULL;
+    (*player)->Realize(player, SL_BOOLEAN_FALSE);
+    (*player)->GetInterface(player, SL_IID_PLAY, &play);
+    (*player)->GetInterface(player, SL_IID_ANDROIDSIMPLEBUFFERQUEUE, &queue);
+    (*player)->GetInterface(player, SL_IID_PREFETCHSTATUS, &prefetch_asked);
+    (*player)->GetInterface(player, SL_IID_METADATAEXTRACTION, &metadata);
+    prefetch_events = 0;
+    (*prefetch_asked)->RegisterCallback(prefetch_asked, on_prefetch, (void*)&prefetch_events);
+    (*prefetch_asked)->SetCallbackEventsMask(prefetch_asked, SL_PREFETCHEVENT_STATUSCHANGE);
+    for (int i = 0; i < 2; i++) (*queue)->Enqueue(queue, samples[i], sizeof samples[i]);
+    (*play)->SetPlayState(play, SL_PLAYSTATE_PLAYING);
+    need(came(&prefetch_events, SL_PREFETCHEVENT_STATUSCHANGE), "decoder", "prefetch events");
+    SLuint32 items = 0, channels = 0, samples_a_second = 0;
+    (*metadata)->GetItemCount(metadata, &items);
+    for (SLuint32 i = 0; i < items; i++) {
+        // Both end in their text or number, which the sizes count.
+        union {
+            SLMetadataInfo info;
+            char room[256];
+        } key = {{0}}, value = {{0}};
+        SLuint32 key_size = 0, value_size = 0, number;
+        if ((*metadata)->GetKeySize(metadata, i, &key_size) != SL_RESULT_SUCCESS || key_size > sizeof key ||
+            (*metadata)->GetKey(metadata, i, key_size, &key.info) != SL_RESULT_SUCCESS ||
+            (*metadata)->GetValueSize(metadata, i, &value_size) != SL_RESULT_SUCCESS || value_size > sizeof value ||
+            (*metadata)->GetValue(metadata, i, value_size, &value.info) != SL_RESULT_SUCCESS) break;
+        memcpy(&number, value.info.data, sizeof number);
+        if (!strcmp((const char*)key.info.data, ANDROID_KEY_PCMFORMAT_NUMCHANNELS)) channels = number;
+        if (!strcmp((const char*)key.info.data, ANDROID_KEY_PCMFORMAT_SAMPLERATE)) samples_a_second = number;
+    }
+    need(channels == 2 && samples_a_second == 16000, "decoder", "what the file holds");
+    need((*metadata)->AddKeyFilter(metadata, sizeof "Android", "Android", SL_CHARACTERENCODING_ASCII, (const SLchar*)"en",
+                                   SL_CHARACTERENCODING_ASCII, SL_METADATA_FILTER_KEY) == SL_RESULT_SUCCESS &&
+             (*metadata)->ClearKeyFilter(metadata) == SL_RESULT_SUCCESS, "decoder", "key filter");
+    (*play)->SetPlayState(play, SL_PLAYSTATE_STOPPED);
+    (*player)->Destroy(player);
+}
+
+// Players of a sound file, named by its path and by a descriptor, and one of a queue of buffers: what they do not do as
+// a phone's. The file is made at `where`, which Android's media service has to be able to read.
+jstring media_players(JNIEnv* e, jclass c, jstring where) {
+    (void)c;
+    unlike[0] = 0;
+    others_context = 0;
+    const char* path = (*e)->GetStringUTFChars(e, where, NULL);
+    char uri[512] = "file://";
+    strncat(uri, path, sizeof uri - 8);
+    // A second of silence, 16-bit stereo at 16 kHz, behind a WAV file's header of eleven words.
+    static const short silence[2 * 16000];
+    const uint32_t header[11] = {0x46464952, 36 + sizeof silence, 0x45564157, 0x20746d66, 16, 0x00020001, 16000, 64000, 0x00100004,
+                                 0x61746164, sizeof silence};
+    const int fd = open(path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    need(write(fd, header, sizeof header) == sizeof header && write(fd, silence, sizeof silence) == sizeof silence, "file", path);
+
+    SLObjectItf engine = NULL, mix = NULL;
+    SLEngineItf eng = NULL;
+    slCreateEngine(&engine, 0, NULL, 0, NULL, NULL);
+    (*engine)->Realize(engine, SL_BOOLEAN_FALSE);
+    (*engine)->GetInterface(engine, SL_IID_ENGINE, &eng);
+    (*eng)->CreateOutputMix(eng, &mix, 0, NULL, NULL);
+    (*mix)->Realize(mix, SL_BOOLEAN_FALSE);
+    SLDataFormat_MIME any = {SL_DATAFORMAT_MIME, NULL, SL_CONTAINERTYPE_UNSPECIFIED};
+    SLDataLocator_URI by_path = {SL_DATALOCATOR_URI, (SLchar*)uri};
+    SLDataLocator_AndroidFD by_fd = {SL_DATALOCATOR_ANDROIDFD, fd, 0, SL_DATALOCATOR_ANDROIDFD_USE_FILE_SIZE};
+    SLDataLocator_AndroidSimpleBufferQueue buffered = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 2};
+    SLDataFormat_PCM fmt = {SL_DATAFORMAT_PCM, 2, SL_SAMPLINGRATE_16, SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16,
+                            SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN};
+    SLDataSource sources[] = {{&by_path, &any}, {&by_fd, &any}, {&buffered, &fmt}};
+    static const char* const names[] = {"path", "descriptor", "queue"};
+    const SLInterfaceID ids[] = {SL_IID_SEEK, SL_IID_PREFETCHSTATUS, SL_IID_PLAYBACKRATE, SL_IID_MUTESOLO, SL_IID_EFFECTSEND,
+                                 SL_IID_METADATAEXTRACTION, SL_IID_EQUALIZER};
+    const SLboolean required[sizeof ids / sizeof ids[0]] = {SL_BOOLEAN_FALSE};
+    for (int i = 0; i < 3; i++) {
+        SLDataLocator_OutputMix out = {SL_DATALOCATOR_OUTPUTMIX, mix};
+        SLDataSink sink = {&out, NULL};
+        SLObjectItf player = NULL;
+        const int made = (*eng)->CreateAudioPlayer(eng, &player, &sources[i], &sink, sizeof ids / sizeof ids[0], ids, required) == SL_RESULT_SUCCESS &&
+                         (*player)->Realize(player, SL_BOOLEAN_FALSE) == SL_RESULT_SUCCESS;
+        need(made, names[i], "made");
+        if (made) player_answers(names[i], player, i < 2);
+        if (player) (*player)->Destroy(player);
+    }
+    file_describes_itself(eng, &sources[1]);
+    (*mix)->Destroy(mix);
+    (*engine)->Destroy(engine);
+    close(fd);
+    unlink(path);
+    (*e)->ReleaseStringUTFChars(e, where, path);
+    return (*e)->NewStringUTF(e, unlike);
 }

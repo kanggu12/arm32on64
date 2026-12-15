@@ -74,7 +74,7 @@ These are what the 32-bit side offers an app:
 | `libGLESv2`, `libGLESv3` | the phone's OpenGL ES 2.0 to 3.2, extensions included |
 | `libandroid`, `libnativewindow` | the phone's assets, input, sensors, loopers, configuration, tracing, and windows, to draw into with the CPU too; from later versions of Android, shared memory and the choreographer |
 | `libjnigraphics` | the pixels of Java bitmaps |
-| `libOpenSLES` | the phone's sound output |
+| `libOpenSLES` | the phone's sound output: players of files and of buffers, with volume, seeking, looping, playback rate, muted channels, prefetch state and metadata |
 | `libaaudio` | the phone's, playing and recording, on Android 8 and later |
 | JNI | Java on the phone's ART, in both directions |
 
@@ -101,7 +101,8 @@ The rest fails as it is asked for, and the log names that too:
 
 - `libvulkan`, `libneuralnetworks` and `libbinder_ndk` are not there: an app that links to one does not start, and one
   that only tries goes on without it
-- recording through OpenSL ES
+- recording through OpenSL ES, and its sound effects (equalizer, reverb and the others): an app that asks for one is told
+  that the phone does not have it
 - starting other programs from native code: `fork`, `exec`, `system` and `popen` fail
 - `ptrace`, to trace or steer another process
 

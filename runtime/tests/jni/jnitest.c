@@ -24,6 +24,7 @@
 jint media_gl(JNIEnv* e, jclass c);
 jint media_audio(JNIEnv* e, jclass c, jint want);
 jstring media_calls(JNIEnv* e, jclass c);
+jstring media_players(JNIEnv* e, jclass c, jstring where);
 jint media_hud(JNIEnv* e, jclass c);
 jint media_gles1(JNIEnv* e, jclass c);
 jint pixels_bitmap(JNIEnv* e, jclass c, jobject bitmap);
@@ -500,6 +501,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"gl", "()I", (void*)media_gl},
         {"audio", "(I)I", (void*)media_audio},
         {"wrongCalls", "()Ljava/lang/String;", (void*)media_calls},
+        {"players", "(Ljava/lang/String;)Ljava/lang/String;", (void*)media_players},
         {"hud", "()I", (void*)media_hud},
         {"gles1", "()I", (void*)media_gles1},
         {"bitmap", "(Landroid/graphics/Bitmap;)I", (void*)pixels_bitmap},

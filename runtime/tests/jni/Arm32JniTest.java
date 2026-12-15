@@ -75,6 +75,7 @@ public class Arm32JniTest {
     static native int gl();
     static native int audio(int callbacks);
     static native String wrongCalls();
+    static native String players(String file);
     static native int aaudioPlay(int callbacks, boolean record);
     static native int aaudioWrite();
     static native int hud();
@@ -348,6 +349,9 @@ public class Arm32JniTest {
         // objects must not be taken for the new ones.
         a = audio(10);
         check("OpenSL ES again after Destroy (" + a + ")", a >= 10);
+        // In the shared storage, where Android's media service reads files of every app.
+        String unlike = players("/sdcard/arm32jnitest-" + android.os.Process.myPid() + ".wav");
+        check("sound from a file and from buffers through OpenSL ES, with all that a player offers " + unlike, unlike.isEmpty());
         // Twice, as above: the second stream must not get the first one's state.
         a = aaudioPlay(20, false);
         check("AAudio data callbacks on the audio thread (" + a + ")", a >= 20);

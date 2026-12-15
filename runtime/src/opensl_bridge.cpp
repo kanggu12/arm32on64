@@ -3,8 +3,8 @@
 // OpenSL objects and interfaces are pointers to pointers to tables of methods. The guest gets a
 // proxy for every host interface: a guest word pointing at a guest method table whose entries
 // trap to a host function per (interface kind, method). The host function finds the host
-// interface behind the proxy and converts the arguments. Buffer queue and play callbacks run
-// on the host's audio threads, which become guest threads to call the guest's callback.
+// interface behind the proxy and converts the arguments. Callbacks run on the host's audio
+// threads, which become guest threads to call the guest's callback.
 #include "gl_bridge.h"
 #include "opensl_numbers.h"
 #include "trap_code.h"
@@ -12,12 +12,23 @@
 #include <SLES/OpenSLES.h>
 #include <SLES/OpenSLES_Android.h>
 #include <dlfcn.h>
+#include <tuple>
 
 namespace arm32 {
 
 namespace {
 
-enum Kind { kObject, kEngine, kPlay, kBufferQueue, kVolume, kConfig, kOther, kKinds };
+// The interfaces that are bridged; kKinds, how many there are, stands for any other.
+enum Kind {
+    kObject, kEngine, kPlay, kBufferQueue, kVolume, kConfig, kSeek, kPrefetchStatus, kPlaybackRate, kMuteSolo, kEffectSend, kMetadata, kKinds
+};
+// Each by the name of its ID. A buffer queue's two interfaces have the same methods.
+constexpr std::pair<const char*, Kind> kBridged[] = {
+    {"SL_IID_OBJECT", kObject}, {"SL_IID_ENGINE", kEngine}, {"SL_IID_PLAY", kPlay}, {"SL_IID_BUFFERQUEUE", kBufferQueue},
+    {"SL_IID_ANDROIDSIMPLEBUFFERQUEUE", kBufferQueue}, {"SL_IID_VOLUME", kVolume}, {"SL_IID_ANDROIDCONFIGURATION", kConfig},
+    {"SL_IID_SEEK", kSeek}, {"SL_IID_PREFETCHSTATUS", kPrefetchStatus}, {"SL_IID_PLAYBACKRATE", kPlaybackRate},
+    {"SL_IID_MUTESOLO", kMuteSolo}, {"SL_IID_EFFECTSEND", kEffectSend}, {"SL_IID_METADATAEXTRACTION", kMetadata},
+};
 constexpr std::uint32_t kMethodsPerKind = 32;
 // Host numbers of the interface methods: kHostBase + 0x3100 + kind * 32 + method, or the same
 // offset from kReentrantBase for those that wait (see waits).
@@ -38,29 +49,20 @@ void* sl_lib() {
 
 // ---- interface IDs: the guest's are "ARM32IID" + an index into the generated name list.
 
-SLInterfaceID host_iid(gaddr g) {
-    if (!g || !gmem().readable(g, 16)) return nullptr;
+// That index; kSl_data_count for anything else the guest gives.
+std::uint64_t iid_index(gaddr g) {
+    if (!g || !gmem().readable(g, 16)) return kSl_data_count;
     const std::uint8_t* b = gmem().host(g);
-    if (std::memcmp(b, "ARM32IID", 8) != 0) return nullptr;
+    if (std::memcmp(b, "ARM32IID", 8) != 0) return kSl_data_count;
     std::uint64_t index = 0;
     for (int i = 8; i < 16; ++i) index = index << 8 | b[i];
-    if (index >= kSl_data_count) return nullptr;
-    void* sym = dlsym(sl_lib(), kSl_data_names[index]);
-    return sym ? *static_cast<const SLInterfaceID*>(sym) : nullptr;
+    return std::min<std::uint64_t>(index, kSl_data_count);
 }
 
-Kind kind_of(gaddr g) {
-    if (!g || !gmem().readable(g, 16) || std::memcmp(gmem().host(g), "ARM32IID", 8) != 0) return kOther;
-    std::uint64_t index = 0;
-    for (int i = 8; i < 16; ++i) index = index << 8 | gmem().host(g)[i];
-    if (index >= kSl_data_count) return kOther;
-    std::string name = kSl_data_names[index];
-    if (name == "SL_IID_ENGINE") return kEngine;
-    if (name == "SL_IID_PLAY") return kPlay;
-    if (name == "SL_IID_BUFFERQUEUE" || name == "SL_IID_ANDROIDSIMPLEBUFFERQUEUE") return kBufferQueue;
-    if (name == "SL_IID_VOLUME") return kVolume;
-    if (name == "SL_IID_ANDROIDCONFIGURATION") return kConfig;
-    return kOther;
+SLInterfaceID host_iid(gaddr g) {
+    const std::uint64_t index = iid_index(g);
+    void* sym = index < kSl_data_count ? dlsym(sl_lib(), kSl_data_names[index]) : nullptr;
+    return sym ? *static_cast<const SLInterfaceID*>(sym) : nullptr;
 }
 
 std::vector<SLInterfaceID> host_iids(gaddr array, SLuint32 n) {
@@ -236,7 +238,9 @@ void bq_callback(SLAndroidSimpleBufferQueueItf, void* context) {
     if (g_stats) note_audio(start);
 }
 
-void play_callback(SLPlayItf, void* context, SLuint32 event) {
+// The same for an interface that tells of an event (a player's, its prefetching's).
+template <class Itf>
+void event_callback(Itf, void* context, SLuint32 event) {
     auto* cb = static_cast<Callback*>(context);
     if (Thread* t = Guest::get().try_current()) t->call(cb->fn, {cb->proxy, cb->context, event});
 }
@@ -245,23 +249,72 @@ void play_callback(SLPlayItf, void* context, SLuint32 event) {
 
 #define SELF(type) auto self = host_of<type>(w.u32()); if (!self) return SL_RESULT_PARAMETER_INVALID
 
+// Most methods take numbers, and pointers to numbers and texts that are the same on both sides. Each of those is a host
+// function made of its place in the interface's table, which tells the types of its arguments: method<&SLPlayItf_::GetDuration>.
+template <class A>
+A argument(Words& w) {
+    if constexpr (std::is_pointer_v<A>) return static_cast<A>(guest_ptr(w.u32()));
+    else return static_cast<A>(w.u32());
+}
+template <bool kOfEffect, class Table, class... Args>
+std::uint64_t call_method(Thread& t, SLresult (*Table::*which)(const Table* const*, Args...)) {
+    Words w{t};
+    SELF(const Table* const*);
+    // Braces: the arguments are read in their order.
+    std::tuple<Args...> args{argument<Args>(w)...};
+    // The first names an interface of the output mix, an effect's, which the guest has a proxy of.
+    if constexpr (kOfEffect) std::get<0>(args) = host_of<const void*>(t.arg(1));
+    return std::apply([&](Args... a) { return ((*self)->*which)(self, a...); }, args);
+}
+template <auto kWhich>
+std::uint64_t method(Thread& t) { return call_method<false>(t, kWhich); }
+template <auto kWhich>
+std::uint64_t effect_method(Thread& t) { return call_method<true>(t, kWhich); }
+
+// RegisterCallback of an interface: the host gets `ours`, which calls the guest's function.
+template <class Table, class Function>
+std::uint64_t set_callback(Thread& t, SLresult (*Table::*which)(const Table* const*, Function, void*), Function ours) {
+    Words w{t};
+    gaddr p = w.u32();
+    auto self = host_of<const Table* const*>(p);
+    if (!self) return SL_RESULT_PARAMETER_INVALID;
+    gaddr fn = w.u32();
+    gaddr context = w.u32();
+    if (!fn) return ((*self)->*which)(self, nullptr, nullptr);
+    // Kept until the player is destroyed: a callback with the context it replaces may still be
+    // running on the audio thread.
+    auto* cb = new Callback{fn, context, p};
+    keep_callback(p, cb);
+    return ((*self)->*which)(self, ours, cb);
+}
+template <auto kWhich, auto kOurs>
+std::uint64_t register_callback(Thread& t) { return set_callback(t, kWhich, kOurs); }
+
 // SLObjectItf
 // Always synchronous: completion callbacks of asynchronous calls are not passed on.
 std::uint64_t obj_Realize(Thread& t) { Words w{t}; SELF(SLObjectItf); return (*self)->Realize(self, SL_BOOLEAN_FALSE); }
 std::uint64_t obj_Resume(Thread& t) { Words w{t}; SELF(SLObjectItf); return (*self)->Resume(self, SL_BOOLEAN_FALSE); }
-std::uint64_t obj_GetState(Thread& t) {
-    Words w{t};
-    SELF(SLObjectItf);
-    return (*self)->GetState(self, static_cast<SLuint32*>(guest_ptr(w.u32())));
-}
 std::uint64_t obj_GetInterface(Thread& t) {
     Words w{t};
     SELF(SLObjectItf);
     gaddr iid = w.u32();
     gaddr out = w.u32();
+    const std::uint64_t index = iid_index(iid);
+    Kind kind = kKinds;
+    for (const auto& [name, k] : kBridged) {
+        if (index < kSl_data_count && std::strcmp(name, kSl_data_names[index]) == 0) kind = k;
+    }
+    if (index < kSl_data_count && kind == kKinds) {
+        // One that is not bridged: refused, as by a phone that does not have it, instead of methods that all fail. The
+        // log tells of each once.
+        static std::array<std::atomic<bool>, kSl_data_count> told{};
+        if (!told[index].exchange(true)) log("arm32: opensl: interface %s is not supported", kSl_data_names[index]);
+        put_u32(out, 0);
+        return kUnsupported;
+    }
     const void* itf = nullptr;
     SLresult r = (*self)->GetInterface(self, host_iid(iid), &itf);
-    put_u32(out, r == SL_RESULT_SUCCESS ? proxy_for(itf, kind_of(iid), self) : 0);
+    put_u32(out, r == SL_RESULT_SUCCESS ? proxy_for(itf, kind, self) : 0);
     return r;
 }
 std::uint64_t obj_RegisterCallback(Thread&) {
@@ -294,18 +347,6 @@ std::uint64_t obj_Destroy(Thread& t) {
         g_proxies.erase(proxy);
     }
     return 0;
-}
-std::uint64_t obj_SetPriority(Thread& t) {
-    Words w{t};
-    SELF(SLObjectItf);
-    auto priority = static_cast<SLint32>(w.u32());
-    return (*self)->SetPriority(self, priority, static_cast<SLboolean>(w.u32()));
-}
-std::uint64_t obj_GetPriority(Thread& t) {
-    Words w{t};
-    SELF(SLObjectItf);
-    auto* priority = static_cast<SLint32*>(guest_ptr(w.u32()));
-    return (*self)->GetPriority(self, priority, static_cast<SLboolean*>(guest_ptr(w.u32())));
 }
 std::uint64_t obj_SetLossOfControlInterfaces(Thread& t) {
     Words w{t};
@@ -360,113 +401,6 @@ std::uint64_t engine_CreateOutputMix(Thread& t) {
     put_u32(out, r == SL_RESULT_SUCCESS ? proxy_for(mix, kObject) : 0);
     return r;
 }
-std::uint64_t engine_QueryNumSupportedInterfaces(Thread& t) {
-    Words w{t};
-    SELF(SLEngineItf);
-    auto id = static_cast<SLuint32>(w.u32());
-    return (*self)->QueryNumSupportedInterfaces(self, id, static_cast<SLuint32*>(guest_ptr(w.u32())));
-}
-std::uint64_t engine_QueryNumSupportedExtensions(Thread& t) {
-    Words w{t};
-    SELF(SLEngineItf);
-    return (*self)->QueryNumSupportedExtensions(self, static_cast<SLuint32*>(guest_ptr(w.u32())));
-}
-std::uint64_t engine_QuerySupportedExtension(Thread& t) {
-    Words w{t};
-    SELF(SLEngineItf);
-    auto index = static_cast<SLuint32>(w.u32());
-    auto* name = static_cast<SLchar*>(guest_ptr(w.u32()));
-    return (*self)->QuerySupportedExtension(self, index, name, static_cast<SLint16*>(guest_ptr(w.u32())));
-}
-std::uint64_t engine_IsExtensionSupported(Thread& t) {
-    Words w{t};
-    SELF(SLEngineItf);
-    auto* name = static_cast<const SLchar*>(guest_ptr(w.u32()));
-    return (*self)->IsExtensionSupported(self, name, static_cast<SLboolean*>(guest_ptr(w.u32())));
-}
-
-// SLPlayItf
-std::uint64_t play_SetPlayState(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->SetPlayState(self, w.u32()); }
-std::uint64_t play_GetPlayState(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->GetPlayState(self, static_cast<SLuint32*>(guest_ptr(w.u32()))); }
-std::uint64_t play_GetDuration(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->GetDuration(self, static_cast<SLmillisecond*>(guest_ptr(w.u32()))); }
-std::uint64_t play_GetPosition(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->GetPosition(self, static_cast<SLmillisecond*>(guest_ptr(w.u32()))); }
-std::uint64_t play_RegisterCallback(Thread& t) {
-    Words w{t};
-    gaddr p = w.u32();
-    auto self = host_of<SLPlayItf>(p);
-    if (!self) return SL_RESULT_PARAMETER_INVALID;
-    gaddr fn = w.u32();
-    gaddr context = w.u32();
-    if (!fn) return (*self)->RegisterCallback(self, nullptr, nullptr);
-    // Kept until the player is destroyed: a callback with the context it replaces may still be
-    // running on the audio thread.
-    auto* cb = new Callback{fn, context, p};
-    keep_callback(p, cb);
-    return (*self)->RegisterCallback(self, play_callback, cb);
-}
-std::uint64_t play_SetCallbackEventsMask(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->SetCallbackEventsMask(self, w.u32()); }
-std::uint64_t play_GetCallbackEventsMask(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->GetCallbackEventsMask(self, static_cast<SLuint32*>(guest_ptr(w.u32()))); }
-std::uint64_t play_SetMarkerPosition(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->SetMarkerPosition(self, w.u32()); }
-std::uint64_t play_ClearMarkerPosition(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->ClearMarkerPosition(self); }
-std::uint64_t play_GetMarkerPosition(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->GetMarkerPosition(self, static_cast<SLmillisecond*>(guest_ptr(w.u32()))); }
-std::uint64_t play_SetPositionUpdatePeriod(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->SetPositionUpdatePeriod(self, w.u32()); }
-std::uint64_t play_GetPositionUpdatePeriod(Thread& t) { Words w{t}; SELF(SLPlayItf); return (*self)->GetPositionUpdatePeriod(self, static_cast<SLmillisecond*>(guest_ptr(w.u32()))); }
-
-// SLBufferQueueItf and SLAndroidSimpleBufferQueueItf share their layout.
-std::uint64_t bq_Enqueue(Thread& t) {
-    Words w{t};
-    SELF(SLAndroidSimpleBufferQueueItf);
-    // The buffer is guest memory, which is host memory too and stays put while it plays.
-    const void* buffer = guest_ptr(w.u32());
-    const std::uint32_t size = w.u32();
-    return (*self)->Enqueue(self, buffer, size);
-}
-std::uint64_t bq_Clear(Thread& t) { Words w{t}; SELF(SLAndroidSimpleBufferQueueItf); return (*self)->Clear(self); }
-std::uint64_t bq_GetState(Thread& t) {
-    Words w{t};
-    SELF(SLAndroidSimpleBufferQueueItf);
-    return (*self)->GetState(self, static_cast<SLAndroidSimpleBufferQueueState*>(guest_ptr(w.u32())));
-}
-std::uint64_t bq_RegisterCallback(Thread& t) {
-    Words w{t};
-    gaddr p = w.u32();
-    auto self = host_of<SLAndroidSimpleBufferQueueItf>(p);
-    if (!self) return SL_RESULT_PARAMETER_INVALID;
-    gaddr fn = w.u32();
-    gaddr context = w.u32();
-    if (!fn) return (*self)->RegisterCallback(self, nullptr, nullptr);
-    auto* cb = new Callback{fn, context, p};  // kept as for play_RegisterCallback
-    keep_callback(p, cb);
-    return (*self)->RegisterCallback(self, bq_callback, cb);
-}
-
-// SLVolumeItf
-std::uint64_t vol_SetVolumeLevel(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->SetVolumeLevel(self, static_cast<SLmillibel>(w.u32())); }
-std::uint64_t vol_GetVolumeLevel(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->GetVolumeLevel(self, static_cast<SLmillibel*>(guest_ptr(w.u32()))); }
-std::uint64_t vol_GetMaxVolumeLevel(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->GetMaxVolumeLevel(self, static_cast<SLmillibel*>(guest_ptr(w.u32()))); }
-std::uint64_t vol_SetMute(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->SetMute(self, static_cast<SLboolean>(w.u32())); }
-std::uint64_t vol_GetMute(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->GetMute(self, static_cast<SLboolean*>(guest_ptr(w.u32()))); }
-std::uint64_t vol_EnableStereoPosition(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->EnableStereoPosition(self, static_cast<SLboolean>(w.u32())); }
-std::uint64_t vol_IsEnabledStereoPosition(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->IsEnabledStereoPosition(self, static_cast<SLboolean*>(guest_ptr(w.u32()))); }
-std::uint64_t vol_SetStereoPosition(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->SetStereoPosition(self, static_cast<SLpermille>(w.u32())); }
-std::uint64_t vol_GetStereoPosition(Thread& t) { Words w{t}; SELF(SLVolumeItf); return (*self)->GetStereoPosition(self, static_cast<SLpermille*>(guest_ptr(w.u32()))); }
-
-// SLAndroidConfigurationItf
-std::uint64_t cfg_SetConfiguration(Thread& t) {
-    Words w{t};
-    SELF(SLAndroidConfigurationItf);
-    auto* key = static_cast<const SLchar*>(guest_ptr(w.u32()));
-    const void* value = guest_ptr(w.u32());
-    return (*self)->SetConfiguration(self, key, value, w.u32());
-}
-std::uint64_t cfg_GetConfiguration(Thread& t) {
-    Words w{t};
-    SELF(SLAndroidConfigurationItf);
-    auto* key = static_cast<const SLchar*>(guest_ptr(w.u32()));
-    auto* size = static_cast<SLuint32*>(guest_ptr(w.u32()));
-    return (*self)->GetConfiguration(self, key, size, guest_ptr(w.u32()));
-}
-
 std::uint64_t unsupported(Thread&) { return kUnsupported; }
 
 // ---- entry points
@@ -502,21 +436,43 @@ void opensl_register() {
     register_host_fn(kSl_slQueryNumSupportedEngineInterfaces, &sl_QueryNumSupportedEngineInterfaces);
     register_host_fn(kSl_slQuerySupportedEngineInterfaces, &unsupported);
     // Method tables in the order of the OpenSL ES 1.0.1 headers. An object's Realize and Resume and a player's
-    // SetPlayState talk to the audio service, and Destroy waits for the player's callback thread to finish.
+    // SetPlayState and GetPosition ask the audio service, and Destroy waits for the player's callback thread to finish.
     const std::vector<Method> methods[kKinds] = {
-        {waits(obj_Realize), waits(obj_Resume), obj_GetState, obj_GetInterface, obj_RegisterCallback, obj_AbortAsyncOperation, waits(obj_Destroy),
-         obj_SetPriority, obj_GetPriority, obj_SetLossOfControlInterfaces},
+        {waits(obj_Realize), waits(obj_Resume), method<&SLObjectItf_::GetState>, obj_GetInterface, obj_RegisterCallback,
+         obj_AbortAsyncOperation, waits(obj_Destroy), method<&SLObjectItf_::SetPriority>, method<&SLObjectItf_::GetPriority>,
+         obj_SetLossOfControlInterfaces},
         {unsupported, unsupported, engine_CreateAudioPlayer, engine_CreateAudioRecorder, unsupported, unsupported, unsupported,
-         engine_CreateOutputMix, unsupported, unsupported, engine_QueryNumSupportedInterfaces, unsupported,
-         engine_QueryNumSupportedExtensions, engine_QuerySupportedExtension, engine_IsExtensionSupported},
-        {waits(play_SetPlayState), play_GetPlayState, play_GetDuration, play_GetPosition, play_RegisterCallback, play_SetCallbackEventsMask,
-         play_GetCallbackEventsMask, play_SetMarkerPosition, play_ClearMarkerPosition, play_GetMarkerPosition,
-         play_SetPositionUpdatePeriod, play_GetPositionUpdatePeriod},
-        {bq_Enqueue, bq_Clear, bq_GetState, bq_RegisterCallback},
-        {vol_SetVolumeLevel, vol_GetVolumeLevel, vol_GetMaxVolumeLevel, vol_SetMute, vol_GetMute, vol_EnableStereoPosition,
-         vol_IsEnabledStereoPosition, vol_SetStereoPosition, vol_GetStereoPosition},
-        {cfg_SetConfiguration, cfg_GetConfiguration},
-        {},
+         engine_CreateOutputMix, unsupported, unsupported, method<&SLEngineItf_::QueryNumSupportedInterfaces>, unsupported,
+         method<&SLEngineItf_::QueryNumSupportedExtensions>, method<&SLEngineItf_::QuerySupportedExtension>,
+         method<&SLEngineItf_::IsExtensionSupported>},
+        {waits(method<&SLPlayItf_::SetPlayState>), method<&SLPlayItf_::GetPlayState>, method<&SLPlayItf_::GetDuration>,
+         waits(method<&SLPlayItf_::GetPosition>), register_callback<&SLPlayItf_::RegisterCallback, &event_callback<SLPlayItf>>,
+         method<&SLPlayItf_::SetCallbackEventsMask>, method<&SLPlayItf_::GetCallbackEventsMask>, method<&SLPlayItf_::SetMarkerPosition>,
+         method<&SLPlayItf_::ClearMarkerPosition>, method<&SLPlayItf_::GetMarkerPosition>, method<&SLPlayItf_::SetPositionUpdatePeriod>,
+         method<&SLPlayItf_::GetPositionUpdatePeriod>},
+        // A buffer is guest memory, which is host memory too and stays put while it plays.
+        {method<&SLAndroidSimpleBufferQueueItf_::Enqueue>, method<&SLAndroidSimpleBufferQueueItf_::Clear>,
+         method<&SLAndroidSimpleBufferQueueItf_::GetState>,
+         register_callback<&SLAndroidSimpleBufferQueueItf_::RegisterCallback, &bq_callback>},
+        {method<&SLVolumeItf_::SetVolumeLevel>, method<&SLVolumeItf_::GetVolumeLevel>, method<&SLVolumeItf_::GetMaxVolumeLevel>,
+         method<&SLVolumeItf_::SetMute>, method<&SLVolumeItf_::GetMute>, method<&SLVolumeItf_::EnableStereoPosition>,
+         method<&SLVolumeItf_::IsEnabledStereoPosition>, method<&SLVolumeItf_::SetStereoPosition>, method<&SLVolumeItf_::GetStereoPosition>},
+        {method<&SLAndroidConfigurationItf_::SetConfiguration>, method<&SLAndroidConfigurationItf_::GetConfiguration>},
+        {method<&SLSeekItf_::SetPosition>, method<&SLSeekItf_::SetLoop>, method<&SLSeekItf_::GetLoop>},
+        {method<&SLPrefetchStatusItf_::GetPrefetchStatus>, method<&SLPrefetchStatusItf_::GetFillLevel>,
+         register_callback<&SLPrefetchStatusItf_::RegisterCallback, &event_callback<SLPrefetchStatusItf>>,
+         method<&SLPrefetchStatusItf_::SetCallbackEventsMask>, method<&SLPrefetchStatusItf_::GetCallbackEventsMask>,
+         method<&SLPrefetchStatusItf_::SetFillUpdatePeriod>, method<&SLPrefetchStatusItf_::GetFillUpdatePeriod>},
+        {method<&SLPlaybackRateItf_::SetRate>, method<&SLPlaybackRateItf_::GetRate>, method<&SLPlaybackRateItf_::SetPropertyConstraints>,
+         method<&SLPlaybackRateItf_::GetProperties>, method<&SLPlaybackRateItf_::GetCapabilitiesOfRate>, method<&SLPlaybackRateItf_::GetRateRange>},
+        {method<&SLMuteSoloItf_::SetChannelMute>, method<&SLMuteSoloItf_::GetChannelMute>, method<&SLMuteSoloItf_::SetChannelSolo>,
+         method<&SLMuteSoloItf_::GetChannelSolo>, method<&SLMuteSoloItf_::GetNumChannels>},
+        {effect_method<&SLEffectSendItf_::EnableEffectSend>, effect_method<&SLEffectSendItf_::IsEnabled>,
+         method<&SLEffectSendItf_::SetDirectLevel>, method<&SLEffectSendItf_::GetDirectLevel>,
+         effect_method<&SLEffectSendItf_::SetSendLevel>, effect_method<&SLEffectSendItf_::GetSendLevel>},
+        {method<&SLMetadataExtractionItf_::GetItemCount>, method<&SLMetadataExtractionItf_::GetKeySize>,
+         method<&SLMetadataExtractionItf_::GetKey>, method<&SLMetadataExtractionItf_::GetValueSize>, method<&SLMetadataExtractionItf_::GetValue>,
+         method<&SLMetadataExtractionItf_::AddKeyFilter>, method<&SLMetadataExtractionItf_::ClearKeyFilter>},
     };
     // Guest stubs and method tables: every kind gets kMethodsPerKind entries, unused ones say
     // the feature is unsupported.

@@ -9,6 +9,12 @@ notes then say. Each release's section here is its release notes.
 
 Fixes to the first release.
 
+### Added
+
+- OpenSL ES players have more of their interfaces: seeking and looping, prefetch state with its callback, playback rate,
+  muted and solo channels, the level sent to effects, and a file's metadata. Asking for an interface that is not there,
+  such as the equalizer, fails as on a phone without it, and the session log names it once.
+
 ### Changed
 
 - `install` leaves out an expansion file that the phone has from an earlier install and that is the same, and says so
