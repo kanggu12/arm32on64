@@ -321,6 +321,12 @@ until the app is uninstalled. KEY= with no value goes back to the packed setting
 			if err != nil {
 				return usageError{err}
 			}
+			if err := checkPackage(args[0]); err != nil {
+				return err
+			}
+			if err := checkDeviceSettings(s); err != nil {
+				return err
+			}
 			svc := newService(g)
 			dev, err := pickDevice(cmd.Context(), svc, serial)
 			if err != nil {
@@ -350,6 +356,10 @@ a quick way to see a packed app run after install or set.`,
 		Example: `  arm32on64 start com.example.game`,
 		Args:    exactArgs(1, "one package name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A wrong name is a wrong command line, found before any device is asked.
+			if err := checkPackage(args[0]); err != nil {
+				return err
+			}
 			svc := newService(g)
 			dev, err := pickDevice(cmd.Context(), svc, serial)
 			if err != nil {
@@ -379,6 +389,10 @@ device and settings into a zip, with e-mail addresses and the device's serial
 left out. Attach it to a bug report.`,
 		Args: exactArgs(1, "one package name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A wrong name is a wrong command line, found before any device is asked.
+			if err := checkPackage(args[0]); err != nil {
+				return err
+			}
 			svc := newService(g)
 			dev, err := pickDevice(cmd.Context(), svc, serial)
 			if err != nil {
