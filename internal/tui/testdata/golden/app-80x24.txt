@@ -10,11 +10,11 @@
     Performance HUD           Statistics                Trace log               
     Off                       Off                       Off                     
                                                                                 
-  How often the app may draw a frame. Automatic is 60 fps, or the display's     
-  own rate in a Unity game set to match it.                                     
+  How often the app may draw a frame.                                           
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
+                                                                                
                                                                                 
                                                                                 
                                                                                 

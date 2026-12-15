@@ -375,7 +375,7 @@ func TestSettingBackToItsDefaultClearsIt(t *testing.T) {
 func TestThePackGetsTheSettingsShown(t *testing.T) {
 	s := newTestService()
 	// The frame rate to 60 fps on the settings page, then pack.
-	press(start(s, 120, 40), strings.Fields(toSettings+" enter down down enter p")...)
+	press(start(s, 120, 40), strings.Fields(toSettings+toFirst+" enter down down enter p")...)
 	if s.packed.Settings[core.KeyFrameRate] != "60" || s.packed.Settings[core.KeyRaiseTarget] != "on" {
 		t.Errorf("the pack's settings: %v", s.packed.Settings)
 	}
@@ -1687,4 +1687,55 @@ func moveTo(m model, key string) model {
 		}
 	}
 	return m
+}
+
+// TestEnterIsTheWayThroughTheWizard holds ⏎ to go forward from the file to
+// the installed app without any other key, and the settings page to open
+// with its button chosen, which the arrows reach the settings from and
+// come back to.
+func TestEnterIsTheWayThroughTheWizard(t *testing.T) {
+	for _, sz := range measureSizes {
+		s := newTestService()
+		m := press(start(s, sz[0], sz[1]), "p", "enter", "enter", "enter")
+		list := shownSettings(true, m.wiz.info.Engine)
+		if m.wiz.step != wSettings || m.wiz.tile != len(list) {
+			t.Fatalf("%dx%d: step %d, on %d of %d", sz[0], sz[1], m.wiz.step, m.wiz.tile, len(list))
+		}
+		if done := press(m, "enter"); done.wiz.step != wDone || done.wiz.runErr != nil {
+			t.Errorf("%dx%d: ⏎ on the button leads to step %d, %v", sz[0], sz[1], done.wiz.step, done.wiz.runErr)
+		}
+		// Every setting is reached with the arrows, and says what it does.
+		seen := map[int]bool{}
+		for at := press(m, "left"); !seen[at.wiz.tile]; at = press(at, "left") {
+			seen[at.wiz.tile] = true
+			page := strings.Join(strings.Fields(ansi.Strip(at.render())), " ")
+			if !strings.Contains(page, list[at.wiz.tile].about) {
+				t.Errorf("%dx%d: the page does not say what %s does:\n%s", sz[0], sz[1], list[at.wiz.tile].name, ansi.Strip(at.render()))
+			}
+		}
+		if len(seen) != len(list) {
+			t.Errorf("%dx%d: the arrows reach %d of %d settings", sz[0], sz[1], len(seen), len(list))
+		}
+		if up := press(m, "up"); up.wiz.tile == len(list) || press(up, "down").wiz.tile != len(list) {
+			t.Errorf("%dx%d: up and down do not lead from the button and back", sz[0], sz[1])
+		}
+		// ⏎ on a setting opens it.
+		if sh := press(m, "up", "enter"); sh.wiz.sheet == nil {
+			t.Errorf("%dx%d: ⏎ does not open a setting", sz[0], sz[1])
+		}
+		// Nothing is lost at the page's foot, and the button stays in place.
+		row := func(m model) int {
+			rows := strings.Split(ansi.Strip(m.render()), "\n")
+			at := -1
+			for i, r := range rows[:len(rows)-1] {
+				if strings.Contains(r, "Pack and install") {
+					at = i
+				}
+			}
+			return at
+		}
+		if at := row(m); at < 0 || at != row(press(m, "up")) || at != row(press(m, strings.Fields(toFirst)...)) {
+			t.Errorf("%dx%d: the button moves or is not there:\n%s", sz[0], sz[1], ansi.Strip(m.render()))
+		}
+	}
 }

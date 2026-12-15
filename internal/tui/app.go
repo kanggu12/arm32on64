@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
@@ -120,7 +119,7 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}, func(m *model) { m.ap.sheet = nil })
 	}
 	list := appSettings(p.app)
-	tw := m.appTilesWidth()
+	g := m.appGrid()
 	// Without settings to change, only the keys that are not about them.
 	if why, _ := m.noSettings(p.app); why != "" && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, keyName(k)) {
 		return m, nil
@@ -140,13 +139,13 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.screen = scrHome
 	case "up":
-		p.tile = tileAt(p.tile, len(list), tw, 0, -1)
+		p.tile = g.move(p.tile, len(list), 0, -1)
 	case "down":
-		p.tile = tileAt(p.tile, len(list), tw, 0, 1)
+		p.tile = g.move(p.tile, len(list), 0, 1)
 	case "left":
-		p.tile = tileAt(p.tile, len(list), tw, -1, 0)
+		p.tile = g.move(p.tile, len(list), -1, 0)
 	case "right":
-		p.tile = tileAt(p.tile, len(list), tw, 1, 0)
+		p.tile = g.move(p.tile, len(list), 1, 0)
 	case "enter", "space":
 		c := list[min(p.tile, len(list)-1)]
 		p.sheet = &sheet{set: c, cur: c.index(valueOf(p.settings, c))}
@@ -269,6 +268,20 @@ func (m model) appTilesWidth() int {
 	return m.width - 4
 }
 
+// appGrid is how the page lays its settings out: as tiles where those leave
+// room for what the chosen one does and for what the app is, and a status
+// line, which may come any time; else as a list.
+func (m model) appGrid() tileGrid {
+	list, w := appSettings(m.ap.app), m.appTilesWidth()
+	g := gridFor(len(list), w, false)
+	// The title and the words under the settings, blank rows between.
+	need := 2 + g.height(len(list)) + 1 + aboutRows(list, w) + 2
+	if m.width < wide {
+		need += 2
+	}
+	return gridFor(len(list), w, need > m.height-6)
+}
+
 // appKeys are an app's page's keys, for the bar: the sheet's own while one
 // is open.
 func (m model) appKeys() [][2]string {
@@ -317,6 +330,7 @@ func (m model) appBody() ([]string, []hit) {
 	t := m.th
 	p := m.ap
 	h := m.bodyHeight()
+	g := m.appGrid()
 	tw := m.appTilesWidth()
 	list := appSettings(p.app)
 	n := len(p.pending())
@@ -324,7 +338,10 @@ func (m model) appBody() ([]string, []hit) {
 	if n > 0 {
 		title += "  " + fg(t.brand).Render(plural(n, "change", "changes")+" to apply")
 	}
-	left := []string{title, ""}
+	left := []string{title}
+	if !g.list {
+		left = append(left, "")
+	}
 	// What the chosen setting does, under the tiles.
 	var words []string
 	top := len(left)
@@ -334,24 +351,22 @@ func (m model) appBody() ([]string, []hit) {
 			left = append(left, fg(ink).Render(l))
 		}
 	} else {
-		left = append(left, t.tiles(list, p.settings, p.app.Settings, p.tile, tw, surface{t: t})...)
+		left = append(left, t.tiles(g, list, p.settings, p.app.Settings, p.tile, surface{t: t})...)
 		c := list[min(p.tile, len(list)-1)]
 		words = append(words, "")
 		for _, l := range wrap(c.about, tw) {
 			words = append(words, fg(t.muted).Render(l))
 		}
-		if from := t.sourceLine(c, p.app, valueOf(p.settings, c)); from != "" {
-			words = append(append(words, ""), strings.Split(ansi.Wrap(from, tw, ""), "\n")...)
+		if from := t.sourceLines(c, p.app, valueOf(p.settings, c), tw); len(from) > 0 {
+			words = append(append(words, ""), from...)
 		}
 		left = append(left, words...)
 	}
-	g := gridFor(len(list), tw)
-	var hits []hit
-	for i := range list {
-		y := 2 + top + (i/g.cols)*3
-		cx, cw := g.col(i % g.cols)
-		x := 2 + cx
-		hits = append(hits, hit{y: y, x0: x, x1: x + cw, kind: "tile", i: i}, hit{y: y + 1, x0: x, x1: x + cw, kind: "tile", i: i})
+	hits := g.hits(len(list))
+	for i := range hits {
+		hits[i].y += 2 + top
+		hits[i].x0 += 2
+		hits[i].x1 += 2
 	}
 	d := p.dev
 	about := "Android " + clean(d.Android)

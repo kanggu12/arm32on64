@@ -11,8 +11,8 @@
     Statistics                    Trace log                   │  Device           ○ 30 fps                              
     Off                           Off                         │  Model            ○ 60 fps                              
                                                               │  Android  17      ○ 90 fps                              
-  How often the app may draw a frame. Automatic is 60 fps,    │  Serial           ○ 120 fps                             
-  or the display's own rate in a Unity game set to match it.  │                   ○ As the app sets                     
+  How often the app may draw a frame.                         │  Serial           ○ 120 fps                             
+                                                              │                   ○ As the app sets                     
                                                               │  Report                                                 
                                                               │  None saved                                             
                                                               │                                                         

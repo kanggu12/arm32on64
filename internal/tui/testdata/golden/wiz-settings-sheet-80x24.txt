@@ -13,9 +13,9 @@
     Trace log                 Target SDK           ○ 90 fps                     
     Off                       At least 24          ○ 120 fps                    
                                                    ○ As the app sets            
+  How often the app may draw a frame.                                           
                                                                                 
-                                                                                
-                                                                                
+    Pack and install                                                            
                                                                                 
                                                                                 
                                                                                 

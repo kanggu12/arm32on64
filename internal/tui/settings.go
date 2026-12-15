@@ -21,7 +21,8 @@ type choice struct {
 type setting struct {
 	key     string   // core's key
 	name    string   // the tile's label
-	about   string   // one line in the sheet: what it does
+	about   string   // what it does, in a line under the settings
+	more    string   // what else its choices mean, in the sheet after that
 	choices []choice // the values offered
 	// same are values core takes that mean what an offered one does,
 	// shown with its words: "off" is "0" for the frame rate.
@@ -36,13 +37,14 @@ var onOff = []choice{{"on", "On"}, {"off", "Off"}}
 // catalogue is every setting, in the order the tiles show them: those that
 // change how the app runs, then those that only record.
 var catalogue = []setting{
-	{key: core.KeyFrameRate, name: "Frame rate", about: "How often the app may draw a frame. Automatic is 60 fps, or the display's own rate in a Unity game set to match it.",
+	{key: core.KeyFrameRate, name: "Frame rate", about: "How often the app may draw a frame.",
+		more:    "Automatic is 60 fps, or the display's own rate in a Unity game set to match it.",
 		choices: []choice{{"auto", "Automatic"}, {"30", "30 fps"}, {"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"0", "As the app sets"}},
 		same:    map[string]string{"off": "0"}},
-	{key: core.KeyPacing, name: "Frame pacing", about: "Holds each frame to whole display refreshes, so motion stays even.", choices: onOff},
+	{key: core.KeyPacing, name: "Frame pacing", about: "Times each frame to the display, so motion stays even.", choices: onOff},
 	{key: core.KeyUnityFPS, name: "Unity frame rate", about: "Raises the frame rate a Unity game caps itself at.", unity: true,
 		choices: []choice{{"off", "As the game sets"}, {"auto", "Match the display"}, {"60", "60 fps"}, {"120", "120 fps"}}},
-	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with; exact takes none.",
+	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with.", more: "Exact takes none.",
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},
 	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and frame times drawn over the app.", choices: onOff},
 	{key: core.KeyStats, name: "Statistics", about: "Logs performance every five seconds, kept for a report.", choices: onOff},
@@ -136,21 +138,64 @@ func valueOf(s core.Settings, c setting) string {
 	return v
 }
 
-// tileGrid lays settings tiles out in w cells: as many columns as fit
-// tiles of 22 cells or more, three at most, two cells between them.
+// tileGrid lays settings out in w cells: as tiles, as many columns as fit
+// tiles of 22 cells or more, three at most, two cells between them; or,
+// where the screen is too short for those, as a list, a row a setting.
 type tileGrid struct {
 	cols, w int // columns, and the narrowest tile's width
 	gap     int // cells between two tiles
 	extra   int // the first extra columns are a cell wider, to fill w
+	list    bool
 }
 
-// gridFor is the grid for n tiles in w cells.
-func gridFor(n, w int) tileGrid {
+// gridFor is the grid for n settings in w cells.
+func gridFor(n, w int, list bool) tileGrid {
+	if list {
+		return tileGrid{cols: 1, w: w, list: true}
+	}
 	const least, gap = 22, 2
 	cols := max(1, min(3, (w+gap)/(least+gap)))
 	cols = min(cols, max(1, n))
 	tw := (w - gap*(cols-1)) / cols
 	return tileGrid{cols: cols, w: tw, gap: gap, extra: w - gap*(cols-1) - tw*cols}
+}
+
+// tileRows are a setting's rows: its name and its value on one, or each on
+// its own.
+func (g tileGrid) tileRows() int {
+	if g.list {
+		return 1
+	}
+	return 2
+}
+
+// top is the row setting i starts at: tiles have a blank row between them.
+func (g tileGrid) top(i int) int {
+	if g.list {
+		return i
+	}
+	return i / g.cols * 3
+}
+
+// height is how many rows n settings take.
+func (g tileGrid) height(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return g.top(n-1) + g.tileRows()
+}
+
+// hits are the cells a click selects the settings by, counted from the
+// grid's first.
+func (g tileGrid) hits(n int) []hit {
+	var out []hit
+	for i := range n {
+		x, w := g.col(i % g.cols)
+		for k := range g.tileRows() {
+			out = append(out, hit{y: g.top(i) + k, x0: x, x1: x + w, kind: "tile", i: i})
+		}
+	}
+	return out
 }
 
 // col is where column c starts and how wide its tiles are.
@@ -179,109 +224,119 @@ var sourceWords = map[string]string{core.SourcePacked: "from packing", core.Sour
 // propertyWords say what a property means for what the page sets.
 const propertyWords = ": it goes over what is applied here, until the device restarts"
 
-// sourceLine says, under the tiles, where the chosen setting's value comes
-// from; "" for the default, which comes from nowhere, and for one changed
+// sourceLines say, under the settings, where the chosen one's value comes
+// from; none for the default, which comes from nowhere, and for one changed
 // here and not applied yet.
-func (t theme) sourceLine(c setting, a core.InstalledApp, shown string) string {
+func (t theme) sourceLines(c setting, a core.InstalledApp, shown string, w int) []string {
 	v, from := valueOf(a.Settings, c), a.Sources[c.key]
 	// A property holds the default too: it keeps what is set here out.
 	if v != shown || sourceWords[from] == "" || (v == c.def() && from != core.SourceProperty) {
-		return ""
+		return nil
 	}
-	say := ", " + sourceWords[from]
+	value, say := c.valueWords(v), ", "+sourceWords[from]
 	if from == core.SourceProperty {
 		say += propertyWords
 	}
-	return fg(t.ink).Render(c.valueWords(v)) + fg(t.muted).Render(say)
+	out := wrap(value+say, w)
+	for i, l := range out {
+		// The value in ink, the rest quieter.
+		if rest, ok := strings.CutPrefix(l, value); i == 0 && ok {
+			out[i] = fg(t.ink).Render(value) + fg(t.muted).Render(rest)
+		} else {
+			out[i] = fg(t.muted).Render(l)
+		}
+	}
+	return out
 }
 
-// tile draws one setting's tile in w cells, two rows on the raised
-// surface: its name, then its value. The tile under the cursor has the
-// brand's bar on its left; a value waiting to be applied is in the brand's
-// colour, with a dot; one that is not the default has a quiet dot.
-func (t theme) tileView(c setting, value string, w int, st tileState, bg color.Color) []string {
+// value is a setting's value in at most w cells: one waiting to be applied
+// in the brand's colour, with a dot; one that is not the default with a
+// quiet dot, so changed settings stand out from a distance.
+func (t theme) value(c setting, v string, w int, st tileState) string {
+	ink, tail := t.ink, ""
+	switch {
+	case st.changed && t.plain:
+		// No colour to tell a waiting value by: a star does.
+		tail = "*"
+	case st.changed:
+		ink, tail = t.brand, fg(t.brand).Render("•")
+	case st.custom:
+		tail = fg(t.muted).Render("•")
+	}
+	val := bold(ink).Render(c.valueWords(v))
+	if tail == "" {
+		return trunc(val, w)
+	}
+	// The dot one space after the value, in every one alike.
+	return trunc(val, w-2) + " " + tail
+}
+
+// tileView draws one setting in w cells on the raised surface: its name,
+// then its value under it. The one under the cursor has the brand's bar on
+// its left.
+func (t theme) tileView(c setting, v string, w int, st tileState, bg color.Color) []string {
 	bar := " "
 	if st.cursor {
 		bar = fg(t.brand).Render("▌")
 	}
-	name := fg(t.muted).Render(c.name)
-	val := bold(t.ink).Render(c.valueWords(value))
-	tail := ""
-	switch {
-	case st.changed:
-		// Waits to be applied: the brand's colour and a dot at its end.
-		val = bold(t.brand).Render(c.valueWords(value))
-		tail = fg(t.brand).Render("•")
-	case st.custom:
-		// Not the default: a quiet dot, so changed settings stand out
-		// from a distance.
-		tail = fg(t.muted).Render("•")
-	}
-	if t.plain && st.changed {
-		// No colour to tell a waiting value by: a word does.
-		tail = "*"
-	}
-	// One cell of padding after the bar and before the tile's right edge;
-	// the dot one space after the value, in every tile alike.
+	// One cell of padding after the bar and before the tile's right edge.
 	inner := w - 3
-	if tail != "" {
-		val = trunc(val, inner-2) + " " + tail
-	}
-	row1 := bar + " " + fit(name, inner) + " "
-	row2 := bar + " " + fit(val, inner) + " "
-	return []string{highlight(row1, bg, w), highlight(row2, bg, w)}
+	return []string{highlight(bar+" "+fit(fg(t.muted).Render(c.name), inner)+" ", bg, w),
+		highlight(bar+" "+fit(t.value(c, v, inner, st), inner)+" ", bg, w)}
 }
 
-// tiles draws the settings as a grid in w cells, cur the tile under the
-// cursor (-1 for none), with a blank row between two rows of tiles; each
-// line is exactly w cells. applied is what the app has now, s what is
-// shown.
-func (t theme) tiles(list []setting, s, applied core.Settings, cur, w int, bg surface) []string {
-	g := gridFor(len(list), w)
+// rowView draws one setting as a list's row in w cells: its name, its value
+// beside it in a column of their own; the one under the cursor raised.
+func (t theme) rowView(c setting, v string, w int, st tileState, bg color.Color) string {
+	nameW := 0
+	for _, c := range catalogue {
+		nameW = max(nameW, lipgloss.Width(c.name))
+	}
+	row := fg(t.muted).Render(padCells(c.name, nameW)) + "  " + t.value(c, v, w-2-nameW-2-1, st)
+	if !st.cursor {
+		return fit("  "+row, w)
+	}
+	return highlight(fg(t.brand).Render("▌")+" "+row, bg, w)
+}
+
+// tiles draws the settings in their grid, cur the one under the cursor (-1
+// for none). applied is what the app has now, s what is shown.
+func (t theme) tiles(g tileGrid, list []setting, s, applied core.Settings, cur int, bg surface) []string {
+	state := func(i int) (string, tileState) {
+		v := valueOf(s, list[i])
+		return v, tileState{cursor: i == cur, custom: v != list[i].def(), changed: applied != nil && v != valueOf(applied, list[i])}
+	}
 	var out []string
+	if g.list {
+		for i, c := range list {
+			v, st := state(i)
+			out = append(out, t.rowView(c, v, g.w, st, bg.raised()))
+		}
+		return out
+	}
 	for r := 0; r*g.cols < len(list); r++ {
 		if r > 0 {
-			out = append(out, bg.fill(w))
+			out = append(out, "")
 		}
 		rows := []string{"", ""}
-		for c := 0; c < g.cols; c++ {
-			i := r*g.cols + c
-			if c > 0 {
-				for k := range rows {
-					rows[k] += bg.fill(g.gap)
+		for i := r * g.cols; i < min(len(list), (r+1)*g.cols); i++ {
+			v, st := state(i)
+			_, cw := g.col(i % g.cols)
+			for k, l := range t.tileView(list[i], v, cw, st, bg.raised()) {
+				if i > r*g.cols {
+					rows[k] += strings.Repeat(" ", g.gap)
 				}
+				rows[k] += l
 			}
-			_, cw := g.col(c)
-			if i >= len(list) {
-				// An empty place keeps the grid's columns.
-				for k := range rows {
-					rows[k] += bg.fill(cw)
-				}
-				continue
-			}
-			v := valueOf(s, list[i])
-			st := tileState{cursor: i == cur, custom: v != list[i].def()}
-			if applied != nil {
-				st.changed = v != valueOf(applied, list[i])
-			}
-			tl := t.tileView(list[i], v, cw, st, bg.raised())
-			for k := range rows {
-				rows[k] += tl[k]
-			}
-		}
-		for k := range rows {
-			// What the columns leave over, at the right.
-			rows[k] += bg.fill(w - lipgloss.Width(rows[k]))
 		}
 		out = append(out, rows...)
 	}
 	return out
 }
 
-// tileAt is which tile a move from cur lands on in a grid of n tiles in w
-// cells: dx, dy are -1, 0 or 1.
-func tileAt(cur, n, w, dx, dy int) int {
-	g := gridFor(n, w)
+// move is which of n settings the arrows land on from cur: dx, dy are -1,
+// 0 or 1.
+func (g tileGrid) move(cur, n, dx, dy int) int {
 	r, c := cur/g.cols, cur%g.cols
 	switch {
 	case dx != 0:
@@ -297,12 +352,22 @@ func tileAt(cur, n, w, dx, dy int) int {
 		if next >= 0 && next < n {
 			return next
 		}
-		// A row below that is short: its last tile.
+		// A row below that is short: its last one.
 		if dy > 0 && (r+1)*g.cols < n {
 			return n - 1
 		}
 	}
 	return cur
+}
+
+// aboutRows are the most rows any setting's words take in w cells, so that
+// what stands under them stays in place as the cursor moves.
+func aboutRows(list []setting, w int) int {
+	n := 0
+	for _, c := range list {
+		n = max(n, len(wrap(c.about, w)))
+	}
+	return n
 }
 
 // surface is what a page stands on: the wizard's raised panel, or the
@@ -319,17 +384,6 @@ func (b surface) raised() color.Color {
 		return b.t.tile
 	}
 	return b.t.selected
-}
-
-// fill is n cells of the surface.
-func (b surface) fill(n int) string {
-	if n <= 0 {
-		return ""
-	}
-	if !b.on {
-		return strings.Repeat(" ", n)
-	}
-	return highlight("", b.t.selected, n)
 }
 
 // sheet is a setting being changed, in the sheet docked to the right edge:
@@ -353,7 +407,7 @@ func (sh sheet) view(t theme, w, h int, chosen string) []string {
 	}
 	row := func(s string) string { return edge + highlight("  "+s, t.sheet, inner) }
 	lines := []string{row(""), row(bold(t.ink).Render(sh.set.name))}
-	for _, l := range wrap(sh.set.about, inner-4) {
+	for _, l := range wrap(strings.TrimSpace(sh.set.about+" "+sh.set.more), inner-4) {
 		lines = append(lines, row(fg(t.muted).Render(l)))
 	}
 	lines = append(lines, row(""))

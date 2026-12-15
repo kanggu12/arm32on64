@@ -43,6 +43,9 @@ Fixes to the first release.
   it, and help says how many more lines there are.
 - The interface says where a setting's value comes from only when it is not the default, and in words: "from
   packing", "set on this phone" or "from a system property".
+- The settings page of packing in the interface opens with "Pack and install" chosen, so <kbd>enter</kbd> goes
+  forward on every page; the arrows lead to the settings, and a line says what the chosen one does. On a short
+  screen the settings are a list, all in sight.
 
 ### Fixed
 

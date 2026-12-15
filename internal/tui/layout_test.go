@@ -391,7 +391,7 @@ func TestANumberStaysWithItsUnit(t *testing.T) {
 // word cut in two left out.
 func TestTextBehindASheetEndsInWholeWords(t *testing.T) {
 	pairs := [][2]scene{
-		{{name: "wiz-settings", keys: toSettings}, {name: "wiz-settings-sheet", keys: toSettings + " enter"}},
+		{{name: "wiz-settings", keys: toSettings}, {name: "wiz-settings-sheet", keys: toSettings + toFirst + " enter"}},
 		{{name: "app", keys: "tab enter"}, {name: "app-sheet", keys: "tab enter enter"}},
 	}
 	for _, p := range pairs {

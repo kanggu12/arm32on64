@@ -5,14 +5,18 @@
   ✓ The app       Settings                                                                                              
   ✓ Device        All but Target SDK can change later                                                                   
   ▪ Settings                                                                                                            
-  ▪ Packing         Frame rate                      ▌ Frame pacing                      Unity frame rate                
-  ▪ Done            Automatic                       ▌ On                                As the game sets                
+  ▪ Packing         Frame rate                        Frame pacing                      Unity frame rate                
+  ▪ Done            Automatic                         On                                As the game sets                
                                                                                                                         
                     CPU accuracy                      Performance HUD                   Statistics                      
                     Fast                              Off                               Off                             
                                                                                                                         
-                    Trace log                         Target SDK                                                        
-                    Off                               At least 24                                                       
+                  ▌ Trace log                         Target SDK                                                        
+                  ▌ Off                               At least 24                                                       
+                                                                                                                        
+                  Logs signals and hang dumps, kept for a report.                                                       
+                                                                                                                        
+                    Pack and install                                                                                    
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -33,8 +37,4 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-  p  Pack and install   ⏎  Change   ←→↑↓  Choose   ⌫  Back   esc  Close                                                 
+  ⏎  Change   p  Pack and install   ←→↑↓  Choose   ⌫  Back   esc  Close                                                 

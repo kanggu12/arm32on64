@@ -26,7 +26,10 @@ type scene struct {
 // Keys reused by many scenes.
 const (
 	toSettings = "p enter enter enter"
-	toPacked   = toSettings + " p"
+	toPacked   = toSettings + " enter"
+	// toFirst goes from the settings page's button to its first setting, in
+	// tiles and in a list.
+	toFirst = " up up up up up up up up"
 )
 
 // scenes are every screen and state the interface has: the snapshot tests
@@ -64,8 +67,8 @@ var scenes = []scene{
 	{name: "wiz-device-none", keys: "p enter enter", setup: func(s *testService) { s.none = true }},
 	{name: "wiz-device-gone", keys: toSettings + " backspace r", setup: func(s *testService) { s.leaveAfter = 1 }},
 	{name: "wiz-settings", keys: toSettings},
-	{name: "wiz-settings-moved", keys: toSettings + " right down"},
-	{name: "wiz-settings-sheet", keys: toSettings + " enter"},
+	{name: "wiz-settings-moved", keys: toSettings + toFirst + " right down"},
+	{name: "wiz-settings-sheet", keys: toSettings + toFirst + " enter"},
 	{name: "wiz-packing", keys: toPacked, setup: func(s *testService) { s.holdAfter = 25 }},
 	// An app with an expansion file, held part way through copying it.
 	{name: "wiz-copying", keys: "p down enter enter enter p", setup: func(s *testService) { s.holdAfter = 51 }},
@@ -140,7 +143,7 @@ var scenes = []scene{
 	}},
 	{name: "wiz-key-export", keys: toPacked + " down enter", setup: func(s *testService) { s.noKey = true }},
 	{name: "wiz-key-kept", keys: toPacked + " down enter ctrl+u type:~/key-copy.json tab type:password1 tab type:password1 enter", setup: func(s *testService) { s.noKey = true }},
-	{name: "wiz-settings-tile", keys: toSettings + " up up right"},
+	{name: "wiz-settings-tile", keys: toSettings + " up"},
 	{name: "wiz-cut-file", keys: "p enter", setup: func(s *testService) {
 		s.Fail["Inspect"] = "marble-run.apk is cut short or damaged: download it again"
 	}},

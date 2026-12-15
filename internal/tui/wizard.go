@@ -94,7 +94,8 @@ type wizard struct {
 	// The device page: where the app goes.
 	to target
 
-	// The settings page.
+	// The settings page. tile is the setting the arrows are on, or one past
+	// the last for the button under them.
 	settings core.Settings
 	tile     int
 	sheet    *sheet
@@ -337,7 +338,7 @@ func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
 	// As for an app on a device: its own words, made plain.
 	info := &m.wiz.info
 	info.Label, info.Package, info.VersionName = clean(info.Label), clean(info.Package), clean(info.VersionName)
-	m.wiz.tile, m.wiz.planFor = 0, ""
+	m.wiz.planFor = ""
 	// Where the app goes was decided before it was known what it is.
 	if !m.canGo(m.wiz.to) {
 		m.wiz.to = m.suggest()
@@ -584,7 +585,8 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if !slices.Contains(m.route(), wSettings) {
 				return m.startRun()
 			}
-			m.wiz.step = wSettings
+			// ⏎ is the way forward here too: the button is chosen.
+			m.wiz.step, m.wiz.tile = wSettings, len(shownSettings(true, m.wiz.info.Engine))
 		case "r":
 			return m.reload()
 		case "backspace", "left", "shift+tab":
@@ -593,18 +595,31 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.replan()
 		}
 	case wSettings:
-		list := shownSettings(true, w.info.Engine)
-		tw := m.wizardPageWidth()
+		list, g := shownSettings(true, w.info.Engine), m.packGrid()
+		// The button is one more place, under the last row of settings.
+		button := len(list)
+		last := (button - 1) / g.cols * g.cols
 		switch key {
 		case "up":
-			w.tile = tileAt(w.tile, len(list), tw, 0, -1)
+			if w.tile == button {
+				w.tile = last
+			} else {
+				w.tile = g.move(w.tile, button, 0, -1)
+			}
 		case "down":
-			w.tile = tileAt(w.tile, len(list), tw, 0, 1)
+			if w.tile >= last {
+				w.tile = button
+			} else {
+				w.tile = g.move(w.tile, button, 0, 1)
+			}
 		case "left":
-			w.tile = tileAt(w.tile, len(list), tw, -1, 0)
+			w.tile = max(0, w.tile-1)
 		case "right":
-			w.tile = tileAt(w.tile, len(list), tw, 1, 0)
+			w.tile = min(button, w.tile+1)
 		case "enter", "space":
+			if w.tile == button {
+				return m.startRun()
+			}
 			c := list[w.tile]
 			w.sheet = &sheet{set: c, cur: c.index(valueOf(w.settings, c))}
 		case "p":
@@ -742,6 +757,7 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 		w.step = wSettings
 		m, cmd := m.retarget()
 		if act == "Change settings" || m.wiz.step != wSettings {
+			m.wiz.tile = 0
 			return m, cmd
 		}
 		return m.startRun()
@@ -1056,12 +1072,12 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		}
 		return lines, keys, hits
 	case wSettings:
-		lines, hits := m.settingsPage(w, panel)
-		do := "Pack and install"
-		if m.wiz.to.file {
-			do = "Pack"
+		lines, hits := m.settingsPage(w, h, panel)
+		keys := [][2]string{{"⏎", "Change"}, {"p", m.packButton()}, {"←→↑↓", "Choose"}, back, closeKey}
+		if m.wiz.tile == len(shownSettings(true, m.wiz.info.Engine)) {
+			keys = [][2]string{{"⏎", m.packButton()}, {"←→↑↓", "Settings"}, back, closeKey}
 		}
-		return lines, [][2]string{{"p", do}, {"⏎", "Change"}, {"←→↑↓", "Choose"}, back, closeKey}, hits
+		return lines, keys, hits
 	case wPacking:
 		if m.quitting {
 			return m.packingPage(w), nil, nil
@@ -1441,26 +1457,73 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 	return lines, hits
 }
 
-// settingsPage is the settings packed into the app, as tiles.
-func (m model) settingsPage(w int, panel bool) ([]string, []hit) {
-	t := m.th
-	list := shownSettings(true, m.wiz.info.Engine)
-	// Target SDK is the one setting a device cannot change later: the
-	// others are read where the app runs.
-	lines := []string{bold(t.ink).Render("Settings")}
-	for _, l := range wrap("All but Target SDK can change later", w) {
-		lines = append(lines, fg(t.muted).Render(l))
+// packGrid is how the settings page lays the settings out: as tiles where
+// those fit with its title, what the chosen one does and the button, else as
+// a list.
+func (m model) packGrid() tileGrid {
+	list, w := shownSettings(true, m.wiz.info.Engine), m.wizardPageWidth()
+	g := gridFor(len(list), w, false)
+	// The title's rows and a blank one, then a blank row over the words and
+	// over the button.
+	need := 3 + g.height(len(list)) + 1 + aboutRows(list, w) + 2
+	return gridFor(len(list), w, need > m.wizardPageHeight())
+}
+
+// laterWords say which settings the choice made here is the last for: a
+// device reads the others where the app runs.
+const laterWords = "All but Target SDK can change later"
+
+// packButton is the settings page's way forward, which says what it does.
+func (m model) packButton() string {
+	if m.wiz.to.file {
+		return "Pack"
+	}
+	return "Pack and install"
+}
+
+// settingsPage is the settings packed into the app and, chosen when the page
+// opens, the button that packs it with them.
+func (m model) settingsPage(w, h int, panel bool) ([]string, []hit) {
+	t, wz := m.th, m.wiz
+	list, g, sf := shownSettings(true, wz.info.Engine), m.packGrid(), surface{t: t, on: panel}
+	lines := []string{bold(t.ink).Render("Settings"), fg(t.muted).Render(laterWords), ""}
+	if g.list {
+		lines = []string{lines[0] + "  " + lines[1]}
+	}
+	hits := g.hits(len(list))
+	for i := range hits {
+		hits[i].y += len(lines)
+	}
+	lines = append(lines, t.tiles(g, list, wz.settings, nil, wz.tile, sf)...)
+	lines = append(lines, "")
+	// What the chosen setting does, or what the button packs and for where,
+	// in as many rows as the longest takes, so the button stays in place.
+	rows := min(aboutRows(list, w), h-len(lines)-2)
+	var say []string
+	if wz.tile < len(list) {
+		say = cutLines(wrap(list[wz.tile].about, w), rows, w)
+	} else if wz.to.file {
+		say = []string{fit(wz.info.Label+" into a file", w)}
+	} else {
+		say = []string{fit(wz.info.Label+" for "+m.nameOf(wz.to.dev), w)}
+	}
+	for i := range rows {
+		l := ""
+		if i < len(say) {
+			l = fg(t.muted).Render(say[i])
+		}
+		lines = append(lines, l)
 	}
 	lines = append(lines, "")
-	top := len(lines)
-	sf := surface{t: t, on: panel}
-	lines = append(lines, t.tiles(list, m.wiz.settings, nil, m.wiz.tile, w, sf)...)
-	g := gridFor(len(list), w)
-	var hits []hit
-	for i := range list {
-		y := top + (i/g.cols)*3
-		x, cw := g.col(i % g.cols)
-		hits = append(hits, hit{y: y, x0: x, x1: x + cw, kind: "tile", i: i}, hit{y: y + 1, x0: x, x1: x + cw, kind: "tile", i: i})
+	_, bw := g.col(0)
+	if g.list {
+		bw = lipgloss.Width(m.packButton()) + 4
+	}
+	hits = append(hits, hit{y: len(lines), x0: 0, x1: bw, kind: "tile", i: len(list)})
+	if wz.tile == len(list) {
+		lines = append(lines, highlight(fg(t.brand).Render("▌")+" "+bold(t.brand).Render(m.packButton()), sf.raised(), bw))
+	} else {
+		lines = append(lines, highlight("  "+fg(t.ink).Render(m.packButton()), sf.raised(), bw))
 	}
 	return lines, hits
 }

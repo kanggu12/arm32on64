@@ -4,8 +4,8 @@
   Settings                                                                      
   All but Target SDK can change later                                           
                                                                                 
-  ▌ Frame rate                Frame pacing              Unity frame rate        
-  ▌ Automatic                 On                        As the game sets        
+    Frame rate                Frame pacing              Unity frame rate        
+    Automatic                 On                        As the game sets        
                                                                                 
     CPU accuracy              Performance HUD           Statistics              
     Fast                      Off                       Off                     
@@ -13,12 +13,12 @@
     Trace log                 Target SDK                                        
     Off                       At least 24                                       
                                                                                 
+  Marble Run for Example Phone X9                                               
+                                                                                
+  ▌ Pack and install                                                            
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-                                                                                
-                                                                                
-  p  Pack and install   ⏎  Change   ←→↑↓  Choose   ⌫  Back   esc  Close         
+  ⏎  Pack and install   ←→↑↓  Settings   ⌫  Back   esc  Close                   

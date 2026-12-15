@@ -13,12 +13,12 @@
     Trace log                 Target SDK                                        
     Off                       At least 24                                       
                                                                                 
+  Frame rate and frame times drawn over the app.                                
+                                                                                
+    Pack and install                                                            
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-                                                                                
-                                                                                
-  p  Pack and install   ⏎  Change   ←→↑↓  Choose   ⌫  Back   esc  Close         
+  ⏎  Change   p  Pack and install   ←→↑↓  Choose   ⌫  Back   esc  Close         
