@@ -1,7 +1,7 @@
 // Futex wake-ups are never lost: many threads wait and wake in the patterns the C library, the Java VM and a game
 // engine's job system use, and a wake that does not reach a waiter that was about to sleep leaves it asleep for good.
 // Nine phases, each with threads that sleep without a timeout (a lost wake hangs them) and a watchdog that
-// fails the test when no thread made progress for a few seconds, instead of hanging it:
+// fails the test when no thread made progress for half a minute, instead of hanging it:
 //   mailbox   pairs of threads handing a counter to each other, the waits plain and with bitsets, the wakes too
 //   barrier   a generation barrier of eight threads, the last one to arrive wakes all the others
 //   timed     waits with relative and absolute timeouts on both clocks, which must end in time, not early
@@ -605,9 +605,10 @@ static void* producer(void* arg) {
 
 // ----------------------------------------------------------------------------------------------------- driver
 
-// The watchdog: every thread of a phase ticks as it goes; four seconds without one is a lost wake. The seconds are the
-// monotonic clock's, not a count of its sleeps: a signal for the process can land on this thread and end a sleep early,
-// and forty short sleeps made a few milliseconds without a tick look like four seconds.
+// The watchdog: every thread of a phase ticks as it goes; thirty seconds without one is a lost wake, which stays lost
+// however long this waits. Less is not enough: a batch of churn's threads takes 7 seconds on an emulator whose processors
+// are busy with other programs. The seconds are the monotonic clock's, not a count of its sleeps: a signal for the process
+// can land on this thread and end a sleep early, and many short sleeps would look like seconds without a tick.
 static void* watchdog(void* arg) {
     (void)arg;
     long last = -1;
@@ -616,14 +617,14 @@ static void* watchdog(void* arg) {
         usleep(100000);
         long p = atomic_load(&progress);
         long long now = now_ns(CLOCK_MONOTONIC);
-        // A tick since the last look: the four seconds start again.
+        // A tick since the last look: the time starts again.
         if (p != last) {
             last = p;
             since = now;
             continue;
         }
-        if (now - since >= 4000000000LL) {
-            printf("FAIL phase %s: no progress for 4 seconds after %ld steps: %s\n", phase_name, p, phase_stuck);
+        if (now - since >= 30000000000LL) {
+            printf("FAIL phase %s: no progress for 30 seconds after %ld steps: %s\n", phase_name, p, phase_stuck);
             printf("SOME CHECKS FAILED\n");
             _exit(1);
         }
