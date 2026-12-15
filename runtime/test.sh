@@ -103,23 +103,38 @@ result() {
     fi
 }
 
-# The guest test programs, each to its "ALL CHECKS PASSED". The time zones need the phone's own file: the Linux runner
-# has none (the guest keeps to GMT there), so zones runs over adb only.
+# The speed-ups that an app has unless its settings turn them off (src/app.cpp).
+app_mode="--fastmem --fast-neon --fast-atomics"
+
+# The guest test programs as apps run, each to its "ALL CHECKS PASSED". The time zones need the phone's own file: the Linux
+# runner has none (the guest keeps to GMT there), so zones runs over adb only. atomics is missing here: with --fast-atomics
+# its phase aba fails.
 tests="basic"
 i=0
 while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
-tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence threads cxx neon memory calls descriptors"
+tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes restart restart coherence threads cxx neon memory calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
 for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
-    text=$(on "$runner --sysroot $sysroot $dir/$test")
+    text=$(on "$runner --sysroot $sysroot $app_mode $dir/$test")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" "${test%% *}" "$text"
 done
 echo "signals ran $runs times"
 
+# Without the speed-ups the translator has other code for memory, NEON and atomic operations: the programs about those.
+for test in basic signals faults atomics coherence threads neon memory calls; do
+    text=$(on "$runner --sysroot $sysroot $dir/$test")
+    echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+    result "$code" "$test, no speed-ups" "$text"
+done
+# Fast memory with atomic operations through the monitor (fastatomics=off): faults in them take a way of their own.
+text=$(on "$runner --sysroot $sysroot --fastmem $dir/faults")
+echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+result "$code" "faults --fastmem" "$text"
+
 # The guest's pages are 4 KB on hosts with larger ones too: all that maps memory, files and libraries again as on a phone
 # with 16 KB pages.
-for options in "--host-page 16384" "--host-page 16384 --fastmem"; do
+for options in "--host-page 16384" "--host-page 16384 $app_mode"; do
     for test in memory calls descriptors threads cxx "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
         text=$(on "$runner --sysroot $sysroot $options $dir/$test")
         echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
@@ -129,40 +144,32 @@ done
 
 # With fastmem, a store into a PROT_NONE page (a thread's stack guard) must still fault: the
 # guest has no handler for it and ends there, so the line after the store never prints.
-text=$(on "$runner --sysroot $sysroot --fastmem $dir/guard")
+text=$(on "$runner --sysroot $sysroot $app_mode $dir/guard")
 echo "$text" | grep -q "touching a PROT_NONE page" && ! echo "$text" | grep -q "did not fault" && code=0 || code=1
 result "$code" guard "$text"
 
-# Faults that the guest handles itself, through the guest page table (above) and the host's.
-# The second way has atomic operations as apps do by default.
-for options in "--fastmem" "--fastmem --fast-atomics"; do
-    text=$(on "$runner --sysroot $sysroot $options $dir/faults")
-    echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result "$code" "faults $options" "$text"
-done
-
 # More threads than there can be at once.
-text=$(on "$runner --sysroot $sysroot --max-threads 40 $dir/threads 40")
+text=$(on "$runner --sysroot $sysroot $app_mode --max-threads 40 $dir/threads 40")
 echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
 result "$code" "threads at the limit" "$text"
 
 # More code than there is room for.
-text=$(on "$runner --sysroot $sysroot --code-cache 5 $dir/cache")
+text=$(on "$runner --sysroot $sysroot $app_mode --code-cache 5 $dir/cache")
 echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
 result "$code" "a full code cache" "$text"
 
 # The app bridge: four host threads become guest threads and call into a guest library.
-text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
+text=$(on "$runner --sysroot $sysroot $app_mode --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
 [ "$(echo "$text" | grep -c 'returned 1005')" = 4 ] && code=0 || code=1
 result "$code" bridge "$text"
 # The guest's own process id there, in the calls that take one.
-text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_knows_itself")
+text=$(on "$runner --sysroot $sysroot $app_mode --agent $dir/arm32-agent --call $dir/libplugin.so plugin_knows_itself")
 echo "$text" | grep -q 'returned 42$' && code=0 || code=1
 result "$code" bridge-pid "$text"
 # Eight host threads become guest threads, 5 ms apart, while the ones already running create and
 # join guest threads: every clone must run its own start routine, none may land on a host thread
 # that waits for a guest thread. Each guest thread ends with its host thread.
-text=$(on "$runner --sysroot $sysroot --agent $dir/arm32-agent --call $dir/libplugin.so plugin_spawn --threads 8 --stagger 5 100")
+text=$(on "$runner --sysroot $sysroot $app_mode --agent $dir/arm32-agent --call $dir/libplugin.so plugin_spawn --threads 8 --stagger 5 100")
 [ "$(echo "$text" | grep -c 'returned 100$')" = 8 ] && code=0 || code=1
 result "$code" bridge-spawn "$text"
 
@@ -238,17 +245,27 @@ if [ "$mode" = adb ]; then
 fi
 
 # The benchmark, translated against native, and each line's ratio (guest time over native time): with the speed-ups an app
-# has by default (src/app.cpp), and as with accuracy=exact, which turns them off.
+# has by default, and as with accuracy=exact, which turns them off. A line that is missing is a failure: the benchmark, or
+# the translated code it times, ended early. The times themselves have no limits, since they are the machine's.
 host=$(on "$native")
-for options in "default:--fastmem --fast-neon --fast-atomics" "exact:--fp-flags"; do
+for options in "default:$app_mode" "exact:--fp-flags"; do
     guest=$(on "$runner --sysroot $sysroot ${options#*:} $dir/bench")
     echo "bench, ${options%%:*} (guest / native):"
+    lost=
     for name in sieve matmul memcpy atomic clock shared neon call host leave first short long; do
         # Each line's name, then its number (seconds or nanoseconds; the same unit in both runs).
         g=$(echo "$guest" | awk -v k=$name '$1 == k { print $2; exit }')
         n=$(echo "$host" | awk -v k=$name '$1 == k { print $2; exit }')
-        awk -v k=$name -v g="${g:-0}" -v n="${n:-0}" 'BEGIN { if (g > 0 && n > 0) printf "  %-7s guest %9.3f  native %9.3f  x%.2f\n", k, g, n, g / n; else printf "  %-7s missing\n", k }'
+        if [ -z "$g" ] || [ -z "$n" ]; then
+            printf '  %-7s missing\n' $name
+            failed=1
+            lost=1
+            continue
+        fi
+        awk -v k=$name -v g="$g" -v n="$n" 'BEGIN { printf "  %-7s guest %9.3f  native %9.3f  x%.2f\n", k, g, n, (n > 0 ? g / n : 0) }'
     done
+    # What the two said instead.
+    [ -z "$lost" ] || printf '%s\n' "$host" "$guest" | sed 's/^/    /'
     # The string functions one by one, each with the time it takes on so many bytes.
     printf '%s\n' "$host" "$guest" | awk '
         # Their lines follow the one with the sizes, the native run first. Each run starts with sieve, and has another

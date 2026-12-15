@@ -125,11 +125,13 @@ On a device the tests are: the guest programs in `tests/` (each prints `ALL CHEC
 under fast memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
 with app_process under a package name) with the settings file, the properties, the saved settings, the report
 folder and the overlay on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the
-benchmark against the same code built natively, with each line's ratio, run with an app's default settings and with
-`accuracy=exact`. Beside plain loops it times calls through pointers, calls of the runtime's own functions, new threads
-and each string function on 1 to 4096 bytes. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it,
-and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes
-back, and draws the overlay in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
+benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
+has by default, and those about memory, NEON and atomic operations without them too; the benchmark runs both with an
+app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the
+runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a line that is missing fails the
+tests. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it, and checks that it
+draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes back, and draws the
+overlay in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
 
 Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its emulators
 run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only), with the C
