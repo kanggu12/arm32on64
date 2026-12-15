@@ -1,21 +1,20 @@
 # arm32on64 runtime
 
 Runs the 32-bit ARM native code of an Android app inside the app's own 64-bit process, on phones that can no longer
-run 32-bit code. It is the part of arm32on64 that lives in the packed app; the packer adds it (BUNDLE.md).
+run 32-bit code. It is the part of arm32on64 that lives in the packed app; the packer adds it ([BUNDLE.md](BUNDLE.md)).
 
 ## How it works
 
-```
- Java (ART, 64-bit)                         the runtime (libarm32.so, 64-bit)                  guest (32-bit ARM)
- ─────────────────                          ─────────────────────────────────                  ──────────────────
- System.loadLibrary("foo")  ──►  libfoo.so = the proxy  ──►  start the guest once  ──►  Android 6.0 linker + libc
-                                                             dlopen libarm32g-libfoo.so ─►  the app's own libfoo.so
- native method call         ──►  JNI bridge: 32-bit handles, strings, arrays  ──►  guest function on this thread
-                                 Dynarmic JIT: A32/T32/NEON ─► arm64 or x86-64 code
- guest eglSwapBuffers, GL,  ◄──  bridges: EGL, GLES 1-3, libandroid, sound       ◄──  stub libraries in the guest
- sensors, sound             ◄──  system calls: ARM EABI ─► host Linux, signals, futexes, threads
-```
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/architecture-dark.svg">
+    <img alt="Inside a packed app on a phone that only runs 64-bit code, drawn as three shapes set into one another. The outermost is the phone: at its side the app's Java code runs on the phone's own ART, and along its foot are the CPU, the Linux kernel and the system libraries. Seated in it is the runtime, libarm32.so, and seated in the runtime the app's 32-bit side, 4 GB of memory of its own. Three things pass from that side through the runtime to the phone. The app's own library, libgame.so, has the instruction vadd.f32 s0, s1, s2; Dynarmic translates it, and the CPU runs fadd s0, s1, s2. The C library of Android 6.0 makes the system call mmap2; the runtime converts it, and the kernel gets mmap. A stand-in for libGLESv2.so takes the call glDrawArrays; a bridge passes it on to the phone's libGLESv2.so. Between the Java code and the 32-bit side the runtime's JNI bridge carries calls both ways." src="../docs/assets/architecture-light.svg" width="100%">
+  </picture>
+</p>
 
+- **Proxy** (`src/proxy.cpp`). `System.loadLibrary("foo")` gets the proxy, which lies under the name `libfoo.so`. The
+  first one to be loaded starts the guest, and the guest's linker then opens the app's own library,
+  `libarm32g-libfoo.so`.
 - **Guest process.** Guest memory is one 4 GB block of host address space. The guest's own dynamic linker and C
   library (from the AOSP Android 6.0 ARM image) load the app's libraries, so they see the 32-bit Android they were
   built for. A small guest program, the agent (`guest/agent.c`), serves the runtime's requests: load a library, look
@@ -34,7 +33,8 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The
   runtime delivers guest signals itself, interrupts blocked calls and restarts them as Linux does. An access to memory
   that is not there raises SIGSEGV in the guest, and one to a page of a file that was cut short since it was mapped
-  SIGBUS, with the instruction and the registers as they were, so an app's own handler works. `/proc` and the system properties are shown as a 32-bit Android would show them.
+  SIGBUS, with the instruction and the registers as they were, so an app's own handler works. `/proc` and the system
+  properties are shown as a 32-bit Android would show them.
 - **Threads.** Each Java or system thread that calls guest code becomes a guest thread the first time and stays one
   until it ends (`src/guest.cpp`).
 - **Native activities** (`src/native_activity.cpp`): an app whose activity is Android's NativeActivity has the proxy

@@ -24,16 +24,12 @@ the runtime is built in a container.
 
 ## How the pieces fit
 
-```
- arm32on64, one Go executable                                    the packed app, on the phone
- ───────────────────────────                                     ────────────────────────────
- internal/cli ─┐                       ┌─► internal/pack ─────────►  lib/<abi>/libarm32.so    the runtime
- internal/tui ─┴─► core.Service ───────┤     apk, axml, arsc,        lib/<abi>/lib<name>.so   a proxy per 32-bit library
-                   (internal/core)     │     zipx, sign              lib/armeabi-v7a/...      the app's own, kept
-                                       └─► internal/adb ──────────►  bootstrap provider       settings, reports, permissions
- runtime/ (C++) ──► build/runtime/bundle ──► internal/runtime/embedded, built into the executable
- bootstrap/src (Java) ──► internal/bootstrap/bootstrap.dex, built into the executable
-```
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/code-dark.svg">
+    <img alt="The parts of the command, from top to bottom. The command line, internal/cli, and the interface, internal/tui, stand on one core.Service, whose actions are Devices, Inspect, Plan, Pack, Install, List, Set, Report and Start, and the signing key's. Under it are two parts. internal/pack goes from an app file to the packed one in four steps: apk reads it, axml changes its manifest, bootstrap and runtime are added, and zipx and sign write it. internal/adb runs adb, which talks to the phone." src="../docs/assets/code-light.svg" width="100%">
+  </picture>
+</p>
 
 - **One service, two faces.** The command line (`internal/cli`) and the terminal interface (`internal/tui`) do
   everything through `core.Service` (`internal/core/api.go`), so every action exists in both. `internal/core/live` is
@@ -69,7 +65,7 @@ dist/arm32on64 pack build/test-apps/jni-test.apk -o jni-packed.apk
 ```
 
 `make build` without a bundle builds an executable without a runtime: `--runtime build/runtime/bundle` gives it one.
-Its version is the next release's with the commit, `0.1.0-dev+5ae44d5` (`.dirty` with changes not committed), and the
+Its version is the next release's with the commit, `X.Y.Z-dev+5ae44d5` (`.dirty` with changes not committed), and the
 release itself only on a clean checkout of its tag.
 Packing writes a new file and leaves the input as it was. `install` changes the device: try it on an emulator.
 
