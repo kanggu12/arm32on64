@@ -35,8 +35,8 @@ arm32on64 set com.example.game framerate=120
 ## Unity games
 
 A Unity game sets a cap of its own, often 30 or 60 frames a second. `unityfps` raises it in games built with IL2CPP,
-and puts it back whenever the game sets its own again. Games built with Mono keep their cap; `arm32on64 inspect` says
-which one a game is.
+and puts it back within a second whenever the game sets its own again. Games built with Mono keep their cap;
+`arm32on64 inspect` says which one a game is.
 
 - `auto` goes by `framerate`: to its rate, or with both on `auto`, to the display's, up to 144.
 - A rate such as `60` sets the cap to it.

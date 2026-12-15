@@ -125,7 +125,9 @@ that needs the runtime.
 Beside those, 24 open-source 32-bit apps were packed for this release and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its
 whole picture only under the emulator's second graphics driver, as its shaders are too large for the first. Twelve were
-used by hand on Android 11, two of those without two OpenGL ES 1 calls that crash the emulator itself.
+used by hand on Android 11, two of those without two OpenGL ES 1 calls that crash the emulator itself. An open-source
+game made with Unity 2022.3 came up in both its builds, IL2CPP and Mono, on the Android 15 emulator with 16 KB pages,
+and with `unityfps=auto` its IL2CPP build took the display's rate as its cap.
 
 Reports from phones are welcome, the ones that work and the ones that do not: the phone, its Android version and the
 kind of app.
