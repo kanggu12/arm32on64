@@ -17,7 +17,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
   start in native code through Android's NativeActivity are packed too.
   `pack --dry-run` says what packing would change and writes nothing.
 - `install` packs for the device at hand and installs, with the app's expansion files; an update keeps the app's data. An
-  app made before Android 6 is given its storage access along with a new install.
+  app made before Android 6 is given its storage access along with a new install. When Google Play Protect asks about
+  the app on the phone, it says so and waits for the answer.
 - A packed app installs on Android 7.0 and later: packing raises a lower minimum SDK, and a target SDK below 24, to 24.
 - `inspect` says what an app file is and whether it needs packing, without changing it.
 - `devices`, `list`, `start` and `report`: the devices adb sees, the packed apps on one with the settings each runs with,

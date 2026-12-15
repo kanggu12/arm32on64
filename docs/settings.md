@@ -86,6 +86,11 @@ phone that installs it. It is the one setting `arm32on64 set` does not take: pac
 At such an app's first start, newer Android still says that it was built for an older version. <kbd>OK</kbd> closes
 that note for good.
 
+Google Play Protect, on a phone that has it, asks about any app whose target is more than two versions below the
+phone's Android, which is 35 on Android 17. The install waits for the answer on the phone: <kbd>More details</kbd>,
+then <kbd>Install anyway</kbd>, and the phone confirms that it is you. It asks once for each app; an update does not ask
+again. Raising the target that far would change how the app behaves too much to make up for.
+
 ## Which value wins
 
 Each setting is read once, when the app starts, from the first of these that has it:

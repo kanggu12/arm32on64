@@ -45,6 +45,11 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"signed with another key"**: the app is on the phone already, from its publisher or packed with another key. Android
   updates an app only with the same key, so uninstall it first, and its data goes with it. When it was packed on another
   computer, [bring that key over](setup.md#the-signing-key) instead, and the data stays.
+- **"Google Play Protect asks about the app on the device"**, and the install waits: on the phone, choose
+  <kbd>More details</kbd>, then <kbd>Install anyway</kbd>. Play Protect asks about apps built for an older Android, as
+  a packed app is ([why](settings.md#target-sdk)), once for each app.
+- **"did not let the app in"**: <kbd>OK</kbd> was chosen at Google Play Protect's question. Install again, and
+  choose <kbd>Install anyway</kbd>.
 - **"a newer version of the app is installed"**: uninstall it first, or pack a newer version.
 - **"the device refused the install"**: some phones have their own switch, **Install via USB** or a similar name, in
   the developer options.
