@@ -72,8 +72,8 @@ func TestNamesInBundle(t *testing.T) {
 	}
 }
 
-// TestExpansionFileNames refuses a bundle whose expansion file has a name that would mean
-// something to a device's shell, where the name goes.
+// TestExpansionFileNames refuses a bundle whose expansion file has a name the packed app would not take, before
+// anything is packed, and takes every name it would.
 func TestExpansionFileNames(t *testing.T) {
 	base := zipBytes(t, t.TempDir(), baseEntries(t, "lib/armeabi-v7a/libgame.so"))
 	for name, ok := range map[string]bool{
@@ -81,7 +81,9 @@ func TestExpansionFileNames(t *testing.T) {
 		`Android\obb\org.example.sample\patch.7.sample.obb`:    true,
 		"main.1.org.example.sample.obb;id>x;.obb":              false,
 		"main.$(id).org.example.sample.obb":                    false,
-		"Android/obb/org.example.sample/main 7.sample.obb":     false,
+		"Android/obb/org.example.sample/main 7.sample.obb":     true,
+		"Android/obb/org.example.sample/data.obb":              true,
+		"Android/obb/org.example.sample/데이터.OBB":               true,
 		"Android/obb/org.example.sample/-rf.obb":               false,
 		"Android/obb/org.example.sample/main.7.sample\x1b.obb": false,
 	} {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -38,6 +39,69 @@ func TestDexdump(t *testing.T) {
 	}
 }
 
+// providerSource is the provider's Java source.
+func providerSource(t *testing.T) string {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join("..", "..", "bootstrap", "src", "arm32on64", "Bootstrap.java"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(src)
+}
+
+// TestExpansionFileNamesMatchTheProvider checks that the provider and the command line take the same names for expansion
+// files, and that the embedded dex was built from that source: a name only one of them takes would be found out when the
+// app is installed already.
+func TestExpansionFileNamesMatchTheProvider(t *testing.T) {
+	src := providerSource(t)
+	pattern := regexp.MustCompile(`OBB_NAME = "([^"]+)"`).FindStringSubmatch(src)
+	longest := regexp.MustCompile(`OBB_NAME_BYTES = ([0-9]+);`).FindStringSubmatch(src)
+	if pattern == nil || longest == nil {
+		t.Fatal("the provider's source names no pattern and no length")
+	}
+	// As Java reads the text: each backslash is written twice in the source.
+	if java := strings.ReplaceAll(pattern[1], `\\`, `\`); java != obbName {
+		t.Errorf("the provider takes %s, the command line %s", java, obbName)
+	}
+	if longest[1] != strconv.Itoa(obbNameBytes) {
+		t.Errorf("the provider takes %s bytes, the command line %d", longest[1], obbNameBytes)
+	}
+	// The dex carries the pattern as a string: one built before a change misses it.
+	if !bytes.Contains(Dex, []byte(obbName)) {
+		t.Error("the dex has another pattern: run bootstrap/build.sh")
+	}
+	// 250 bytes: 246 letters and the ending.
+	long := strings.Repeat("a", 246) + ".obb"
+	for name, ok := range map[string]bool{
+		"main.7.org.example.sample.obb": true,
+		"data.obb":                      true,
+		"DATA.OBB":                      true,
+		"main 7 - final_2.obb":          true,
+		"게임 데이터.obb":                    true,
+		"café.obb":                     true, // an accent of its own, as macOS writes it
+		long:                            true,
+		"a" + long:                      false,
+		".hidden.obb":                   false,
+		"-rf.obb":                       false,
+		" main.obb":                     false,
+		".obb":                          false,
+		"main.obb.part":                 false,
+		"main.7.zip":                    false,
+		"sub/main.obb":                  false,
+		`sub\main.obb`:                  false,
+		"main.$(id).obb":                false,
+		"main;id.obb":                   false,
+		"main%2f.obb":                   false,
+		"it's.obb":                      false,
+		"main\n.obb":                    false,
+		"main.obb\n":                    false,
+	} {
+		if TakesOBB(name) != ok {
+			t.Errorf("%q: %v", name, !ok)
+		}
+	}
+}
+
 // javaSettings are the rows of the SETTINGS table in the provider's source: key and the
 // pattern of the values it takes.
 var javaSettings = regexp.MustCompile(`\{"([a-z]+)", "([^"]+)"\}`)
@@ -45,12 +109,8 @@ var javaSettings = regexp.MustCompile(`\{"([a-z]+)", "([^"]+)"\}`)
 // TestSettingsMatchCore checks that the provider takes the settings and values the command
 // line takes, no more and no fewer, and that the embedded dex was built from that source.
 func TestSettingsMatchCore(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "bootstrap", "src", "arm32on64", "Bootstrap.java"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	// Only the table: other string pairs in the source are column names.
-	_, table, _ := strings.Cut(string(src), "SETTINGS = {")
+	_, table, _ := strings.Cut(providerSource(t), "SETTINGS = {")
 	table, _, _ = strings.Cut(table, "};")
 	rows := javaSettings.FindAllStringSubmatch(table, -1)
 	var keys []string

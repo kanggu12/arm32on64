@@ -32,12 +32,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -105,6 +105,14 @@ public final class Bootstrap extends ContentProvider {
             "android.permission.ACCESS_MEDIA_LOCATION");
     /** The settings file in it, which the runtime reads before the one packing baked in. */
     private static final String SETTINGS_FILE = "settings";
+    /**
+     * The names an expansion file may have, as a pattern: a plain file name that ends in .obb, of letters of any
+     * language, digits, dots, dashes, underscores and spaces. The command line refuses the others before it packs: a
+     * test of its code reads this pattern and compares.
+     */
+    private static final String OBB_NAME = "[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}._ -]*\\.[oO][bB][bB]";
+    /** The most bytes of such a name: a file system takes 255, and a copy on its way needs room for more. */
+    private static final int OBB_NAME_BYTES = 250;
     /** The settings file packing baked into the app's library folder. */
     private static final String PACKED_FILE = "libarm32on64-settings.so";
 
@@ -514,9 +522,7 @@ public final class Bootstrap extends ContentProvider {
                     return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                 }
             }
-            // Only main.N.PACKAGE.obb and patch.N.PACKAGE.obb: the names Android gives them.
-            if ("obb".equals(seg.get(0)) && seg.size() == 2 && mode.startsWith("w")
-                    && seg.get(1).matches("(main|patch)\\.[0-9]+\\." + Pattern.quote(context.getPackageName()) + "\\.obb")) {
+            if ("obb".equals(seg.get(0)) && seg.size() == 2 && mode.startsWith("w") && isObbName(seg.get(1))) {
                 File dir = context.getObbDir();
                 if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
                     File f = new File(dir, seg.get(1));
@@ -528,6 +534,11 @@ public final class Bootstrap extends ContentProvider {
             }
         }
         throw new FileNotFoundException(uri.toString());
+    }
+
+    /** Whether a name is one an expansion file may have (OBB_NAME). */
+    private static boolean isObbName(String name) {
+        return name.matches(OBB_NAME) && name.getBytes(StandardCharsets.UTF_8).length <= OBB_NAME_BYTES;
     }
 
     /**

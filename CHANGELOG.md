@@ -19,6 +19,9 @@ Fixes to the first release.
 - An app is packed by its libraries alone: a text or another file in one of its library folders no longer has the app
   refused as one with 64-bit code, nor packed without the 32-bit code it has in another folder. An app with no 32-bit
   library to run is refused.
+- A bundle's expansion files are copied whatever their names are, as long as they end in `.obb` and are of letters,
+  digits, spaces and `.`, `-`, `_`: until now the packed app took only the names a store gives them, and that came out
+  after it was installed. Any other name is refused before anything is packed.
 
 ## [0.1.0] - 2026-12-15
 

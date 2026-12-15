@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/kanggu12/arm32on64/internal/axml"
+	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
@@ -299,10 +300,6 @@ func fileName(entry string) string {
 	}, path.Base(entryPath(entry)))
 }
 
-// obbName is what an expansion file in a bundle may be called: its name goes into commands
-// on the device, where other characters would mean something else.
-var obbName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*\.(obb|OBB)$`)
-
 // leftover reports whether an entry is what macOS adds to a zip for its own use: a twin of
 // each file, with the file's name and none of its contents.
 func leftover(name string) bool {
@@ -332,9 +329,9 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		case strings.HasSuffix(lower, ".obb"):
 			e := e
 			obb := path.Base(name)
-			if !obbName.MatchString(obb) {
-				return fmt.Errorf("%s holds an expansion file named %q, which Android would not take: rename it to main.<version>.<package>.obb and make the bundle again",
-					filepath.Base(in.Path), obb)
+			if !bootstrap.TakesOBB(obb) {
+				return fmt.Errorf("%s holds an expansion file named %q, and only letters, digits, spaces and . - _ can be in such a name: "+
+					"rename it to main.<version>.<package>.obb and make the bundle again", filepath.Base(in.Path), obb)
 			}
 			in.OBBs = append(in.OBBs, OBB{Name: obb, Size: int64(e.UncompressedSize64), Open: e.Open, Entry: e})
 		case strings.HasSuffix(lower, ".apk"):
@@ -491,20 +488,25 @@ func (in *Input) APKFiles(dir string) ([]string, error) {
 	return out, nil
 }
 
-// obbsBeside finds expansion files next to a plain APK: main.<code>.<package>.obb and
-// patch.<code>.<package>.obb, as the store names them.
+// storeOBB is how a store names expansion files: main.<code>.<package>.obb and patch.<code>.<package>.obb.
+var storeOBB = regexp.MustCompile(`^(?:main|patch)\.[0-9]+\.(.+)\.obb$`)
+
+// StoreOBB reports whether name is one a store gives an expansion file of the package.
+func StoreOBB(name, pkg string) bool {
+	m := storeOBB.FindStringSubmatch(name)
+	return m != nil && m[1] == pkg
+}
+
+// obbsBeside finds expansion files next to a plain APK, by the names a store gives them: the folder may hold other
+// apps' files too.
 func obbsBeside(apk, pkg string) []OBB {
-	if pkg == "" {
-		return nil
-	}
-	name := regexp.MustCompile(`^(main|patch)\.[0-9]+\.` + regexp.QuoteMeta(pkg) + `\.obb$`)
 	dir := filepath.Dir(apk)
 	// The folder's list, by name, so main comes before patch. A folder that cannot be listed
 	// has none to offer.
 	files, _ := os.ReadDir(dir)
 	var out []OBB
 	for _, f := range files {
-		if !name.MatchString(f.Name()) {
+		if !StoreOBB(f.Name(), pkg) {
 			continue
 		}
 		p := filepath.Join(dir, f.Name())
