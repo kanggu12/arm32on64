@@ -1,6 +1,7 @@
 package sign
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/flate"
 	"context"
@@ -62,6 +63,30 @@ func unsigned(t *testing.T, dir string) string {
 	return path
 }
 
+// signFile signs the APK at in as packing does, entry by entry, into out.
+func signFile(ctx context.Context, in, out string, k *Key, minSDK int) error {
+	r, err := zip.OpenReader(in)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	f, err := os.Create(out)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	w := NewWriter(ctx, f, k, minSDK)
+	for _, e := range r.File {
+		if SignatureFile(e.Name) {
+			continue
+		}
+		if err := w.Copy(e, e.Name); err != nil {
+			return err
+		}
+	}
+	return w.Close()
+}
+
 // TestApksignerVerifies has apksigner check both schemes for an app's oldest Android, one that v3 counts from and a later
 // one among them, and finds no trace of the old signature.
 func TestApksignerVerifies(t *testing.T) {
@@ -71,7 +96,7 @@ func TestApksignerVerifies(t *testing.T) {
 	k := testKey(t)
 	for _, minSDK := range []int{24, 28, 31} {
 		out := filepath.Join(dir, "out.apk")
-		if err := File(context.Background(), in, out, k, minSDK); err != nil {
+		if err := signFile(context.Background(), in, out, k, minSDK); err != nil {
 			t.Fatal(err)
 		}
 		cmd := exec.Command(apksigner, "verify", "--verbose", "--min-sdk-version", strconv.Itoa(minSDK), out)

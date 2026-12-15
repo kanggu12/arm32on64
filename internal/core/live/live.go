@@ -389,7 +389,6 @@ func grantStorage(ctx context.Context, c *adb.Client, serial string, info axml.I
 	return given
 }
 
-// step reports progress when someone listens.
 // playProtectAsks is what Google Play Protect's question looks like to the person, and how they let the app in: it
 // holds back an app built for an Android more than two versions older than the device's, as a packed app is
 // (raisetarget raises the target SDK only as far as Android requires), and an install over USB waits for the answer.
@@ -427,6 +426,7 @@ func deviceAsks(ctx context.Context, c *adb.Client, serial string) bool {
 	return err == nil && strings.Contains(out, "com.android.vending/") && strings.Contains(strings.ToLower(out), "protect")
 }
 
+// step reports progress when someone listens.
 func step(progress func(core.Step), name string, done, total int64) {
 	// Tests and programs may pass no listener.
 	if progress != nil {

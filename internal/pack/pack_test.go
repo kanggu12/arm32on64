@@ -140,6 +140,20 @@ func content(t *testing.T, e *zip.File) []byte {
 	return data
 }
 
+// manifestOf reads what the manifest among the entries says.
+func manifestOf(t *testing.T, es map[string]*zip.File) axml.Info {
+	t.Helper()
+	d, err := axml.Parse(content(t, es["AndroidManifest.xml"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := d.Info()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
 // TestPackPlain packs one APK for phones and checks every part of the layout.
 func TestPackPlain(t *testing.T) {
 	dir := t.TempDir()
@@ -495,7 +509,7 @@ func TestRaiseTargetOff(t *testing.T) {
 		}
 	}
 	es := entries(t, res.Output)
-	info, _ := axml.ReadInfo(content(t, es["AndroidManifest.xml"]))
+	info := manifestOf(t, es)
 	if _, ok := info.MetaData[apk.TargetKey]; ok {
 		t.Fatal("a target that was not raised is marked as raised")
 	}

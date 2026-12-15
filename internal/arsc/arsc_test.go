@@ -21,7 +21,11 @@ func TestLabelAndIcon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info, err := axml.ReadInfo(manifest)
+	doc, err := axml.Parse(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := doc.Info()
 	if err != nil {
 		t.Fatal(err)
 	}

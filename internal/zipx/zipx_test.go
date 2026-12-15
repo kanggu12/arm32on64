@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -115,7 +116,7 @@ func TestCopyKeepsBytes(t *testing.T) {
 	}
 }
 
-// TestReadAllLimit checks that an entry larger than the limit is refused.
+// TestReadAllLimit checks that an entry larger than the limit, or encrypted, is refused.
 func TestReadAllLimit(t *testing.T) {
 	var buf bytes.Buffer
 	w := NewWriter(&buf, flate.DefaultCompression)
@@ -124,6 +125,11 @@ func TestReadAllLimit(t *testing.T) {
 	r, _ := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	if _, err := ReadAll(r.File[0], 100); err == nil {
 		t.Fatal("want an error over the limit")
+	}
+	// An encrypted one is named as that, not as a damaged one.
+	r.File[0].Flags |= 1
+	if _, err := ReadAll(r.File[0], 1<<20); err == nil || !strings.Contains(err.Error(), "big is encrypted") {
+		t.Fatalf("encrypted: %v", err)
 	}
 }
 

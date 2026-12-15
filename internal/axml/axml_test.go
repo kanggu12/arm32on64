@@ -23,9 +23,18 @@ func sample(t *testing.T) []byte {
 	return data
 }
 
+// readInfo reads what a manifest in its binary form says.
+func readInfo(data []byte) (Info, error) {
+	d, err := Parse(data)
+	if err != nil {
+		return Info{}, err
+	}
+	return d.Info()
+}
+
 // TestInfo reads what the sample manifest says.
 func TestInfo(t *testing.T) {
-	info, err := ReadInfo(sample(t))
+	info, err := readInfo(sample(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,10 +129,10 @@ func TestEdits(t *testing.T) {
 	if info.TargetSDK != 24 || info.MinSDK != 9 || info.MetaData["org.example.marker"] != "0.1.1" {
 		t.Fatalf("after edits: %+v", info)
 	}
-	if info.Extract == nil || !*info.Extract {
+	app := d.First("application")
+	if v, ok := d.Int(app, AttrExtractNativeLibs); !ok || v == 0 {
 		t.Fatal("extractNativeLibs not set")
 	}
-	app := d.First("application")
 	// Attributes with IDs stay in ID order, those without come last.
 	last := uint32(0)
 	seenPlain := false
@@ -176,7 +185,7 @@ func TestAddUsesSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := d.Bytes()
-	info, err := ReadInfo(out)
+	info, err := readInfo(out)
 	if err != nil || info.TargetSDK != 24 {
 		t.Fatalf("%v %+v", err, info)
 	}

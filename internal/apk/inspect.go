@@ -11,6 +11,7 @@ import (
 
 	"github.com/kanggu12/arm32on64/internal/arsc"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
 // iconSize is the largest icon Inspect returns, in pixels: plenty for a terminal or a
@@ -85,13 +86,13 @@ func (in *Input) describe() core.ApkInfo {
 func (in *Input) tables() []*arsc.Table {
 	var out []*arsc.Table
 	for _, a := range in.APKs {
-		e := find(a.Zip, "resources.arsc")
+		e := zipx.Find(a.Zip, "resources.arsc")
 		// A split with only code or libraries has no table.
 		if e == nil {
 			continue
 		}
 		// A limit: a table larger than any real app's is not read into memory.
-		data, err := readEntry(e, 64<<20)
+		data, err := zipx.ReadAll(e, 64<<20)
 		// A table that cannot be read costs the name and icon, not the inspection.
 		if err != nil {
 			continue

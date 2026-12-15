@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/sdktest"
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
@@ -67,9 +66,8 @@ func TestEveryAPKVerifiesAlone(t *testing.T) {
 					t.Errorf("%s %s: %v\n%s", filepath.Base(p), args, err, out)
 				}
 			}
-			info, err := axml.ReadInfo(content(t, entries(t, p)["AndroidManifest.xml"]))
-			if err != nil || info.MinSDK != 24 {
-				t.Errorf("%s: minimum SDK %d, %v", filepath.Base(p), info.MinSDK, err)
+			if min := manifestOf(t, entries(t, p)).MinSDK; min != 24 {
+				t.Errorf("%s: minimum SDK %d", filepath.Base(p), min)
 			}
 		}
 	}

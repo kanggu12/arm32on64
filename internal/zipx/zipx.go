@@ -431,6 +431,10 @@ func isASCII(s string) bool {
 // ReadAll returns the inflated bytes of an entry, refusing more than limit bytes (a
 // guard against an archive that claims a small file and inflates to a huge one).
 func ReadAll(f *zip.File, limit int64) ([]byte, error) {
+	// Its bytes would come out as noise, or as a damaged entry.
+	if f.Flags&0x1 != 0 {
+		return nil, fmt.Errorf("%s is encrypted", f.Name)
+	}
 	// The header's own size is checked first: a liar is caught below as well.
 	if int64(f.UncompressedSize64) > limit {
 		return nil, fmt.Errorf("%s is larger than %d bytes", f.Name, limit)

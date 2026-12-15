@@ -22,6 +22,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
 // MarkerKey is the <meta-data> name packing adds to the manifest, with the packing tool's
@@ -127,7 +128,7 @@ func OpenPart(file string) (*Input, error) {
 	}
 	in := &Input{Path: file, closers: []io.Closer{f}}
 	// A plain APK has its manifest at the top.
-	if find(z, "AndroidManifest.xml") != nil {
+	if zipx.Find(z, "AndroidManifest.xml") != nil {
 		// Said when it is opened, with the name: packing would stop on it later, unnamed.
 		if name := twice(z); name != "" {
 			in.Close()
@@ -200,16 +201,6 @@ func Damaged(file string, err error) error {
 	return err
 }
 
-// find returns the entry with that exact name, or nil.
-func find(z *zip.Reader, name string) *zip.File {
-	for _, e := range z.File {
-		if e.Name == name {
-			return e
-		}
-	}
-	return nil
-}
-
 // twice returns the first entry name that comes twice in a zip, or "".
 func twice(z *zip.Reader) string {
 	seen := make(map[string]bool, len(z.File))
@@ -224,11 +215,11 @@ func twice(z *zip.Reader) string {
 
 // readAPK reads one APK's manifest and native library list.
 func readAPK(name string, z *zip.Reader, size int64) (*APK, error) {
-	e := find(z, "AndroidManifest.xml")
+	e := zipx.Find(z, "AndroidManifest.xml")
 	if e == nil {
 		return nil, fmt.Errorf("%s has no AndroidManifest.xml", name)
 	}
-	data, err := readEntry(e, 16<<20)
+	data, err := zipx.ReadAll(e, 16<<20)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
@@ -265,26 +256,6 @@ func Library(entry string) (abi, file string, ok bool) {
 		return "", "", false
 	}
 	return parts[1], parts[2], true
-}
-
-// readEntry reads a whole entry, refusing one larger than limit.
-func readEntry(e *zip.File, limit int64) ([]byte, error) {
-	if e.Flags&0x1 != 0 {
-		return nil, fmt.Errorf("%s is encrypted", e.Name)
-	}
-	if int64(e.UncompressedSize64) > limit {
-		return nil, fmt.Errorf("%s is too large (%d bytes)", e.Name, e.UncompressedSize64)
-	}
-	rc, err := e.Open()
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", e.Name, err)
-	}
-	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, limit+1))
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", e.Name, err)
-	}
-	return data, nil
 }
 
 // entryPath is an entry's name with forward slashes: some Windows tools write the folders
@@ -653,8 +624,8 @@ var ErrNotFound = errors.New("not found")
 // ReadFile reads an entry from the first APK that has it.
 func (in *Input) ReadFile(name string, limit int64) ([]byte, error) {
 	for _, a := range in.APKs {
-		if e := find(a.Zip, name); e != nil {
-			return readEntry(e, limit)
+		if e := zipx.Find(a.Zip, name); e != nil {
+			return zipx.ReadAll(e, limit)
 		}
 	}
 	return nil, ErrNotFound

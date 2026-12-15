@@ -18,38 +18,6 @@ import (
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
-// File signs the APK at in and writes the signed APK to out: any old signature goes,
-// stored entries are aligned, and v2 and v3 signatures are added. minSDK is the app's
-// minimum SDK, from which the v3 one counts. in and out may not be the same file.
-// When ctx ends, File stops with its error; what out holds then is no APK.
-func File(ctx context.Context, in, out string, k *Key, minSDK int) error {
-	r, err := zip.OpenReader(in)
-	if err != nil {
-		return fmt.Errorf("reading %s: %w", in, err)
-	}
-	defer r.Close()
-	f, err := os.Create(out)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	w := NewWriter(ctx, f, k, minSDK)
-	for _, e := range r.File {
-		// The old signature is replaced.
-		if SignatureFile(e.Name) {
-			continue
-		}
-		if err := w.Copy(e, e.Name); err != nil {
-			return err
-		}
-	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	// Close's error is a write error too: a signed APK cut short must not pass as done.
-	return f.Close()
-}
-
 // SignatureFile reports whether an entry is part of a JAR signature (v1), which a copy of
 // the app leaves out: it counts for the entries as they were, and a new signature takes its
 // place.

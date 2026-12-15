@@ -29,7 +29,7 @@ func TestStopWhileSigning(t *testing.T) {
 	// How often a whole run asks.
 	const many = 1 << 30
 	n := many
-	if err := File(countdown{context.Background(), &n}, in, filepath.Join(dir, "whole.apk"), k, 21); err != nil {
+	if err := signFile(countdown{context.Background(), &n}, in, filepath.Join(dir, "whole.apk"), k, 21); err != nil {
 		t.Fatal(err)
 	}
 	asked := many - n
@@ -39,7 +39,7 @@ func TestStopWhileSigning(t *testing.T) {
 	// Stopped at the start, at places through the work, and right before the end.
 	for _, at := range []int{0, 1, asked / 4, asked / 2, 3 * asked / 4, asked - 1} {
 		n := at
-		if err := File(countdown{context.Background(), &n}, in, filepath.Join(dir, "stopped.apk"), k, 21); !errors.Is(err, context.Canceled) {
+		if err := signFile(countdown{context.Background(), &n}, in, filepath.Join(dir, "stopped.apk"), k, 21); !errors.Is(err, context.Canceled) {
 			t.Errorf("stopped after %d of %d: %v", at, asked, err)
 		}
 	}

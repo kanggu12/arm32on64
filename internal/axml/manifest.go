@@ -18,18 +18,8 @@ type Info struct {
 	IconRef     uint32            // the application icon's resource ID, 0 for none
 	RoundIcon   uint32            // the round icon's resource ID, 0 for none
 	HasCode     bool              // android:hasCode, true unless the manifest says false
-	Extract     *bool             // android:extractNativeLibs when the manifest says it
 	Permissions []string          // the names of <uses-permission> elements
 	MetaData    map[string]string // <meta-data> under <application> with text values
-}
-
-// ReadInfo reads what pack and inspect need from a binary manifest.
-func ReadInfo(data []byte) (Info, error) {
-	d, err := Parse(data)
-	if err != nil {
-		return Info{}, err
-	}
-	return d.Info()
 }
 
 // Info reads what pack and inspect need from a parsed manifest.
@@ -70,10 +60,6 @@ func (d *Document) Info() (Info, error) {
 		info.RoundIcon, _ = d.Ref(app, AttrRoundIcon)
 		if v, ok := d.Int(app, AttrHasCode); ok {
 			info.HasCode = v != 0
-		}
-		if v, ok := d.Int(app, AttrExtractNativeLibs); ok {
-			b := v != 0
-			info.Extract = &b
 		}
 		for _, md := range d.Children(app, "meta-data") {
 			name, _ := d.String(md, AttrName)
