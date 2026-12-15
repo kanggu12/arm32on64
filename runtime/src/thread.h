@@ -98,7 +98,7 @@ public:
     std::array<std::uint32_t, 6> busy_args{};
 
     // Counts for the stats log, kept by whichever host thread runs the thread's code.
-    std::uint64_t n_syscalls = 0, n_host_calls = 0, n_native_calls = 0, n_exclusive = 0;
+    std::uint64_t n_syscalls = 0, n_host_calls = 0, n_native_calls = 0;
 
     // Register access for system calls.
     std::array<std::uint32_t, 16>& regs() { return jit_->Regs(); }

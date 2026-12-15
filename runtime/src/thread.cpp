@@ -312,7 +312,7 @@ void Thread::renew(int id) {
     from_thread.store(0);
     suspend_saved_mask.reset();
     busy.store(0);
-    n_syscalls = n_host_calls = n_native_calls = n_exclusive = 0;
+    n_syscalls = n_host_calls = n_native_calls = 0;
     guest_depth_ = 0;
     helper_active_.store(false);
     in_helper_ = helper_done_ = returned_ = false;
@@ -878,7 +878,6 @@ void Thread::fatal(const char* what, std::uint32_t addr, int sig) {
             data_abort("exclusive write fault", vaddr, (bits) / 8, true);                         \
             return false;                                                                         \
         }                                                                                         \
-        ++n_exclusive;                                                                            \
         auto* p = reinterpret_cast<std::uint##bits##_t*>(proc.mem.host(vaddr));                   \
         bool done = false;                                                                        \
         reach("exclusive write", vaddr, (bits) / 8, true, [&] {                                   \

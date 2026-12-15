@@ -232,7 +232,7 @@ std::uint64_t cpu_ticks(int tid) {
 
 void stats_loop(Process& p) {
     struct Sample {
-        std::uint64_t cpu = 0, syscalls = 0, host = 0, native = 0, exclusive = 0;
+        std::uint64_t cpu = 0, syscalls = 0, host = 0, native = 0;
     };
     constexpr int kSeconds = 5;
     const double ticks = static_cast<double>(sysconf(_SC_CLK_TCK));
@@ -255,15 +255,14 @@ void stats_loop(Process& p) {
         // thread) takes that lock, and fifty file reads held it up for milliseconds.
         {
             std::lock_guard<std::mutex> g(p.threads_lock);
-            for (auto& [tid, t] : p.threads) now[tid] = Sample{0, t->n_syscalls, t->n_host_calls, t->n_native_calls, t->n_exclusive};
+            for (auto& [tid, t] : p.threads) now[tid] = Sample{0, t->n_syscalls, t->n_host_calls, t->n_native_calls};
         }
         for (auto& [tid, s] : now) {
             s.cpu = cpu_ticks(tid);
             // A thread id used again by a new thread starts from zero.
             Sample before = last.count(tid) ? last[tid] : Sample{};
             if (before.cpu > s.cpu || before.syscalls > s.syscalls) before = Sample{};
-            Sample d{s.cpu - before.cpu, s.syscalls - before.syscalls, s.host - before.host, s.native - before.native,
-                     s.exclusive - before.exclusive};
+            Sample d{s.cpu - before.cpu, s.syscalls - before.syscalls, s.host - before.host, s.native - before.native};
             double cpu = 100.0 * static_cast<double>(d.cpu) / ticks / kSeconds;
             guest_cpu += cpu;
             if (d.cpu || d.syscalls || d.host || d.native) rows.push_back(Row{tid, cpu, d});
@@ -277,12 +276,11 @@ void stats_loop(Process& p) {
         // The busiest threads, with their calls per second.
         for (std::size_t i = 0; i < rows.size() && i < 6 && len < static_cast<int>(sizeof line) - 112; ++i) {
             const Row& r = rows[i];
-            len += std::snprintf(line + len, sizeof line - static_cast<std::size_t>(len), " %s %.0f%% (%llu sys, %llu host, %llu jni, %llu strex /s);",
+            len += std::snprintf(line + len, sizeof line - static_cast<std::size_t>(len), " %s %.0f%% (%llu sys, %llu host, %llu jni /s);",
                                  thread_name(r.tid).c_str(), r.cpu,
                                  static_cast<unsigned long long>(r.delta.syscalls / kSeconds),
                                  static_cast<unsigned long long>(r.delta.host / kSeconds),
-                                 static_cast<unsigned long long>(r.delta.native / kSeconds),
-                                 static_cast<unsigned long long>(r.delta.exclusive / kSeconds));
+                                 static_cast<unsigned long long>(r.delta.native / kSeconds));
         }
         log("%s", line);
         // Memory, the guest's apart from the rest: what it mapped of its 4 GB, the memory that holds its contents, and the

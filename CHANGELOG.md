@@ -60,6 +60,7 @@ Fixes to the first release, and an interface that says more plainly what it does
   `set` stands beside its name.
 - `list` shows the settings that are not the default, or `defaults`, however an app was packed. `list --json` has
   them all.
+- The statistics (`stats=on`) no longer count exclusive stores (`strex`): most are done without the runtime seeing them.
 
 ### Fixed
 
