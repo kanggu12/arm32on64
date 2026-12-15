@@ -4,6 +4,10 @@
 //   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud]
 //
 // With "hud", only the performance overlay's check, for a run with the setting hud on.
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -230,17 +234,52 @@ public class Arm32JniTest {
         return right && room && keptSwap(0, 0, 6) == 5 && first.getInt(0) == 6;
     }
 
-    // The size in KB of the 32-bit stack of a thread made with this much of Java's (0: the usual).
-    static int stackOf(long size) {
-        int[] got = {0};
-        Thread t = new Thread(null, () -> got[0] = stackCheck(), "stack", size);
+    // The size in KB of the calling thread's own stack, as the C library mapped it for the VM: the mappings that carry the
+    // thread's number ("[anon:stack_and_tls:TID]" from Android 10, "[stack:TID]" from older kernels), or -1 where none does.
+    static int ownStack() {
+        final String tid;
+        try {
+            // /proc/thread-self is /proc/PID/task/TID.
+            tid = new File("/proc/thread-self").getCanonicalFile().getName();
+        } catch (IOException e) {
+            return -1;
+        }
+        long bytes = 0;
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/maps"))) {
+            for (String l; (l = r.readLine()) != null; ) {
+                // The guard page below the stack carries the name too, without access.
+                if (!l.endsWith(":" + tid + "]") || !l.contains("stack") || l.contains(" ---p ")) continue;
+                String[] at = l.substring(0, l.indexOf(' ')).split("-");
+                bytes += Long.parseUnsignedLong(at[1], 16) - Long.parseUnsignedLong(at[0], 16);
+            }
+        } catch (IOException e) {
+            return -1;
+        }
+        return bytes > 0 ? (int) (bytes >> 10) : -1;
+    }
+
+    // The sizes in KB of the 32-bit stack of a thread made with this much of Java's (0: the usual), and of that thread's
+    // own stack (ownStack).
+    static int[] stackOf(long size) {
+        int[] got = {0, -1};
+        Thread t = new Thread(null, () -> {
+            got[0] = stackCheck();
+            got[1] = ownStack();
+        }, "stack", size);
         t.start();
         try {
             t.join();
         } catch (InterruptedException e) {
-            return -3;
+            return new int[] {-3, -1};
         }
-        return got[0];
+        return got;
+    }
+
+    // Whether a 32-bit stack is as large as its thread's own: give or take the pages each C library keeps for the thread's
+    // data. Where the thread's own is not known, the VM's usual sizes stand for it.
+    static boolean asLarge(int[] sizes, int least, int most) {
+        if (sizes[1] < 0) return sizes[0] >= least && sizes[0] < most;
+        return Math.abs(sizes[0] - sizes[1]) <= 64;
     }
 
     public static void main(String[] args) throws java.io.IOException {
@@ -317,10 +356,12 @@ public class Arm32JniTest {
         int s = stackCheck();
         check("pthread_getattr_np on the main thread gives its own stack (" + s + " KB)", s >= 7 * 1024);
         // Other threads have as much stack as their Java thread: the guest's 4 GB do not hold 8 MB for each of hundreds.
-        // (The VM itself adds about one to what is asked for.)
-        int[] sizes = {stackOf(0), stackOf(3 << 20)};
-        check("a thread's stack is as large as Java's (" + sizes[0] + " KB, and " + sizes[1] + " KB for 3 MB)",
-                sizes[0] >= 1024 && sizes[0] < 2048 && sizes[1] >= 3072 && sizes[1] < 6144);
+        // How much that is depends on the VM: about 1 MB for the usual size, 4 MB on some newer ones, and about one
+        // more than is asked for. A thread made with 3 MB has at least that.
+        int[][] sizes = {stackOf(0), stackOf(3 << 20)};
+        check("a thread's stack is as large as Java's (" + sizes[0][0] + " KB for " + sizes[0][1] + " KB, and " + sizes[1][0]
+                + " KB for " + sizes[1][1] + " KB when 3 MB is asked for)",
+                asLarge(sizes[0], 1024, 2048) && asLarge(sizes[1], 3072, 6144) && sizes[1][0] >= 3072);
         // A library loaded later binds nothing of this one's (Android 6's linker keeps
         // System.loadLibrary's libraries out of other libraries' symbol lookups).
         int l = localSymbols(args[0] + "/libplugin.so");
