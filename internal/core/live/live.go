@@ -288,7 +288,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	// No total: adb does not say how far an install is.
 	step(progress, "Installing", 0, 0)
 	// One install-multiple for a bundle: Android takes its parts together or not at all.
-	if err := c.Install(ctx, serial, res.APKs); err != nil {
+	if err := installTelling(ctx, c, serial, res.APKs, progress); err != nil {
 		return failed, otherKey(ctx, c, serial, pkg, err)
 	}
 	step(progress, "Installing", 1, 1)
@@ -350,7 +350,7 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 		return core.InstallResult{}, err
 	}
 	step(progress, "Installing", 0, 0)
-	if err := c.Install(ctx, serial, apks); err != nil {
+	if err := installTelling(ctx, c, serial, apks, progress); err != nil {
 		return core.InstallResult{}, err
 	}
 	step(progress, "Installing", 1, 1)
@@ -386,6 +386,43 @@ func grantStorage(ctx context.Context, c *adb.Client, serial string, info axml.I
 }
 
 // step reports progress when someone listens.
+// playProtectAsks is what Google Play Protect's question looks like to the person, and how they let the app in: it
+// holds back an app built for an Android more than two versions older than the device's, as a packed app is
+// (raisetarget raises the target SDK only as far as Android requires), and an install over USB waits for the answer.
+const playProtectAsks = "Google Play Protect asks about the app on the device: choose More details, then Install anyway"
+
+// installTelling installs as Install does, and tells through progress when the device holds the install back with a
+// question to the person: they may be looking at the screen of the computer and not at the phone.
+func installTelling(ctx context.Context, c *adb.Client, serial string, apks []string, progress func(core.Step)) error {
+	done := make(chan error, 1)
+	go func() { done <- c.Install(ctx, serial, apks) }()
+	// A look every two seconds: the question comes after the copy, and a look costs one short command.
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-tick.C:
+			if !deviceAsks(ctx, c, serial) {
+				continue
+			}
+			if progress != nil {
+				progress(core.Step{Name: "Installing", Asks: playProtectAsks})
+			}
+			// Told once; the install itself says how it ended.
+			tick.Stop()
+		}
+	}
+}
+
+// deviceAsks reports whether the window in front on the device is Google Play Protect's question about an install.
+func deviceAsks(ctx context.Context, c *adb.Client, serial string) bool {
+	out, err := c.Shell(ctx, serial, "dumpsys window | grep mCurrentFocus")
+	// The Play Store's app shows it, in an activity of its own whose name has stayed the same over its versions.
+	return err == nil && strings.Contains(out, "com.android.vending/") && strings.Contains(strings.ToLower(out), "protect")
+}
+
 func step(progress func(core.Step), name string, done, total int64) {
 	// Tests and programs may pass no listener.
 	if progress != nil {

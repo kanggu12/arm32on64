@@ -92,3 +92,39 @@ func TestInstallAsIsBundle(t *testing.T) {
 		t.Fatalf("the work folder is still there: %v", err)
 	}
 }
+
+// TestInstallTellsWhatTheDeviceAsks says, while the install waits, that Google Play Protect asks the person on the device,
+// once, and nothing of the kind where nothing is asked.
+func TestInstallTellsWhatTheDeviceAsks(t *testing.T) {
+	for _, asks := range []bool{true, false} {
+		dir := t.TempDir()
+		input := filepath.Join(dir, "sample.apk")
+		sampleAPK(t, input)
+		// The window in front, as a phone with the Play Store's question over the home screen says it.
+		front := "  mCurrentFocus=Window{42948f4 u0 com.sec.android.app.launcher/com.sec.android.app.launcher.Launcher}\n"
+		if asks {
+			front = "  mCurrentFocus=Window{42948f4 u0 com.android.vending/com.google.android.finsky.protectdialogs.activity.PlayProtectDialogsActivity}\n"
+		}
+		adbtest.New(t, append(adbtest.DeviceRules(),
+			adbtest.Rule{Match: `shell pm path`, Code: 1},
+			adbtest.Rule{Match: `shell dumpsys window \| grep mCurrentFocus$`, Out: front},
+			// Long enough for two looks.
+			adbtest.Rule{Match: `^-s emulator-5554 install -r -t `, Out: "Performing Streamed Install\nSuccess\n", Wait: 5000},
+		)...)
+		var told []string
+		progress := func(s core.Step) {
+			if s.Asks != "" {
+				told = append(told, s.Asks)
+			}
+		}
+		if _, err := New(Options{}).Install(context.Background(), "emulator-5554", core.PackOptions{Input: input, AsIs: true}, progress); err != nil {
+			t.Fatal(err)
+		}
+		if asks && (len(told) != 1 || !strings.Contains(told[0], "Google Play Protect asks about the app on the device")) {
+			t.Fatalf("told %q", told)
+		}
+		if !asks && len(told) != 0 {
+			t.Fatalf("told %q with nothing asked", told)
+		}
+	}
+}

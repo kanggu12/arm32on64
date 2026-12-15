@@ -266,7 +266,15 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 	w := cmd.ErrOrStderr()
 	return func(s core.Step) {
 		// A program reading JSON wants stdout and stderr quiet but for the result.
-		if g.jsonOut || said[s.Name] {
+		if g.jsonOut {
+			return
+		}
+		// What the device asks while a step waits, under that step, once.
+		if s.Asks != "" && !said["asks "+s.Asks] {
+			said["asks "+s.Asks] = true
+			fmt.Fprintf(w, "  %s\n", s.Asks)
+		}
+		if said[s.Name] {
 			return
 		}
 		said[s.Name] = true

@@ -1455,6 +1455,13 @@ func (m model) packingPage(w int) []string {
 			amount = "done"
 		}
 		lines = append(lines, mark+" "+name+"  "+bar+"  "+fg(t.muted).Render(fit(amount, amountW)))
+		// What the device asks while the step waits for an answer there, under it, in ink: the work goes on only once
+		// the person has answered, on a screen they may not be looking at.
+		if s.Asks != "" && !done {
+			for _, l := range wrap(s.Asks, w-2) {
+				lines = append(lines, "  "+fg(t.ink).Render(l))
+			}
+		}
 	}
 	if r.stopping {
 		// The work ends at its own next stopping place and deletes its

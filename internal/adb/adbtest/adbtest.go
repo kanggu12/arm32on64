@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // dirEnv tells a started test binary to play adb, with the answers in that folder.
@@ -23,6 +24,7 @@ type Rule struct {
 	Out   string // what adb prints on stdout
 	Err   string // what it prints on stderr
 	Code  int    // its exit status
+	Wait  int    // milliseconds it takes before it answers, as a device that waits for its person does
 }
 
 // Main plays adb when a test started this binary for that, and returns otherwise. A
@@ -60,6 +62,7 @@ func serve(dir string, args []string) int {
 	}
 	for _, r := range rules {
 		if regexp.MustCompile(r.Match).MatchString(joined) {
+			time.Sleep(time.Duration(r.Wait) * time.Millisecond)
 			os.Stdout.WriteString(r.Out)
 			os.Stderr.WriteString(r.Err)
 			return r.Code

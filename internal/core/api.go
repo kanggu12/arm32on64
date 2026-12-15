@@ -184,6 +184,9 @@ type Step struct {
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 	Bytes bool   `json:"bytes,omitempty"` // Done and Total count bytes, worth showing as sizes; otherwise parts of the work
+	// What the device asks the person while the step waits for their answer there, and how to answer: the step goes on
+	// once they have. Empty while nothing is asked.
+	Asks string `json:"asks,omitempty"`
 }
 
 // Service is every action. A method returns an error whose text is one plain sentence a
