@@ -28,7 +28,7 @@
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.gif">
-    <img alt="arm32on64's interface packing a test app for a device that only runs 64-bit code, from start to end: the device and what it runs, the file picked from a folder, the app found to be 32-bit only and what packing will change, the device to install on, the settings with the performance HUD turned on, the bars of packing and installing, the list of what changed, the app started, and the device again with the packed app in its list." src="docs/assets/demo-light.gif">
+    <img alt="arm32on64's interface packing an app for a phone that only runs 64-bit code, from start to end: the phone and the two packed apps on it, the file picked from the Downloads folder, the app found to be 32-bit only and what packing will change, the phone to install on, the settings with the performance HUD turned on, the bars of packing, installing and copying the expansion file, the list of what changed, the app started, and the first page again with the new app in its list." src="docs/assets/demo-light.gif" width="100%">
   </picture>
 </p>
 

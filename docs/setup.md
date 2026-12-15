@@ -125,7 +125,7 @@ After the first pack in the interface, the last page names the new key and offer
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screen-new-key-dark.png">
-    <img alt="The interface's last page after the first pack: the app is installed, with the list of what packing changed, and under New signing key the key's file and that updates of the apps it signs need the same key. The choices are to start the app, keep a copy of the key, pack another app, or go back to the devices." src="assets/screen-new-key-light.png">
+    <img alt="The interface's last page after the first pack: the app is installed, with the list of what packing changed and the expansion file copied to the device, and under New signing key the key's file and that updates of the apps it signs need the same key. The choices are to start the app, keep a copy of the key, pack another app, or go back to the devices." src="assets/screen-new-key-light.png" width="100%">
   </picture>
 </p>
 
