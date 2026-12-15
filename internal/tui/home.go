@@ -250,12 +250,13 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	}
 	nameW := min(longest+4, w-2-2-2-verW-2-rtW-2-setW-1)
 	head := func(cols ...string) string { return "  " + fg(t.muted).Render(strings.Join(cols, "")) }
-	lines = append(lines, head(fit("  DEVICES", nameW+2)+"  ", fit("ANDROID", androidW)+"  ", "32-BIT APPS"))
 	// The rows the two tables share, the selected rows in sight: what the
 	// titles and the blank row between leave, and in one column what the
 	// details under the tables keep.
 	devRoom, appRoom := m.tableRooms(h)
 	first := window(len(m.devices), m.dev, devRoom)
+	lines = append(lines, m.titleRow(head(fit("  DEVICES", nameW+2)+"  ", fit("ANDROID", androidW)+"  ", "32-BIT APPS"),
+		first, devRoom, len(m.devices), w))
 	for i := first; i < len(m.devices) && i < first+devRoom; i++ {
 		d := m.devices[i]
 		cat, word, _ := deviceVerdict(d)
@@ -276,7 +277,11 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	d, _ := m.device()
 	apps := m.appsOn()
 	appW := nameW
-	lines = append(lines, head(fit("  PACKED APPS", appW+2)+"  ", fit("VERSION", verW)+"  ", fit("RUNTIME", rtW)+"  ", "SETTINGS"))
+	// As many apps as there is room for, the selected one in sight.
+	room := appRoom
+	from := window(len(apps), m.app, room)
+	lines = append(lines, m.titleRow(head(fit("  PACKED APPS", appW+2)+"  ", fit("VERSION", verW)+"  ", fit("RUNTIME", rtW)+"  ", "SETTINGS"),
+		from, room, len(apps), w))
 	switch {
 	case !ready(d):
 		lines = append(lines, "    "+fg(t.faint).Render("None to read until the device is ready"))
@@ -285,13 +290,6 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	case len(apps) == 0:
 		lines = append(lines, "    "+fg(t.faint).Render("Nothing packed on this device yet"))
 	}
-	// As many apps as there is room for, the selected one in sight; a line
-	// that says why there are none takes the first row.
-	room := appRoom
-	if len(apps) == 0 || !ready(d) || m.appsErr[d.Serial] != nil {
-		room = 0
-	}
-	from := window(len(apps), m.app, room)
 	for i := from; i < len(apps) && i < from+room; i++ {
 		a := apps[i]
 		set := settingsBrief(a.Settings)
@@ -312,6 +310,22 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 		lines = append(lines, m.row(row, i == m.app && m.focus == 1, true, w))
 	}
 	return lines, hits
+}
+
+// titleRow is a table's title row in w cells and, on its right, faint,
+// which of its n rows are in sight when not all are: from the first, room
+// of them. It goes when the title leaves it no room.
+func (m model) titleRow(title string, first, room, n, w int) string {
+	if n <= room {
+		return title
+	}
+	pos := fmt.Sprintf("%d–%d of %d", first+1, min(n, first+room), n)
+	// A cell short of the pane's edge, two at least after the last title.
+	gap := w - 1 - lipgloss.Width(title) - lipgloss.Width(pos)
+	if gap < 2 {
+		return title
+	}
+	return title + strings.Repeat(" ", gap) + fg(m.th.faint).Render(pos)
 }
 
 // detailRows are the rows the one-column home screen keeps under its

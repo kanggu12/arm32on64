@@ -172,3 +172,40 @@ func TestWideTablesShareTheRows(t *testing.T) {
 		}
 	}
 }
+
+// TestATableSaysWhichRowsItShows holds a table with more rows than room: its
+// title row says, on its right, which rows are in sight and of how many;
+// a table with every row in sight says nothing.
+func TestATableSaysWhichRowsItShows(t *testing.T) {
+	// title is the frame's row with a table's title.
+	title := func(m model, word string) string {
+		for _, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+			if strings.Contains(l, word) {
+				return l
+			}
+		}
+		return ""
+	}
+	m := start(manyRows(40, 40), 160, 40)
+	if l := title(m, "DEVICES"); !strings.HasSuffix(strings.TrimRight(l[:strings.Index(l, "│")], " "), "1–17 of 40") {
+		t.Errorf("the devices' title is %q", l)
+	}
+	if l := title(m, "PACKED APPS"); !strings.Contains(l, "1–16 of 40") {
+		t.Errorf("the apps' title is %q", l)
+	}
+	// Twenty rows down, the rows around the selected one.
+	if l := title(press(m, strings.Fields(strings.Repeat("down ", 20))...), "DEVICES"); !strings.Contains(l, "13–29 of 40") {
+		t.Errorf("twenty rows down, the devices' title is %q", l)
+	}
+	few := start(manyRows(3, 3), 120, 40)
+	for _, w := range []string{"DEVICES", "PACKED APPS"} {
+		if l := title(few, w); strings.Contains(l, " of ") {
+			t.Errorf("every row is in sight and the title says %q", l)
+		}
+	}
+	SetMarks(MarksASCII)
+	defer SetMarks(MarksUnicode)
+	if l := title(m, "DEVICES"); !strings.Contains(l, "1-17 of 40") {
+		t.Errorf("in ASCII the devices' title is %q", l)
+	}
+}
