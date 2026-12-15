@@ -1346,3 +1346,29 @@ func TestDeviceQuestionUnderItsStep(t *testing.T) {
 		t.Errorf("still asked once done:\n%s", page)
 	}
 }
+
+// TestNamesKeepTheirLetters holds the start of a sentence: a word gets its
+// capital, a name does not, be it a file's, a package's, a device's, a
+// setting's key or a command's.
+func TestNamesKeepTheirLetters(t *testing.T) {
+	for say, want := range map[string]string{
+		"the device is locked":                        "The device is locked.",
+		"x86-only.apk has no 32-bit ARM code":         "x86-only.apk has no 32-bit ARM code.",
+		"com.example.game is not installed on X1":     "com.example.game is not installed on X1.",
+		"framerate is set, but a property is over it": "framerate is set, but a property is over it.",
+		"emulator-5554 is offline: plug it in again":  "emulator-5554 is offline: plug it in again.",
+		"adb was not found":                           "adb was not found.",
+		"my game.apk is empty":                        "my game.apk is empty.",
+		"my phone is empty":                           "My phone is empty.",
+	} {
+		if got := sentence(errors.New(say), "my game.apk"); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	// On the screens: the file is called one thing in its box.
+	s := newTestService()
+	s.Fail["Inspect"] = "marble-run.apk is cut short or damaged: download it again"
+	if page := ansi.Strip(press(start(s, 80, 24), "p", "enter").render()); !strings.Contains(page, "marble-run.apk is cut short") {
+		t.Errorf("the box gives the file another name:\n%s", page)
+	}
+}

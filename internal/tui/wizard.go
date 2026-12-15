@@ -311,6 +311,9 @@ func (m model) inspect(path string) (model, tea.Cmd) {
 	}, tick)
 }
 
+// fileName is the chosen app file's name.
+func (m model) fileName() string { return m.fs.paths().base(m.wiz.path) }
+
 // forget gives up on an app file still being read, whose page is left: what
 // the reading answers then is for nobody.
 func (m model) forget() model {
@@ -329,7 +332,7 @@ func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
 	m.wiz.inspecting = false
 	if msg.err != nil {
 		m.wiz.step = wFile
-		return m.tell(errorBox("Could not read "+m.fs.paths().base(msg.path), msg.err)), nil
+		return m.tell(errorBox("Could not read "+m.fileName(), msg.err, m.fileName())), nil
 	}
 	m.wiz.info = msg.info
 	// As for an app on a device: its own words, made plain.
@@ -1175,7 +1178,7 @@ func androidOf(sdk int) string {
 func (m model) appPage(w, h int) []string {
 	t := m.th
 	if m.wiz.inspecting {
-		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+clean(m.fs.paths().base(m.wiz.path))))
+		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+clean(m.fileName())))
 	}
 	info := m.wiz.info
 	cat, verdict, packable := appVerdict(info)
@@ -1262,7 +1265,7 @@ func (m model) planLines(w int) []string {
 	case wz.planning:
 		return append(lines, m.spinner()+" "+fg(t.muted).Render("Working it out"))
 	case wz.planErr != nil:
-		for i, l := range wrap(sentence(wz.planErr), w-2) {
+		for i, l := range wrap(sentence(wz.planErr, m.fileName()), w-2) {
 			lead := fg(t.cat[catFail]).Render("✗") + " "
 			if i > 0 {
 				lead = "  "
@@ -1512,7 +1515,7 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 	case wz.runErr != nil:
 		head = []string{bold(t.cat[catFail]).Render(fit("✗ "+m.failed(), w))}
 		// Why it failed stays, if only its first line.
-		long, least = wrap(sentence(wz.runErr), w), 1
+		long, least = wrap(sentence(wz.runErr, m.fileName()), w), 1
 		marks = make([]string, len(long))
 	default:
 		word := "Packed"
@@ -1664,16 +1667,4 @@ func (m model) failed() string {
 		return "Installing failed"
 	}
 	return "Packing failed"
-}
-
-// capital is a phrase with its first letter capital.
-func capital(s string) string {
-	if s == "" {
-		return s
-	}
-	r := []rune(s)
-	if r[0] >= 'a' && r[0] <= 'z' {
-		r[0] -= 'a' - 'A'
-	}
-	return string(r)
 }

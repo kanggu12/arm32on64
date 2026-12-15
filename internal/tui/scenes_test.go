@@ -142,7 +142,7 @@ var scenes = []scene{
 	{name: "wiz-key-kept", keys: toPacked + " down enter ctrl+u type:~/key-copy.json tab type:password1 tab type:password1 enter", setup: func(s *testService) { s.noKey = true }},
 	{name: "wiz-settings-tile", keys: toSettings + " up up right"},
 	{name: "wiz-cut-file", keys: "p enter", setup: func(s *testService) {
-		s.Fail["Inspect"] = "marble-run.apk is cut short or damaged: get it again"
+		s.Fail["Inspect"] = "marble-run.apk is cut short or damaged: download it again"
 	}},
 	{name: "home-started", keys: "tab s"},
 	{name: "home-app-scrolled", keys: "tab pgdown"},

@@ -75,6 +75,8 @@ Fixes to the first release.
 - The garbage collector that stops all of an app's threads, as Unity's does, no longer waits for one that is waiting
   itself: for the GPU in `glReadPixels`, `glMapBufferRange` or a query's result, for a window's next buffer, or for the
   audio service in a player's `SetPlayState`.
+- The interface's messages leave the names of files, packages, devices and settings as they are written, also at the
+  start of a sentence.
 
 ## [0.1.0] - 2026-12-15
 

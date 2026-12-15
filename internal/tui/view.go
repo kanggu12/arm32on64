@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/kanggu12/arm32on64/internal/core"
 )
 
 // The least screen the interface lays out on; below it, it says so.
@@ -586,18 +587,40 @@ func pathLines(path string, w int) []string {
 }
 
 // errorBox is the box for an action that failed: what failed as its
-// title, the service's own sentence under it.
-func errorBox(title string, err error) *dialog {
-	return &dialog{cat: catFail, mark: "✗", title: title, text: []string{sentence(err)}}
+// title, the service's own sentence under it, the names it may start with
+// left as they are.
+func errorBox(title string, err error, names ...string) *dialog {
+	return &dialog{cat: catFail, mark: "✗", title: title, text: []string{sentence(err, names...)}}
 }
 
 // lowercaseNames are the words an error may start with that are written
 // in small letters at the start of a sentence too: commands' names.
 var lowercaseNames = map[string]bool{"adb": true, "aapt": true, "aapt2": true, "apksigner": true, "zipalign": true}
 
+// isName reports whether a word is a name, whose letters stay as they are
+// at the start of a sentence too: a command's, a setting's key, or one with
+// what only names have in them, as a file, a package and a device do.
+func isName(word string) bool {
+	// The sentence's own marks after it are no part of it.
+	word = strings.TrimRight(word, ",.:;!?")
+	_, key := core.Setting(word)
+	return key || lowercaseNames[word] || strings.ContainsAny(word, `./\_=:0123456789`)
+}
+
+// capital is a phrase with its first letter capital, or as it is when it
+// starts with a name.
+func capital(s string) string {
+	first, _, _ := strings.Cut(s, " ")
+	if first == "" || first[0] < 'a' || first[0] > 'z' || isName(first) {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
 // sentence is an error as one sentence: its first letter capital, a full
-// stop at its end.
-func sentence(err error) string {
+// stop at its end. names are what it may start with that no rule knows for
+// a name, such as a file's with a space in it.
+func sentence(err error, names ...string) string {
 	s := strings.TrimSpace(err.Error())
 	if s == "" {
 		return s
@@ -606,9 +629,7 @@ func sentence(err error) string {
 	// break: the empty ones go.
 	lines := strings.FieldsFunc(s, func(r rune) bool { return r == '\n' || r == '\r' })
 	s = strings.Join(lines, "\n")
-	// A command's name keeps its case: "adb was not found".
-	first, _, _ := strings.Cut(s, " ")
-	if !lowercaseNames[first] {
+	if !slices.ContainsFunc(names, func(n string) bool { return n != "" && strings.HasPrefix(s, n) }) {
 		s = capital(s)
 	}
 	if !strings.HasSuffix(s, ".") && !strings.HasSuffix(s, "?") && !strings.HasSuffix(s, "!") {

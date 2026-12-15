@@ -10,10 +10,10 @@
         │                                                              │        
         │  ✗ Could not read marble-run.apk                             │        
         │                                                              │        
-        │    Marble-run.apk is cut short or damaged: get it again.     │        
+        │    marble-run.apk is cut short or damaged: download          │        
+        │    it again.                                                 │        
         │                                                              │        
         └──────────────────────────────────────────────────────────────┘        
-                                                                                
                                                                                 
                                                                                 
                                                                                 
