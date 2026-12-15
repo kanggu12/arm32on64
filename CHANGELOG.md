@@ -7,6 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-15
+
 A small release: one fix to the interface, a new logo, and guides with new pictures. How apps are packed and run is as
 in 0.2.0.
 
@@ -190,6 +192,7 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.2.1
 [0.2.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.1.0
