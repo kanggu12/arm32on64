@@ -215,6 +215,47 @@ int main(void) {
         CHECK("an ignored signal does not end sigsuspend", took >= 250 && memcmp(&before_mask, &after_mask, sizeof before_mask) == 0);
     }
 
+    // A signal the thread blocks stays pending and cuts no wait short: a futex wait, an epoll wait and a sleep run to their
+    // ends while it comes again and again, and its handler runs once the thread unblocks it.
+    {
+        sigset_t set, old;
+        sigemptyset(&set);
+        sigaddset(&set, SIGUSR1);
+        pthread_sigmask(SIG_BLOCK, &set, &old);
+        // A pipe of its own, which nothing is written to.
+        int quiet[2];
+        pipe(quiet);
+        int ep = epoll_create1(0);
+        struct epoll_event ev = {EPOLLIN, {.fd = quiet[0]}};
+        epoll_ctl(ep, EPOLL_CTL_ADD, quiet[0], &ev);
+        int word = 0;
+        struct timespec wait = {0, 300 * 1000000L};
+        struct Stream s;
+        int before = atomic_load(&handled);
+        stream_start(&s, SIGUSR1, 20, 900);
+        long t0 = now_ms();
+        long f = syscall(SYS_futex, &word, FUTEX_WAIT_PRIVATE, 0, &wait, NULL, 0);
+        int fe = errno;
+        long t1 = now_ms();
+        int n = epoll_wait(ep, &ev, 1, 300);
+        int ne = errno;
+        long t2 = now_ms();
+        int z = nanosleep(&wait, NULL);
+        long t3 = now_ms();
+        stream_end(&s);
+        printf("     (futex %ld errno %d after %ld ms, epoll_wait %d errno %d after %ld ms, nanosleep %d after %ld ms)\n", f, fe, t1 - t0,
+               n, n < 0 ? ne : 0, t2 - t1, z, t3 - t2);
+        CHECK("a blocked signal does not end a futex wait", f == -1 && fe == ETIMEDOUT && t1 - t0 >= 280);
+        CHECK("a blocked signal does not end an epoll wait", n == 0 && t2 - t1 >= 280);
+        CHECK("a blocked signal does not end a sleep", z == 0 && t3 - t2 >= 280);
+        CHECK("and its handler has not run", atomic_load(&handled) == before);
+        pthread_sigmask(SIG_SETMASK, &old, NULL);
+        CHECK("it runs once the signal is unblocked", atomic_load(&handled) > before);
+        close(ep);
+        close(quiet[0]);
+        close(quiet[1]);
+    }
+
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;
 }

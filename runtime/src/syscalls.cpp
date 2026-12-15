@@ -234,6 +234,9 @@ long blocking(Thread& t, bool restart, long nr, std::intptr_t a0 = 0, std::intpt
               std::intptr_t a4 = 0, std::intptr_t a5 = 0) {
     for (;;) {
         IsysGate gate{&t.pending, t.sigmask, nr};
+        // The mask as set before is seen by a sender before arm32_isys looks at what is pending: a sender skips the interrupt
+        // for a signal the thread blocks (Process::send_signal), so one the thread has just unblocked must be found here.
+        std::atomic_thread_fence(std::memory_order_seq_cst);
         std::intptr_t r = arm32_isys(a0, a1, a2, a3, a4, a5, &gate);
         if (r == -EINTR && restart && !t.signal_ready()) continue;
         if (r < 0 && r > -4096) {
@@ -984,7 +987,12 @@ int Process::send_signal(int tid, int sig, const SigInfo* timer) {
             std::lock_guard<std::mutex> w(target->wait_lock);
         }
         target->wait_cv.notify_all();
-        if (target->tid != static_cast<int>(gettid())) {
+        // A signal the target blocks stays pending and cuts none of its calls short, as on Linux (SIGKILL and SIGSTOP cannot
+        // be blocked). Read after it was made pending: a thread that unblocks it meanwhile finds it there (blocking()).
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        const std::uint64_t unblockable = (1ull << (SIGKILL - 1)) | (1ull << (SIGSTOP - 1));
+        const bool blocked = target->sigmask & (1ull << (sig - 1)) & ~unblockable;
+        if (target->tid != static_cast<int>(gettid()) && !blocked) {
             // Blocked in a host system call: interrupt it. Not in guest code at all (in Java
             // between native calls): a helper runs the handler.
             if (target->attached()) pthread_kill(target->host_thread, kInterruptSignal);
