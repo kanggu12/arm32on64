@@ -81,11 +81,25 @@ func Execute() int {
 	root.SetErr(closedPipe{os.Stderr, cancel})
 	err := root.ExecuteContext(ctx)
 	status := report(err, ctx, os.Stderr)
-	// A program that asked for JSON gets the failure as JSON too, where it reads the result.
-	if status != exitOK && g.jsonOut {
+	// A program that asked for JSON gets the failure as JSON too, where it reads the result. A
+	// wrong command line may have been refused before its --json was reached.
+	if g.jsonOut && status != exitOK || status == exitUsage && asksJSON(os.Args[1:]) {
 		printFailure(os.Stdout, err, status)
 	}
 	return status
+}
+
+// asksJSON reports whether --json is among the arguments. What comes after -- is no flag.
+func asksJSON(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "--json", "--json=true":
+			return true
+		}
+	}
+	return false
 }
 
 // closedPipe writes to stdout or stderr, and stops the command when nobody reads them any
@@ -164,10 +178,16 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	// In the order a person uses them: find a device, look at an app, pack it, then manage it.
 	root.AddCommand(
 		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdList(g), cmdSet(g), cmdStart(g),
-		cmdReport(g), cmdSettings(g), cmdKey(g), cmdVersion(),
+		cmdReport(g), cmdSettings(g), cmdKey(g), cmdVersion(g),
 	)
 	// Wrong arguments are a usage error, whatever cobra calls them.
-	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return usageError{err} })
+	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		// A mistyped command is what is wrong, not its flags, which are then looked up on the group.
+		if c.HasSubCommands() && c.Flags().NArg() > 0 {
+			return cobra.NoArgs(c, c.Flags().Args())
+		}
+		return usageError{err}
+	})
 	// Shell completion still works; it just does not crowd the list of commands.
 	root.CompletionOptions.HiddenDefaultCmd = true
 	// After every command added above, so it reaches them.
@@ -234,14 +254,19 @@ func exactArgs(n int, what string) cobra.PositionalArgs {
 }
 
 // cmdVersion prints the version.
-func cmdVersion() *cobra.Command {
-	return &cobra.Command{
+func cmdVersion(g *globals) *cobra.Command {
+	c := &cobra.Command{
 		Use:   "version",
 		Short: "Print the version",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if g.jsonOut {
+				return printJSON(cmd.OutOrStdout(), map[string]string{"version": version.String()})
+			}
 			fmt.Fprintln(cmd.OutOrStdout(), "arm32on64", version.String())
 			return nil
 		},
 	}
+	addJSON(c, g)
+	return c
 }

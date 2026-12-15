@@ -51,6 +51,8 @@ Fixes to the first release.
 - The signing key is made when the first app is signed, no longer for a file that is then refused.
 - A mistyped command after `key`, such as `key exprot`, is a wrong command line with exit status 2. It printed the help
   and ended with 0, as if the key had been exported. The same goes for `completion` and `help`.
+- `version` takes `--json`, as the docs say of every command that prints a result, and a wrong command line answers in
+  JSON wherever its `--json` is: `list --bad --json` printed nothing on standard output.
 
 ## [0.1.0] - 2026-12-15
 

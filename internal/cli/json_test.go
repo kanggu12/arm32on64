@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/version"
 )
 
 // TestJSONOnEveryCommand gives the commands that act a JSON result too: set, start,
@@ -42,24 +44,63 @@ func TestJSONOnEveryCommand(t *testing.T) {
 }
 
 // TestJSONFailure prints a failure as JSON on stdout under --json, with the exit status,
-// for a program that reads only stdout.
+// for a program that reads only stdout: a wrong command line too, wherever its --json is.
 func TestJSONFailure(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A wrong package name: refused before any device is looked for.
-	cmd := exec.Command(exe, "start", "--json", "bad name")
-	cmd.Env = append(os.Environ(), childEnv+"=1")
-	out, _ := cmd.Output()
+	for _, c := range []struct {
+		args []string
+		says string // "" when the arguments ask for no JSON
+	}{
+		// A wrong package name: refused before any device is looked for.
+		{[]string{"start", "--json", "bad name"}, `"bad name" is not a package name`},
+		{[]string{"list", "--bad", "--json"}, "unknown flag: --bad"},
+		{[]string{"list", "--json=true", "--bad"}, "unknown flag: --bad"},
+		{[]string{"key", "exprot", "--json", "key.export"}, `unknown command "exprot" for "arm32on64 key"`},
+		{[]string{"key", "--json"}, "unknown flag: --json"},
+		{[]string{"nosuch", "--json"}, `unknown command "nosuch" for "arm32on64"`},
+		{[]string{"--json"}, "unknown flag: --json"},
+		// After --, it is the name of something.
+		{[]string{"list", "--bad", "--", "--json"}, ""},
+		{[]string{"list", "--bad", "--json=false"}, ""},
+		{[]string{"list", "--bad"}, ""},
+	} {
+		cmd := exec.Command(exe, c.args...)
+		cmd.Env = append(os.Environ(), childEnv+"=1")
+		out, _ := cmd.Output()
+		if cmd.ProcessState.ExitCode() != 2 {
+			t.Errorf("%v: exit %d", c.args, cmd.ProcessState.ExitCode())
+		}
+		if c.says == "" {
+			if len(out) > 0 {
+				t.Errorf("%v: printed %q", c.args, out)
+			}
+			continue
+		}
+		var got struct {
+			Error  string `json:"error"`
+			Status int    `json:"status"`
+		}
+		if err := json.Unmarshal(out, &got); err != nil || got.Status != 2 || got.Error != c.says {
+			t.Errorf("%v: printed %q (%v)", c.args, out, err)
+		}
+	}
+}
+
+// TestVersionJSON gives the version to a program as every other result.
+func TestVersionJSON(t *testing.T) {
+	code, out, errOut := run(t, "version", "--json")
 	var got struct {
-		Error  string `json:"error"`
-		Status int    `json:"status"`
+		Version string `json:"version"`
 	}
-	if err := json.Unmarshal(out, &got); err != nil || got.Status != 2 || got.Error != `"bad name" is not a package name` {
-		t.Fatalf("printed %q (%v)", out, err)
+	if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || got.Version != version.String() {
+		t.Errorf("exit %d, printed %q, said %q", code, out, errOut)
 	}
-	if cmd.ProcessState.ExitCode() != 2 {
-		t.Fatalf("exit %d", cmd.ProcessState.ExitCode())
+	// And to a person in the one line of --version.
+	_, plain, _ := run(t, "version")
+	if _, flag, _ := run(t, "--version"); plain != flag || plain != "arm32on64 "+version.String()+"\n" {
+		t.Errorf("version prints %q, --version %q", plain, flag)
 	}
 }
