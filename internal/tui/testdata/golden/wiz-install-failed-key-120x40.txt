@@ -3,7 +3,7 @@
                                                                                                                         
   ✓ File                                                                                                                
   ✓ The app       ✗ Installing failed                                                                                   
-  ✓ Device        Install failed: the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE).                   
+  ✓ Device        The device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE).                                   
   ✓ Settings                                                                                                            
   ✓ Packing       New signing key                                                                                       
   ✗ Failed        ~/.config/arm32on64/signing-key.pem                                                                   

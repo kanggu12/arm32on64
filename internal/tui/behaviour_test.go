@@ -1338,7 +1338,7 @@ func TestDeviceQuestionUnderItsStep(t *testing.T) {
 	m.wiz.run = &runState{steps: []core.Step{{Name: "Reading", Done: 1, Total: 1}, {Name: "Installing", Asks: asks}}}
 	page := ansi.Strip(strings.Join(m.packingPage(56), "\n"))
 	// Every word of it, in order, over the lines it takes.
-	if !strings.Contains(strings.Join(strings.Fields(page), " "), asks) || strings.Index(page, "Installing") > strings.Index(page, "Google Play") {
+	if !strings.Contains(strings.Join(strings.Fields(page), " "), asks+".") || strings.Index(page, "Installing") > strings.Index(page, "Google Play") {
 		t.Errorf("the packing page:\n%s", page)
 	}
 	m.wiz.run.steps[1].Done, m.wiz.run.steps[1].Total = 1, 1
@@ -1547,7 +1547,7 @@ func TestNothingMovesWhileItWaitsForThePerson(t *testing.T) {
 	if say := bold(m.th.cat[catWarn]).Render(waitsForYou); !strings.Contains(page, say) {
 		t.Errorf("the page does not say whose turn it is:\n%s", ansi.Strip(page))
 	}
-	if !strings.Contains(ansi.Strip(page), "the phone asks about the app: choose Install") {
+	if !strings.Contains(ansi.Strip(page), "The phone asks about the app: choose Install.") {
 		t.Errorf("the page does not say what to do:\n%s", ansi.Strip(page))
 	}
 	if m.busy() {
@@ -1891,5 +1891,16 @@ func TestAHintStandsWhereTheTextWill(t *testing.T) {
 	full := ansi.Strip(f.view(newTheme(true, false), 40, false)[1])
 	if at, want := strings.Index(empty, "8"), strings.Index(full, "typed"); at != want {
 		t.Errorf("the hint starts in cell %d, the text in cell %d", at, want)
+	}
+}
+
+// TestAFailedInstallIsSaidOnce holds the page of an install that failed: the
+// heading says that it did, and the sentence under it only why.
+func TestAFailedInstallIsSaidOnce(t *testing.T) {
+	s := newTestService()
+	s.Fail["Install"] = "install failed: the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)"
+	page := ansi.Strip(press(start(s, 80, 24), strings.Fields("p down down enter enter enter enter")...).render())
+	if !strings.Contains(page, "✗ Installing failed") || !strings.Contains(page, "  The device is out of storage (INSTALL") || strings.Contains(page, "Install failed") {
+		t.Errorf("the page after an install that failed:\n%s", page)
 	}
 }

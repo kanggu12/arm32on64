@@ -10,7 +10,7 @@
   ! Installing          ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                
     Waiting for you on the phone                                                
     Google Play Protect asks about the app on the device: choose More details,  
-    then Install anyway                                                         
+    then Install anyway.                                                        
                                                                                 
                                                                                 
                                                                                 

@@ -1647,7 +1647,7 @@ func (m model) packingPage(w int) []string {
 		// What the device asks and how to answer, under it.
 		if asks {
 			lines = append(lines, "  "+bold(t.cat[catWarn]).Render(waitsForYou))
-			for _, l := range wrap(s.Asks, w-2) {
+			for _, l := range wrap(sentence(errors.New(s.Asks)), w-2) {
 				lines = append(lines, "  "+fg(t.ink).Render(l))
 			}
 		}
@@ -1708,7 +1708,9 @@ func (m model) doneText(w, h int) []string {
 		head = []string{bold(t.cat[catWarn]).Render("! Stopped"), fg(t.ink).Render(fit(m.stoppedWords(), w))}
 	case wz.runErr != nil:
 		head = []string{bold(t.cat[catFail]).Render(fit("✗ "+m.failed(), w))}
-		for _, l := range wrap(sentence(wz.runErr, m.fileName()), w) {
+		// The heading says that the install failed, so this says only why.
+		why := errors.New(strings.TrimPrefix(wz.runErr.Error(), "install failed: "))
+		for _, l := range wrap(sentence(why, m.fileName()), w) {
 			head = append(head, fg(t.ink).Render(l))
 		}
 	default:

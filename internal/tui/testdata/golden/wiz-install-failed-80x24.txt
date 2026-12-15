@@ -2,12 +2,12 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
   ✗ Installing failed                                                           
-  Install failed: the device is out of storage                                  
-  (INSTALL_FAILED_INSUFFICIENT_STORAGE).                                        
+  The device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE).           
                                                                                 
   ▌ ● Try again                                                                 
     ○ Change settings                                                           
     ○ Back to devices                                                           
+                                                                                
                                                                                 
                                                                                 
                                                                                 

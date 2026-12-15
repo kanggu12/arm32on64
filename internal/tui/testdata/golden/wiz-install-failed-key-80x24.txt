@@ -2,8 +2,7 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
   ✗ Installing failed                                                           
-  Install failed: the device is out of storage                                  
-  (INSTALL_FAILED_INSUFFICIENT_STORAGE).                                        
+  The device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE).           
                                                                                 
   New signing key                                                               
   ~/.config/arm32on64/signing-key.pem                                           
@@ -13,6 +12,7 @@
     ○ Change settings                                                           
     ○ Keep a copy of the key                                                    
     ○ Back to devices                                                           
+                                                                                
                                                                                 
                                                                                 
                                                                                 
