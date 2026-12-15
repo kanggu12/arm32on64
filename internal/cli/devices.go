@@ -300,8 +300,8 @@ func cmdSet(g *globals) *cobra.Command {
 		Long: `set changes settings of a packed app on a device; they apply from the app's next
 start and are kept in the app's own data, so they last across restarts and updates
 until the app is uninstalled. KEY= with no value goes back to the packed setting.`,
-		Example: `  arm32on64 set org.example.game framerate=60 hud=on
-  arm32on64 set org.example.game hud=`,
+		Example: `  arm32on64 set com.example.game framerate=60 hud=on
+  arm32on64 set com.example.game hud=`,
 		// A package alone would change nothing: say what is missing.
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) < 2 {
@@ -341,7 +341,7 @@ func cmdStart(g *globals) *cobra.Command {
 		Short: "Start an installed app on a device",
 		Long: `start opens an app's launcher screen on a device, as tapping its icon does:
 a quick way to see a packed app run after install or set.`,
-		Example: `  arm32on64 start org.example.game`,
+		Example: `  arm32on64 start com.example.game`,
 		Args:    exactArgs(1, "one package name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := newService(g)
