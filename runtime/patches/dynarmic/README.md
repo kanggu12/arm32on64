@@ -5,6 +5,7 @@ order of their names, each once. All are against Dynarmic's own sources and keep
 
 | Patch | What it changes | Why |
 | --- | --- | --- |
+| `dynarmic-arm-decode-table.patch` | A32 decoder: the table that leads from an ARM instruction to its kind holds numbers | It held a copy of everything known of a kind at each of the places that lead to it: 0.7 MB, made when the first ARM instruction is translated |
 | `dynarmic-arm64-ignore-standard-fpcr.patch` | arm64 back end: with `Unsafe_IgnoreStandardFPCRValue`, ASIMD float instructions run under the current FPCR instead of switching to the standard value around each one | Two FPCR writes per instruction made NEON float code about twelve times slower; denormals and NaN payloads can differ, and other results only in a program that sets another rounding mode than to nearest |
 | `dynarmic-arm64-lockfree-exclusive.patch` | arm64 back end: with `Unsafe_IgnoreGlobalMonitor`, exclusive loads and stores become a compare-and-swap against the value read, without the process-wide monitor lock | A thread preempted while holding that lock stalled every other thread's atomics |
 | `dynarmic-arm64-plain-halt-check.patch` | arm64 back end: the halt flag is read with a plain load at the links between blocks | A load-acquire there, in every round of every loop, held back the loads behind it, and orders nothing: the dispatcher, which a halt leads to, reads the flag again with acquire semantics |
