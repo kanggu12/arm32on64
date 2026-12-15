@@ -1,7 +1,7 @@
-// A GLES2 scene for testing: a triangle that turns and a background that shifts colour,
-// drawn as fast as the display takes frames. Every 120 frames it logs the frame count, the
-// mean and the longest frame time, under the tag "a32test", so that a test reads from the
-// log that the app runs and how smoothly.
+// A GLES2 scene for testing: arm32on64's mark as two solid blocks under a lamp, turning, with the
+// small one rising from its seat in the large one and settling again, drawn as fast as the display
+// takes frames. Every 120 frames it logs the frame count, the mean and the longest frame time,
+// under the tag "a32test", so that a test reads from the log that the app runs and how smoothly.
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/log.h>
@@ -20,13 +20,26 @@
 #define TAG "a32test"
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
+// The most corner points an outline may have, and the floats of a vertex: place and normal.
+#define POINTS 64
+#define FLOATS 6
+
+// A solid block: its vertices in a buffer, and how many.
+struct block {
+    GLuint buffer;
+    GLsizei count;
+};
+
 // The display state, made when the window comes and dropped when it goes.
 struct scene {
     EGLDisplay display;
     EGLSurface surface;
     EGLContext context;
-    GLuint program;
-    GLint angle;      // the uniform that turns the triangle
+    GLuint solid, flat;        // the programs: lit blocks, and what lies behind and under them
+    GLint u_matrix, u_turn, u_colour; // of solid: to the screen, the normals' turn, the block's colour
+    GLint u_place, u_kind;     // of flat: where its square is, and whether it is the ground or the shadow
+    struct block slab, tile;   // the 64-bit register with its seat, and the 32-bit one
+    GLuint square;             // two triangles from -1 to 1
     double start;     // when drawing started, in seconds
     double last;      // when the last frame ended
     double sum, worst; // frame time sum and longest frame since the last log line
@@ -41,22 +54,48 @@ static double now(void) {
     return ts.tv_sec + ts.tv_nsec / 1e9;
 }
 
-// A vertex shader that turns the triangle by the angle uniform.
-static const char* kVertex =
-    "attribute vec2 pos;\n"
-    "uniform float angle;\n"
-    "varying vec3 colour;\n"
+// The blocks: each corner to the screen, its normal turned with the block.
+static const char* kSolidVertex =
+    "attribute vec3 pos;\n"
+    "attribute vec3 normal;\n"
+    "uniform mat4 matrix;\n"
+    "uniform mat4 turn;\n"
+    "varying vec3 n;\n"
     "void main() {\n"
-    "  float c = cos(angle), s = sin(angle);\n"
-    "  gl_Position = vec4(c * pos.x - s * pos.y, s * pos.x + c * pos.y, 0.0, 1.0);\n"
-    "  colour = vec3(pos.x + 0.5, pos.y + 0.5, 0.8);\n"
+    "  gl_Position = matrix * vec4(pos, 1.0);\n"
+    "  n = mat3(turn[0].xyz, turn[1].xyz, turn[2].xyz) * normal;\n"
     "}\n";
 
-// A fragment shader that paints the interpolated colour.
-static const char* kFragment =
+// A lamp at the upper left, a little light from all around, and a highlight where a face looks between lamp and eye.
+static const char* kSolidFragment =
     "precision mediump float;\n"
-    "varying vec3 colour;\n"
-    "void main() { gl_FragColor = vec4(colour, 1.0); }\n";
+    "uniform vec3 colour;\n"
+    "varying vec3 n;\n"
+    "void main() {\n"
+    "  vec3 m = normalize(n), lamp = normalize(vec3(-0.35, 0.62, 0.78));\n"
+    "  float light = 0.36 + 0.74 * max(dot(m, lamp), 0.0);\n"
+    "  float shine = pow(max(dot(m, normalize(lamp + vec3(0.0, 0.0, 1.0))), 0.0), 40.0);\n"
+    "  gl_FragColor = vec4(min(colour * light, 1.0) + 0.16 * shine, 1.0);\n"
+    "}\n";
+
+// A square at a place on the screen: centre and half its width and height.
+static const char* kFlatVertex =
+    "attribute vec2 pos;\n"
+    "uniform vec4 place;\n"
+    "varying vec2 at;\n"
+    "void main() { at = pos; gl_Position = vec4(place.xy + pos * place.zw, 0.0, 1.0); }\n";
+
+// The ground, lighter in the middle, or the blocks' soft shadow on it.
+static const char* kFlatFragment =
+    "precision mediump float;\n"
+    "uniform float kind;\n"
+    "varying vec2 at;\n"
+    "void main() {\n"
+    "  float far = length(at);\n"
+    "  vec3 ground = mix(vec3(0.175, 0.195, 0.225), vec3(0.072, 0.08, 0.092), min(far * 0.8, 1.0));\n"
+    "  if (kind < 0.5) gl_FragColor = vec4(ground, 1.0);\n"
+    "  else gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * smoothstep(1.0, 0.0, far));\n"
+    "}\n";
 
 // Compiles one shader; 0 on failure, which is logged.
 static GLuint shader(GLenum type, const char* src) {
@@ -74,17 +113,98 @@ static GLuint shader(GLenum type, const char* src) {
     return s;
 }
 
-// Makes the EGL context and the program for the window; 0 on success.
+// Links two shaders, with the attributes at the places the buffers are read to; 0 on failure.
+static GLuint program(const char* vertex, const char* fragment) {
+    GLuint vs = shader(GL_VERTEX_SHADER, vertex), fs = shader(GL_FRAGMENT_SHADER, fragment);
+    if (!vs || !fs) return 0;
+    GLuint p = glCreateProgram();
+    glAttachShader(p, vs);
+    glAttachShader(p, fs);
+    glBindAttribLocation(p, 0, "pos");
+    glBindAttribLocation(p, 1, "normal");
+    glLinkProgram(p);
+    return p;
+}
+
+// A corner of an outline in the mark's units, of which the slab is 8 wide.
+struct corner {
+    float x, y;
+};
+
+// Rounds an outline's corners, each with a few points on an arc, and returns how many points there are then.
+static int rounded(const struct corner* in, int n, float r, struct corner* out) {
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        struct corner a = in[(i + n - 1) % n], b = in[i], c = in[(i + 1) % n];
+        // The outline is all of level and upright lines: the arc begins r before the corner and ends r after it.
+        float ab = hypotf(b.x - a.x, b.y - a.y), bc = hypotf(c.x - b.x, c.y - b.y);
+        struct corner from = {b.x - (b.x - a.x) / ab * r, b.y - (b.y - a.y) / ab * r};
+        struct corner to = {b.x + (c.x - b.x) / bc * r, b.y + (c.y - b.y) / bc * r};
+        for (int k = 0; k <= 6; k++) {
+            // A curve with the corner as its middle point is close enough to a quarter of a circle.
+            float t = k / 6.0f, u = 1 - t;
+            out[count].x = u * u * from.x + 2 * u * t * b.x + t * t * to.x;
+            out[count++].y = u * u * from.y + 2 * u * t * b.y + t * t * to.y;
+        }
+    }
+    return count;
+}
+
+// Makes a block of an outline: two faces, each a fan around `middle`, which sees all of the outline, and the rim.
+static struct block extrude(const struct corner* in, int n, struct corner middle) {
+    struct corner p[POINTS];
+    static GLfloat v[POINTS * 12 * FLOATS];
+    const float depth = 1.3f;
+    int points = rounded(in, n, 0.55f, p), at = 0;
+#define VERTEX(px, py, pz, nx, ny, nz)                                                    \
+    do {                                                                                  \
+        /* The mark's middle is the scene's. */                                           \
+        const GLfloat one[FLOATS] = {(px) - 4, (py) - 4, (pz), (nx), (ny), (nz)};         \
+        for (int f = 0; f < FLOATS; f++) v[at++] = one[f];                                \
+    } while (0)
+    for (int i = 0; i < points; i++) {
+        struct corner a = p[i], b = p[(i + 1) % points];
+        // The front and the back.
+        for (int side = 1; side >= -1; side -= 2) {
+            VERTEX(middle.x, middle.y, side * depth, 0, 0, side);
+            VERTEX(a.x, a.y, side * depth, 0, 0, side);
+            VERTEX(b.x, b.y, side * depth, 0, 0, side);
+        }
+        // The rim between them, looking away from the outline, which goes round against the clock.
+        float length = hypotf(b.x - a.x, b.y - a.y);
+        if (length < 1e-4f) length = 1;
+        float nx = (b.y - a.y) / length, ny = (a.x - b.x) / length;
+        VERTEX(a.x, a.y, depth, nx, ny, 0);
+        VERTEX(a.x, a.y, -depth, nx, ny, 0);
+        VERTEX(b.x, b.y, -depth, nx, ny, 0);
+        VERTEX(a.x, a.y, depth, nx, ny, 0);
+        VERTEX(b.x, b.y, -depth, nx, ny, 0);
+        VERTEX(b.x, b.y, depth, nx, ny, 0);
+    }
+#undef VERTEX
+    struct block made = {0, at / FLOATS};
+    glGenBuffers(1, &made.buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, made.buffer);
+    glBufferData(GL_ARRAY_BUFFER, at * (GLsizeiptr)sizeof(GLfloat), v, GL_STATIC_DRAW);
+    return made;
+}
+
+// Makes the EGL context, the programs and the blocks for the window; 0 on success.
 static int start(struct scene* sc, ANativeWindow* window) {
     sc->display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     eglInitialize(sc->display, NULL, NULL);
-    const EGLint attrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
-                            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_NONE};
     EGLConfig config;
     EGLint n = 0;
-    if (!eglChooseConfig(sc->display, attrs, &config, 1, &n) || n < 1) {
-        LOG("no EGL config");
-        return -1;
+    // Smooth edges where the display has them.
+    for (EGLint samples = 4; n < 1; samples = 0) {
+        const EGLint attrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                                EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 16,
+                                EGL_SAMPLES, samples, EGL_NONE};
+        if (!eglChooseConfig(sc->display, attrs, &config, 1, &n)) n = 0;
+        if (n < 1 && !samples) {
+            LOG("no EGL config");
+            return -1;
+        }
     }
     sc->surface = eglCreateWindowSurface(sc->display, config, window, NULL);
     const EGLint ctx[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
@@ -94,14 +214,24 @@ static int start(struct scene* sc, ANativeWindow* window) {
         LOG("no EGL surface or context: 0x%x", eglGetError());
         return -1;
     }
-    GLuint vs = shader(GL_VERTEX_SHADER, kVertex), fs = shader(GL_FRAGMENT_SHADER, kFragment);
-    if (!vs || !fs) return -1;
-    sc->program = glCreateProgram();
-    glAttachShader(sc->program, vs);
-    glAttachShader(sc->program, fs);
-    glBindAttribLocation(sc->program, 0, "pos");
-    glLinkProgram(sc->program);
-    sc->angle = glGetUniformLocation(sc->program, "angle");
+    sc->solid = program(kSolidVertex, kSolidFragment);
+    sc->flat = program(kFlatVertex, kFlatFragment);
+    if (!sc->solid || !sc->flat) return -1;
+    sc->u_matrix = glGetUniformLocation(sc->solid, "matrix");
+    sc->u_turn = glGetUniformLocation(sc->solid, "turn");
+    sc->u_colour = glGetUniformLocation(sc->solid, "colour");
+    sc->u_place = glGetUniformLocation(sc->flat, "place");
+    sc->u_kind = glGetUniformLocation(sc->flat, "kind");
+    // Against the clock from the lower left, with y going up.
+    static const struct corner slab[] = {{0, 0}, {8, 0}, {8, 2.3f}, {3.69f, 2.3f}, {3.69f, 4.9f}, {0, 4.9f}};
+    static const struct corner tile[] = {{4.31f, 2.92f}, {8, 2.92f}, {8, 8}, {4.31f, 8}};
+    sc->slab = extrude(slab, 6, (struct corner){1.8f, 1.1f});
+    sc->tile = extrude(tile, 4, (struct corner){6.15f, 5.5f});
+    static const GLfloat square[] = {-1, -1, 1, -1, -1, 1, 1, 1};
+    glGenBuffers(1, &sc->square);
+    glBindBuffer(GL_ARRAY_BUFFER, sc->square);
+    glBufferData(GL_ARRAY_BUFFER, sizeof square, square, GL_STATIC_DRAW);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     sc->start = sc->last = now();
     LOG("started: %s, %s", (const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VERSION));
     return 0;
@@ -119,17 +249,76 @@ static void stop(struct scene* sc) {
     sc->context = EGL_NO_CONTEXT;
 }
 
+// Draws one of the flat things: the ground (kind 0) or the shadow (1).
+static void draw_flat(struct scene* sc, float kind, float x, float y, float w, float h) {
+    glUseProgram(sc->flat);
+    glUniform4f(sc->u_place, x, y, w, h);
+    glUniform1f(sc->u_kind, kind);
+    glBindBuffer(GL_ARRAY_BUFFER, sc->square);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, NULL);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+// Draws a block, turned as `turn` says, `lift` above its place, in a window `wide` times as wide as it is high.
+static void draw_block(struct scene* sc, const struct block* b, const GLfloat* turn, float lift, float wide,
+                       float red, float green, float blue) {
+    // The eye is 22 units away and sees 7 above and below the middle, and in a narrow window as much to each side.
+    const float eye = 22, zoom = 3.1f * (wide < 1 ? wide : 1), near = 8, far = 40;
+    GLfloat m[16];
+    for (int column = 0; column < 4; column++) {
+        // The block's axis after the turn; the last column is where its middle goes.
+        float x = turn[column * 4], y = turn[column * 4 + 1], z = turn[column * 4 + 2], w = column == 3;
+        if (column == 3) {
+            // Up as the block sees it.
+            x = turn[4] * lift;
+            y = turn[5] * lift - 0.5f;
+            z = turn[6] * lift - eye;
+        }
+        // The projection: nearer is larger.
+        m[column * 4] = x * zoom / wide;
+        m[column * 4 + 1] = y * zoom;
+        m[column * 4 + 2] = (-z * (far + near) - w * 2 * far * near) / (far - near);
+        m[column * 4 + 3] = -z;
+    }
+    glUseProgram(sc->solid);
+    glUniformMatrix4fv(sc->u_matrix, 1, GL_FALSE, m);
+    glUniformMatrix4fv(sc->u_turn, 1, GL_FALSE, turn);
+    glUniform3f(sc->u_colour, red, green, blue);
+    glBindBuffer(GL_ARRAY_BUFFER, b->buffer);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, FLOATS * sizeof(GLfloat), NULL);
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, FLOATS * sizeof(GLfloat), (const void*)(3 * sizeof(GLfloat)));
+    glEnableVertexAttribArray(1);
+    glDrawArrays(GL_TRIANGLES, 0, b->count);
+    glDisableVertexAttribArray(1);
+}
+
 // Draws one frame and keeps the frame time numbers.
 static void frame(struct scene* sc) {
-    double t = now() - sc->start;
-    glClearColor(0.1f + 0.1f * sinf((float)t), 0.12f, 0.2f + 0.1f * cosf((float)t), 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    static const GLfloat tri[] = {0.0f, 0.6f, -0.5f, -0.4f, 0.5f, -0.4f};
-    glUseProgram(sc->program);
-    glUniform1f(sc->angle, (float)t);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, tri);
+    float t = (float)(now() - sc->start);
+    EGLint w = 1, h = 1;
+    eglQuerySurface(sc->display, sc->surface, EGL_WIDTH, &w);
+    eglQuerySurface(sc->display, sc->surface, EGL_HEIGHT, &h);
+    glViewport(0, 0, w, h);
+    float wide = (float)w / (float)h;
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnableVertexAttribArray(0);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    // What lies behind is drawn first, without depth.
+    glDisable(GL_DEPTH_TEST);
+    draw_flat(sc, 0, 0, 0, 1.2f, 1.2f);
+    glEnable(GL_BLEND);
+    float size = wide < 1 ? wide : 1;
+    draw_flat(sc, 1, 0, -0.74f * size, 0.95f * size / wide, 0.17f * size);
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    // Swinging from side to side, seen a little from above.
+    float side = -0.3f + 0.3f * sinf(t * 0.8f), down = 0.28f;
+    float cs = cosf(side), ss = sinf(side), cd = cosf(down), sd = sinf(down);
+    const GLfloat turn[16] = {cs, sd * ss, -cd * ss, 0, 0, cd, sd, 0, ss, -sd * cs, cd * cs, 0, 0, 0, 0, 1};
+    // The tile rises once in a while, and rests in its seat in between.
+    float rise = sinf(t * 1.1f);
+    rise = rise > 0 ? rise * rise * (3 - 2 * rise) : 0;
+    draw_block(sc, &sc->slab, turn, 0, wide, 0.90f, 0.91f, 0.93f);
+    draw_block(sc, &sc->tile, turn, 1.3f * rise, wide, 0.30f, 0.64f, 1.0f);
     eglSwapBuffers(sc->display, sc->surface);
     double end = now(), ms = (end - sc->last) * 1000.0;
     sc->last = end;
