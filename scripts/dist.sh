@@ -75,8 +75,15 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
     -o "$stage/$exe" ./cmd/arm32on64
   # What a person looks for next to a program: its license, what changed, how to use it,
   # and the licenses of everything built in.
-  cp LICENSE CHANGELOG.md README.md "$stage/"
+  cp LICENSE CHANGELOG.md "$stage/"
   cp docs/THIRD_PARTY_NOTICES.md "$stage/"
+  # The README's links and pictures point into the repository, which the archive does not
+  # hold: they go to this release's tag on GitHub, but for the notices, which are beside it.
+  # (# between the parts: | is the regular expressions' "or".)
+  sed -e 's#](docs/THIRD_PARTY_NOTICES.md)#](THIRD_PARTY_NOTICES.md)#g' \
+    -e "s#](\(docs\|\.github\)/#](https://github.com/kanggu12/arm32on64/blob/v$version/\1/#g" \
+    -e "s#\(src\|srcset\)=\"docs/#\1=\"https://raw.githubusercontent.com/kanggu12/arm32on64/v$version/docs/#g" \
+    README.md > "$stage/README.md"
   cp internal/runtime/embedded/notices/* "$stage/runtime-notices/"
   # Read for all, written by the owner; the executable runs for all.
   find "$stage" -type d -exec chmod 0755 {} +

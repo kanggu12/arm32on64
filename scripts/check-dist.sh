@@ -66,6 +66,10 @@ for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-ar
     [ -s "$tmp/$target/$name/$f" ] && [ -n "$(find "$tmp/$target/$name/$f" -perm -444)" ] || printf '%s ' "$f"
   done)
   if [ -z "$poor" ]; then ok "$name: the papers say something"; else bad "$name: empty, or not for everyone to read: $poor"; fi
+  # Every link and picture of the README is a web address, or a file beside it.
+  lost=$(grep -oE '\]\([^)#]+\)|src(set)?="[^"]+"' "$tmp/$target/$name/README.md" | sed -E 's/^\]\(|\)$|^src(set)?="|"$//g' |
+    grep -v '^https://' | while read -r f; do [ -e "$tmp/$target/$name/$f" ] || printf '%s ' "$f"; done)
+  if [ -z "$lost" ]; then ok "$name: the README's links lead somewhere"; else bad "$name: the README links to what the archive lacks: $lost"; fi
   # Built for the system and processor the name says.
   case "$target" in
     linux-x64) pattern='ELF 64-bit LSB executable, x86-64, .*statically linked' ;;
