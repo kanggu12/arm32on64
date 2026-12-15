@@ -111,14 +111,17 @@ func inList(keys [][2]string, word string) bool {
 	return false
 }
 
-// TestABoxKeepsItsPlaceWhenAnErrorComes holds a form in place when it says
-// what is wrong: the row for the error is there from the start, so neither
-// border moves when the error comes.
-func TestABoxKeepsItsPlaceWhenAnErrorComes(t *testing.T) {
-	// edges are the rows of a box's top and bottom borders.
-	edges := func(m model) (int, int) {
+// TestAnErrorGrowsAFormDownwards holds a form's padding and its place: with
+// no error it has one blank row inside its border above the title and one
+// under its last field; an error, of one line or of several, makes it grow
+// downwards only, so its top border stays where it was.
+func TestAnErrorGrowsAFormDownwards(t *testing.T) {
+	// box is a frame's box rows, from its top border to its bottom one, and
+	// the row of the top border.
+	box := func(m model) ([]string, int) {
+		lines := strings.Split(ansi.Strip(m.render()), "\n")
 		top, bottom := -1, -1
-		for i, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+		for i, l := range lines {
 			if strings.Contains(l, "┌") {
 				top = i
 			}
@@ -126,21 +129,58 @@ func TestABoxKeepsItsPlaceWhenAnErrorComes(t *testing.T) {
 				bottom = i
 			}
 		}
-		return top, bottom
+		if top < 0 || bottom < top {
+			return nil, -1
+		}
+		return lines[top : bottom+1], top
 	}
+	// blank reports whether a box row has nothing between its borders.
+	blank := func(l string) bool {
+		in := l[strings.Index(l, "│")+len("│") : strings.LastIndex(l, "│")]
+		return strings.TrimSpace(in) == ""
+	}
+	long := "type:~/" + strings.Repeat("a-folder-with-a-long-name/", 4) + "key.json"
 	for _, sz := range [][2]int{{60, 18}, {80, 24}, {100, 30}, {120, 40}} {
-		// Where the box stands before anything is typed. Each try opens a
-		// box of its own: a box is shared by the models that have it.
-		t0, b0 := edges(press(start(newTestService(), sz[0], sz[1]), "k", "e"))
-		// A short password, then two that differ.
-		short := press(start(newTestService(), sz[0], sz[1]), "k", "e", "tab", "type:abc", "enter")
-		differ := press(start(newTestService(), sz[0], sz[1]), "k", "e", "tab", "type:abcdefgh", "tab", "type:abcdefgx", "enter")
-		for name, m := range map[string]model{"short": short, "differ": differ} {
+		at := itoa(sz[0]) + "x" + itoa(sz[1])
+		// Each try opens a box of its own: a box is shared by the models
+		// that have it.
+		open := func(keys ...string) model { return press(start(newTestService(), sz[0], sz[1]), keys...) }
+		rows, top := box(open("k", "e"))
+		if rows == nil {
+			t.Fatalf("%s: no box", at)
+		}
+		// One blank row above the title; under the last field's label, its
+		// empty value row and one blank row.
+		if !blank(rows[1]) || blank(rows[2]) {
+			t.Errorf("%s: the title is not one row under the border:\n%s", at, strings.Join(rows, "\n"))
+		}
+		if n := len(rows); sz[1] >= 24 && (!blank(rows[n-2]) || !blank(rows[n-3]) || blank(rows[n-4])) {
+			t.Errorf("%s: not one blank row under the last field:\n%s", at, strings.Join(rows, "\n"))
+		}
+		tries := map[string]model{
+			"short":  open("k", "e", "tab", "type:abc", "enter"),
+			"differ": open("k", "e", "tab", "type:abcdefgh", "tab", "type:abcdefgx", "enter"),
+			"long":   open("k", "i", long, "tab", "type:x", "enter"),
+		}
+		importTop := -1
+		if _, t := box(open("k", "i")); t >= 0 {
+			importTop = t
+		}
+		for name, m := range tries {
 			if m.dlg == nil || m.dlg.err == "" {
-				t.Fatalf("%dx%d %s: no error to show", sz[0], sz[1], name)
+				t.Fatalf("%s %s: no error to show", at, name)
 			}
-			if t1, b1 := edges(m); t1 != t0 || b1 != b0 {
-				t.Errorf("%dx%d %s: the box moved from rows %d-%d to %d-%d:\n%s", sz[0], sz[1], name, t0, b0, t1, b1, ansi.Strip(m.render()))
+			want := top
+			if name == "long" {
+				want = importTop
+			}
+			got, t1 := box(m)
+			// Only a screen with no room under the box for the error moves
+			// it up: its bottom border then stands on the last row it may,
+			// over the blank row, the status line and the keys.
+			full := t1+len(got)-1 == sz[1]-3
+			if (t1 != want && !(full && t1 < want)) || !strings.Contains(strings.Join(got, "\n"), "✗") {
+				t.Errorf("%s %s: the top border moved from row %d to %d:\n%s", at, name, want, t1, ansi.Strip(m.render()))
 			}
 		}
 	}

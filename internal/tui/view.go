@@ -433,11 +433,6 @@ func (m model) boxLines(d dialog, words, path []string, airy bool) []string {
 		fl := f.view(t, inner-2, i == d.focus)
 		lines = append(lines, "  "+fl[0], "  "+fl[1])
 	}
-	// A form keeps a blank row and a row for its error from the start, so
-	// the box does not move when the error comes.
-	if len(d.fields) > 0 && d.err == "" {
-		lines = append(lines, "", "")
-	}
 	if d.err != "" {
 		lines = append(lines, "")
 		for i, l := range errLines(d.err, inner) {
@@ -461,13 +456,14 @@ func errLines(err string, inner int) []string {
 	return cutLines(wrap(err, inner-4), 3, inner-4)
 }
 
-// errGrowth is how many rows a form's error takes beyond the one kept for
-// it: the rows the box grew by, which it grows downwards.
+// errGrowth is how many rows a box's error adds to it, the blank row before
+// it with them: the box is placed as it is without them, and grows
+// downwards, so nothing above moves when the error comes.
 func (m model) errGrowth(d dialog) int {
-	if len(d.fields) == 0 || d.err == "" {
+	if d.err == "" {
 		return 0
 	}
-	return max(0, len(errLines(d.err, m.boxWidth()-6))-1)
+	return 1 + len(errLines(d.err, m.boxWidth()-6))
 }
 
 // dialogKeys are the keys of the open box, for the key bar.
