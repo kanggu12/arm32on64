@@ -4,6 +4,10 @@
 #
 #   runtime/test.sh          on a device or emulator over adb (build first: runtime/build.sh <its ABI>)
 #   runtime/test.sh linux    on this machine, in the build's container (build first: runtime/build.sh linux); no JNI test
+#   runtime/test.sh linux-arm64
+#                            the same on an arm64 Linux, without a container: it needs build/runtime/{linux-arm64,guest,sysroot}
+#                            as runtime/build.sh linux-arm64 makes them on an x86-64 machine, and nothing else. QEMU, a
+#                            command that runs arm64 programs (qemu-aarch64), takes the place of such a machine
 #   runtime/test.sh host     the host unit tests (tests/host), built with this machine's c++ (CXX)
 #
 # adb is ADB (default adb); it picks the device and its server as it always does (ANDROID_SERIAL,
@@ -37,7 +41,7 @@ if [ "${1:-}" = host ]; then
 fi
 runs=${SIGNAL_RUNS:-5}
 mode=adb
-[ "${1:-}" = linux ] && mode=linux
+case "${1:-}" in linux | linux-arm64) mode=$1 ;; esac
 
 # The Linux runner runs in a container of its own: a new PID namespace keeps thread ids below 65536, which Android 6's C
 # library needs (its recursive mutexes keep the holding thread's id in 16 bits, and a host whose pid_max is larger, as
@@ -52,13 +56,24 @@ failed=0
 passed=0
 
 # Where the runner, the guest system and the test programs are, as the runner sees them, and a command run there.
-if [ "$mode" = linux ]; then
-    runner=$out/linux/arm32run
-    [ -x "$runner" ] || { echo "no runner for this machine; run runtime/build.sh linux" >&2; exit 1; }
+if [ "$mode" != adb ]; then
+    runner=$out/$mode/arm32run
+    [ -x "$runner" ] || { echo "no runner in build/runtime/$mode; run runtime/build.sh $mode" >&2; exit 1; }
     dir=$out/guest
     sysroot=$out/sysroot
-    native=$out/linux/bench-native
-    on() { (cd "$dir" && sh -c "$1" 2>&1) || true; }
+    native=$out/$mode/bench-native
+    if [ "$mode" = linux-arm64 ]; then
+        [ "$(uname -m)" = aarch64 ] || [ -n "${QEMU:-}" ] || { echo "this machine is no arm64 one; run runtime/test.sh linux here" >&2; exit 1; }
+        # Without a container, whose thread ids start at one (above), they are the machine's.
+        [ -n "${ARM32ON64_IN_CONTAINER:-}" ] || [ "$(cat /proc/sys/kernel/pid_max)" -le 65536 ] || {
+            echo "thread ids here can be too large for the guest's C library: sudo sysctl -w kernel.pid_max=65536" >&2
+            exit 1
+        }
+        runner="${QEMU:+$QEMU }$runner"
+        native="${QEMU:+$QEMU }$native"
+    fi
+    # A test that hangs is stopped after five minutes, and the ones after it still run.
+    on() { (cd "$dir" && timeout -k 10 300 sh -c "$1" 2>&1) || true; }
 else
     dir=/data/local/tmp/arm32on64
     sysroot=$dir/sysroot

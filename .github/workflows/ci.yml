@@ -79,11 +79,42 @@ jobs:
         run: runtime/test.sh host
       - name: the guest tests on Linux, in the build's container
         run: runtime/build.sh linux && runtime/test.sh linux
+      # What the job below needs to run them on arm64, as one archive: an artifact's files lose their permissions.
+      - name: the runner for arm64 Linux, and what it runs
+        run: |
+          runtime/build.sh linux-arm64
+          tar -C build/runtime -czf "$RUNNER_TEMP/runtime-linux-arm64.tar.gz" linux-arm64/arm32run linux-arm64/bench-native guest sysroot
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-linux-arm64
+          path: ${{ runner.temp }}/runtime-linux-arm64.tar.gz
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-bundle
           path: build/runtime/bundle
           retention-days: 7
+
+  # Phones are arm64, and the translator's code for them is another than the one for x86-64, which is all that the jobs on
+  # x86-64 machines and their emulators run. The NDK does not run here: the programs come from the job above.
+  runtime-arm64:
+    name: runtime tests on arm64
+    needs: runtime
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-linux-arm64
+          path: ${{ runner.temp }}
+      # The guest's C library keeps thread ids in 16 bits (runtime/README.md): the machine gives none above that.
+      - name: the guest tests and the benchmark
+        run: |
+          mkdir -p build/runtime
+          tar -C build/runtime -xzf "$RUNNER_TEMP/runtime-linux-arm64.tar.gz"
+          sudo sysctl -w kernel.pid_max=65536
+          runtime/test.sh linux-arm64
 
   build:
     name: release build

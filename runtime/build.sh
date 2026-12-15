@@ -1,18 +1,20 @@
 #!/bin/sh
 # Builds the runtime for one host, and the 32-bit guest test programs, in a container.
 #
-#   runtime/build.sh [arm64-v8a|x86_64|linux]
+#   runtime/build.sh [arm64-v8a|x86_64|linux|linux-arm64]
 #
 # arm64-v8a and x86_64 are Android hosts: the runner arm32run, libarm32.so and libarm32proxy.so in build/runtime/<abi>.
 # linux is this machine's own (x86-64 Linux): arm32run alone, in build/runtime/linux, to run the guest tests without a
-# device. Needs Docker. The Android NDK is ANDROID_NDK, or the newest one under ~/android-sdk/ndk, or fetched once into
-# build/cache/ndk. The JNI test also wants an SDK with build-tools and a platform (ANDROID_HOME, or ~/android-sdk).
-# On first use it fetches Dynarmic and the 32-bit system libraries of the AOSP Android 6.0 image into build/cache.
+# device. linux-arm64 is the same for an arm64 Linux, in build/runtime/linux-arm64: it has the translator that phones have,
+# which an x86-64 machine does not run. Needs Docker. The Android NDK is ANDROID_NDK, or the newest one under
+# ~/android-sdk/ndk, or fetched once into build/cache/ndk. The JNI test also wants an SDK with build-tools and a platform
+# (ANDROID_HOME, or ~/android-sdk). On first use it fetches Dynarmic and the 32-bit system libraries of the AOSP Android
+# 6.0 image into build/cache.
 set -eu
 abi=${1:-arm64-v8a}
 case "$abi" in
-    arm64-v8a | x86_64 | linux) ;;
-    *) echo "usage: $0 [arm64-v8a|x86_64|linux]" >&2; exit 2 ;;
+    arm64-v8a | x86_64 | linux | linux-arm64) ;;
+    *) echo "usage: $0 [arm64-v8a|x86_64|linux|linux-arm64]" >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -30,7 +32,12 @@ image_sha1=7cf2ad756e54a3acfd81064b63cb0cb9dff2798d
 
 mkdir -p "$cache" "$out"
 # The NDK's compilers are x86-64 programs: all of this runs as x86-64, emulated on an ARM machine.
-docker build -q --platform linux/amd64 -t "$image" "$here" >/dev/null
+docker build -q --platform linux/amd64 --target dev -t "$image" "$here" >/dev/null
+# The image with the compiler for arm64 Linux, for that host alone.
+if [ "$abi" = linux-arm64 ]; then
+    image=arm32on64-runtime-arm64:local
+    docker build -q --platform linux/amd64 --target arm64 -t "$image" "$here" >/dev/null
+fi
 find_ndk
 # One step in a container of its own, named for it, removed when it ends. The SDK only when it is there (only the JNI
 # test needs it): docker run -v makes a missing folder, as root, which would leave a root-owned ~/android-sdk the user
@@ -157,13 +164,19 @@ run gen "
   # The word of each thread's storage that newer Androids leave to the app is free for it.
   python3 runtime/tools/move_errno.py \$lib/libc.so build/runtime/sysroot/bin/linker"
 
-if [ "$abi" = linux ]; then
-    # The runner for this machine, with the container's own compiler: the guest tests then run here (test.sh linux).
-    run cmake-linux "
-      cmake -S runtime -B build/runtime/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version -DDYNARMIC_DIR=/r/build/cache/dynarmic \
-        -DBoost_INCLUDE_DIR=/opt/boost/include >/dev/null
-      ninja -C build/runtime/linux arm32run > build/runtime/ninja-linux.log || { tail -n 40 build/runtime/ninja-linux.log >&2; exit 1; }"
-else
+case "$abi" in
+linux*)
+    # The runner for this machine, with the container's own compiler: the guest tests then run here (test.sh linux). For
+    # arm64 Linux with the cross compiler, and with the C library inside: it runs on whatever system the machine has.
+    cross=
+    [ "$abi" = linux ] || cross="-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+      -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DCMAKE_EXE_LINKER_FLAGS=-static"
+    run "cmake-$abi" "
+      cmake -S runtime -B build/runtime/$abi -G Ninja -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version -DDYNARMIC_DIR=/r/build/cache/dynarmic \
+        -DBoost_INCLUDE_DIR=/opt/boost/include $cross >/dev/null
+      ninja -C build/runtime/$abi arm32run > build/runtime/ninja-$abi.log || { tail -n 40 build/runtime/ninja-$abi.log >&2; exit 1; }"
+    ;;
+*)
     # The runner and the app libraries, for the oldest Android a packed app installs on (bootstrap.MinSDK). Newer platform
     # functions are looked up at run time.
     run "cmake-$abi" "
@@ -172,7 +185,8 @@ else
         -DDYNARMIC_DIR=/r/build/cache/dynarmic -DARM32_GEN_DIR=/r/build/runtime/gen -DBoost_INCLUDE_DIR=/opt/boost/include \
         -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH >/dev/null
       ninja -C build/runtime/$abi arm32run arm32 arm32proxy > build/runtime/ninja-$abi.log || { tail -n 40 build/runtime/ninja-$abi.log >&2; exit 1; }"
-fi
+    ;;
+esac
 
 # Guest test programs, 32-bit ARM, the same for every host; the benchmark also as a native program of this host, to
 # compare with (on Linux the container's compiler, on Android the NDK's for the ABI).
@@ -180,6 +194,7 @@ case "$abi" in
     arm64-v8a) native_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang ;;
     x86_64) native_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang ;;
     linux) native_cc=gcc ;;
+    linux-arm64) native_cc="aarch64-linux-gnu-gcc -static" ;;
 esac
 run guest "
   cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang
@@ -251,7 +266,7 @@ run guest "
     $native_cc -O2 -fno-tree-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c"
 # The Java side of the JNI test, as dex for app_process. Needs an SDK platform and build-tools;
 # without them only that test is left out (the runtime does not need it).
-if [ "$abi" != linux ]; then
+if [ "${abi#linux}" = "$abi" ]; then
     run dex "
       platform=\$(ls -d /sdk/platforms/android-* 2>/dev/null | sort -V | tail -n 1)
       tools=\$(ls -d /sdk/build-tools/* 2>/dev/null | sort -V | tail -n 1)

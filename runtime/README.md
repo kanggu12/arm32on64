@@ -104,6 +104,7 @@ Needs Docker; everything else is fetched into `build/cache` on first use (the An
 runtime/build.sh arm64-v8a      # phones: build/runtime/arm64-v8a
 runtime/build.sh x86_64         # emulators: build/runtime/x86_64
 runtime/build.sh linux          # the runner for this machine, for the guest tests: build/runtime/linux
+runtime/build.sh linux-arm64    # the same for an arm64 Linux: build/runtime/linux-arm64
 runtime/bundle.sh               # both Android ABIs into build/runtime/bundle (BUNDLE.md)
 ```
 
@@ -115,6 +116,7 @@ Each build also makes the 32-bit test programs (`build/runtime/guest`), and, wit
 ```sh
 runtime/test.sh host            # the host unit tests (tests/host)
 runtime/test.sh linux           # the guest tests on this machine, in the build's container
+runtime/test.sh linux-arm64     # the guest tests on an arm64 Linux, with the folders that build.sh linux-arm64 made
 SIGNAL_RUNS=50 runtime/test.sh  # everything on the device adb sees (an x86_64 emulator, or a phone)
 runtime/test_apps.sh            # the packed GLES test app on that device (tests/apps/build.sh first)
 ```
@@ -128,9 +130,15 @@ benchmark against the same code built natively, with each line's ratio, run with
 and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes
 back, and draws the overlay in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
 
+Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its emulators
+run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only), with the C
+library inside. `test.sh linux-arm64` needs `build/runtime/{linux-arm64,guest,sysroot}` from there, beside `test.sh` itself,
+and neither Docker nor an NDK. CI runs it on GitHub's arm64 machines, with the benchmark.
+
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
 must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that
-reason, since a desktop Linux often raises `pid_max` to 4194304. The log names the first thread whose id is larger.
+reason, since a desktop Linux often raises `pid_max` to 4194304, and `test.sh linux-arm64` asks for a lower one. The log
+names the first thread whose id is larger.
 
 ## Limits
 

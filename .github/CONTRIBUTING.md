@@ -79,6 +79,7 @@ make check                 # gofmt, go vet, shellcheck, go test ./...
 make vuln                  # known vulnerabilities in Go and the modules, with govulncheck
 runtime/test.sh host       # the runtime's host unit tests
 runtime/build.sh linux && runtime/test.sh linux      # the guest test programs, on this machine in a container
+runtime/build.sh linux-arm64                         # the same for an arm64 Linux, to run there: runtime/test.sh linux-arm64
 export ANDROID_ADB_SERVER_PORT=5137                  # an adb server for the tests alone
 tests/emulator.sh start AVD 5554                     # an emulator that server sees, and nothing else
 export ANDROID_SERIAL=emulator-5554
