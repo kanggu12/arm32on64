@@ -26,6 +26,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -468,29 +469,32 @@ func (p *plan) guestCount() (int, error) {
 func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 	if packed, v := in.Packed(); packed {
 		if v != "" {
-			return nil, fmt.Errorf("%s was packed already (by arm32on64 %s): pack the original app, or install this one with `arm32on64 install --as-is %s`",
-				filepath.Base(in.Path), v, in.Path)
+			return nil, fmt.Errorf("%s was packed already (by arm32on64 %s): pack the original app, or install this one with %s",
+				filepath.Base(in.Path), v, asIsCommand(in.Path))
 		}
-		return nil, fmt.Errorf("%s was packed already: pack the original app, or install this one with `arm32on64 install --as-is %s`",
-			filepath.Base(in.Path), in.Path)
+		return nil, fmt.Errorf("%s was packed already: pack the original app, or install this one with %s",
+			filepath.Base(in.Path), asIsCommand(in.Path))
 	}
 	p := &plan{in: in, host: hostABI, onlyHost: OnlyHost(hostABI), runtime: -1}
 	p.guestABI = in.GuestABI()
+	// The host's code beside the 32-bit code, or a phone's code and nothing to pack: the app runs as it is.
+	for _, abi := range []string{hostABI, "arm64-v8a"} {
+		if in.HasABI(abi) && (abi == hostABI || p.guestABI == "") {
+			return nil, fmt.Errorf("%s already has %s code and needs no packing: install it as it is with %s",
+				filepath.Base(in.Path), abi, asIsCommand(in.Path))
+		}
+	}
 	if p.guestABI == "" {
-		if len(in.ABIs()) == 0 && !in.Bundle && in.Base().Info.NamesSplits {
+		if in.Partial() {
 			return nil, fmt.Errorf("%s has no native code, but was made as the base of an app in several APKs, and that code may be in another of them: "+
 				"give them all as one .apks, .xapk or .apkm file", filepath.Base(in.Path))
 		}
 		if len(in.ABIs()) == 0 {
-			return nil, fmt.Errorf("%s has no native code and needs no packing: install it as it is with `arm32on64 install --as-is %s`",
-				filepath.Base(in.Path), in.Path)
+			return nil, fmt.Errorf("%s has no native code and needs no packing: install it as it is with %s",
+				filepath.Base(in.Path), asIsCommand(in.Path))
 		}
-		return nil, fmt.Errorf("%s has no 32-bit ARM code (it has %s): there is nothing to pack",
+		return nil, fmt.Errorf("%s has no ARM code (only %s), and packing cannot make it run on a phone",
 			filepath.Base(in.Path), strings.Join(in.ABIs(), ", "))
-	}
-	if in.HasABI(hostABI) {
-		return nil, fmt.Errorf("%s already has %s code and needs no packing: install it as it is with `arm32on64 install --as-is %s`",
-			filepath.Base(in.Path), hostABI, in.Path)
 	}
 	for i, a := range in.APKs {
 		if len(a.Libs[p.guestABI]) > 0 {
@@ -508,6 +512,18 @@ func newPlan(in *apk.Input, hostABI string) (*plan, error) {
 			filepath.Base(in.Path), p.guestABI)
 	}
 	return p, nil
+}
+
+// plainPath is a path that every shell reads as one word as it is.
+var plainPath = regexp.MustCompile(`^[\pL\pN_./\\:@+=,-]+$`)
+
+// asIsCommand is the command that installs a file unchanged, to be pasted as it is: a path with a space or a bracket is
+// in double quotes, which sh, PowerShell and cmd.exe all take.
+func asIsCommand(path string) string {
+	if !plainPath.MatchString(path) {
+		path = `"` + path + `"`
+	}
+	return "`arm32on64 install --as-is " + path + "`"
 }
 
 // checkNames refuses an app with a 32-bit library under a name of the files packing adds

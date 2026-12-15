@@ -92,7 +92,13 @@ func printInfo(w io.Writer, info core.ApkInfo) {
 	fmt.Fprintf(tw, "  android\tminimum SDK %d, target SDK %d\n", info.MinSDK, info.TargetSDK)
 	fmt.Fprintf(tw, "  native code\t%s\n", orDash(strings.Join(info.ABIs, ", ")))
 	fmt.Fprintf(tw, "  engine\t%s\n", orDash(info.Engine))
-	fmt.Fprintf(tw, "  needs packing\t%s\n", verdict(info))
+	// The service's own verdict, so that the command and the interface say the same.
+	needs := "no: "
+	verdict, why := info.Verdict()
+	if verdict == core.NeedsPacking {
+		needs = "yes: "
+	}
+	fmt.Fprintf(tw, "  needs packing\t%s\n", needs+why)
 	// Splits and expansion files only when there are any: most apps have neither.
 	if len(info.Splits) > 0 {
 		fmt.Fprintf(tw, "  splits\t%s\n", strings.Join(info.Splits, ", "))
@@ -101,29 +107,6 @@ func printInfo(w io.Writer, info core.ApkInfo) {
 		fmt.Fprintf(tw, "  expansion files\t%s\n", strings.Join(info.OBBs, ", "))
 	}
 	tw.Flush()
-}
-
-// verdict says in words whether an app needs packing.
-func verdict(info core.ApkInfo) string {
-	// 32-bit ARM code, of either age: what the runtime runs.
-	has32 := false
-	for _, abi := range info.ABIs {
-		if abi == "armeabi-v7a" || abi == "armeabi" {
-			has32 = true
-		}
-	}
-	// In this order: a packed app has 64-bit code too, and that is not why it needs nothing.
-	switch {
-	case info.Packed:
-		return "no: packed already"
-	case info.Has64:
-		return "no: it has 64-bit code"
-	case has32:
-		return "yes: it only has 32-bit ARM code"
-	case len(info.ABIs) == 0:
-		return "no: it has no native code"
-	}
-	return "no: it has no 32-bit ARM code"
 }
 
 // orDash says "-" for an empty value.

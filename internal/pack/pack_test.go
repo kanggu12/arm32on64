@@ -456,11 +456,14 @@ func TestPackRefuses(t *testing.T) {
 	cases := map[string][]file{
 		"give them all as one": {{"AndroidManifest.xml", base, zipx.Deflate}},
 		"no native code":       {{"AndroidManifest.xml", manifest, zipx.Deflate}},
-		"no 32-bit ARM":        {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/x86/liba.so", []byte("x"), zipx.Deflate}},
-		"already has arm64":    {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/armeabi-v7a/liba.so", []byte("x"), zipx.Deflate}, {"lib/arm64-v8a/liba.so", []byte("x"), zipx.Deflate}},
+		"no ARM code (only x86), and packing cannot make it run": {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/x86/liba.so", []byte("x"), zipx.Deflate}},
+		"already has arm64": {{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/armeabi-v7a/liba.so", []byte("x"), zipx.Deflate}, {"lib/arm64-v8a/liba.so", []byte("x"), zipx.Deflate}},
+		// An ordinary app of today runs as it is too, and the command to install it is one to paste.
+		"already has arm64-v8a code and needs no packing: install it as it is with `arm32on64 install --as-is \"": {
+			{"AndroidManifest.xml", manifest, zipx.Deflate}, {"lib/arm64-v8a/liba.so", []byte("x"), zipx.Deflate}},
 	}
 	for want, files := range cases {
-		p := filepath.Join(dir, strings.ReplaceAll(want, " ", "-")+".apk")
+		p := filepath.Join(dir, "sample app.apk")
 		writeZip(t, p, files)
 		if _, err := Pack(context.Background(), options(t, p)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", want, err)

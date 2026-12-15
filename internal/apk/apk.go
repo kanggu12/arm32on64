@@ -557,6 +557,12 @@ func (in *Input) GuestABI() string {
 	return ""
 }
 
+// Partial reports whether the file is the base of an app in several APKs, alone and without native code: that code may
+// be in one of the others.
+func (in *Input) Partial() bool {
+	return !in.Bundle && in.Base().Info.NamesSplits && len(in.ABIs()) == 0
+}
+
 // Packed reports whether the app was packed by this tool already, and by which version
 // ("" when the marker is missing but the runtime is there).
 func (in *Input) Packed() (bool, string) {

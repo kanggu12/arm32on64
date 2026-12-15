@@ -34,6 +34,7 @@ func (in *Input) Info() core.ApkInfo {
 		SizeBytes:   in.Size(),
 	}
 	info.Packed, _ = in.Packed()
+	info.Partial = in.Partial()
 	// A packed app's arm64-v8a code is the runtime packing added, not the app's own.
 	if info.Packed {
 		info.Has64 = false

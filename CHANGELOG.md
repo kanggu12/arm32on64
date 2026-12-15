@@ -36,6 +36,8 @@ Fixes to the first release.
 - `set` removes a device property (`adb shell setprop debug.arm32on64.KEY`) that goes over the value it saves, one for
   every app too, and names it in its result. It failed after saving the value, with a command to remove the property that
   no shell passed on whole. The docs have one that works.
+- Packing an app that has `arm64-v8a` code alone says that the app runs as it is and how to install it, as for one that
+  has 32-bit code too. An app with code for other CPUs only, such as x86, is said to run on no phone, packed or not.
 
 ## [0.1.0] - 2026-12-15
 
