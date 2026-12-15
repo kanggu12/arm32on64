@@ -382,18 +382,41 @@ func (k *Key) Export(path, password string) error {
 		return err
 	}
 	// Never over an existing file: an export is not a place to lose a key.
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := createExport(path)
 	if errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("%s exists already, and an export never replaces a file: give another name", path)
 	}
 	if err != nil {
 		return fmt.Errorf("writing the export: %w", err)
 	}
-	if _, err := file.Write(append(out, '\n')); err != nil {
-		file.Close()
-		return err
+	// On the disk before it counts as kept: a copy of the key is what the person relies on.
+	_, err = file.Write(append(out, '\n'))
+	if err == nil {
+		err = file.Sync()
 	}
-	return file.Close()
+	// Close's error is a write error too.
+	if cerr := file.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		// A cut file would pass for a kept key, and the next export would refuse its name.
+		os.Remove(path)
+		return fmt.Errorf("writing the export: %w", err)
+	}
+	return nil
+}
+
+// exportWriter is the file an export is written to.
+type exportWriter interface {
+	Write([]byte) (int, error)
+	Sync() error
+	Close() error
+}
+
+// createExport makes a new export file, readable by this user only, and never one that
+// is there already. A variable, so that tests can make it fail.
+var createExport = func(path string) (exportWriter, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 }
 
 // Import reads an exported key with its password and makes it the key at dest. A key
