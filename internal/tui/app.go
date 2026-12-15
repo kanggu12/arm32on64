@@ -64,10 +64,10 @@ func (m model) noSettings(a core.InstalledApp) (string, color.Color) {
 	return "", nil
 }
 
-// packedWith says what packed an app: without a version where the app did
+// packedBy says what packed an app: without a version where the app did
 // not get to say it.
-func packedWith(a core.InstalledApp) string {
-	return strings.TrimSpace("Packed with arm32on64 " + a.RuntimeVersion)
+func packedBy(a core.InstalledApp) string {
+	return strings.TrimSpace("Packed by arm32on64 " + a.RuntimeVersion)
 }
 
 // openApp opens the selected app's page.
@@ -400,7 +400,7 @@ func (m model) appAbout(w int) (over, under []string) {
 		if e := engineWords(p.app.Engine); e != "" {
 			parts = append(parts, e)
 		}
-		parts = append(parts, "p"+packedWith(p.app)[1:])
+		parts = append(parts, "p"+packedBy(p.app)[1:])
 		about := "Android " + clean(d.Android)
 		if state[0] == "State" {
 			about = state[1]
@@ -414,7 +414,7 @@ func (m model) appAbout(w int) (over, under []string) {
 	if p.report == "" {
 		report = fg(t.faint).Render(m.reportWords())
 	}
-	over = []string{bold(t.ink).Render(trunc(p.app.Label, w)), bold(t.brand).Render(trunc(packedWith(p.app), w))}
+	over = []string{bold(t.ink).Render(trunc(p.app.Label, w)), bold(t.brand).Render(trunc(packedBy(p.app), w))}
 	for _, s := range [][]string{
 		append([]string{bold(t.ink).Render("App")}, m.facts(w, appFacts(p.app)...)...),
 		append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),

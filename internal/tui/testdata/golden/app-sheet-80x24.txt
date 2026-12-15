@@ -1,7 +1,7 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
  ─────────────────────────────────────────────                                  
   com.example.fieldnotes · 2.4 · Native code ·                                  
-                                                 Frame rate                     
+                                                 Frame rate  framerate          
   Settings                                       How often the app may draw a   
                                                  frame. Automatic is 60 fps,    
   ▌ Frame rate                Frame pacing       or the display's own rate in   

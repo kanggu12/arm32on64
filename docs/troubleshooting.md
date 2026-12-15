@@ -106,7 +106,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 
 ## Motion is uneven, or the frame rate is low
 
-Turn the overlay on and watch where it goes wrong: `arm32on64 set com.example.game hud=on`.
+Turn the performance HUD on and watch where it goes wrong: `arm32on64 set com.example.game hud=on`.
 
 - **Steady 30 or 60 on a faster display**: the app limits itself. In a Unity game built with IL2CPP, `unityfps=auto`
   [raises the limit](settings.md#unity-games).

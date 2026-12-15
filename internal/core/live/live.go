@@ -217,7 +217,7 @@ func (s *Service) device(ctx context.Context, c *adb.Client, serial string) (cor
 		return core.Device{}, err
 	}
 	if !ok {
-		return core.Device{}, fmt.Errorf("adb sees no device %s: connect it, or pick one that `arm32on64 devices` lists", serial)
+		return core.Device{}, fmt.Errorf("adb sees no device %s: connect it, or pick another one", serial)
 	}
 	// Each state gets the step that gets it ready.
 	if why := core.NotReady(d); why != "" {

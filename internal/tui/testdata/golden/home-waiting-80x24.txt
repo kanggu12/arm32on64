@@ -1,9 +1,9 @@
  ▄▄▀▀ arm32on64 0.1.0                                         ▪ no device ready 
  ────────────────────────────────────────────────────────────────────────────── 
-    DEVICES           ANDROID   32-BIT APPS                                     
-  ▪ 0B3F2C7A19DE      —         allow debugging                                 
+    DEVICES           ANDROID  32-BIT APPS                                      
+  ▪ 0B3F2C7A19DE      —        allow debugging                                  
                                                                                 
-    PACKED APPS       VERSION   RUNTIME  SETTINGS                               
+    PACKED APPS       VERSION  PACKED BY  SETTINGS                              
     None to read until the device is ready                                      
                                                                                 
   0B3F2C7A19DE                                                                  

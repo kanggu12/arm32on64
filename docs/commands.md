@@ -24,9 +24,9 @@ expansion files, and whether it needs packing. `--icon icon.png` also saves the 
 wide; an app that has only a vector icon has none to save.
 
 **`arm32on64 list`** finds the packed apps on a device, with the version that packed each and the settings each runs
-with. On a device that runs 32-bit code itself no setting applies, and the column says so (`"native": true` in JSON).
-An app that stops when it starts cannot say its settings: it is listed as `not read`, with the reason (`"problem"` in
-JSON), and `report` collects what its log says.
+with that are not the default. On a device that runs 32-bit code itself no setting applies, and the column says so
+(`"native": true` in JSON). An app that stops when it starts cannot say its settings: it is listed as `not read`, with
+the reason (`"problem"` in JSON), and `report` collects what its log says.
 
 **`arm32on64 settings`** lists every [setting](settings.md), its default and the values it takes.
 

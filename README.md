@@ -79,8 +79,8 @@ debugging and other ways to install.
   display for the app's rate. A Unity game's own frame cap can be raised to follow the display.
 - **Changes settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start
   and lasts through updates.
-- **Shows how an app runs.** An overlay draws the frame rate, the frame times and the CPU use over the app, and
-  `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
+- **Shows how an app runs.** The performance HUD draws the frame rate, the frame times and the CPU use over the app,
+  and `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
 - **Signs with your own key.** The first pack makes it; `key export` and `key import` take it to another computer.
 - **Works in scripts.** Everything the interface does is also a command, with `--json` for what it found.
 

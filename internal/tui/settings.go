@@ -397,8 +397,8 @@ type sheet struct {
 func sheetWidth(w int) int { return min(42, max(33, w*2/5)) }
 
 // view draws the sheet h rows high, all of it on the raised surface, whose
-// edge is the sheet's only edge: the setting's name, what it does, and its
-// choices, the one chosen with the brand's bar. Without colour there is no
+// edge is the sheet's only edge: the setting's name and key, what it does,
+// and its choices, the one chosen with the brand's bar. Without colour there is no
 // surface, and a rule down its left side is that edge instead.
 func (sh sheet) view(t theme, w, h int, chosen string) []string {
 	inner, edge := w, ""
@@ -406,7 +406,9 @@ func (sh sheet) view(t theme, w, h int, chosen string) []string {
 		inner, edge = w-1, "│"
 	}
 	row := func(s string) string { return edge + highlight("  "+s, t.sheet, inner) }
-	lines := []string{row(""), row(bold(t.ink).Render(sh.set.name))}
+	// The key is what `arm32on64 set` takes, quiet for whoever came to change
+	// the setting here.
+	lines := []string{row(""), row(bold(t.ink).Render(sh.set.name) + "  " + fg(t.muted).Render(sh.set.key))}
 	for _, l := range wrap(strings.TrimSpace(sh.set.about+" "+sh.set.more), inner-4) {
 		lines = append(lines, row(fg(t.muted).Render(l)))
 	}

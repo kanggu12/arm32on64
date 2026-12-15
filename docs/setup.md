@@ -133,8 +133,8 @@ After the first pack in the interface, the last page names the new key and offer
 take the key along to a new computer:
 
 ```sh
-arm32on64 key export arm32on64.key     # on the old one; asks for a password
-arm32on64 key import arm32on64.key     # on the new one
+arm32on64 key export arm32on64-signing-key.json     # on the old one; asks for a password
+arm32on64 key import arm32on64-signing-key.json     # on the new one
 ```
 
 The exported file is encrypted with the password. The [commands](commands.md#the-signing-key) have the details.

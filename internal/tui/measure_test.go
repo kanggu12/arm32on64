@@ -327,7 +327,7 @@ func TestTablesLineUp(t *testing.T) {
 				t.Errorf("%dx%d: %s at %d, %q under it at %d", sz[0], sz[1], c.head, h, c.value, v)
 			}
 		}
-		for _, pair := range [][2]string{{"ANDROID", "VERSION"}, {"32-BIT APPS", "RUNTIME"}} {
+		for _, pair := range [][2]string{{"ANDROID", "VERSION"}, {"32-BIT APPS", "PACKED BY"}} {
 			if a, v := col(head, pair[0]), col(app, pair[1]); a != v {
 				t.Errorf("%dx%d: the tables' columns differ: %s at %d, %s at %d", sz[0], sz[1], pair[0], a, pair[1], v)
 			}

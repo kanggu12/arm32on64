@@ -1,7 +1,7 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                            step 4 of 6 · Settings 
  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                                           
                                                                                                                         
-  ✓ File                                                                        Frame rate                              
+  ✓ File                                                                        Frame rate  framerate                   
   ✓ The app       Settings                                                      How often the app may draw a frame.     
   ✓ Device        All but Target SDK can change later                           Automatic is 60 fps, or the             
   ▪ Settings                                                                    display's own rate in a Unity game      

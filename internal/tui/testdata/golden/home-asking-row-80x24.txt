@@ -1,10 +1,10 @@
  ▄▀▀▄ arm32on64 0.1.0                        ▪ 1 device ready  ·  3 packed apps 
  ────────────────────────────────────────────────────────────────────────────── 
-    DEVICES               ANDROID   32-BIT APPS                                 
-  ⠋ 192.0.2.10:41235      —         reading                                     
-  ▪ Example Phone X9      17        needs arm32on64                             
+    DEVICES               ANDROID  32-BIT APPS                                  
+  ⠋ 192.0.2.10:41235      —        reading                                      
+  ▪ Example Phone X9      17       needs arm32on64                              
                                                                                 
-    PACKED APPS           VERSION   RUNTIME  SETTINGS                           
+    PACKED APPS           VERSION  PACKED BY  SETTINGS                          
   ⠋ Reading packed apps                                                         
                                                                                 
                                                                                 

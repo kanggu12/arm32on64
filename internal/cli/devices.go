@@ -229,8 +229,9 @@ func cmdList(g *globals) *cobra.Command {
 		Use:   "list",
 		Short: "List the packed apps on a device and their settings",
 		Long: `list finds the apps packed by arm32on64 on a device, with the settings each runs
-with: the packed ones, those changed on the device with set over them, and over
-both the debug.arm32on64.* properties a developer may set with adb shell setprop.`,
+with that are not the default: the packed ones, those changed on the device with
+set over them, and over both the debug.arm32on64.* properties a developer may set
+with adb shell setprop.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := newService(g)
@@ -285,13 +286,14 @@ both the debug.arm32on64.* properties a developer may set with adb shell setprop
 	return c
 }
 
-// settingsWords writes settings as "key=value key=value", or "defaults".
+// settingsWords writes the settings that are not the default as "key=value key=value", or "defaults": an app has all of
+// them written in or only those changed, by how it was packed, and runs the same.
 func settingsWords(s core.Settings) string {
 	var parts []string
 	// In the order settings lists them, not the map's random order.
 	for _, k := range core.SettingKeys {
-		if v, ok := s[k]; ok && v != "" {
-			parts = append(parts, k+"="+v)
+		if info, _ := core.Setting(k); s[k] != "" && s[k] != info.Default {
+			parts = append(parts, k+"="+s[k])
 		}
 	}
 	if len(parts) == 0 {

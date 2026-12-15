@@ -284,7 +284,7 @@ func TestLongValuesKeepWholeWords(t *testing.T) {
 			t.Errorf("%d: the app's line is %q", w, what)
 		}
 		// Every piece in it is a whole one.
-		whole := map[string]bool{"com.example.puzzle.deluxe": true, "2.14.0-beta.3": true, "Native code": true, "packed with arm32on64 0.1.0": true}
+		whole := map[string]bool{"com.example.puzzle.deluxe": true, "2.14.0-beta.3": true, "Native code": true, "packed by arm32on64 0.1.0": true}
 		for _, piece := range strings.Split(what, " "+sep()+" ") {
 			if !whole[piece] {
 				t.Errorf("%d: %q is not a whole piece of %q", w, piece, what)

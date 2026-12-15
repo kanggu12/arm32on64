@@ -1,6 +1,6 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pixel Farm                         ▪ Example Phone X9 
  ────────────────────────────────────────────────────────────────────────────── 
-  net.example.pixelfarm · 3.0.1 · Cocos2d-x · packed with arm32on64 0.1.0       
+  net.example.pixelfarm · 3.0.1 · Cocos2d-x · packed by arm32on64 0.1.0         
                                                                                 
   Settings                                                                      
                                                                                 

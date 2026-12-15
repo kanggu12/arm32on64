@@ -181,11 +181,11 @@ func (m model) homeBody() ([]string, []hit) {
 	return m.homeNarrow(h)
 }
 
-// The home tables' columns: the runtime's width, the settings' least and
+// The home tables' columns: the width of what packed an app, the settings' least and
 // most, and the cells around the columns: the row's lead, the square and
 // the gaps between, and a cell before the pane's edge.
 const (
-	rtW, minSetW, maxSetW = 7, 14, 32
+	rtW, minSetW, maxSetW = len("PACKED BY"), 14, 32
 	tableFixed            = 2 + 2 + 2 + 2 + 2 + 1
 )
 
@@ -338,7 +338,7 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	// As many apps as there is room for, the selected one in sight.
 	room := appRoom
 	from := window(len(apps), m.app, room)
-	lines = append(lines, m.titleRow(head(fit("  PACKED APPS", appW+2)+"  ", fit("VERSION", verW)+"  ", fit("RUNTIME", rtW)+"  ", "SETTINGS"),
+	lines = append(lines, m.titleRow(head(fit("  PACKED APPS", appW+2)+"  ", fit("VERSION", verW)+"  ", fit("PACKED BY", rtW)+"  ", "SETTINGS"),
 		from, room, len(apps), w))
 	switch {
 	case d.State == core.Asking, ready(d) && !m.appsKnown(d.Serial):
@@ -390,7 +390,7 @@ func (m model) titleRow(title string, first, room, n, w int) string {
 
 // minVersionW and maxVersionW are the versions' column's least width and
 // the widest it grows: "2.14.0-beta.3" fits, a build's whole name may not.
-const minVersionW, maxVersionW = 8, 16
+const minVersionW, maxVersionW = 7, 16
 
 // detailRows are the rows the one-column home screen keeps under its
 // tables for the details of the selected row.
@@ -549,7 +549,7 @@ func (m model) appDetails(w int) (title []string, sections [][]string, tight []s
 	apps := m.appsOn()
 	a := apps[min(m.app, len(apps)-1)]
 	d, _ := m.device()
-	title = []string{bold(t.ink).Render(trunc(a.Label, w)), bold(t.brand).Render(trunc(packedWith(a), w))}
+	title = []string{bold(t.ink).Render(trunc(a.Label, w)), bold(t.brand).Render(trunc(packedBy(a), w))}
 	about := m.facts(w, append(appFacts(a), [2]string{"Device", m.nameIn(d, w-9)})...)
 	app := append([]string{bold(t.ink).Render("App")}, about...)
 	head := bold(t.ink).Render("Settings")

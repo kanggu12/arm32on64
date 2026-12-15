@@ -95,7 +95,7 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `pacing.cpp`, `follow.cpp`, `window_rate.cpp`, `unity.cpp` | frame pacing, following the display, the Unity cap |
 | `qt.cpp` | reads Android's nine-patch tables for Qt, whose 32-bit code cannot hold their addresses |
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |
-| `hud.cpp`, `hud_layout.cpp` | the overlay |
+| `hud.cpp`, `hud_layout.cpp` | the performance HUD |
 | `settings.cpp`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |
 
 `tools/gen_gl.py` writes the OpenGL ES bridge from the headers, function by function, and `gl_special.cpp` has those
@@ -120,7 +120,7 @@ between swaps can be half a refresh off while every frame still gets its own ref
 | `internal/tui` | each screen against its picture in `testdata/golden`, in two sizes |
 | `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, run by the runtime on Linux and on the emulator |
 | `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate |
-| `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, and the drawing app with the overlay |
+| `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, and the drawing app with the performance HUD |
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report |
 
 ## A release

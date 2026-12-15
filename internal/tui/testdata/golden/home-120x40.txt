@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0                                                               ▪ 2 devices ready  ·  3 packed apps 
- ─────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────── 
-    DEVICES                 ANDROID   32-BIT APPS             │  Example Phone X9                                       
-  ▪ Example Phone X9        17        needs arm32on64         │  Needs arm32on64 for 32-bit apps                        
-  ▪ sdk_gphone64_arm64      13        runs natively           │                                                         
-  ▪ 0B3F2C7A19DE            —         allow debugging         │  CPU code                                               
-                                                              │  ✓ arm64-v8a     64-bit                                 
-    PACKED APPS             VERSION   RUNTIME  SETTINGS       │  ✗ armeabi-v7a   32-bit                                 
-  ▪ Field Notes             2.4       0.1.0    exact CPU      │  ✗ armeabi       32-bit                                 
-  ▪ Marble Run              1.8.2     0.1.0    defaults       │                                                         
-  ▪ Pixel Farm              3.0.1     0.1.0    60 fps · HUD   │  Device                                                 
-                                                              │  Android  17 · SDK 37                                   
-                                                              │  Serial   R5CX10ABCDE                                   
-                                                              │                                                         
-                                                              │  Packed apps                                            
-                                                              │  3 apps · 2 with settings changed                       
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+    DEVICES                 ANDROID  32-BIT APPS               │  Example Phone X9                                      
+  ▪ Example Phone X9        17       needs arm32on64           │  Needs arm32on64 for 32-bit apps                       
+  ▪ sdk_gphone64_arm64      13       runs natively             │                                                        
+  ▪ 0B3F2C7A19DE            —        allow debugging           │  CPU code                                              
+                                                               │  ✓ arm64-v8a     64-bit                                
+    PACKED APPS             VERSION  PACKED BY  SETTINGS       │  ✗ armeabi-v7a   32-bit                                
+  ▪ Field Notes             2.4      0.1.0      exact CPU      │  ✗ armeabi       32-bit                                
+  ▪ Marble Run              1.8.2    0.1.0      defaults       │                                                        
+  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Device                                                
+                                                               │  Android  17 · SDK 37                                  
+                                                               │  Serial   R5CX10ABCDE                                  
+                                                               │                                                        
+                                                               │  Packed apps                                           
+                                                               │  3 apps · 2 with settings changed                      
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
                                                                                                                         
   p  Pack an app   ↑↓  Select   tab  Apps   k  Signing key   r  Reload   ?  Help   q  Quit                              

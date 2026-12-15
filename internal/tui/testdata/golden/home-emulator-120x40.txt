@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0                                                                                  ▪ 1 device ready 
- ────────────────────────────────────────────────────────────┬───────────────────────────────────────────────────────── 
-    DEVICES                ANDROID   32-BIT APPS             │  sdk_gphone_x86_64                                       
-  ▪ sdk_gphone_x86_64      11        runs natively           │  Runs 32-bit apps natively                               
-                                                             │  An x86_64 emulator: packing makes a test build for it   
-    PACKED APPS            VERSION   RUNTIME  SETTINGS       │                                                          
-    Nothing packed on this device yet                        │  CPU code                                                
-                                                             │  ✓ x86_64        64-bit                                  
-                                                             │  ✓ x86           32-bit                                  
-                                                             │  ✓ arm64-v8a     64-bit                                  
-                                                             │  ✓ armeabi-v7a   32-bit                                  
-                                                             │  ✓ armeabi       32-bit                                  
-                                                             │                                                          
-                                                             │  Device                                                  
-                                                             │  Android  11 · SDK 30                                    
-                                                             │  Serial   emulator-5590                                  
-                                                             │                                                          
-                                                             │  Packed apps                                             
-                                                             │  None                                                    
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
-                                                             │                                                          
+ ─────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────── 
+    DEVICES                ANDROID  32-BIT APPS               │  sdk_gphone_x86_64                                      
+  ▪ sdk_gphone_x86_64      11       runs natively             │  Runs 32-bit apps natively                              
+                                                              │  An x86_64 emulator: packing makes a test build for it  
+    PACKED APPS            VERSION  PACKED BY  SETTINGS       │                                                         
+    Nothing packed on this device yet                         │  CPU code                                               
+                                                              │  ✓ x86_64        64-bit                                 
+                                                              │  ✓ x86           32-bit                                 
+                                                              │  ✓ arm64-v8a     64-bit                                 
+                                                              │  ✓ armeabi-v7a   32-bit                                 
+                                                              │  ✓ armeabi       32-bit                                 
+                                                              │                                                         
+                                                              │  Device                                                 
+                                                              │  Android  11 · SDK 30                                   
+                                                              │  Serial   emulator-5590                                 
+                                                              │                                                         
+                                                              │  Packed apps                                            
+                                                              │  None                                                   
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
+                                                              │                                                         
                                                                                                                         
   p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit                                          

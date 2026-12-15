@@ -1,6 +1,6 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
  ────────────────────────────────────────────────────────────────────────────── 
-  com.example.fieldnotes · 2.4 · packed with arm32on64                          
+  com.example.fieldnotes · 2.4 · packed by arm32on64                            
                                                                                 
   Settings                                                                      
                                                                                 

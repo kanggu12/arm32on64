@@ -110,6 +110,19 @@ func TestList(t *testing.T) {
 	}
 }
 
+// TestListLeavesDefaultsOut lists an app that was packed with every setting written down, as the interface packs, like
+// one packed without any: by what is not the default.
+func TestListLeavesDefaultsOut(t *testing.T) {
+	all := core.Defaults()
+	if out := settingsWords(all); out != "defaults" {
+		t.Errorf("every default: %q", out)
+	}
+	all[core.KeyHUD] = "on"
+	if out := settingsWords(all); out != "hud=on" {
+		t.Errorf("the HUD on, the rest defaults: %q", out)
+	}
+}
+
 // silentAppService is the made-up service with one app that stops when it starts.
 type silentAppService struct{ *fake.Service }
 

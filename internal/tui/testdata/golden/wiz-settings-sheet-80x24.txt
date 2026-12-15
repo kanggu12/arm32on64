@@ -1,7 +1,7 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                    step 4 of 6 · Settings 
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪                                  
                                                                                 
-  Settings                                       Frame rate                     
+  Settings                                       Frame rate  framerate          
   All but Target SDK can change later            How often the app may draw a   
                                                  frame. Automatic is 60 fps,    
   ▌ Frame rate                Frame pacing       or the display's own rate in   

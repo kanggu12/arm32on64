@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0                                                               ▪ 2 devices ready  ·  3 packed apps 
- ─────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────── 
-    DEVICES                 ANDROID   32-BIT APPS             │  Field Notes                                            
- ▏▪ Example Phone X9        17        needs arm32on64         │  Packed with arm32on64                                  
-  ▪ sdk_gphone64_arm64      13        runs natively           │                                                         
-  ▪ 0B3F2C7A19DE            —         allow debugging         │  Settings                                               
-                                                              │  It stops when it starts. Its settings could not be     
-    PACKED APPS             VERSION   RUNTIME  SETTINGS       │  read; a report collects what its log says.             
-  ▪ Field Notes             2.4                not read       │                                                         
-  ▪ Marble Run              1.8.2     0.1.0    defaults       │  App                                                    
-  ▪ Pixel Farm              3.0.1     0.1.0    60 fps · HUD   │  Package  com.example.fieldnotes                        
-                                                              │  Version  2.4                                           
-                                                              │  Device   Example Phone X9                              
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+    DEVICES                 ANDROID  32-BIT APPS               │  Field Notes                                           
+ ▏▪ Example Phone X9        17       needs arm32on64           │  Packed by arm32on64                                   
+  ▪ sdk_gphone64_arm64      13       runs natively             │                                                        
+  ▪ 0B3F2C7A19DE            —        allow debugging           │  Settings                                              
+                                                               │  It stops when it starts. Its settings could not be    
+    PACKED APPS             VERSION  PACKED BY  SETTINGS       │  read; a report collects what its log says.            
+  ▪ Field Notes             2.4                 not read       │                                                        
+  ▪ Marble Run              1.8.2    0.1.0      defaults       │  App                                                   
+  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Package  com.example.fieldnotes                       
+                                                               │  Version  2.4                                          
+                                                               │  Device   Example Phone X9                             
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
                                                                                                                         
   ⏎  Settings   s  Start   p  Pack an app   ↑↓  Select   tab  Devices   k  Signing key   r  Reload   ?  Help   q  Quit  

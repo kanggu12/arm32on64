@@ -1,18 +1,18 @@
 # Settings
 
 Each packed app has its own settings. `--set KEY=VALUE` writes them in while packing, `arm32on64 set` changes them on
-the phone, and the interface offers the same ones.
+the phone, and the interface offers them by their names.
 
-| Setting | Values | Default | What it does |
-|:---|:---|:---:|:---|
-| [`framerate`](#frame-rate) | `auto`, a rate, `0` | `auto` | the rate frames are paced to |
-| [`pacing`](#frame-rate) | `on`, `off` | `on` | holds each frame for a whole number of refreshes |
-| [`unityfps`](#unity-games) | `off`, `auto`, a rate | `off` | raises a Unity game's own frame cap |
-| [`accuracy`](#cpu-accuracy) | `fast`, `exact` | `fast` | `exact` turns off the shortcuts in the CPU |
-| [`hud`](#the-overlay) | `on`, `off` | `off` | draws the frame rate, frame times and CPU use over the app |
-| [`stats`](#logs) | `on`, `off` | `off` | logs performance every five seconds |
-| [`trace`](#logs) | `on`, `off` | `off` | logs signals, library loads and calls to the phone |
-| [`raisetarget`](#target-sdk) | `on`, `off` | `on` | raises a target SDK that new Android refuses; only while packing |
+| Setting | What it does | Values | Default |
+|:---|:---|:---|:---:|
+| [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0` | `auto` |
+| [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
+| [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
+| [CPU accuracy](#cpu-accuracy)<br>`accuracy` | `exact` turns off the shortcuts in the CPU | `fast`, `exact` | `fast` |
+| [Performance HUD](#performance-hud)<br>`hud` | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
+| [Statistics](#logs)<br>`stats` | logs performance every five seconds | `on`, `off` | `off` |
+| [Trace log](#logs)<br>`trace` | logs signals, library loads and calls to the phone | `on`, `off` | `off` |
+| [Target SDK](#target-sdk)<br>`raisetarget` | raises a target SDK that new Android refuses; only while packing | `on`, `off` | `on` |
 
 A rate is a whole number of frames a second, from 1 to 1000.
 
@@ -56,14 +56,14 @@ floating-point mode, atomic instructions take no lock, and the floating-point ex
 read, are not kept. `exact` does all four as a 32-bit CPU would, and is slower. It is the first thing to try when an
 app computes something wrong or crashes in its own code.
 
-## The overlay
+## Performance HUD
 
 `hud=on` draws a small box at the top left of the app: the frame rate and the mean frame time, the frame times of the
 last two seconds as a graph, where a frame that took more than one and a half times its share is amber, and the CPU
 use of the app's process. It keeps clear of the status bar and a camera cut-out. It is drawn in OpenGL ES 2 and 3.
 
 <p>
-  <img alt="The overlay over a test app that draws a turning triangle, on an emulator: a small dark box at the top left with the frame rate and frame time, a graph of even gray bars with one taller amber bar, and the CPU use." src="assets/overlay.png">
+  <img alt="The performance HUD over a test app that draws a turning triangle, on an emulator: a small dark box at the top left with the frame rate and frame time, a graph of even gray bars with one taller amber bar, and the CPU use." src="assets/overlay.png">
 </p>
 
 ## Logs
@@ -71,10 +71,11 @@ use of the app's process. It keeps clear of the status bar and a camera cut-out.
 The runtime keeps the logs of an app's last three runs, at most 4 MB each, in
 `/sdcard/Android/data/PACKAGE/files/arm32on64/`, and [`arm32on64 report`](commands.md#on-the-phone) collects them.
 
-- `stats=on` adds numbers every five seconds: frame times, CPU use by thread, memory, system calls, sound. When no
-  frame has come for eight seconds, or thirty before the first one, it also writes down where every thread stands.
-- `trace=on` adds signals, library loads, and the calls into the phone's graphics, input and Java, and the same
-  record of the threads.
+- Statistics, `stats=on`, adds numbers every five seconds: frame times, CPU use by thread, memory, system calls, sound.
+  When no frame has come for eight seconds, or thirty before the first one, it also writes down where every thread
+  stands.
+- The trace log, `trace=on`, adds signals, library loads, and the calls into the phone's graphics, input and Java, and
+  the same record of the threads.
 
 ## Target SDK
 

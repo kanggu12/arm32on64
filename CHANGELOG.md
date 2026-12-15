@@ -49,6 +49,11 @@ Fixes to the first release.
 - The interface shows an app's changed settings first. What a small window has no room for, such as what packing
   will change, is scrolled to with the arrows or <kbd>pgup</kbd> and <kbd>pgdn</kbd>, and a line says how much more
   there is.
+- One name for each thing in the interface, the commands and the docs: PACKED BY heads the version that packed an
+  app, the performance HUD is called that everywhere, and where a setting is opened in the interface its key for
+  `set` stands beside its name.
+- `list` shows the settings that are not the default, or `defaults`, however an app was packed. `list --json` has
+  them all.
 
 ### Fixed
 

@@ -1,6 +1,6 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Marble Run                       ▪ sdk_gphone64_arm64 
  ────────────────────────────────────────────────────────────────────────────── 
-  org.example.marblerun · 1.0.4 · Unity (IL2CPP) · packed with arm32on64 0.1.0  
+  org.example.marblerun · 1.0.4 · Unity (IL2CPP) · packed by arm32on64 0.1.0    
                                                                                 
   Settings                                                                      
                                                                                 

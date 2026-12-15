@@ -1843,3 +1843,23 @@ func TestASettingOverAPropertyIsApplied(t *testing.T) {
 		t.Errorf("leaving asks about a change: %+v", m.dlg)
 	}
 }
+
+// TestNamesAreTheSameEverywhere holds the words for one thing to one: what
+// packed an app as `arm32on64 list` heads it, and in a setting's sheet the
+// key that `arm32on64 set` takes.
+func TestNamesAreTheSameEverywhere(t *testing.T) {
+	for _, w := range []int{60, 80, 120} {
+		m := press(start(newTestService(), w, 30), "tab")
+		page := ansi.Strip(m.render())
+		if !strings.Contains(page, "PACKED BY") || strings.Contains(page, "RUNTIME") || strings.Contains(page, "Packed with") {
+			t.Errorf("%d cells: what packed the apps:\n%s", w, page)
+		}
+		m = press(m, "enter")
+		for i, c := range appSettings(m.ap.app) {
+			sheet := ansi.Strip(press(m, strings.Fields(strings.Repeat("right ", i)+"enter")...).render())
+			if !strings.Contains(sheet, c.name+"  "+c.key) {
+				t.Errorf("%d cells: the sheet of %s does not name its key:\n%s", w, c.name, sheet)
+			}
+		}
+	}
+}

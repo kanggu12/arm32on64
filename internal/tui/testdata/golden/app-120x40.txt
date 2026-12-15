@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
- ─────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────── 
-  Settings                                                    │  Field Notes                                            
-                                                              │  Packed with arm32on64 0.1.0                            
-  ▌ Frame rate                    Frame pacing                │                                                         
-  ▌ Automatic                     On                          │  App                                                    
-                                                              │  Package  com.example.fieldnotes                        
-    CPU accuracy                  Performance HUD             │  Version  2.4                                           
-    Exact •                       Off                         │  Engine   Native code                                   
-                                                              │                                                         
-    Statistics                    Trace log                   │  Device                                                 
-    Off                           Off                         │  Model    Example Phone X9                              
-                                                              │  Android  17 · SDK 37                                   
-  How often the app may draw a frame.                         │  Serial   R5CX10ABCDE                                   
-                                                              │                                                         
-                                                              │  Report                                                 
-                                                              │  None saved yet                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings                                                     │  Field Notes                                           
+                                                               │  Packed by arm32on64 0.1.0                             
+  ▌ Frame rate                     Frame pacing                │                                                        
+  ▌ Automatic                      On                          │  App                                                   
+                                                               │  Package  com.example.fieldnotes                       
+    CPU accuracy                   Performance HUD             │  Version  2.4                                          
+    Exact •                        Off                         │  Engine   Native code                                  
+                                                               │                                                        
+    Statistics                     Trace log                   │  Device                                                
+    Off                            Off                         │  Model    Example Phone X9                             
+                                                               │  Android  17 · SDK 37                                  
+  How often the app may draw a frame.                          │  Serial   R5CX10ABCDE                                  
+                                                               │                                                        
+                                                               │  Report                                                
+                                                               │  None saved yet                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
                                                                                                                         
   ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help                                                 

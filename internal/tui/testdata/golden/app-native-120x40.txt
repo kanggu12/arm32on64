@@ -1,40 +1,40 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Marble Run                                                               ▪ sdk_gphone64_arm64 
- ─────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────── 
-  Settings                                                    │  Marble Run                                             
-                                                              │  Packed with arm32on64 0.1.0                            
-  This device runs the app's 32-bit code itself, without the  │                                                         
-  runtime, so there is nothing to set here.                   │  App                                                    
-                                                              │  Package  org.example.marblerun                         
-                                                              │  Version  1.0.4                                         
-                                                              │  Engine   Unity (IL2CPP)                                
-                                                              │                                                         
-                                                              │  Device                                                 
-                                                              │  Model    sdk_gphone64_arm64                            
-                                                              │  Android  13 · SDK 33                                   
-                                                              │  Serial   emulator-5554                                 
-                                                              │                                                         
-                                                              │  Report                                                 
-                                                              │  None saved yet                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
-                                                              │                                                         
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings                                                     │  Marble Run                                            
+                                                               │  Packed by arm32on64 0.1.0                             
+  This device runs the app's 32-bit code itself, without the   │                                                        
+  runtime, so there is nothing to set here.                    │  App                                                   
+                                                               │  Package  org.example.marblerun                        
+                                                               │  Version  1.0.4                                        
+                                                               │  Engine   Unity (IL2CPP)                               
+                                                               │                                                        
+                                                               │  Device                                                
+                                                               │  Model    sdk_gphone64_arm64                           
+                                                               │  Android  13 · SDK 33                                  
+                                                               │  Serial   emulator-5554                                
+                                                               │                                                        
+                                                               │  Report                                                
+                                                               │  None saved yet                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
                                                                                                                         
   r  Report   s  Start   esc  Back   ?  Help                                                                            
