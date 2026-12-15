@@ -576,6 +576,7 @@ type runState struct {
 	cancel context.CancelFunc
 	serial string // the device installed on; "" to only pack
 	device string // its name, as the screen says it
+	going  going  // how the app gets there, as it was when this began
 	steps  []core.Step
 	// stopping is set once the person stopped it; ended once it has.
 	stopping bool

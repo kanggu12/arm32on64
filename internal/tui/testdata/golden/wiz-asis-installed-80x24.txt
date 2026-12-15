@@ -2,13 +2,13 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
   ✓ Installed on Example Phone X9                                               
-                                                                                
-  What changed                                                                  
-  ✓ Installed as it is, without packing                                         
+  The app as it came: it needs no packing                                       
                                                                                 
   ▌ ● Start the app                                                             
     ○ Pack another app                                                          
     ○ Back to devices                                                           
+                                                                                
+                                                                                
                                                                                 
                                                                                 
                                                                                 

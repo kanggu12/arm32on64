@@ -3,10 +3,10 @@
                                                                                 
   Install it on                                                                 
                                                                                 
-  ▌ ● Example Phone X9  Android 17  needs arm32on64                             
-    ○ Example One       Android 12  runs natively                               
-    ○ Old Tab           Android 4.0 runs natively                               
-    ○ Example TV Box    Android 9   runs natively                               
+  ▌ ● Example Phone X9  Android 17   needs arm32on64                            
+    ○ Example One       Android 12   runs natively: installs the original       
+    ○ Old Tab           Android 4.0  needs Android 4.0.3                        
+    ○ Example TV Box    Android 9    runs no armeabi-v7a code                   
                                                                                 
     ○ Only pack it      a file to install later                                 
                                                                                 

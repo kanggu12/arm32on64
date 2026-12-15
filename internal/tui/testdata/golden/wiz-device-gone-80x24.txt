@@ -3,8 +3,8 @@
                                                                                 
   Install it on                                                                 
                                                                                 
-    ○ sdk_gphone64_arm64  Android 13  runs natively                             
-    ○ 0B3F2C7A19DE        allow debugging                                       
+    ○ sdk_gphone64_arm64  Android 13  runs natively: installs the original      
+    ○ 0B3F2C7A19DE                    allow debugging                           
                                                                                 
     ○ Only pack it        a file to install later                               
                                                                                 

@@ -5,8 +5,8 @@
   ✓ The app       Install it on                                                                                         
   ▪ Device                                                                                                              
   ▪ Settings        ○ Example Phone X9    Android 17  needs arm32on64                                                   
-  ▪ Packing         ○ sdk_gphone64_arm64  Android 13  runs natively                                                     
-  ▪ Done            ○ 0B3F2C7A19DE        allow debugging                                                               
+  ▪ Packing         ○ sdk_gphone64_arm64  Android 13  runs natively: installs the original                              
+  ▪ Done            ○ 0B3F2C7A19DE                    allow debugging                                                   
                                                                                                                         
                   ▌ ● Only pack it        a file to install later                                                       
                                                                                                                         

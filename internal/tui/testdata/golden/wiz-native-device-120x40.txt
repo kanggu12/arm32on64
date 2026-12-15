@@ -1,12 +1,12 @@
- ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                              step 3 of 6 · Device 
- ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Install an app                                                           step 3 of 5 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                                                         
   ✓ File                                                                                                                
   ✓ The app       Install it on                                                                                         
   ▪ Device                                                                                                              
-  ▪ Settings      ▌ ● Example One   Android 12  runs natively                                                           
-  ▪ Packing                                                                                                             
-  ▪ Done            ○ Only pack it  a file to install later                                                             
+  ▪ Installing    ▌ ● Example One   Android 12  runs natively: installs the original                                    
+  ▪ Done                                                                                                                
+                    ○ Only pack it  a file to install later                                                             
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -37,4 +37,4 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  ⏎  Next   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                                                               
+  ⏎  Install   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                                                            

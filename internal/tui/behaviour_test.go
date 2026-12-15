@@ -1451,3 +1451,85 @@ func TestDevicesOfOneNameAreToldApart(t *testing.T) {
 		}
 	}
 }
+
+// TestWhereTheAppGoesDecidesHow holds the wizard to the device chosen: one
+// that runs 32-bit code itself gets the original and is asked no settings,
+// one the app cannot go to cannot be chosen, and its row says why.
+func TestWhereTheAppGoesDecidesHow(t *testing.T) {
+	arm32 := []string{"arm64-v8a", "armeabi-v7a", "armeabi"}
+	for _, c := range []struct {
+		dev  core.Device
+		says string
+		pack string // how the app got there: "as it is", "packed", or "" for not at all
+		abi  string
+		path string // the steps between the device's and the end
+	}{
+		{phone("NEEDS", "Phone", "17", 37, "arm64-v8a"), "needs arm32on64", "packed", "arm64-v8a", "Settings"},
+		{phone("NATIVE", "Phone", "12", 31, arm32...), "runs natively: installs the original", "as it is", "", ""},
+		{phone("ONLY32", "Phone", "9", 28, "armeabi-v7a", "armeabi"), "runs natively: installs the original", "as it is", "", ""},
+		// Android refuses the original for the old Android it was made for.
+		{phone("NEWER", "Phone", "15", 35, arm32...), "runs natively: packed for Android 15", "packed", "arm64-v8a", ""},
+		{phone("NEW32", "Phone", "15", 35, "armeabi-v7a", "armeabi"), "runs natively: packed for Android 15", "packed", "arm64-v8a", ""},
+		// The packed app is there, under this computer's key.
+		{phone("R5CX10ABCDE", "Phone", "12", 31, arm32...), "runs natively: updates the packed app", "packed", "arm64-v8a", ""},
+		{phone("emulator-5556", "Emulator", "13", 33, append([]string{"x86_64"}, arm32...)...), "x86_64 test build", "packed", "x86_64", "Settings"},
+		// Too old, and without any code the app has.
+		{phone("OLD", "Tab", "4.0", 14, "armeabi-v7a", "armeabi"), "needs Android 4.0.3", "", "", ""},
+		{phone("X86", "Box", "9", 28, "x86"), "runs no armeabi-v7a code", "", "", ""},
+	} {
+		s := newTestService()
+		s.devices = []core.Device{c.dev}
+		m := press(start(s, 100, 30), "p", "enter", "enter")
+		page := ansi.Strip(m.render())
+		if !strings.Contains(page, c.says) {
+			t.Errorf("%s: the row does not say %q:\n%s", c.dev.Serial, c.says, page)
+		}
+		if c.pack == "" {
+			// Not chosen, by itself or by the arrows or a click.
+			for _, k := range []string{"", "up", "down"} {
+				if k != "" {
+					m = press(m, k)
+				}
+				if m.wiz.to.dev.Serial != "" {
+					t.Errorf("%s is chosen after %q", c.dev.Serial, k)
+				}
+			}
+			continue
+		}
+		if c.path != "" {
+			m = press(m, "enter", "p")
+		} else if strings.Contains(strings.Join(wizardSteps(m), " "), "Settings") {
+			t.Errorf("%s: the steps still have the settings", c.dev.Serial)
+		} else {
+			m = press(m, "enter")
+		}
+		if m.wiz.step != wDone || m.wiz.runErr != nil || s.installedOn != c.dev.Serial {
+			t.Fatalf("%s: not installed: step %d, %v", c.dev.Serial, m.wiz.step, m.wiz.runErr)
+		}
+		if got := map[bool]string{true: "as it is", false: "packed"}[s.packed.AsIs]; got != c.pack || s.packed.HostABI != c.abi {
+			t.Errorf("%s: went %s for %q, want %s for %q", c.dev.Serial, got, s.packed.HostABI, c.pack, c.abi)
+		}
+		end := ansi.Strip(m.render())
+		if says := strings.Contains(end, "The original app, unchanged"); says != (c.pack == "as it is") {
+			t.Errorf("%s: the last page does not say what happened:\n%s", c.dev.Serial, end)
+		}
+	}
+	// A choice made is kept while another file is looked at, unless that
+	// one cannot go there.
+	s := newTestService()
+	s.devices = mixed
+	if m := press(start(s, 80, 24), "p", "enter", "enter", "down"); m.wiz.to.dev.Serial != mixed[1].Serial {
+		t.Errorf("the second device is not chosen: %q", m.wiz.to.dev.Serial)
+	} else if m = press(m, "down"); !m.wiz.to.file {
+		t.Errorf("the arrows stop at a device the app cannot go to: %q", m.wiz.to.dev.Serial)
+	}
+}
+
+// wizardSteps are the names of the steps the wizard shows.
+func wizardSteps(m model) []string {
+	var out []string
+	for _, s := range m.route() {
+		out = append(out, m.stepName(s))
+	}
+	return out
+}

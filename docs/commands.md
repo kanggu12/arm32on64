@@ -110,7 +110,8 @@ Both ask for the password in the terminal. In a script it comes from the first l
 
 `arm32on64` in a terminal opens it: the devices, the packed apps on the selected one, and the settings each app runs
 with. Packing goes through six pages, from the file to the installed app, and only offers the devices and settings
-that fit. An app that needs no packing, or was packed before, is installed as it is, in five.
+that fit. An app that needs no packing or was packed before is installed as it is, in five, and so is one for a device
+that runs 32-bit code itself. A device the app cannot go to is listed with the reason.
 
 <p>
   <picture>

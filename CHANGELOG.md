@@ -31,6 +31,9 @@ Fixes to the first release.
   and threads that call Java at the same time no longer wait for one another over method and field IDs.
 - On phones with 16 KB pages, an app's large 32-bit libraries load faster and take memory only for what is used of them:
   a 48 MB one took all of its size before.
+- On a device that runs 32-bit code itself the interface installs the original app, without packing and without
+  asking for settings that do nothing there. Where Android refuses the original for the old Android it was made for,
+  or has the packed app already, it packs as before.
 
 ### Fixed
 
@@ -81,6 +84,8 @@ Fixes to the first release.
   start of a sentence.
 - A path that is too long for its place in the interface is cut between folders, with the start and the file's name
   kept whole.
+- The interface no longer lets an app go to a device that cannot take it, such as one with an older Android than the
+  app needs: the device is listed with the reason. Until now that came out after the last page.
 
 ## [0.1.0] - 2026-12-15
 

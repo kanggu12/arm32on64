@@ -1,18 +1,13 @@
- ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                            step 4 of 6 · Settings 
- ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Install an app                                                             step 5 of 5 · Done 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                                                         
   ✓ File                                                                                                                
-  ✓ The app       Settings                                                                                              
-  ✓ Device        All but Target SDK can change later                                                                   
-  ▪ Settings                                                                                                            
-  ▪ Packing       ▌ Frame rate                        Frame pacing                      Unity frame rate                
-  ▪ Done          ▌ Automatic                         On                                As the game sets                
-                                                                                                                        
-                    CPU accuracy                      Performance HUD                   Statistics                      
-                    Fast                              Off                               Off                             
-                                                                                                                        
-                    Trace log                         Target SDK                                                        
-                    Off                               At least 24                                                       
+  ✓ The app       ✓ Installed on Example One                                                                            
+  ✓ Device        The original app, unchanged: the device runs 32-bit code itself                                       
+  ✓ Installing                                                                                                          
+  ✓ Done          ▌ ● Start the app                                                                                     
+                    ○ Pack another app                                                                                  
+                    ○ Back to devices                                                                                   
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -37,4 +32,9 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  p  Pack and install   ⏎  Change   ←→↑↓  Choose   ⌫  Back   esc  Close                                                 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Do it   ↑↓  Choose   esc  Close                                                                                    

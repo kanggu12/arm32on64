@@ -28,30 +28,20 @@ const (
 // stepNames are the pages' names, on the rail and in the header.
 var stepNames = []string{"File", "The app", "Device", "Settings", "Packing", "Done"}
 
-// The pages an app goes through: every one to be packed, or without the
-// settings, which packing writes, when the file is installed as it is.
+// The pages an app goes through: every one, or without the settings where
+// none applies: a file installed as it is, and a device that runs the app's
+// 32-bit code itself.
 var (
-	packRoute = []wizStep{wFile, wApp, wDevice, wSettings, wPacking, wDone}
-	asIsRoute = []wizStep{wFile, wApp, wDevice, wPacking, wDone}
+	fullRoute  = []wizStep{wFile, wApp, wDevice, wSettings, wPacking, wDone}
+	plainRoute = []wizStep{wFile, wApp, wDevice, wPacking, wDone}
 )
-
-// asIs reports whether the chosen file is installed unchanged: an app that
-// runs on any phone, or one packed before. Until a file is chosen and read
-// the wizard is the one that packs.
-func (m model) asIs() bool {
-	if m.wiz.step == wFile || m.wiz.inspecting {
-		return false
-	}
-	_, _, packable := appVerdict(m.wiz.info)
-	return !packable
-}
 
 // route is the pages the chosen file goes through.
 func (m model) route() []wizStep {
-	if m.asIs() {
-		return asIsRoute
+	if m.going() == goesPacked {
+		return fullRoute
 	}
-	return packRoute
+	return plainRoute
 }
 
 // at is where on the route the open page is.
@@ -130,7 +120,8 @@ func (m model) openWizard() (tea.Model, tea.Cmd) {
 	if dir == "" {
 		dir = m.fs.start()
 	}
-	m.wiz = wizard{step: wFile, dir: dir, settings: defaults(), to: m.suggest()}
+	m.wiz = wizard{step: wFile, dir: dir, settings: defaults()}
+	m.wiz.to = m.suggest()
 	m.screen = scrWizard
 	return m.readFolder(dir, "")
 }
@@ -159,14 +150,21 @@ func (m model) suggest() target {
 	return target{}
 }
 
+// packable reports whether there is anything to pack in the chosen file;
+// until it is read there may be.
+func (m model) packable() bool {
+	_, _, packable := appVerdict(m.wiz.info)
+	return packable || !m.fileKnown()
+}
+
 // targets are the device page's rows: each device, then only a file, which
-// is no choice for an app installed as it is.
+// is no choice for an app that needs no packing.
 func (m model) targets() []target {
 	var out []target
 	for _, d := range m.devices {
 		out = append(out, target{dev: d})
 	}
-	if !m.asIs() {
+	if m.packable() {
 		out = append(out, target{file: true})
 	}
 	return out
@@ -183,13 +181,14 @@ func (m model) chosenRow() int {
 }
 
 // canGo reports whether the app can go there now: a device that is
-// connected and ready, or only a file, where there is something to pack.
+// connected, ready and runs it, or only a file, where there is something to
+// pack.
 func (m model) canGo(t target) bool {
 	if t.file {
-		return !m.asIs()
+		return m.packable()
 	}
 	d, ok := m.deviceBySerial(t.dev.Serial)
-	return ok && ready(d)
+	return ok && m.goingTo(d).going != goesNowhere
 }
 
 // chooseAny reports whether the device page has a row that can be chosen.
@@ -339,6 +338,10 @@ func (m model) gotInspect(msg inspectMsg) (model, tea.Cmd) {
 	info := &m.wiz.info
 	info.Label, info.Package, info.VersionName = clean(info.Label), clean(info.Package), clean(info.VersionName)
 	m.wiz.tile, m.wiz.planFor = 0, ""
+	// Where the app goes was decided before it was known what it is.
+	if !m.canGo(m.wiz.to) {
+		m.wiz.to = m.suggest()
+	}
 	return m.replan()
 }
 
@@ -351,17 +354,20 @@ func (m model) packOptions() core.PackOptions {
 		set[c.key] = valueOf(w.settings, c)
 	}
 	opts := core.PackOptions{Input: w.path, Settings: set}
-	// Only packing makes the phones' build, the service's own choice.
-	if !w.to.file {
-		opts.HostABI = w.to.dev.PackABI
+	// Only packing makes the phones' build, the service's own choice, and a
+	// device without 64-bit code gets that too: it runs the app's own code.
+	if d := w.to.dev; !w.to.file && d.Serial != "" {
+		if opts.HostABI = d.PackABI; opts.HostABI == "" {
+			opts.HostABI = "arm64-v8a"
+		}
 	}
 	return opts
 }
 
-// replan asks the service what packing would do, when the app needs packing
+// replan asks the service what packing would do, when the app gets packed
 // and the choices it depends on changed since it last asked.
 func (m model) replan() (model, tea.Cmd) {
-	if _, _, packable := appVerdict(m.wiz.info); !packable {
+	if m.asIs() {
 		return m, nil
 	}
 	opts := m.packOptions()
@@ -406,6 +412,7 @@ func (m model) startRun() (model, tea.Cmd) {
 	w := &m.wiz
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := newRun(cancel)
+	r.going = m.going()
 	if !w.to.file {
 		r.serial, r.device = w.to.dev.Serial, m.nameOf(w.to.dev)
 	}
@@ -499,7 +506,7 @@ func (m model) doneActions() []string {
 	}
 	if w.runErr != nil {
 		out = append(out, "Try again")
-		if !m.asIs() {
+		if slices.Contains(m.route(), wSettings) {
 			out = append(out, "Change settings")
 		}
 		keep()
@@ -557,10 +564,6 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			w.step = wDevice
-			// Only a file is no choice for an app installed as it is.
-			if !m.canGo(w.to) {
-				w.to = m.suggest()
-			}
 		case "backspace", "left", "shift+tab":
 			w.step = wFile
 			m = m.forget()
@@ -577,7 +580,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			// Going on chooses what was suggested.
 			m = m.choose(w.to)
-			if m.asIs() {
+			if !slices.Contains(m.route(), wSettings) {
 				return m.startRun()
 			}
 			m.wiz.step = wSettings
@@ -1026,10 +1029,8 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		return lines, [][2]string{{"⏎", "Next"}, back, closeKey}, nil
 	case wDevice:
 		lines, hits := m.devicePage(w, h)
-		next := "Next"
-		if m.asIs() {
-			next = "Install"
-		}
+		// What ⏎ does when no page follows before the work.
+		next := map[going]string{goesPacked: "Next", goesPlain: "Pack and install", goesAsIs: "Install"}[m.going()]
 		keys := [][2]string{{"⏎", next}, {"↑↓", "Choose"}, {"r", "Reload"}, back, closeKey}
 		// Nothing to go on with until something is chosen, and nothing to
 		// choose until a device is ready.
@@ -1183,7 +1184,13 @@ func (m model) appPage(w, h int) []string {
 	info := m.wiz.info
 	cat, verdict, packable := appVerdict(info)
 	rest := append([]string{""}, m.appFacts(w)...)
-	if packable {
+	switch {
+	case packable && m.asIs():
+		// It would be packed elsewhere, and not for the device chosen.
+		d := m.wiz.to.dev
+		rest = append(rest, "", bold(t.ink).Render(fit(m.nameIn(d, w-len(runsItself))+runsItself, w)))
+		rest = append(rest, fg(t.muted).Render(fit("It gets the original app, unchanged", w)))
+	case packable:
 		rest = append(append(rest, ""), m.planLines(w)...)
 	}
 	icon := t.icon(info.IconPNG)
@@ -1194,6 +1201,9 @@ func (m model) appPage(w, h int) []string {
 	// What is left out then are the last of the changes.
 	return cutLines(page, h, w)
 }
+
+// runsItself is what a device is said to do that needs no packed app.
+const runsItself = " runs 32-bit code itself"
 
 // appTitle is the app's name, package, version and verdict, beside its icon
 // when it has one.
@@ -1291,18 +1301,44 @@ func (m model) planLines(w int) []string {
 // connected one.
 const connectWords = "Turn on USB debugging in the phone's developer options, plug it in and allow this computer on its screen. Then press r."
 
-// devicePage is where the app goes: each device with what it means for
-// 32-bit apps, or only a file. A file installed as it is needs a device,
-// and runs the same on each.
+// noteWidths are the cells the device page's columns beside the names get:
+// the Android version's, 0 to leave it out, and whether the words beside it
+// are the long ones.
+func (m model) noteWidths(room int) (android int, long bool) {
+	word, short := len(fileNote), 0
+	for _, d := range m.devices {
+		v := m.goingTo(d)
+		word, short = max(word, len(v.word)), max(short, len(v.short))
+		if ready(d) {
+			android = max(android, len("Android ")+lipgloss.Width(clean(d.Android))+2)
+		}
+	}
+	// What the app gets there first, then in how many words, then Android.
+	switch {
+	case android+word <= room:
+		return android, true
+	case android+short <= room:
+		return android, false
+	}
+	return 0, word <= room
+}
+
+// fileNote is what packing alone gives.
+const fileNote = "a file to install later"
+
+// devicePage is where the app goes: each device with what the app gets
+// there, or why it cannot go there, then only a file.
 func (m model) devicePage(w, h int) ([]string, []hit) {
 	t := m.th
 	lines := []string{bold(t.ink).Render("Install it on"), ""}
-	asIs := m.asIs()
+	// The names as wide as the longest, but for what the notes need.
 	nameW := len("Only pack it")
 	for _, d := range m.devices {
 		nameW = max(nameW, lipgloss.Width(m.nameOf(d)))
 	}
-	nameW = min(nameW, w/2)
+	// The mark and the bar before a name, two cells after it.
+	nameW = min(nameW, max(w/2, w-4-2-len(fileNote)-12))
+	androidW, long := m.noteWidths(w - 4 - nameW - 2)
 	// Under the devices, what there is to wait for or to do before one can
 	// be chosen.
 	var below []string
@@ -1338,7 +1374,7 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 	if len(below) > 0 {
 		devRoom--
 	}
-	if !asIs {
+	if m.packable() {
 		devRoom -= 2
 	}
 	devRoom = max(1, devRoom)
@@ -1357,23 +1393,28 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 				below = nil
 			}
 			hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
-			lines = append(lines, fit(m.option(m.wiz.to.file, true, "Only pack it", "  "+fg(t.muted).Render("a file to install later"), nameW), w))
+			lines = append(lines, fit(m.option(m.wiz.to.file, true, "Only pack it", "  "+fg(t.muted).Render(fileNote), nameW), w))
 			continue
 		}
 		d := to.dev
-		cat, word, _ := deviceVerdict(d)
-		// An x86_64 emulator gets a test build: say so where it is chosen.
-		if testBuild(d) {
-			cat, word = catNeeds, d.PackABI+" test build"
+		v := m.goingTo(d)
+		word := v.word
+		if !long {
+			word = v.short
 		}
-		note := "  " + fg(t.muted).Render(fit("Android "+d.Android, 12)) + fg(t.cat[cat]).Render(word)
-		if !ready(d) {
-			note = "  " + fg(t.faint).Render(word)
-		} else if asIs {
-			note = "  " + fg(t.muted).Render("Android "+d.Android)
+		// What the app gets there in its colour; why it cannot go there
+		// quietly, but for what only the person can change.
+		ink := t.cat[v.cat]
+		if v.cat == catOff {
+			ink = t.muted
 		}
+		android := ""
+		if ready(d) {
+			android = "Android " + d.Android
+		}
+		note := "  " + fg(t.muted).Render(fit(android, androidW)) + fg(ink).Render(word)
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
-		lines = append(lines, fit(m.option(m.chosenRow() == i, ready(d), m.nameIn(d, nameW), note, nameW), w))
+		lines = append(lines, fit(m.option(m.chosenRow() == i, v.going != goesNowhere, m.nameIn(d, nameW), note, nameW), w))
 	}
 	if len(below) > 0 {
 		if len(m.devices) > 0 {
@@ -1527,6 +1568,20 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 		}
 		head = []string{bold(t.cat[catNative]).Render(fit("✓ "+word, w)), "", bold(t.ink).Render("What changed")}
 		changes := wz.res.Pack.Changes
+		if m.asIs() {
+			// Nothing was: what it is in place of a list.
+			say := "The app as it came: it needs no packing"
+			if m.packable() {
+				say = "The original app, unchanged: the device runs 32-bit code itself"
+			}
+			head, changes = head[:1], nil
+			for _, l := range wrap(say, w) {
+				head = append(head, fg(t.ink).Render(l))
+			}
+			if wz.res.Storage {
+				head = append(head, "")
+			}
+		}
 		if wz.res.Storage {
 			changes = append(slices.Clone(changes), core.StorageGiven)
 		}
@@ -1577,7 +1632,9 @@ func (m model) donePage(w, h int) ([]string, []hit) {
 		long = cutLines(long, max(least, len(long)-n), w-2)
 		if len(long) == 0 && least == 0 {
 			// Its title goes with the last of the changes.
-			head = head[:1]
+			if !m.asIs() {
+				head = head[:1]
+			}
 		}
 	}
 	// The parts after it lose their last lines, the first part first.

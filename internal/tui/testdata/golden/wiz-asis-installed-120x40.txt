@@ -3,13 +3,13 @@
                                                                                                                         
   ✓ File                                                                                                                
   ✓ The app       ✓ Installed on Example Phone X9                                                                       
-  ✓ Device                                                                                                              
-  ✓ Installing    What changed                                                                                          
-  ✓ Done          ✓ Installed as it is, without packing                                                                 
-                                                                                                                        
-                  ▌ ● Start the app                                                                                     
+  ✓ Device        The app as it came: it needs no packing                                                               
+  ✓ Installing                                                                                                          
+  ✓ Done          ▌ ● Start the app                                                                                     
                     ○ Pack another app                                                                                  
                     ○ Back to devices                                                                                   
+                                                                                                                        
+                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         
