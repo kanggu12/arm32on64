@@ -563,7 +563,7 @@ constexpr std::uint32_t kSaOnstack = 0x08000000, kSaRestart = 0x10000000,
                         kSaNodefer = 0x40000000, kSaResethand = 0x80000000, kSaRestorer = 0x04000000;
 
 // Whether Linux makes a system call again after a handler returns, when the signal cut the call
-// short (the kernel's restart codes). Calls that wait for data, a connection or a lock do when the
+// short (the kernel's restart codes). Calls that wait for data, a connection, a lock or a pipe's other end do when the
 // handler has SA_RESTART; sleeps, polls, signal waits and timed waits never do: they return EINTR,
 // and the C library works out what time is left (made again with the same arguments, a relative
 // timeout would start over at every handler, and a stream of signals, such as a collector's,
@@ -574,6 +574,7 @@ enum class Restart { kNever, kWithSaRestart, kAlways };
 Restart restart_after_handler(std::uint32_t nr, const std::array<std::uint32_t, 16>& r) {
     switch (nr) {
     case 3: case 4: case 145: case 146: case 180: case 181:  // read, write, readv, writev, pread64, pwrite64
+    case 5: case 322:                                        // open, openat
     case 54:                                                 // ioctl
     case 143:                                                // flock
     case 283: case 285: case 366:                            // connect, accept, accept4

@@ -1353,7 +1353,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         if (single_slashes(guest) == kGuestTzdata && !made_tzdata(p).empty()) return res(text_fd(made_tzdata(p), hflags));
         const bool reads = (hflags & (O_ACCMODE | O_CREAT | O_TRUNC)) == O_RDONLY;
         const std::string host = reads ? p.host_contents(guest, !(hflags & O_NOFOLLOW)) : p.host_path(guest);
-        return res(openat(dfd, host.c_str(), hflags, mode));
+        // A named pipe's other end may take for good to come.
+        return res(blocking(t, kRestart, __NR_openat, dfd, reinterpret_cast<std::intptr_t>(host.c_str()), hflags, mode));
     }
     case 6:  // close
         return res(close(static_cast<int>(a0)));

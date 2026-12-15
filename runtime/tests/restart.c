@@ -1,5 +1,5 @@
 // What a signal handler does to the call it interrupts, as on Linux:
-//   - with SA_RESTART a blocked read goes on after the handler;
+//   - with SA_RESTART a blocked read goes on after the handler, and so does an open that waits for a pipe's other end;
 //   - a call that does not wait never returns EINTR, whatever the handler: one that a signal comes just before is made
 //     after the handler;
 //   - sleeps, polls and timed waits are never restarted (they return EINTR, or a timed wait keeps
@@ -21,6 +21,7 @@
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/select.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -79,6 +80,15 @@ static void* write_later(void* arg) {
     return NULL;
 }
 
+// Opens the writing end of a named pipe after half a second, and writes to it.
+static void* open_later(void* name) {
+    usleep(500000);
+    const int fd = open(name, O_WRONLY);
+    write(fd, "x", 1);
+    close(fd);
+    return NULL;
+}
+
 static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t c = PTHREAD_COND_INITIALIZER;
 
@@ -104,6 +114,33 @@ int main(void) {
         stream_end(&s);
         pthread_join(w, NULL);
         CHECK("read restarted after handlers (SA_RESTART)", n == 1 && ch == 'x' && atomic_load(&handled) > before);
+    }
+
+    // Opening a named pipe waits until somebody opens its other end, and goes on through the handlers as the read does.
+    unlink("restart.fifo");
+    if (mkfifo("restart.fifo", 0600) != 0) {
+        // Android does not let its shell user make one; an app can, in its own folders.
+        printf("skip opening a named pipe: %s\n", strerror(errno));
+    } else {
+        struct Stream s;
+        int before = atomic_load(&handled);
+        pthread_t w;
+        pthread_create(&w, NULL, open_later, "restart.fifo");
+        stream_start(&s, SIGUSR1, 20, 300);
+        const long t0 = now_ms();
+        const int fd = open("restart.fifo", O_RDONLY);
+        const int e = errno;
+        const long took = now_ms() - t0;
+        stream_end(&s);
+        char ch = 0;
+        // The writer waits for this end too.
+        const int late = fd < 0 ? open("restart.fifo", O_RDONLY) : fd;
+        long n = read(late, &ch, 1);
+        pthread_join(w, NULL);
+        close(late);
+        unlink("restart.fifo");
+        printf("     (open gave %s after %ld ms)\n", fd < 0 ? strerror(e) : "a descriptor", took);
+        CHECK("opening a pipe goes on after handlers (SA_RESTART)", fd >= 0 && took >= 400 && n == 1 && ch == 'x' && atomic_load(&handled) > before);
     }
 
     // The calls on an ordinary file never wait, so that no signal cuts them short, even with a handler without SA_RESTART:

@@ -1,7 +1,8 @@
 // Signals interrupting blocking system calls: a thread blocks again and again in read, futex,
-// epoll_wait, poll and nanosleep, and every signal sent to it must run its handler, also the ones
+// epoll_wait, poll, nanosleep and the open of a named pipe, and every signal sent to it must run its handler, also the ones
 // that arrive just as it enters a call (a lost one leaves it blocked with the signal pending).
 #include <errno.h>
+#include <fcntl.h>
 #include <linux/futex.h>
 #include <poll.h>
 #include <pthread.h>
@@ -10,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -19,6 +21,9 @@ enum { kRounds = 400 };
 static atomic_int handled, interrupted, stop, out;
 static int pipe_fds[2], epoll_fd;
 static int futex_word;
+// A named pipe, where the system lets this program make one.
+static const char kFifo[] = "interrupt.fifo";
+static int has_fifo;
 
 static void on_signal(int sig) {
     (void)sig;
@@ -34,12 +39,14 @@ static void* blocker(void* arg) {
     struct timespec long_sleep = {60, 0};
     for (int i = 0; !atomic_load(&stop); i++) {
         long r;
-        switch (i % 5) {
+        switch (i % (has_fifo ? 6 : 5)) {
         case 0: r = read(pipe_fds[0], &c, 1); break;
         case 1: r = syscall(SYS_futex, &futex_word, FUTEX_WAIT_PRIVATE, 0, NULL, NULL, 0); break;
         case 2: r = epoll_wait(epoll_fd, &ev, 1, -1); break;
         case 3: r = poll(&pfd, 1, -1); break;
-        default: r = nanosleep(&long_sleep, NULL); break;
+        case 4: r = nanosleep(&long_sleep, NULL); break;
+        // Nobody reads from it.
+        default: r = open(kFifo, O_WRONLY | O_CREAT, 0600); break;
         }
         if (r < 0 && errno == EINTR) atomic_fetch_add(&interrupted, 1);
     }
@@ -71,6 +78,8 @@ int main(void) {
     epoll_fd = epoll_create1(0);
     struct epoll_event ev = {EPOLLIN, {.fd = pipe_fds[0]}};
     epoll_ctl(epoll_fd, EPOLL_CTL_ADD, pipe_fds[0], &ev);
+    unlink(kFifo);
+    has_fifo = mkfifo(kFifo, 0600) == 0;
     pthread_t t;
     pthread_create(&t, NULL, blocker, NULL);
     int failures = 0;
@@ -99,6 +108,7 @@ int main(void) {
         usleep(1000);
     }
     pthread_join(t, NULL);
+    if (has_fifo) unlink(kFifo);
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;
 }
