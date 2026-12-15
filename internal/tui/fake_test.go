@@ -42,6 +42,8 @@ type testService struct {
 	noKey bool
 	// imported is set once a key was imported: it has a new fingerprint.
 	imported bool
+	// file, when set, changes what the app file is said to be.
+	file func(*core.ApkInfo)
 	// packed is the options of the last pack, as the interface asked.
 	packed core.PackOptions
 	// installedOn is the device of the last install.
@@ -118,6 +120,27 @@ func (s *testService) hold(progress func(core.Step)) (func(core.Step), func() bo
 		}
 }
 
+// Inspect describes the app file, changed as the test asks.
+func (s *testService) Inspect(ctx context.Context, path string) (core.ApkInfo, error) {
+	info, err := s.Service.Inspect(ctx, path)
+	if err == nil && s.file != nil {
+		s.file(&info)
+	}
+	return info, err
+}
+
+// described is a pack's result for the app file as Inspect describes it,
+// with a line for what it does not carry, as the real service has one.
+func (s *testService) described(res *core.PackResult) {
+	if s.file == nil {
+		return
+	}
+	s.file(&res.Info)
+	if line := res.Info.LeftOut(); line != "" {
+		res.Changes = append(res.Changes, line)
+	}
+}
+
 // Pack packs, or stops part way for a frame of the work under way.
 func (s *testService) Pack(ctx context.Context, opts core.PackOptions, progress func(core.Step)) (core.PackResult, error) {
 	s.packed = opts
@@ -126,6 +149,7 @@ func (s *testService) Pack(ctx context.Context, opts core.PackOptions, progress 
 	if held() {
 		return core.PackResult{}, errStillRunning
 	}
+	s.described(&res)
 	s.makeKey(ctx, &res)
 	return res, err
 }
@@ -138,6 +162,7 @@ func (s *testService) Install(ctx context.Context, serial string, opts core.Pack
 	if held() {
 		return core.InstallResult{}, errStillRunning
 	}
+	s.described(&res.Pack)
 	if !opts.AsIs {
 		s.makeKey(ctx, &res.Pack)
 	}

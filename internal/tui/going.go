@@ -42,7 +42,8 @@ func (m model) goingTo(d core.Device) verdict {
 		return is(goesPacked, cat, word, word)
 	}
 	info := m.wiz.info
-	_, _, packable := appVerdict(info)
+	v, _ := info.Verdict()
+	packable := v == core.NeedsPacking
 	// Whether the device runs some of the app's own code. An app without any
 	// runs everywhere; an x86_64 emulator's own 32-bit mode is not what a
 	// test build is for.
@@ -53,6 +54,8 @@ func (m model) goingTo(d core.Device) verdict {
 	lacks := "runs no " + strings.Join(info.ABIs, " or ") + " code"
 	before := "needs " + androidOf(info.MinSDK)
 	switch {
+	case v == core.CannotPack:
+		return is(goesNowhere, catOff, "cannot be packed", "cannot be packed")
 	case !runs && !packable:
 		return is(goesNowhere, catOff, lacks, lacks)
 	case runs && d.SDK < info.MinSDK:
@@ -103,13 +106,12 @@ func lowestTarget(sdk int) int {
 // work began, once it has, and until a device is chosen or suggested as to
 // one that needs arm32on64.
 func (m model) going() going {
-	_, _, packable := appVerdict(m.wiz.info)
 	switch {
 	case m.wiz.step >= wPacking && m.wiz.run != nil:
 		return m.wiz.run.going
 	case !m.fileKnown():
 		return goesPacked
-	case !packable:
+	case runsAsIs(m.wiz.info):
 		return goesAsIs
 	case m.wiz.to.dev.Serial != "":
 		if g := m.goingTo(m.wiz.to.dev).going; g != goesNowhere {

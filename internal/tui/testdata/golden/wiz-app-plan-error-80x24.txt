@@ -5,8 +5,8 @@
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.marblerun                                      
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                        
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
-  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   32-bit only: packed, it runs on 64-bit-only phones         
-  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   It only has 32-bit ARM code, and runs on 64-bit-only       
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   phones once packed                                         
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
                                                                                 
@@ -16,9 +16,9 @@
   Files     1 APK · 83.4 MB                                                     
   From      ~/Downloads/marble-run.apk                                          
                                                                                 
-  What packing changes                                                          
   ✗ The runtime bundle has no runtime for arm64-v8a (it has x86_64).            
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Next   ⌫  Back   esc  Close                                                
+                                                                                
+  ⏎  Choose another file   esc  Close                                           

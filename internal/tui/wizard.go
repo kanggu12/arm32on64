@@ -164,8 +164,7 @@ func (m model) suggest() target {
 // packable reports whether there is anything to pack in the chosen file;
 // until it is read there may be.
 func (m model) packable() bool {
-	_, _, packable := appVerdict(m.wiz.info)
-	return packable || !m.fileKnown()
+	return !m.fileKnown() || needsPacking(m.wiz.info)
 }
 
 // targets are the device page's rows: each device, then only a file, which
@@ -382,7 +381,7 @@ func (m model) packOptions() core.PackOptions {
 // replan asks the service what packing would do, when the app gets packed
 // and the choices it depends on changed since it last asked.
 func (m model) replan() (model, tea.Cmd) {
-	if m.asIs() {
+	if m.asIs() || !needsPacking(m.wiz.info) {
 		return m, nil
 	}
 	opts := m.packOptions()
@@ -407,18 +406,25 @@ func (m model) gotPlan(msg planMsg) model {
 	return m
 }
 
-// appVerdict is what the inspected app means: its category, the sentence,
-// and whether packing it does anything.
-func appVerdict(info core.ApkInfo) (category, string, bool) {
-	switch {
-	case info.Packed:
-		return catNative, "Packed by arm32on64 already: it installs as it is", false
-	case info.Has64:
-		return catNative, "Has 64-bit code: it runs on any phone as it is", false
-	case len(info.ABIs) == 0:
-		return catNative, "No native code: it runs on any phone as it is", false
-	}
-	return catNeeds, "32-bit only: packed, it runs on 64-bit-only phones", true
+// needsPacking reports whether packing the app does anything, by the
+// verdict the command line goes by too.
+func needsPacking(info core.ApkInfo) bool {
+	v, _ := info.Verdict()
+	return v == core.NeedsPacking
+}
+
+// runsAsIs reports whether the app file is one to install as it is. One that
+// cannot be packed is neither.
+func runsAsIs(info core.ApkInfo) bool {
+	v, _ := info.Verdict()
+	return v == core.RunsAsIs || v == core.PackedBefore
+}
+
+// deadEnd reports whether the app page leads only to another file: the app
+// cannot be packed, or the packer has said that it will not.
+func (m model) deadEnd() bool {
+	v, _ := m.wiz.info.Verdict()
+	return v == core.CannotPack || (!m.asIs() && !m.wiz.planning && m.wiz.planErr != nil)
 }
 
 // startRun packs the app, and installs it on the device chosen.
@@ -576,10 +582,14 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case wApp:
 		switch key {
 		case "enter":
-			if w.inspecting {
+			switch {
+			case w.inspecting:
 				return m, nil
+			case m.deadEnd():
+				w.step = wFile
+			default:
+				w.step = wDevice
 			}
-			w.step = wDevice
 		case "backspace", "left", "shift+tab":
 			w.step = wFile
 			m = m.forget()
@@ -1072,8 +1082,12 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 		return m.filePage(w, h, panel)
 	case wApp:
 		lines, keys := m.appPage(w, h), [][2]string{{"⏎", "Next"}, back, closeKey}
-		if m.wiz.inspecting {
+		switch {
+		case m.wiz.inspecting:
 			return lines, keys[1:], nil
+		case m.deadEnd():
+			// The same page as ⌫ leads to, and the only way on.
+			keys = [][2]string{{"⏎", "Choose another file"}, closeKey}
 		}
 		if len(lines) > h {
 			keys = slices.Insert(keys, 1, [2]string{"↑↓", "Scroll"})
@@ -1236,21 +1250,32 @@ func (m model) appPage(w, h int) []string {
 		return append(make([]string, h/2-1), m.spinner()+" "+fg(t.muted).Render("Reading "+clean(m.fileName())))
 	}
 	info := m.wiz.info
-	cat, verdict, packable := appVerdict(info)
+	v, why := info.Verdict()
+	cat := map[core.Verdict]category{core.NeedsPacking: catNeeds, core.CannotPack: catFail}[v]
+	if runsAsIs(info) {
+		cat = catNative
+	}
 	rest := append([]string{""}, m.appFacts(w)...)
 	switch {
-	case packable && m.asIs():
+	case v == core.NeedsPacking && m.asIs():
 		// It would be packed elsewhere, and not for the device chosen.
 		d := m.wiz.to.dev
 		rest = append(rest, "", bold(t.ink).Render(fit(m.nameIn(d, w-len(runsItself))+runsItself, w)))
 		rest = append(rest, fg(t.muted).Render(fit("It gets the original app, unchanged", w)))
-	case packable:
+	case v == core.NeedsPacking:
 		rest = append(append(rest, ""), m.planLines(w)...)
 	}
+	if line := info.LeftOut(); line != "" && m.asIs() {
+		// Packing says it among its changes.
+		rest = append(rest, "")
+		for _, l := range wrap(capital(line), w) {
+			rest = append(rest, fg(t.muted).Render(l))
+		}
+	}
 	icon := t.icon(info.IconPNG)
-	page := append(m.appTitle(w, icon, cat, verdict), rest...)
+	page := append(m.appTitle(w, icon, cat, capital(why)), rest...)
 	if len(page) > h && len(icon) > 0 {
-		page = append(m.appTitle(w, nil, cat, verdict), rest...)
+		page = append(m.appTitle(w, nil, cat, capital(why)), rest...)
 	}
 	return page
 }
@@ -1328,6 +1353,8 @@ func (m model) planLines(w int) []string {
 	case wz.planning:
 		return append(lines, m.spinner()+" "+fg(t.muted).Render("Working it out"))
 	case wz.planErr != nil:
+		// It changes nothing: why stands alone.
+		lines = nil
 		for i, l := range wrap(sentence(wz.planErr, m.fileName()), w-2) {
 			lead := fg(t.cat[catFail]).Render("✗") + " "
 			if i > 0 {
@@ -1689,7 +1716,9 @@ func (m model) doneText(w, h int) []string {
 			word = "Installed on " + wz.run.device
 		}
 		head = []string{bold(t.cat[catNative]).Render(fit("✓ "+word, w))}
-		says := wz.res.Pack.Changes
+		// What is not carried is no change, and stands with the files.
+		out := wz.res.Pack.Info.LeftOut()
+		says := slices.DeleteFunc(slices.Clone(wz.res.Pack.Changes), func(s string) bool { return s == out })
 		if m.asIs() {
 			// Nothing was: what it is in place of a list.
 			say := "The app as it came: it needs no packing"
@@ -1702,21 +1731,26 @@ func (m model) doneText(w, h int) []string {
 			says = nil
 		}
 		if wz.res.Storage {
-			says = append(slices.Clone(says), core.StorageGiven)
+			says = append(says, core.StorageGiven)
 		}
 		if len(says) > 0 {
 			changes = append([]string{"", bold(t.ink).Render("What changed")}, list(tick, says)...)
 		}
 		// The packed file, where one was kept, and the expansion files
 		// copied.
-		if out := wz.res.Pack.Output; out != "" {
-			files = append(files, fg(t.ink).Render(middle(m.tilde(out), w)))
+		if file := wz.res.Pack.Output; file != "" {
+			files = append(files, fg(t.ink).Render(middle(m.tilde(file), w)))
 		}
 		if n := len(wz.res.OBBs); n > 0 {
 			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" copied to the device", w)))
 		}
 		if n := len(wz.res.OBBsKept); n > 0 {
 			files = append(files, fg(t.muted).Render(fit(plural(n, "expansion file", "expansion files")+" on the device already", w)))
+		}
+		if out != "" {
+			for _, l := range wrap(capital(out), w) {
+				files = append(files, fg(t.muted).Render(l))
+			}
 		}
 		if len(files) > 0 {
 			files = append([]string{"", bold(t.ink).Render("Files")}, files...)

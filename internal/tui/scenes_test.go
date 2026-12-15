@@ -149,6 +149,13 @@ var scenes = []scene{
 	}},
 	{name: "home-started", keys: "tab s"},
 	{name: "home-app-scrolled", keys: "tab pgdown"},
+	// Apps that no packing makes run, and a bundle with files left behind.
+	{name: "wiz-app-x86", keys: "p enter", setup: func(s *testService) { s.file = x86Only }},
+	{name: "wiz-app-partial", keys: "p enter", setup: func(s *testService) {
+		s.file = func(i *core.ApkInfo) { i.ABIs, i.Engine, i.Partial = nil, "", true }
+	}},
+	{name: "wiz-left-out", keys: "p down enter enter enter enter", setup: func(s *testService) { s.file = leavesFiles }},
+	{name: "wiz-asis-left-out", keys: "p down down enter", setup: func(s *testService) { s.file = leavesFiles }},
 	// One of two phones has not answered yet; then it has had its time.
 	{name: "home-asking", setup: oneUnheard},
 	{name: "home-asking-row", keys: "up", setup: oneUnheard},
@@ -181,6 +188,14 @@ var oneSilent = []core.Device{
 
 // oneUnheard is the same while the first may still answer.
 func oneUnheard(s *testService) { s.devices, s.unheard = oneSilent, oneSilent[0].Serial }
+
+// x86Only makes the app file one for x86 alone.
+func x86Only(i *core.ApkInfo) { i.ABIs, i.Engine = []string{"x86"}, "" }
+
+// leavesFiles gives the app file's bundle files that are not carried.
+func leavesFiles(i *core.ApkInfo) {
+	i.NotCarried = []string{"Android/data/" + i.Package + "/files/levels.dat", "Android/data/" + i.Package + "/files/voices.dat"}
+}
 
 // bothWays is one phone, there over its cable and over Wi-Fi.
 var bothWays = []core.Device{

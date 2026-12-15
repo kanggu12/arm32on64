@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                             step 2 of 6 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ File                                                                                                                
+  ▪ The app       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Marble Run                                                                         
+  ▪ Device        ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.marblerun                                                              
+  ▪ Settings      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                                                
+  ▪ Packing       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+  ▪ Done          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   It was made as the base of an app in several APKs, and its native code may be in   
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   another of them                                                                    
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                                      
+                                                                                                                        
+                  CPU code  none                                                                                        
+                  Runs on   Android 4.0.3 and later · target SDK 22                                                     
+                  Files     1 APK · 83.4 MB                                                                             
+                  From      ~/Downloads/marble-run.apk                                                                  
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Choose another file   esc  Close                                                                                   

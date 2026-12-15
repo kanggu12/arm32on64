@@ -828,7 +828,7 @@ func TestAnAppWith64BitCodeIsInstalledAsItIs(t *testing.T) {
 	s := newTestService()
 	s.noKey = true
 	m := press(start(s, 80, 24), "p", "down", "down", "enter")
-	if !strings.Contains(ansi.Strip(m.render()), "Has 64-bit code") {
+	if !strings.Contains(ansi.Strip(m.render()), "It has 64-bit code") {
 		t.Fatalf("the app page does not say it has 64-bit code:\n%s", ansi.Strip(m.render()))
 	}
 	if m = press(m, "enter"); m.wiz.step != wDevice || strings.Contains(ansi.Strip(m.render()), "Only pack it") {
@@ -1752,6 +1752,72 @@ func TestEnterIsTheWayThroughTheWizard(t *testing.T) {
 		}
 		if at := row(m); at < 0 || at != row(press(m, "up")) || at != row(press(m, strings.Fields(toFirst)...)) {
 			t.Errorf("%dx%d: the button moves or is not there:\n%s", sz[0], sz[1], ansi.Strip(m.render()))
+		}
+	}
+}
+
+// TestTheAppPageSaysWhatTheCommandSays holds the app page to the verdict of
+// the service, word for word, whatever the app is.
+func TestTheAppPageSaysWhatTheCommandSays(t *testing.T) {
+	for _, file := range []func(*core.ApkInfo){
+		func(*core.ApkInfo) {},
+		func(i *core.ApkInfo) { i.Has64 = true },
+		func(i *core.ApkInfo) { i.Packed = true },
+		func(i *core.ApkInfo) { i.ABIs = nil },
+		func(i *core.ApkInfo) { i.ABIs, i.Partial = nil, true },
+		x86Only,
+	} {
+		s := newTestService()
+		s.file = file
+		info, _ := s.Inspect(context.Background(), "/home/user/Downloads/marble-run.apk")
+		_, why := info.Verdict()
+		page := ansi.Strip(press(start(s, 160, 40), "p", "enter").render())
+		if !strings.Contains(page, capital(why)) {
+			t.Errorf("the page does not say %q:\n%s", capital(why), page)
+		}
+	}
+}
+
+// TestAnAppThatCannotBePackedEndsThere holds an app without ARM code, and
+// one the packer refuses, on their page: it says why, promises nothing, and
+// ⏎ leads to another file, not through the pages to a failure.
+func TestAnAppThatCannotBePackedEndsThere(t *testing.T) {
+	for what, c := range map[string]struct {
+		setup func(*testService)
+		says  string
+	}{
+		"x86 code only":   {func(s *testService) { s.file = x86Only }, "It has no ARM code (only x86)"},
+		"the packer's no": {func(s *testService) { s.Fail["Plan"] = "the app has a library under a name the runtime uses" }, "library under a name the runtime uses"},
+	} {
+		s := newTestService()
+		c.setup(s)
+		m := press(start(s, 80, 24), "p", "enter")
+		page := strings.Join(strings.Fields(ansi.Strip(m.render())), " ")
+		if !strings.Contains(page, c.says) || !strings.Contains(page, "Choose another file") || strings.Contains(page, "Next") ||
+			!strings.Contains(page, "Pack an app") || strings.Contains(page, "What packing changes") {
+			t.Errorf("%s: the page says\n%s", what, ansi.Strip(m.render()))
+		}
+		if m = press(m, "enter"); m.wiz.step != wFile || m.screen != scrWizard {
+			t.Errorf("%s: ⏎ went to step %d", what, m.wiz.step)
+		}
+		// Another file goes its way.
+		s.file = nil
+		delete(s.Fail, "Plan")
+		if m = press(m, "down", "enter", "enter"); m.wiz.step != wDevice {
+			t.Errorf("%s: the next file went to step %d", what, m.wiz.step)
+		}
+	}
+}
+
+// TestFilesLeftBehindAreNoChange holds the last page for a bundle with files
+// that are not carried: they stand with the files, without a tick.
+func TestFilesLeftBehindAreNoChange(t *testing.T) {
+	for _, keys := range []string{"p down enter enter enter enter", "p down down enter enter enter"} {
+		s := newTestService()
+		s.file = leavesFiles
+		page := ansi.Strip(press(start(s, 120, 40), strings.Fields(keys)...).render())
+		if strings.Contains(page, "✓ Not carried") || !strings.Contains(page, "Not carried: Android/data/") || strings.Count(page, "Not carried") != 1 {
+			t.Errorf("%s:\n%s", keys, page)
 		}
 	}
 }

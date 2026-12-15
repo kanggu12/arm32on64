@@ -104,6 +104,9 @@ Fixes to the first release.
 - The interface lists devices as soon as adb names them, and each says what it is when it answers: a phone that does
   not answer holds up nothing but its own row. The first one that can be used is selected, and reading them again
   keeps what is known on the screen.
+- The interface and `inspect` say the same of an app file, and an app that cannot be packed, such as one for x86
+  alone, ends on its page with the reason and leads to another file. It was announced as one that packing makes run,
+  and failed three pages later.
 
 ## [0.1.0] - 2026-12-15
 

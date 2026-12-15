@@ -5,7 +5,7 @@
   org.example.pixelfarm                                                         
   Version 1.0.4 (104)                                                           
                                                                                 
-  32-bit only: packed, it runs on 64-bit-only phones                            
+  It only has 32-bit ARM code, and runs on 64-bit-only phones once packed       
                                                                                 
   CPU code  armeabi-v7a                                                         
   Engine    Unity (IL2CPP)                                                      

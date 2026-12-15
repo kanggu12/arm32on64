@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                     step 2 of 6 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Marble Run                                                 
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.marblerun                                      
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                        
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   It has no ARM code (only x86), and packing cannot make it  
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   run on a phone                                             
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+                                                                                
+  CPU code  x86                                                                 
+  Runs on   Android 4.0.3 and later · target SDK 22                             
+  Files     1 APK · 83.4 MB                                                     
+  From      ~/Downloads/marble-run.apk                                          
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Choose another file   esc  Close                                           

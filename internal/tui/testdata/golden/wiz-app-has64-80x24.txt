@@ -5,7 +5,7 @@
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   org.example.staratlas64                                    
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 1.0.4 (104)                                        
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
-  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Has 64-bit code: it runs on any phone as it is             
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   It has 64-bit code, and runs on 64-bit phones as it is     
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
