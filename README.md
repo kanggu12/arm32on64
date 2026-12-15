@@ -42,7 +42,8 @@ On Linux:
 
 ```sh
 # 1. Install the command (to ~/.local/bin; it says how to add that to PATH where needed)
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-linux-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-linux-installer.sh \
+  | sh
 
 # 2. Connect the phone with USB debugging on, and see that it is listed
 arm32on64 devices
@@ -54,13 +55,14 @@ arm32on64 install game.apk
 On macOS, step 1 is:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-macos-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-macos-installer.sh \
+  | sh
 ```
 
 And on Windows, in PowerShell:
 
 ```powershell
-irm https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-windows-installer.ps1 | iex
+iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-windows-installer.ps1)
 ```
 
 It talks to the phone through Android's `adb`, and says how to get it when there is none. `arm32on64` alone opens the

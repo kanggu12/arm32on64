@@ -204,7 +204,7 @@ func TestReleasePrepare(t *testing.T) {
 			t.Errorf("version.go has %s", got)
 		}
 		for page, words := range map[string]string{
-			"README.md":                      "releases/download/v1.10.0/arm32on64-1.10.0-linux-installer.sh | sh",
+			"README.md":                      "releases/download/v1.10.0/arm32on64-1.10.0-linux-installer.sh \\\n  | sh\n",
 			"docs/setup.md":                  "`arm32on64-1.10.0-checksums.txt`",
 			"docs/assets/badges/release.svg": "<title>release: v1.10.0</title>",
 		} {
