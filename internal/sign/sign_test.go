@@ -50,8 +50,7 @@ func unsigned(t *testing.T, dir string) string {
 	_ = w.Add("resources.arsc", table, zipx.Store)
 	_ = w.Add("classes.dex", bytes.Repeat([]byte("dex\n"), 300), zipx.Deflate)
 	_ = w.Add("lib/armeabi-v7a/libgame.so", bytes.Repeat([]byte{1, 2, 3, 4}, 70000), zipx.Store)
-	// A long name with characters outside ASCII, to cross the manifest's 72-byte lines.
-	_ = w.Add("assets/a-rather-long-folder-name/with-a-file-name-that-goes-past-seventy-two-bytes-ü.txt", []byte("x"), zipx.Deflate)
+	_ = w.Add("assets/a-name-outside-ascii-ü.txt", []byte("x"), zipx.Deflate)
 	_ = w.Add("META-INF/services/org.example.Service", []byte("impl\n"), zipx.Deflate)
 	_ = w.Add("META-INF/OLD.RSA", []byte("stale"), zipx.Deflate)
 	_ = w.Add("META-INF/OLD.SF", []byte("stale"), zipx.Deflate)
@@ -63,40 +62,58 @@ func unsigned(t *testing.T, dir string) string {
 	return path
 }
 
-// TestApksignerVerifies signs with both v1 digests and has apksigner check every scheme.
+// TestApksignerVerifies has apksigner check both schemes for an app's oldest Android, one that v3 counts from and a later
+// one among them, and finds no trace of the old signature.
 func TestApksignerVerifies(t *testing.T) {
 	apksigner := sdktest.Tool(t, "apksigner")
 	dir := t.TempDir()
 	in := unsigned(t, dir)
 	k := testKey(t)
-	for _, minSDK := range []int{9, 24} {
+	for _, minSDK := range []int{24, 28, 31} {
 		out := filepath.Join(dir, "out.apk")
 		if err := File(context.Background(), in, out, k, minSDK); err != nil {
 			t.Fatal(err)
 		}
-		// From the oldest Android the signature is made for, so the v1 one is checked too.
 		cmd := exec.Command(apksigner, "verify", "--verbose", "--min-sdk-version", strconv.Itoa(minSDK), out)
 		got, err := cmd.CombinedOutput()
 		text := string(got)
 		if err != nil {
 			t.Fatalf("minSDK %d: apksigner: %v\n%s", minSDK, err, text)
 		}
-		wants := []string{
-			"Verified using v2 scheme (APK Signature Scheme v2): true",
-			"Verified using v3 scheme (APK Signature Scheme v3): true",
-		}
-		// apksigner checks the v1 signature only for Android before 7, which reads nothing else.
-		if minSDK < 24 {
-			wants = append(wants, "Verified using v1 scheme (JAR signing): true")
+		wants := []string{"Verified using v3 scheme (APK Signature Scheme v3): true"}
+		// apksigner checks v2 only for Android before 9, which reads nothing newer.
+		if minSDK < 28 {
+			wants = append(wants, "Verified using v2 scheme (APK Signature Scheme v2): true")
 		}
 		for _, want := range wants {
 			if !strings.Contains(text, want) {
 				t.Fatalf("minSDK %d: missing %q:\n%s", minSDK, want, text)
 			}
 		}
-		// Only one signer: the old signature files are gone.
-		if strings.Contains(text, "WARNING") && strings.Contains(text, "OLD") {
+		if strings.Contains(text, "OLD") {
 			t.Fatalf("old signature left behind:\n%s", text)
+		}
+	}
+}
+
+// TestSignatureFile tells the files of a JAR signature from an app's own in the same folder.
+func TestSignatureFile(t *testing.T) {
+	for name, want := range map[string]bool{
+		"META-INF/MANIFEST.MF":         true,
+		"META-INF/manifest.mf":         true,
+		"META-INF/CERT.SF":             true,
+		"META-INF/CERT.RSA":            true,
+		"META-INF/cert.dsa":            true,
+		"META-INF/KEY0.EC":             true,
+		"META-INF/SIG-OLD":             true,
+		"META-INF/extra.mf":            false,
+		"META-INF/LICENSE.txt":         false,
+		"META-INF/services/CERT.SF":    false,
+		"assets/META-INF/CERT.RSA":     false,
+		"META-INF/org.example.version": false,
+	} {
+		if got := SignatureFile(name); got != want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }
@@ -141,22 +158,6 @@ func TestKeyFileAndExport(t *testing.T) {
 	old, _, err := LoadOrCreate(filepath.Join(dir, "other.pem.old"))
 	if err != nil || old.Fingerprint() != other.Fingerprint() {
 		t.Fatalf("the replaced key was not kept: %v", err)
-	}
-}
-
-// TestWriteAttrLines checks the 72-byte line rule, also across a UTF-8 character.
-func TestWriteAttrLines(t *testing.T) {
-	var b bytes.Buffer
-	writeAttr(&b, "Name", strings.Repeat("ü", 60))
-	for _, line := range strings.Split(strings.TrimSuffix(b.String(), "\r\n"), "\r\n") {
-		if len(line) > 72 {
-			t.Fatalf("line of %d bytes", len(line))
-		}
-	}
-	// Joined again, the value is whole.
-	joined := strings.ReplaceAll(b.String(), "\r\n ", "")
-	if !strings.Contains(joined, strings.Repeat("ü", 60)) {
-		t.Fatal("value broken")
 	}
 }
 

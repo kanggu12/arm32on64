@@ -1,6 +1,6 @@
-// Package sign signs APKs with the APK signature schemes Android checks: v1 (JAR
-// signing, for Android before 7), v2 (Android 7 and later) and v3 (Android 9 and
-// later), in pure Go, so packing needs no Java.
+// Package sign signs APKs with the APK signature schemes Android checks from Android 7
+// on, the oldest a packed app installs on: v2, and v3 (Android 9 and later), in pure Go,
+// so packing needs no Java. The JAR signature (v1) is for older Android, and left out.
 //
 // Every app packed on one computer is signed with that computer's key. Android only
 // updates an app with one signed by the same key, so the key is kept, can be exported

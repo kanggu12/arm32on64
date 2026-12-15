@@ -15,6 +15,8 @@ Fixes to the first release.
   (`obbs_kept` in JSON): an update of an app with a large one takes seconds.
 - `list`, and the interface's first page, read the packed apps of a phone eight at once, with one look at its
   properties for all of them.
+- A packed app has no JAR signature (v1) any more: only Android before 7 reads it, where a packed app does not install.
+  Packing an app of 600 MB takes a quarter less time without it. An app packed by 0.1.0 takes the update as before.
 
 ### Fixed
 

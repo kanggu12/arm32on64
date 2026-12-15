@@ -240,29 +240,30 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		}
 		o.step("Adding the runtime", int64(i), int64(len(in.APKs)))
 		add := adds{}
-		if i == 0 {
-			manifest, err := base.Manifest.Bytes()
-			if err != nil {
+		// A split counts from the same Android as the base. One that says an older one, or none, is
+		// checked for the signature that only older Android reads.
+		if i > 0 && a.Info.MinSDK < minSDK {
+			if err := a.Manifest.SetMinSDK(minSDK); err != nil {
 				return Result{}, err
 			}
-			add.manifest = manifest
+		}
+		if i == 0 || a.Info.MinSDK < minSDK {
+			if add.manifest, err = a.Manifest.Bytes(); err != nil {
+				return Result{}, err
+			}
+		}
+		if i == 0 {
 			add.dex = nextDex(a.Zip)
 			add.notices = true
 		}
 		if i == p.runtime {
 			add.runtime = true
 		}
-		// The v1 digest goes by the APK's own minimum SDK: a split names none, and
-		// verifiers then check it from the oldest Android.
-		signMin := a.Info.MinSDK
-		if i == 0 {
-			signMin = minSDK
-		}
 		// Written signed, in one pass: no unsigned copy needs the room of another APK.
 		out := filepath.Join(work, apkName(in, a))
 		if err := p.writeAPK(ctx, a, out, add, apkFiles{
 			runtime: runtimeLib, proxy: proxy, guest: guestFiles, bundle: o.Runtime, settings: settingsFile,
-		}, o.Key, signMin); err != nil {
+		}, o.Key, minSDK); err != nil {
 			return Result{}, err
 		}
 		o.step("Signing", int64(i), int64(len(in.APKs)))
@@ -650,7 +651,7 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 
 // adds says what goes into one APK besides its own entries.
 type adds struct {
-	manifest []byte // the edited manifest, for the base
+	manifest []byte // the edited manifest, for the base, and for a split whose minimum SDK was raised
 	dex      string // the bootstrap's dex name, for the base
 	notices  bool   // the licenses, for the base
 	runtime  bool   // the runtime, guest system and settings, for the first APK with libraries
@@ -664,15 +665,14 @@ type apkFiles struct {
 	settings       []byte
 }
 
-// writeAPK writes one APK with its additions, signed with k. minSDK decides the v1 digest.
+// writeAPK writes one APK with its additions, signed with k for Android from minSDK on.
 func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, files apkFiles, k *sign.Key, minSDK int) error {
 	f, err := os.Create(out)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	// The signature is made on the way: each entry's digest as it goes in, the signing block
-	// from the file as written.
+	// The signature is made from the file as written, at the end.
 	w := sign.NewWriter(ctx, f, k, minSDK)
 	hostDir := "lib/" + p.host + "/"
 	// The 32-bit libraries, which go into the 64-bit folder once the app's own files are in.
@@ -686,7 +686,7 @@ func (p *plan) writeAPK(ctx context.Context, a *apk.APK, out string, add adds, f
 			guests = append(guests, e)
 		}
 		switch {
-		case signatureFile(name):
+		case sign.SignatureFile(name):
 			// Signing writes a new signature.
 			continue
 		case p.onlyHost && (strings.HasPrefix(name, "lib/armeabi-v7a/") || strings.HasPrefix(name, "lib/armeabi/")):
@@ -784,20 +784,6 @@ func isELF(f *zip.File) (bool, error) {
 		return false, fmt.Errorf("reading %s: %w", f.Name, err)
 	}
 	return string(magic[:]) == "\x7fELF", nil
-}
-
-// signatureFile reports whether an entry is part of a JAR signature.
-func signatureFile(name string) bool {
-	if !strings.HasPrefix(name, "META-INF/") || strings.Count(name, "/") != 1 {
-		return false
-	}
-	upper := strings.ToUpper(name)
-	for _, ext := range []string{".SF", ".RSA", ".DSA", ".EC", ".MF"} {
-		if strings.HasSuffix(upper, ext) {
-			return true
-		}
-	}
-	return strings.HasPrefix(upper, "META-INF/SIG-")
 }
 
 // nextDex returns the name of the next dex file: classes.dex when there is none, else

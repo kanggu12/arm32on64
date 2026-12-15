@@ -42,7 +42,8 @@ The app's Java code, resources and libraries are copied byte for byte; nothing i
   answer.
 
 A bundle keeps its splits. The base APK gets the manifest and the bootstrap, and the runtime goes into the first APK
-that has 32-bit libraries. Then every APK is signed again, with the v1, v2 and v3 schemes.
+that has 32-bit libraries. The others get the same minimum SDK. Then every APK is signed again, with the v2 and v3
+schemes.
 
 `pack --dry-run` lists these changes for an app without writing anything.
 
