@@ -123,7 +123,7 @@ for ARMv6, the same app as a bundle with an expansion file, and a native app tha
 Android 7.0, the oldest a packed app installs on; the runtime's own tests run on Android 11 and later, as no phone before
 that needs the runtime.
 
-Beside those, 24 open-source 32-bit apps were packed for this release and started on the Android 17 emulator: made with
+Beside those, 24 open-source 32-bit apps were packed with 0.2.0 and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its
 whole picture only under the emulator's second graphics driver, as its shaders are too large for the first. Twelve were
 used by hand on Android 11, two of those without two OpenGL ES 1 calls that crash the emulator itself. An open-source
