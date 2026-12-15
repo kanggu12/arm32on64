@@ -1,6 +1,7 @@
 # shellcheck shell=sh
 # Sourced by build.sh and bundle.sh: sets ndk to the Android NDK to use, for someone who has never heard of one too.
 # $cache and $image are the caller's (build/cache, and the build image's tag).
+# shellcheck disable=SC2154,SC2012 # assigned by the caller; and no NDK folder has an odd letter in its name
 ndk_url=https://dl.google.com/android/repository/android-ndk-r25c-linux.zip
 ndk_sha1=53af80a1cce9144025b81c78c8cd556bff42bd0e
 

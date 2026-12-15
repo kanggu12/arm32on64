@@ -42,6 +42,9 @@ func TestChecksLeaveOtherFoldersAlone(t *testing.T) {
 		"gone.go":    "package x\n",
 		// Neither gofmt'ed nor a program that go vet takes.
 		"scratch/b.go": "package b\nfunc  B( ) { undefined() }\n",
+		// A script in a folder that no list names, and one that is not the project's.
+		"tools/a/run.sh": "#!/bin/sh\n",
+		"scratch/b.sh":   "#!/bin/sh\n",
 	})
 	// run runs a command there, with nothing from the user's own git configuration, and returns what it printed.
 	run := func(name string, args ...string) (string, error) {
@@ -62,6 +65,10 @@ func TestChecksLeaveOtherFoldersAlone(t *testing.T) {
 	}
 	if out, err := run("make", "fmt", "vet"); err != nil {
 		t.Errorf("with a scratch folder: %v\n%s", err, out)
+	}
+	// Said, not run: shellcheck may not be on this computer.
+	if out, err := run("make", "-n", "lint"); err != nil || !strings.Contains(out, "tools/a/run.sh") || strings.Contains(out, "scratch") {
+		t.Errorf("lint: %v\n%s", err, out)
 	}
 	// A new file of the project is checked before it is committed.
 	write(t, dir, map[string]string{"c/new.go": "package c\nfunc  C( ) { }\n"})

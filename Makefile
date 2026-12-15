@@ -9,6 +9,8 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
 # notes or copies beside them. Without git, as from a source archive, every file. And the packages they make.
 GOFILES  = $(wildcard $(shell git ls-files -co --exclude-standard -- '*.go' 2>/dev/null || find . -name '*.go'))
 PACKAGES = $(addprefix ./,$(patsubst %/,%,$(sort $(dir $(GOFILES)))))
+# Its shell scripts, found the same way.
+SCRIPTS  = $(wildcard $(shell git ls-files -co --exclude-standard -- '*.sh' 2>/dev/null || find . -name '*.sh'))
 
 .PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps notices dist release-prepare clean
 
@@ -33,9 +35,9 @@ fmt:
 vet:
 	go vet $(PACKAGES)
 
-## lint: the shell scripts of the release, the tools and the tests, with shellcheck
+## lint: every shell script of the project, with shellcheck; one that sources another is read together with it
 lint:
-	shellcheck -x scripts/*.sh bootstrap/build.sh tests/apps/build.sh tests/*.sh
+	shellcheck -x -P SCRIPTDIR -P . $(SCRIPTS)
 
 ## test: go test, with a line for each test that did not run; on CI one that is not listed as such fails the run
 test:

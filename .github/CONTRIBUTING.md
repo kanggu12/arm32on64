@@ -76,7 +76,7 @@ Packing writes a new file and leaves the input as it was. `install` changes the 
 ## Run the tests
 
 ```sh
-make check                 # gofmt, go vet, shellcheck, go test ./...
+make check                 # gofmt, go vet, shellcheck on every script, go test ./...
 make race                  # the same Go tests with the race detector, which takes longer
 make vuln                  # known vulnerabilities in Go and the modules, with govulncheck
 runtime/test.sh host       # the runtime's host unit tests
