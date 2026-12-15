@@ -58,7 +58,10 @@ for f in jni-test.apk armv6-test.apk split-test.xapk gles-test.apk main.1.org.ar
 done
 # A key of the test's own, so the user's key is neither made nor used.
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT INT TERM
+# The folder goes when the script ends, however it ends.
+trap 'rm -rf "$work"' EXIT
+# Stopped with ctrl+c or kill: the script ends there (the EXIT trap then removes the folder), not going on without it.
+trap 'exit 130' INT TERM
 export ARM32ON64_KEY="$work/signing-key.pem"
 
 jni=org.arm32on64.test.jni
