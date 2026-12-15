@@ -135,12 +135,6 @@ func (t theme) wordmark() string {
 	return bold(t.ink).Render("arm") + bold(t.brand).Render("32") + bold(t.muted).Render("on") + bold(t.ink).Render("64")
 }
 
-// brandLine is the wordmark with this build's version beside it, in ink:
-// the way every screen names what runs.
-func (t theme) brandLine(version string) string {
-	return t.wordmark() + "  " + fg(t.ink).Render(version)
-}
-
 // logoBlock is the mark with up to logoHeight lines of text beside it,
 // starting level with its tile.
 func (t theme) logoBlock(text ...string) []string {
