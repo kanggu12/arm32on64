@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Settings   s  Start   p  Pack an app   ↑↓  Select   tab  Devices   q  Quit 
+  ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 

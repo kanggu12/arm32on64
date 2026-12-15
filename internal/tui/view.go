@@ -187,8 +187,10 @@ func (m model) header(where string, right ...string) string {
 }
 
 // dropOrder is which keys leave the bar first when it does not fit; help
-// lists them all.
-var dropOrder = []string{"ctrl+u", "r", "?", "k", "tab", "~", "/", "u", "↑↓", "←→↑↓", "⌫", "s", "o", "esc"}
+// lists them all. The arrows go first: everyone knows them. The keys that
+// open a feature say what there is, so they stay as long as they can, and
+// help, which names every key that left, goes last.
+var dropOrder = []string{"ctrl+u", "↑↓", "←→↑↓", "tab", "~", "/", "⌫", "u", "esc", "o", "s", "k", "r", "?"}
 
 // keyBar joins keycaps to fit the width, dropping the least needed first.
 func (m model) keyBar(keys [][2]string) string {

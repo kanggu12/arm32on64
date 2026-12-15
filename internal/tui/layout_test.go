@@ -33,3 +33,38 @@ func TestHelpListsEveryKey(t *testing.T) {
 		}
 	}
 }
+
+// TestNarrowBarsKeepFeatureKeys holds the order keys leave a bar that has no
+// room for them all: the arrows go first, as everyone knows them, the keys
+// that open a feature stay as long as they can, and help goes last of all.
+func TestNarrowBarsKeepFeatureKeys(t *testing.T) {
+	home := press(start(newTestService(), 120, 40), "tab")
+	app := press(home, "enter")
+	bars := map[string][][2]string{"home": home.homeKeys(), "app": app.appKeys()}
+	for name, keys := range bars {
+		for w := 30; w <= 160; w++ {
+			m := home
+			m.width = w
+			bar := ansi.Strip(m.keyBar(keys))
+			has := func(word string) bool { return strings.Contains(bar, word) }
+			for _, feature := range []string{"Signing key", "Reload", "Report"} {
+				if inList(keys, feature) && !has(feature) && (has("Select") || has("Choose")) {
+					t.Errorf("%s at %d: %q went before the arrows: %q", name, w, feature, bar)
+				}
+				if inList(keys, feature) && has(feature) && !has("Help") {
+					t.Errorf("%s at %d: help went before %q: %q", name, w, feature, bar)
+				}
+			}
+		}
+	}
+}
+
+// inList reports whether a key's word is in a bar's keys.
+func inList(keys [][2]string, word string) bool {
+	for _, k := range keys {
+		if k[1] == word {
+			return true
+		}
+	}
+	return false
+}

@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Change   a  Apply   u  Undo changes   s  Start   ←→↑↓  Choose   esc  Back  
+  ⏎  Change   a  Apply   r  Report   s  Start   esc  Back   ?  Help             

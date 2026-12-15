@@ -269,17 +269,13 @@ func (m model) appTilesWidth() int {
 	return m.width - 4
 }
 
-// appView is an app's page: its settings as tiles on the left, what it is
-// on the right; on a narrow screen, what it is in two lines over the tiles.
-func (m model) appView() string {
-	t := m.th
+// appKeys are an app's page's keys, for the bar: the sheet's own while one
+// is open.
+func (m model) appKeys() [][2]string {
 	p := m.ap
-	d, dot := p.dev, t.dot(catNeeds)
-	if !m.appReady() {
-		dot = t.dot(catOff)
+	if p.sheet != nil {
+		return [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
 	}
-	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(deviceName(d)))
-	body, _ := m.appBody()
 	keys := [][2]string{{"⏎", "Change"}}
 	why, _ := m.noSettings(p.app)
 	if why != "" {
@@ -292,10 +288,21 @@ func (m model) appView() string {
 	if why == "" {
 		keys = append(keys, [2]string{"←→↑↓", "Choose"})
 	}
-	keys = append(keys, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
-	if p.sheet != nil {
-		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
+	return append(keys, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
+}
+
+// appView is an app's page: its settings as tiles on the left, what it is
+// on the right; on a narrow screen, what it is in two lines over the tiles.
+func (m model) appView() string {
+	t := m.th
+	p := m.ap
+	d, dot := p.dev, t.dot(catNeeds)
+	if !m.appReady() {
+		dot = t.dot(catOff)
 	}
+	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(deviceName(d)))
+	body, _ := m.appBody()
+	keys := m.appKeys()
 	status := m.status("")
 	if p.working {
 		status = " " + m.spinner() + " " + fg(t.muted).Render("Talking to "+deviceName(d))
