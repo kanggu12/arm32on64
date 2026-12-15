@@ -40,7 +40,11 @@ func fingerprint(t *testing.T, path string) string {
 // TestImportKeepsEveryKey imports one key after another: each key replaced stays in a file
 // of its own, and the same key again adds none.
 func TestImportKeepsEveryKey(t *testing.T) {
-	dir := t.TempDir()
+	// Import names the kept file where the key really is: macOS's temporary folder is behind a link.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(dir, "conf", "signing-key.pem")
 	first, _, err := LoadOrCreate(path)
 	if err != nil {
