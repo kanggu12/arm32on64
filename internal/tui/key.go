@@ -26,11 +26,10 @@ func (m model) openKey() (tea.Model, tea.Cmd) {
 func (m model) readKey() (model, tea.Cmd) {
 	kk, ctx := m.svc, m.ctx
 	m.key.loading = true
-	m, tick := m.animate()
-	return m, tea.Batch(func() tea.Msg {
+	return m, func() tea.Msg {
 		info, err := kk.KeyInfo(ctx)
 		return keyInfoMsg{info: info, err: err}
-	}, tick)
+	}
 }
 
 // gotKeyInfo shows the key read.
@@ -78,10 +77,9 @@ func (m model) exportBox() *dialog {
 			pass, ctx := f[1].text(), m.ctx
 			m.dlg = nil
 			m.key.working = true
-			m, tick := m.animate()
-			return m, tea.Batch(func() tea.Msg {
+			return m, func() tea.Msg {
 				return keyDoneMsg{export: true, path: path, err: kk.ExportKey(ctx, path, pass)}
-			}, tick)
+			}
 		}}
 }
 
@@ -115,11 +113,10 @@ func (m model) importBox() *dialog {
 				ctx := m.ctx
 				m.dlg = nil
 				m.key.working = true
-				m, tick := m.animate()
-				return m, tea.Batch(func() tea.Msg {
+				return m, func() tea.Msg {
 					old, err := kk.ImportKey(ctx, path, pass)
 					return keyDoneMsg{path: path, old: old, err: err}
-				}, tick)
+				}
 			}
 			old := "The key " + shortPrint(m.key.info.Fingerprint)
 			switch {

@@ -34,6 +34,9 @@ Fixes to the first release.
 - On a device that runs 32-bit code itself the interface installs the original app, without packing and without
   asking for settings that do nothing there. Where Android refuses the original for the old Android it was made for,
   or has the packed app already, it packs as before.
+- While an install waits for an answer on the phone, as for Google Play Protect's question, the interface says
+  "Waiting for you on the phone" in amber with what to choose, and nothing moves until then. A phone that asks
+  whether to allow USB debugging is shown the same way.
 
 ### Fixed
 

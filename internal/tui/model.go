@@ -225,11 +225,17 @@ func (m model) Init() tea.Cmd {
 	return tea.Batch(m.loadDevices(), tea.RequestBackgroundColor, m.tickCmd())
 }
 
-// busy reports whether something runs, which the logo's tile moves for.
+// busy reports whether something runs, which the logo's tile moves for. An
+// install that waits for the person is at rest: nothing goes on until they
+// have answered.
 func (m model) busy() bool {
-	return m.loading || m.wiz.inspecting || m.wiz.planning || (m.wiz.run != nil && !m.wiz.run.ended) ||
+	return m.loading || m.wiz.inspecting || m.wiz.planning || (m.wiz.run != nil && !m.wiz.run.ended && !m.asked()) ||
 		m.ap.working || m.key.working || m.key.loading
 }
+
+// asked reports whether the work waits for the person to answer something
+// on the device. Once it is told to stop it waits no more.
+func (m model) asked() bool { return m.lastStep().Asks != "" && !m.wiz.run.stopping }
 
 // animationStep is how long each frame of the animation stays: the
 // spinner's and the logo's tile's.
@@ -249,9 +255,9 @@ func (m model) tickCmd() tea.Cmd {
 	return tea.Tick(animationStep, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
-// animate starts the animation if it is not running.
+// animate starts the animation when something runs and it does not yet.
 func (m model) animate() (model, tea.Cmd) {
-	if m.ticking || m.still {
+	if m.ticking || m.still || !m.busy() {
 		return m, nil
 	}
 	m.ticking = true
@@ -288,8 +294,7 @@ func (m model) loadDevices() tea.Cmd {
 func (m model) reload() (model, tea.Cmd) {
 	m.loading = true
 	m.read++
-	m, tick := m.animate()
-	return m, tea.Batch(m.loadDevices(), tick)
+	return m, m.loadDevices()
 }
 
 // tell shows a box about work that ended, or keeps it until the box open now
@@ -306,7 +311,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.dlg == nil && len(m.next) > 0 && !m.quitting {
 		m.dlg, m.next = m.next[0], m.next[1:]
 	}
-	return m, cmd
+	// Whatever this began, or lets go on, moves.
+	m, tick := m.animate()
+	if tick == nil {
+		return m, cmd
+	}
+	return m, tea.Batch(cmd, tick)
 }
 
 // update is Update before the boxes that wait are looked at.

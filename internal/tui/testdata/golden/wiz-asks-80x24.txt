@@ -1,4 +1,4 @@
- ▄▀▀▄ arm32on64 0.1.0  ·  Pack an app                     step 5 of 6 · Packing 
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                     step 5 of 6 · Packing 
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
   Packing Marble Run                                                            
@@ -7,10 +7,10 @@
   ✓ Reading             ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪  done          
   ✓ Adding the runtime  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪  done          
   ✓ Signing             ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪  done          
-  ⠋ Installing          ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                
+  ! Installing          ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                
+    Waiting for you on the phone                                                
     Google Play Protect asks about the app on the device: choose More details,  
     then Install anyway                                                         
-                                                                                
                                                                                 
                                                                                 
                                                                                 

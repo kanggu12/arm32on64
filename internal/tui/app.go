@@ -180,11 +180,10 @@ func (m model) apply() (tea.Model, tea.Cmd) {
 	ctx, svc := m.ctx, m.svc
 	from, s := *p, p.pending()
 	p.applying = s
-	m, tick := m.animate()
-	return m, tea.Batch(func() tea.Msg {
+	return m, func() tea.Msg {
 		_, err := svc.Set(ctx, from.serial, from.app.Package, s)
 		return setMsg{from: from, s: s, err: err}
-	}, tick)
+	}
 }
 
 // gotSet says whether the settings were applied; the page then shows them
@@ -227,11 +226,10 @@ func (m model) report() (tea.Model, tea.Cmd) {
 	p.working = true
 	ctx, svc := m.ctx, m.svc
 	from, dir := *p, m.fs.start()
-	m, tick := m.animate()
-	return m, tea.Batch(func() tea.Msg {
+	return m, func() tea.Msg {
 		path, err := svc.Report(ctx, from.serial, from.app.Package, dir)
 		return reportMsg{from: from, path: path, err: err}
-	}, tick)
+	}
 }
 
 // gotReport shows where the report was saved, in a box.

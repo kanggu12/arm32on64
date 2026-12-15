@@ -303,11 +303,10 @@ func (m model) gotFolder(msg folderMsg) model {
 func (m model) inspect(path string) (model, tea.Cmd) {
 	m.wiz.path, m.wiz.inspecting, m.wiz.step = path, true, wApp
 	ctx, svc := m.ctx, m.svc
-	m, tick := m.animate()
-	return m, tea.Batch(func() tea.Msg {
+	return m, func() tea.Msg {
 		info, err := svc.Inspect(ctx, path)
 		return inspectMsg{path: path, info: info, err: err}
-	}, tick)
+	}
 }
 
 // fileName is the chosen app file's name.
@@ -377,11 +376,10 @@ func (m model) replan() (model, tea.Cmd) {
 	}
 	m.wiz.planFor, m.wiz.planning = key, true
 	ctx, svc := m.ctx, m.svc
-	m, tick := m.animate()
-	return m, tea.Batch(func() tea.Msg {
+	return m, func() tea.Msg {
 		plan, err := svc.Plan(ctx, opts)
 		return planMsg{key: key, plan: plan, err: err}
-	}, tick)
+	}
 }
 
 // gotPlan keeps what packing would do, if it answers the latest question.
@@ -454,8 +452,7 @@ func (m model) startRun() (model, tea.Cmd) {
 		}
 	}
 	go func() { r.done <- work() }()
-	m, tick := m.animate()
-	return m, tea.Batch(r.wait(), tick)
+	return m, r.wait()
 }
 
 // gotProgress shows how far the pack has gone, and its end when it comes.
@@ -1358,12 +1355,15 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 			below = append(below, lead+fg(t.ink).Render(l))
 		}
 	case !anyReady:
-		say := connectWords
+		say, ink := connectWords, t.muted
 		if len(m.devices) > 0 {
 			say = waitingFor(m.devices[0])
+			if cat, _, verdict := deviceVerdict(m.devices[0]); cat == catWarn {
+				below, ink = append(below, bold(t.cat[cat]).Render("! "+verdict)), t.ink
+			}
 		}
 		for _, l := range wrap(say, w) {
-			below = append(below, fg(t.muted).Render(l))
+			below = append(below, fg(ink).Render(l))
 		}
 	}
 	var hits []hit
@@ -1494,14 +1494,19 @@ func (m model) packingPage(w int) []string {
 		if s.Bytes && s.Total > 0 {
 			amount = ofSize(s.Done, s.Total)
 		}
+		asks := s.Asks != "" && !done && m.asked()
+		if asks {
+			// Nothing moves while it is the person's turn.
+			mark, bar = bold(t.cat[catWarn]).Render("!"), t.bar(barW, 0, 0, t.brand)
+		}
 		if done {
 			mark, name, bar = fg(t.cat[catNative]).Render("✓"), fg(t.muted).Render(fit(s.Name, nameW)), t.bar(barW, 1, 1, t.brand)
 			amount = "done"
 		}
 		lines = append(lines, mark+" "+name+"  "+bar+"  "+fg(t.muted).Render(fit(amount, amountW)))
-		// What the device asks while the step waits for an answer there, under it, in ink: the work goes on only once
-		// the person has answered, on a screen they may not be looking at.
-		if s.Asks != "" && !done {
+		// What the device asks and how to answer, under it.
+		if asks {
+			lines = append(lines, "  "+bold(t.cat[catWarn]).Render(waitsForYou))
 			for _, l := range wrap(s.Asks, w-2) {
 				lines = append(lines, "  "+fg(t.ink).Render(l))
 			}

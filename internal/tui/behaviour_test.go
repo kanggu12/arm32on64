@@ -77,7 +77,7 @@ func TestOneAnimationRuns(t *testing.T) {
 	if next, tick = next.Update(tickMsg{}); tick != nil {
 		t.Error("the animation goes on with nothing under way")
 	}
-	if _, tick = next.(model).animate(); tick == nil {
+	if next, _ = next.Update(tea.KeyPressMsg{Code: 'r', Text: "r"}); !next.(model).ticking {
 		t.Error("the animation does not start again")
 	}
 }
@@ -1532,4 +1532,44 @@ func wizardSteps(m model) []string {
 		out = append(out, m.stepName(s))
 	}
 	return out
+}
+
+// TestNothingMovesWhileItWaitsForThePerson holds an install that the device
+// asks the person about: the page says whose turn it is, in the colour for
+// what needs them, and the bar, the spinner and the logo rest until the
+// answer, and move again after it.
+func TestNothingMovesWhileItWaitsForThePerson(t *testing.T) {
+	s := newTestService()
+	s.asks = "the phone asks about the app: choose Install"
+	m := press(start(s, 80, 24), strings.Fields(toPacked)...)
+	// As in the program, where time passes.
+	m.still = false
+	page := m.render()
+	if say := bold(m.th.cat[catWarn]).Render(waitsForYou); !strings.Contains(page, say) {
+		t.Errorf("the page does not say whose turn it is:\n%s", ansi.Strip(page))
+	}
+	if !strings.Contains(ansi.Strip(page), "the phone asks about the app: choose Install") {
+		t.Errorf("the page does not say what to do:\n%s", ansi.Strip(page))
+	}
+	if m.busy() {
+		t.Error("the program is busy while it waits")
+	}
+	if m.spin++; m.render() != page {
+		t.Errorf("something moves:\n%s", ansi.Strip(m.render()))
+	}
+	// Answered: the next the service says sets it going again.
+	next, _ := m.Update(progressMsg{run: m.wiz.run, steps: []core.Step{{Name: "Installing"}}})
+	if m = next.(model); !m.busy() || !m.ticking || strings.Contains(ansi.Strip(m.render()), waitsForYou) {
+		t.Errorf("it still waits after the answer:\n%s", ansi.Strip(m.render()))
+	}
+
+	// The same words where a device waits to be allowed.
+	s = newTestService()
+	s.devices = waiting
+	m = start(s, 80, 24)
+	for _, page := range []model{m, press(m, "p", "enter", "enter")} {
+		if out := ansi.Strip(page.render()); !strings.Contains(out, waitsForYou) {
+			t.Errorf("the page does not say that the phone waits:\n%s", out)
+		}
+	}
 }

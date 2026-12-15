@@ -18,6 +18,10 @@ type hit struct {
 	i      int    // which one
 }
 
+// waitsForYou says that nothing goes on until the person answers what the
+// device asks on its own screen, which they may not be looking at.
+const waitsForYou = "Waiting for you on the phone"
+
 // deviceVerdict is what a device means for 32-bit apps: its category, the
 // word in the table, and the sentence in its details.
 func deviceVerdict(d core.Device) (category, string, string) {
@@ -28,7 +32,7 @@ func deviceVerdict(d core.Device) (category, string, string) {
 		}
 		return catNeeds, "needs arm32on64", "Needs arm32on64 for 32-bit apps"
 	case "unauthorized":
-		return catWarn, "allow debugging", "Not ready yet"
+		return catWarn, "allow debugging", waitsForYou
 	}
 	return catOff, clean(d.State), "Not ready yet"
 }

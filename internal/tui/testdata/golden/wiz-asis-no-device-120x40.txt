@@ -6,9 +6,9 @@
   ▪ Device                                                                                                              
   ▪ Installing      ○ 0B3F2C7A19DE  allow debugging                                                                     
   ▪ Done                                                                                                                
+                  ! Waiting for you on the phone                                                                        
                   0B3F2C7A19DE waits for USB debugging to be allowed: unlock it and confirm the prompt on its screen.   
                   Then press r.                                                                                         
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         
