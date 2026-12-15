@@ -210,7 +210,7 @@ type tableColumns struct{ name, ver, set int }
 
 // tableColumns measures the home tables' columns from their rows.
 func (m model) tableColumns() tableColumns {
-	longest, ver, set := 12, 8, minSetW
+	longest, ver, set := 12, minVersionW, minSetW
 	for _, d := range m.devices {
 		longest = max(longest, lipgloss.Width(deviceName(d)))
 		ver = max(ver, lipgloss.Width(d.Android))
@@ -289,11 +289,13 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	// The apps: name, version, what packed it, its settings. The second
 	// columns are one width, so that the third ones start together too.
 	cols := m.tableColumns()
-	verW, androidW, setW := cols.ver, cols.ver, cols.set
-	// The names take what the other columns leave of w, as much as they
-	// want at most; the settings then what the names leave.
-	nameW := min(cols.name, w-tableFixed-verW-rtW-minSetW)
-	setW = max(minSetW, min(setW, w-tableFixed-verW-rtW-nameW))
+	// The names come first: they take what the other columns leave of w at
+	// their least, as much as they want at most. The versions then grow
+	// into what the names leave, and the settings into the rest.
+	nameW := min(cols.name, w-tableFixed-minVersionW-rtW-minSetW)
+	verW := max(minVersionW, min(cols.ver, w-tableFixed-nameW-rtW-minSetW))
+	setW := max(minSetW, min(cols.set, w-tableFixed-verW-rtW-nameW))
+	androidW := verW
 	head := func(cols ...string) string { return "  " + fg(t.muted).Render(strings.Join(cols, "")) }
 	// The rows the two tables share, the selected rows in sight: what the
 	// titles and the blank row between leave, and in one column what the
@@ -373,9 +375,9 @@ func (m model) titleRow(title string, first, room, n, w int) string {
 	return title + strings.Repeat(" ", gap) + fg(m.th.faint).Render(pos)
 }
 
-// maxVersionW is the widest the versions' column grows: "2.14.0-beta.3"
-// fits, a build's whole name may not.
-const maxVersionW = 16
+// minVersionW and maxVersionW are the versions' column's least width and
+// the widest it grows: "2.14.0-beta.3" fits, a build's whole name may not.
+const minVersionW, maxVersionW = 8, 16
 
 // detailRows are the rows the one-column home screen keeps under its
 // tables for the details of the selected row.

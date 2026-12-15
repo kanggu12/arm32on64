@@ -228,6 +228,13 @@ func TestLongValuesKeepWholeWords(t *testing.T) {
 	if page := ansi.Strip(home.render()); !strings.Contains(page, "2.14.0-beta.3") {
 		t.Errorf("the version is cut:\n%s", page)
 	}
+	// Where the pane is short of room, the names come first: a long
+	// version is cut before a name is.
+	s.apps[1].Label = "Seventeen letters"
+	if page := ansi.Strip(start(s, 100, 30).render()); !strings.Contains(page, block+" Seventeen letters") {
+		t.Errorf("a name is cut for a long version:\n%s", page)
+	}
+	s.apps[1].Label = "App 01"
 	// The app's page on a narrow screen: what it is in a line over the tiles.
 	for _, w := range []int{60, 70, 80, 99} {
 		m := press(start(s, w, 24), "tab", "enter")
