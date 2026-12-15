@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -81,10 +83,14 @@ func bundle(t *testing.T, files map[string][]byte) []byte {
 func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 	t.Helper()
 	fake := adbtest.New(t,
-		adbtest.Rule{Match: `exec-in content write --user \$\(am get-current-user\) --uri 'content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb'$`},
-		// The app lists the file with its whole size: the copy counts.
-		adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.sample\.arm32on64/obb$`,
-			Out: "Row: 0 name=main.7.org.example.sample.obb, size=3145732\n"},
+		// The app has no such file yet.
+		adbtest.Rule{Match: `shell content call --user \$\(am get-current-user\) --uri content://org\.example\.sample\.arm32on64 --method obb --arg 'main\.7\.org\.example\.sample\.obb'$`,
+			Out: "Result: Bundle[{parts=true}]\n"},
+		// Beside the final name: what is there stays until the copy is whole.
+		adbtest.Rule{Match: `exec-in content write --user \$\(am get-current-user\) --uri 'content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb\.part'$`},
+		// The app checks the size, and keeps the hash for the next install.
+		adbtest.Rule{Match: `shell content call --user \$\(am get-current-user\) --uri content://org\.example\.sample\.arm32on64 --method obb-done --arg 'main\.7\.org\.example\.sample\.obb'` +
+			fmt.Sprintf(` --extra size:l:3145732 --extra sha256:s:%x$`, sha256.Sum256(obb)), Out: "Result: Bundle[mParcelledData=null]\n"},
 	)
 	s := New(Options{})
 	c, err := s.client(context.Background())
@@ -116,13 +122,87 @@ func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 	}
 }
 
+// obbInput is an app with expansion files of those names and contents.
+func obbInput(files ...string) *apk.Input {
+	in := &apk.Input{Path: "sample.xapk"}
+	for i := 0; i < len(files); i += 2 {
+		data := files[i+1]
+		in.OBBs = append(in.OBBs, apk.OBB{Name: files[i], Size: int64(len(data)), Open: func() (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(data)), nil
+		}})
+	}
+	return in
+}
+
+// pushAll copies the app's expansion files with a client of the fake adb.
+func pushAll(t *testing.T, in *apk.Input) ([]string, error) {
+	t.Helper()
+	s := New(Options{})
+	c, err := s.client(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.pushOBBs(context.Background(), c, "emulator-5554", "org.example.sample", in, t.TempDir(), nil)
+}
+
+// TestOBBNameOfOtherLetters sends a name of other letters in plain ASCII, whatever the device's shell makes of them.
+func TestOBBNameOfOtherLetters(t *testing.T) {
+	const name = "%EB%8D%B0%EC%9D%B4%ED%84%B0%202.obb"
+	adbtest.New(t,
+		adbtest.Rule{Match: `--method obb --arg '` + name + `'`, Out: "Result: Bundle[{parts=true}]\n"},
+		adbtest.Rule{Match: `exec-in content write .*/obb/` + name + `\.part'`},
+		adbtest.Rule{Match: `--method obb-done --arg '` + name + `'`, Out: "Result: Bundle[mParcelledData=null]\n"},
+	)
+	if copied, err := pushAll(t, obbInput("데이터 2.obb", "data")); err != nil || len(copied) != 1 {
+		t.Errorf("copied %v: %v", copied, err)
+	}
+}
+
+// TestOBBToAnAppPacked0_1 copies to an app packed by 0.1 as 0.1 does, which writes the file under its name and takes the
+// store's names alone, and says what to do for another name.
+func TestOBBToAnAppPacked0_1(t *testing.T) {
+	fake := adbtest.New(t,
+		adbtest.Rule{Match: `--method obb `, Out: "Result: null\n"},
+		adbtest.Rule{Match: `exec-in content write`},
+		adbtest.Rule{Match: `shell content query .*/obb$`, Out: "Row: 0 name=main.7.org.example.sample.obb, size=4\n"},
+		// Android 11 and later: no other way in.
+		adbtest.Rule{Match: `shell mkdir`},
+		adbtest.Rule{Match: ` push `, Err: "adb: error: remote couldn't create file: Permission denied\n", Code: 1},
+	)
+	if copied, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data")); err != nil || len(copied) != 1 {
+		t.Errorf("copied %v: %v", copied, err)
+	}
+	if calls := strings.Join(fake.Calls(), "\n"); strings.Contains(calls, ".part") || !strings.Contains(calls, "/obb/main.7.org.example.sample.obb'") {
+		t.Errorf("not as 0.1 does it:\n%s", calls)
+	}
+	_, err := pushAll(t, obbInput("data.obb", "data"))
+	const want = "it was packed by an arm32on64 that only copies files named main.<version>.org.example.sample.obb; pack the original app again"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("got  %v\nwant %s", err, want)
+	}
+}
+
+// TestOBBThroughTheShell copies beside the file that is there too where the shell may write the folder itself, for an
+// app installed as it is.
+func TestOBBThroughTheShell(t *testing.T) {
+	fake := adbtest.New(t,
+		adbtest.Rule{Match: `shell content`, Out: "java.lang.IllegalStateException: Could not find provider: org.example.sample.arm32on64\n"},
+		adbtest.Rule{Match: `shell mkdir -p /sdcard/Android/obb/org\.example\.sample$`},
+		adbtest.Rule{Match: ` push \S+ /sdcard/Android/obb/org\.example\.sample/data\.obb\.part$`},
+		adbtest.Rule{Match: `shell mv -f '/sdcard/Android/obb/org\.example\.sample/data\.obb\.part' '/sdcard/Android/obb/org\.example\.sample/data\.obb'$`},
+	)
+	if copied, err := pushAll(t, obbInput("data.obb", "data")); err != nil || len(copied) != 1 {
+		t.Errorf("copied %v: %v\n%s", copied, err, strings.Join(fake.Calls(), "\n"))
+	}
+}
+
 // TestOBBDeviceGone holds that a device that goes away during the copy is named as that,
 // not as an app that refused the file: exec-in ends quietly, and the next question finds
 // no device.
 func TestOBBDeviceGone(t *testing.T) {
 	adbtest.New(t,
 		adbtest.Rule{Match: `exec-in content write`},
-		adbtest.Rule{Match: `shell content query`, Err: "adb: device 'emulator-5554' not found", Code: 1},
+		adbtest.Rule{Match: `shell content`, Err: "adb: device 'emulator-5554' not found", Code: 1},
 	)
 	c, err := New(Options{}).client(context.Background())
 	if err != nil {
@@ -131,14 +211,19 @@ func TestOBBDeviceGone(t *testing.T) {
 	obb := apk.OBB{Name: "main.7.org.example.sample.obb", Size: 4, Open: func() (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader("data")), nil
 	}}
-	err = pushOBB(context.Background(), c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {})
-	if err == nil || !strings.Contains(err.Error(), "the connection to the device was lost while copying main.7.org.example.sample.obb") {
+	const lost = "the connection to the device was lost while copying main.7.org.example.sample.obb"
+	err = pushOBB(context.Background(), c, "emulator-5554", "org.example.sample", t.TempDir(), obb, obbThere{parts: true}, func(int64) {})
+	if err == nil || !strings.Contains(err.Error(), lost) {
 		t.Errorf("the device went away: %v", err)
+	}
+	// The same before the first byte.
+	if _, err := askOBB(context.Background(), c, "emulator-5554", "org.example.sample", obb.Name); err == nil || !strings.Contains(err.Error(), lost) {
+		t.Errorf("the device went away before the copy: %v", err)
 	}
 	// Stopped by the person: said as that, and no other way of copying is tried.
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
-	if err := pushOBB(ctx, c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {}); !errors.Is(err, context.Canceled) {
+	if err := pushOBB(ctx, c, "emulator-5554", "org.example.sample", t.TempDir(), obb, obbThere{parts: true}, func(int64) {}); !errors.Is(err, context.Canceled) {
 		t.Errorf("stopped: %v", err)
 	}
 }
@@ -148,26 +233,18 @@ func TestOBBDeviceGone(t *testing.T) {
 // shell, get one sentence that says what can be done instead, not adb's words twice.
 func TestOBBKeptFromTheShell(t *testing.T) {
 	fake := adbtest.New(t,
-		adbtest.Rule{Match: `exec-in content write`},
-		adbtest.Rule{Match: `shell content query`, Out: "Error while accessing provider:org.example.sample.arm32on64\n" +
+		adbtest.Rule{Match: `shell content call`, Out: "Error while accessing provider:org.example.sample.arm32on64\n" +
 			"java.lang.IllegalStateException: Could not find provider: org.example.sample.arm32on64\n"},
 		adbtest.Rule{Match: `shell mkdir`},
 		adbtest.Rule{Match: ` push `, Err: "adb: error: failed to copy 'main.7.org.example.sample.obb' to " +
 			"'/sdcard/Android/obb/org.example.sample/main.7.org.example.sample.obb': remote couldn't create file: Permission denied\n", Code: 1},
 	)
-	c, err := New(Options{}).client(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	obb := apk.OBB{Name: "main.7.org.example.sample.obb", Size: 4, Open: func() (io.ReadCloser, error) {
-		return io.NopCloser(strings.NewReader("data")), nil
-	}}
-	err = pushOBB(context.Background(), c, "emulator-5554", "org.example.sample", t.TempDir(), obb, func(int64) {})
+	_, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data"))
 	// No provider is not a slow one: asked once, not again and again for five seconds. Counted, as a slow computer takes
 	// its time for one question too.
 	asked := 0
 	for _, call := range fake.Calls() {
-		if strings.Contains(call, "shell content query") {
+		if strings.Contains(call, "shell content call") {
 			asked++
 		}
 	}

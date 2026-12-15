@@ -1,5 +1,6 @@
 package arm32on64;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
 import android.content.ComponentName;
@@ -31,6 +32,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -61,7 +63,12 @@ import java.util.zip.ZipFile;
  *   content query  --uri content://PACKAGE.arm32on64/report          lists the reports
  *   content read   --uri content://PACKAGE.arm32on64/report/NAME     reads one
  *   content query  --uri content://PACKAGE.arm32on64/obb             lists the expansion files
- *   content write  --uri content://PACKAGE.arm32on64/obb/NAME        writes one
+ *   content call   --uri content://PACKAGE.arm32on64 --method obb --arg NAME
+ *                                                                    says what it has of one, before a copy
+ *   content write  --uri content://PACKAGE.arm32on64/obb/NAME.part   writes one beside the file that is there
+ *   content call   --uri content://PACKAGE.arm32on64 --method obb-done --arg NAME --extra size:l:BYTES
+ *                  --extra sha256:s:HEX                              puts it in that file's place, once it is whole
+ *   content write  --uri content://PACKAGE.arm32on64/obb/NAME        writes one in place, as arm32on64 0.1 does
  *   content query  --uri content://PACKAGE.arm32on64/settings        lists the settings, packed and set
  *   content insert --uri content://PACKAGE.arm32on64/settings --bind KEY:s:VALUE ...   sets some
  *   content delete --uri content://PACKAGE.arm32on64/settings/KEY    puts one back to the packed value
@@ -105,14 +112,18 @@ public final class Bootstrap extends ContentProvider {
             "android.permission.ACCESS_MEDIA_LOCATION");
     /** The settings file in it, which the runtime reads before the one packing baked in. */
     private static final String SETTINGS_FILE = "settings";
+    /** Beside it, the hashes of the expansion files that were copied here. */
+    private static final String OBB_FILE = "obb";
     /**
      * The names an expansion file may have, as a pattern: a plain file name that ends in .obb, of letters of any
      * language, digits, dots, dashes, underscores and spaces. The command line refuses the others before it packs: a
      * test of its code reads this pattern and compares.
      */
     private static final String OBB_NAME = "[\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}._ -]*\\.[oO][bB][bB]";
-    /** The most bytes of such a name: a file system takes 255, and a copy on its way needs room for more. */
+    /** The most bytes of such a name: a file system takes 255, and a copy on its way needs room for PART. */
     private static final int OBB_NAME_BYTES = 250;
+    /** What follows the name of an expansion file while its bytes come in. */
+    private static final String PART = ".part";
     /** The settings file packing baked into the app's library folder. */
     private static final String PACKED_FILE = "libarm32on64-settings.so";
 
@@ -522,15 +533,18 @@ public final class Bootstrap extends ContentProvider {
                     return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                 }
             }
-            if ("obb".equals(seg.get(0)) && seg.size() == 2 && mode.startsWith("w") && isObbName(seg.get(1))) {
-                File dir = context.getObbDir();
-                if (dir != null && (dir.isDirectory() || dir.mkdirs())) {
-                    File f = new File(dir, seg.get(1));
-                    Log.i(TAG, "writing " + f);
-                    // Always from the start: a file written again must not keep an old tail.
-                    return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_WRITE_ONLY
-                            | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
+            // NAME.part, a copy on its way beside the file that is there, or NAME itself.
+            if ("obb".equals(seg.get(0)) && seg.size() == 2 && mode.startsWith("w") && isObbName(withoutPart(seg.get(1)))) {
+                File f;
+                try {
+                    f = new File(obbFolder(context), seg.get(1));
+                } catch (IOException e) {
+                    throw new FileNotFoundException(e.getMessage());
                 }
+                Log.i(TAG, "writing " + f);
+                // Always from the start: a file written again must not keep an old tail.
+                return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_WRITE_ONLY
+                        | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE);
             }
         }
         throw new FileNotFoundException(uri.toString());
@@ -539,6 +553,143 @@ public final class Bootstrap extends ContentProvider {
     /** Whether a name is one an expansion file may have (OBB_NAME). */
     private static boolean isObbName(String name) {
         return name.matches(OBB_NAME) && name.getBytes(StandardCharsets.UTF_8).length <= OBB_NAME_BYTES;
+    }
+
+    /** A file name without the PART at its end, when it has one. */
+    private static String withoutPart(String name) {
+        return name.endsWith(PART) ? name.substring(0, name.length() - PART.length()) : name;
+    }
+
+    /** The app's folder for expansion files, made when it is not there. */
+    private static File obbFolder(Context context) throws IOException {
+        File dir = context.getObbDir();
+        // No shared storage, or one that is full or read-only.
+        if (dir == null || !dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("the folder for expansion files cannot be made");
+        }
+        return dir;
+    }
+
+    /**
+     * Copies an expansion file in two steps around its write, for the shell: "obb" says what is here under its name,
+     * and "obb-done" puts the copy in its place. The name comes as in a URI, its letters outside ASCII escaped.
+     */
+    @Override
+    public Bundle call(String method, String arg, Bundle extras) {
+        Context context = getContext();
+        boolean done = "obb-done".equals(method);
+        if (context == null || arg == null || !done && !"obb".equals(method)) {
+            return super.call(method, arg, extras);
+        }
+        // Android leaves the permission of a call to the provider; of a read and a write it checks it itself.
+        context.enforceCallingPermission(Manifest.permission.DUMP, "arm32on64");
+        String name = Uri.decode(arg);
+        if (!isObbName(name)) {
+            throw new IllegalArgumentException(name + " is not a name of an expansion file");
+        }
+        try {
+            return done ? placeObb(context, name, extras) : findObb(context, name);
+        } catch (IOException e) {
+            // The caller is told; the app goes on.
+            throw new IllegalStateException(e.getMessage());
+        }
+    }
+
+    /**
+     * What is here under an expansion file's name: its size and hash, when it is the file that was copied here. A copy
+     * that was cut off is removed, which nothing would ever finish.
+     */
+    private static Bundle findObb(Context context, String name) throws IOException {
+        File dir = obbFolder(context);
+        File[] files = dir.listFiles();
+        for (File f : files == null ? new File[0] : files) {
+            // Only copies of ours: the app may keep files of its own here.
+            if (f.getName().endsWith(PART) && isObbName(withoutPart(f.getName())) && !f.delete()) {
+                Log.w(TAG, "cannot remove " + f);
+            }
+        }
+        Bundle out = new Bundle();
+        // An app packed before this answers a call with nothing: this tells the two apart.
+        out.putBoolean("parts", true);
+        String hash = hashes(context).get(name);
+        if (hash != null) {
+            out.putLong("size", new File(dir, name).length());
+            out.putString("sha256", hash);
+        }
+        return out;
+    }
+
+    /** Puts the copy of an expansion file in its place when all its bytes are here; before that, says how many are. */
+    private static Bundle placeObb(Context context, String name, Bundle extras) throws IOException {
+        File f = new File(obbFolder(context), name);
+        File part = new File(f.getPath() + PART);
+        long size = extras == null ? -1 : extras.getLong("size", -1);
+        String hash = extras == null ? null : extras.getString("sha256");
+        if (hash == null || !hash.matches("[0-9a-f]{64}")) {
+            throw new IOException("no hash was given for " + name);
+        }
+        // The last bytes may still be on their way: the caller asks again.
+        if (!part.isFile() || part.length() != size) {
+            throw new IOException(part.length() + " of " + size + " bytes of " + name + " are there");
+        }
+        // On the disk before the rename, so that a power cut leaves the old file or the new one.
+        RandomAccessFile bytes = new RandomAccessFile(part, "rw");
+        try {
+            bytes.getFD().sync();
+        } finally {
+            bytes.close();
+        }
+        if (!part.renameTo(f)) {
+            throw new IOException("cannot replace " + f);
+        }
+        Map<String, String> known = hashes(context);
+        known.put(name, hash);
+        try {
+            StringBuilder text = new StringBuilder();
+            for (Map.Entry<String, String> e : known.entrySet()) {
+                File there = new File(f.getParentFile(), e.getKey());
+                // The name last: it may have spaces in it.
+                text.append(e.getValue()).append(' ').append(there.length()).append(' ').append(there.lastModified())
+                        .append(' ').append(e.getKey()).append('\n');
+            }
+            replace(ownFile(context, OBB_FILE), text.toString());
+        } catch (IOException e) {
+            // The file is in its place all the same; the next install copies it once more.
+            Log.w(TAG, "remembering " + name, e);
+        }
+        Log.i(TAG, "wrote " + f);
+        return new Bundle();
+    }
+
+    /**
+     * The SHA-256 of each expansion file that was copied here, by name. A file that has another size or time since is
+     * left out: the app, or the person, has put another in its place.
+     */
+    private static Map<String, String> hashes(Context context) throws IOException {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        File file = ownFile(context, OBB_FILE);
+        if (!file.isFile()) {
+            return out;
+        }
+        File dir = obbFolder(context);
+        BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8));
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                String[] part = line.split(" ", 4);
+                if (part.length < 4) {
+                    continue;
+                }
+                File there = new File(dir, part[3]);
+                if (there.isFile() && part[1].equals(String.valueOf(there.length()))
+                        && part[2].equals(String.valueOf(there.lastModified()))) {
+                    out.put(part[3], part[0]);
+                }
+            }
+        } finally {
+            in.close();
+        }
+        return out;
     }
 
     /**
@@ -628,9 +779,14 @@ public final class Bootstrap extends ContentProvider {
         }
     }
 
-    /** The settings file set on the device, in the app's own files folder. */
+    /** A file of the bootstrap's own, in the app's own files folder. */
+    private static File ownFile(Context context, String name) {
+        return new File(new File(context.getFilesDir(), SETTINGS_DIR), name);
+    }
+
+    /** The settings file set on the device. */
     private static File settingsFile(Context context) {
-        return new File(new File(context.getFilesDir(), SETTINGS_DIR), SETTINGS_FILE);
+        return ownFile(context, SETTINGS_FILE);
     }
 
     /** Whether a URI names the settings, and nothing under them. */
@@ -678,10 +834,9 @@ public final class Bootstrap extends ContentProvider {
         return out;
     }
 
-    /** Writes the settings file whole, through a new file renamed over it: never half written. */
+    /** Writes the settings set on the device; with none, there is no file. */
     private static void writeSettings(Context context, Map<String, String> settings) throws IOException {
         File file = settingsFile(context);
-        File dir = file.getParentFile();
         if (settings.isEmpty()) {
             // Nothing set on the device: no file, and the packed settings apply.
             if (file.exists() && !file.delete()) {
@@ -689,18 +844,24 @@ public final class Bootstrap extends ContentProvider {
             }
             return;
         }
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            throw new IOException("cannot make " + dir);
-        }
         StringBuilder text = new StringBuilder();
         text.append("# Settings set on this device with arm32on64 set; the runtime reads them before the packed ones.\n");
         for (Map.Entry<String, String> e : settings.entrySet()) {
             text.append(e.getKey()).append('=').append(e.getValue()).append('\n');
         }
-        File tmp = new File(dir, SETTINGS_FILE + ".new");
+        replace(file, text.toString());
+    }
+
+    /** Writes a file of the bootstrap's own whole, through a new file renamed over it: never half written. */
+    private static void replace(File file, String text) throws IOException {
+        File dir = file.getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("cannot make " + dir);
+        }
+        File tmp = new File(file.getPath() + ".new");
         FileOutputStream out = new FileOutputStream(tmp);
         try {
-            out.write(text.toString().getBytes("UTF-8"));
+            out.write(text.getBytes(StandardCharsets.UTF_8));
             // On the disk before the rename, so that a power cut leaves the old file or the new.
             out.getFD().sync();
         } finally {

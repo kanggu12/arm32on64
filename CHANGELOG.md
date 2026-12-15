@@ -22,6 +22,8 @@ Fixes to the first release.
 - A bundle's expansion files are copied whatever their names are, as long as they end in `.obb` and are of letters,
   digits, spaces and `.`, `-`, `_`: until now the packed app took only the names a store gives them, and that came out
   after it was installed. Any other name is refused before anything is packed.
+- An expansion file takes the place of the one on the phone only once all of it is there: an `install` that is stopped
+  or loses the connection leaves the app with the file it had.
 
 ## [0.1.0] - 2026-12-15
 

@@ -203,6 +203,18 @@ check "the runtime reads the set settings" has "$log" "framerate=30 (saved)"
 refuses_packing_only() { ! "$bin" set $jni raisetarget=off >/dev/null 2>&1; }
 check "set refuses a packing-only setting" refuses_packing_only
 
+# A copy that stops half way: the app refuses to put it in the place of the file it has.
+obb=main.1.$jni.obb
+obbs_of() { "$adb" shell "content query --uri content://$jni.arm32on64/obb" | tr -d '\r'; }
+before=$(obbs_of)
+head -c 1000 "$apps/$obb" | "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"
+out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb-done --arg $obb --extra size:l:131072 \
+    --extra sha256:s:$(sha256sum "$apps/$obb" | cut -d ' ' -f 1)" 2>&1)
+last=$out
+check "half an expansion file is not put in place" has "$out" " of 131072 bytes of $obb are there"
+last=$(obbs_of)
+check "the app keeps the expansion file it has" has "$last" "${before#*name=}"
+
 # A restart of the device keeps what set changed: it is in the app's data, not in a property.
 if [ "${E2E_REBOOT:-1}" = 1 ]; then
     # The emulator is stopped and started: some of its versions crash now and then when Android restarts inside them.

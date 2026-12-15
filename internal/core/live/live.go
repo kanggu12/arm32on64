@@ -6,10 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -438,159 +435,6 @@ func stepBytes(progress func(core.Step), name string, done, total int64) {
 	}
 }
 
-// pushOBBs copies the app's expansion files to its folder, /sdcard/Android/obb/<package>/.
-// Android 11 and later keep that folder from the shell, so the file goes through the
-// app's bootstrap provider; older Android takes a plain copy.
-func (s *Service) pushOBBs(ctx context.Context, c *adb.Client, serial, pkg string, in *apk.Input, work string, progress func(core.Step)) ([]string, error) {
-	// The original input: expansion files are not part of the packed APKs.
-	input := in.Path
-	if len(in.OBBs) == 0 {
-		return nil, nil
-	}
-	// Progress in bytes, not files: expansion files can be gigabytes each, and one of them
-	// is often most of the wait.
-	const name = "Copying expansion files"
-	var total, sent int64
-	for _, o := range in.OBBs {
-		total += o.Size
-	}
-	stepBytes(progress, name, 0, total)
-	var done []string
-	for _, o := range in.OBBs {
-		// Each file's bytes as they go, on top of the files before it.
-		before := sent
-		if err := pushOBB(ctx, c, serial, pkg, work, o, func(n int64) { stepBytes(progress, name, before+n, total) }); err != nil {
-			return done, apk.Damaged(input, err)
-		}
-		sent += o.Size
-		stepBytes(progress, name, sent, total)
-		done = append(done, o.Name)
-	}
-	return done, nil
-}
-
-// counter passes reads through and reports how many bytes have gone, about every MiB:
-// often enough for a progress bar, rarely enough not to flood whoever listens.
-type counter struct {
-	r      io.Reader
-	n      int64       // the bytes read so far
-	told   int64       // n when it was last reported
-	err    error       // what stopped the reading, when it was not the end
-	report func(int64) // called with n
-}
-
-// Read reads from the file and reports the count once it has grown by a MiB, or at the end.
-func (c *counter) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	c.n += int64(n)
-	if err != nil && err != io.EOF {
-		c.err = err
-	}
-	if c.n-c.told >= 1<<20 || (err == io.EOF && c.n != c.told) {
-		c.told = c.n
-		c.report(c.n)
-	}
-	return n, err
-}
-
-// pushOBB copies one expansion file, through the provider or, failing that, directly,
-// and checks its size on the device when it can. work is a folder for a copy, where one
-// is needed. sent is told how many of the file's bytes have gone, as they go.
-func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk.OBB, sent func(int64)) error {
-	// Read straight from the bundle when it is in one: expansion files can be gigabytes,
-	// and a copy on this computer would need as much room again.
-	rc, err := o.Open()
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
-	base := "content://" + pkg + bootstrap.AuthoritySuffix
-	// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
-	in := &counter{r: rc, report: sent}
-	// The name goes as in a URI, which is plain ASCII, whatever the device's shell and this computer's make of other
-	// letters.
-	out, viaProvider := c.ExecIn(ctx, serial, adb.ContentCommand("write --uri "+adb.Quote(base+"/obb/"+url.PathEscape(o.Name))), in)
-	// Stopped by the person: no other way of copying is tried.
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	// A file that cannot be read stops here: no other way of copying it reads more.
-	if in.err != nil {
-		return fmt.Errorf("reading %s: %w", o.Name, in.err)
-	}
-	if viaProvider == nil {
-		// exec-in reports no exit status, and may return before the device has written
-		// the last bytes: the copy counts when the app lists the file with its whole
-		// size, within a few seconds.
-		for try := 0; try < 20; try++ {
-			files, err := providerFiles(ctx, c, serial, base+"/obb")
-			if err == nil && files[o.Name] == o.Size {
-				return nil
-			}
-			// exec-in ends without a word when the device goes: this is where it shows.
-			if adb.Lost(err) {
-				return lostCopying(o.Name)
-			}
-			// An app installed as it is has no provider, which waiting does not change.
-			if errors.Is(err, adb.ErrNoProvider) {
-				viaProvider = err
-				break
-			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(250 * time.Millisecond):
-			}
-		}
-		if viaProvider == nil {
-			viaProvider = fmt.Errorf("it did not list the file: %s", strings.TrimSpace(out))
-		}
-	}
-	if adb.Lost(viaProvider) {
-		return lostCopying(o.Name)
-	}
-	// Android 10 and older: the shell may write the folder itself. Android 11 and later keep
-	// it from the shell (a folder is made there, a file is refused), and only the app may.
-	dir := "/sdcard/Android/obb/" + pkg
-	refused := func() error {
-		// The app installed as it is: only a USB file transfer is left, which the phone allows.
-		if errors.Is(viaProvider, adb.ErrNoProvider) {
-			return fmt.Errorf("copying %s: on Android 11 and later only the app may write %s, and arm32on64 has no way into an app installed as it is: copy the file there over USB file transfer", o.Name, dir)
-		}
-		return fmt.Errorf("copying %s: the app did not take it (%v), and on Android 11 and later only the app may write %s", o.Name, viaProvider, dir)
-	}
-	if _, err := c.Shell(ctx, serial, "mkdir -p "+dir); err != nil {
-		if adb.Lost(err) {
-			return lostCopying(o.Name)
-		}
-		return refused()
-	}
-	// adb push takes a file, and checks the size itself. One inside a bundle is unpacked
-	// for it, and the copy goes at once.
-	local := o.Path
-	if local == "" {
-		local = filepath.Join(work, o.Name)
-		defer os.Remove(local)
-		if err := unpack(o, local); err != nil {
-			return apk.TempRoom(err)
-		}
-	}
-	if err := c.Push(ctx, serial, local, dir+"/"+o.Name); err != nil {
-		// The folder made, the file refused: Android 11 and later.
-		if strings.Contains(err.Error(), "Permission denied") {
-			return refused()
-		}
-		return fmt.Errorf("copying %s: %w", o.Name, err)
-	}
-	return nil
-}
-
-// lostCopying says the device went away during an expansion file's copy. The app is
-// installed by then: installing it again keeps its data, and copies what is missing.
-func lostCopying(name string) error {
-	return fmt.Errorf("the connection to the device was lost while copying %s: connect it again, then install again", name)
-}
-
 // providerFiles lists files through the bootstrap provider's query: name to size.
 func providerFiles(ctx context.Context, c *adb.Client, serial, uri string) (map[string]int64, error) {
 	// The size is the last column, so a name with ", " in it is read whole.
@@ -606,24 +450,6 @@ func providerFiles(ctx context.Context, c *adb.Client, serial, uri string) (map[
 		}
 	}
 	return files, nil
-}
-
-// unpack writes an expansion file from a bundle to a local file.
-func unpack(o apk.OBB, path string) error {
-	rc, err := o.Open()
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	if _, err := f.ReadFrom(rc); err != nil {
-		f.Close()
-		return fmt.Errorf("unpacking %s: %w", o.Name, err)
-	}
-	return f.Close()
 }
 
 // Start opens an app's launcher activity, and says so when the app ends at once.

@@ -48,7 +48,8 @@ that comes as several APKs goes in as one bundle, and a zip of them named `.apks
 **`arm32on64 install FILE`** packs an app for the connected device and installs it, splits and expansion files
 included. An app installed before from the same key is updated and keeps its data. Nothing stays on the computer unless
 `-o` names a file: the app is packed in the temporary folder, and expansion files go from the bundle straight to the
-device.
+device. Each takes the place of the one that is there when all of it has arrived, so an `install` that is stopped
+leaves the app with the files it had.
 
 | Flag | What it does |
 |:---|:---|
