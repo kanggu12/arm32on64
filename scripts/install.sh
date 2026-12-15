@@ -119,8 +119,28 @@ installed=$("$new" --version) || fail "the program does not run in $bin_dir on t
 mv -f "$new" "$bin_dir/arm32on64"
 say "installed $installed in $bin_dir"
 
-# Tell people when the folder is not on their PATH yet.
+# When the folder is not on the PATH yet, the line that puts it there for the user's own
+# shell, as one to paste: the next command in the Quick start runs it by name.
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
-  *) say "add $bin_dir to your PATH to run arm32on64 by name" ;;
+  *)
+    # The folder as the shell's startup file should keep it: under $HOME, by that name.
+    case "$bin_dir" in
+      "$HOME"/*) shown="\$HOME${bin_dir#"$HOME"}" ;;
+      *) shown=$bin_dir ;;
+    esac
+    say "$bin_dir is not on your PATH yet; to put it there, and run arm32on64 by name in this terminal too:"
+    # The shell the user logs in with, not this one (sh, from the pipe).
+    case "${SHELL##*/}" in
+      fish) say "  fish_add_path $bin_dir" ;;
+      zsh) say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/.zshrc && export PATH=\"$bin_dir:\$PATH\"" ;;
+      bash)
+        # macOS opens every terminal as a login shell, which reads .bash_profile; Linux reads .bashrc.
+        rc=.bashrc
+        [ "$(uname -s)" = Darwin ] && rc=.bash_profile
+        say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/$rc && export PATH=\"$bin_dir:\$PATH\""
+        ;;
+      *) say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/.profile && export PATH=\"$bin_dir:\$PATH\"" ;;
+    esac
+    ;;
 esac

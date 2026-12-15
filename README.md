@@ -41,7 +41,7 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
 On Linux:
 
 ```sh
-# 1. Install the command (to ~/.local/bin)
+# 1. Install the command (to ~/.local/bin; it says how to add that to PATH where needed)
 curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.1.0/arm32on64-0.1.0-linux-installer.sh | sh
 
 # 2. Connect the phone with USB debugging on, and see that it is listed
