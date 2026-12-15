@@ -218,6 +218,9 @@ static_assert(sizeof(std::atomic<std::uint64_t>) == 8 && std::atomic<std::uint64
 extern "C" std::intptr_t arm32_isys(std::intptr_t a0, std::intptr_t a1, std::intptr_t a2, std::intptr_t a3, std::intptr_t a4, std::intptr_t a5,
                                    const arm32::IsysGate* gate);
 extern "C" char arm32_isys_begin[], arm32_isys_end[], arm32_isys_cancel[];
+// Its result for a call it did not make, because a signal was ready: the kernel's own number for "make the call after the
+// handler, whatever the handler's flags".
+constexpr std::intptr_t kCallSkipped = -513;
 
 namespace arm32 {
 namespace {
@@ -232,6 +235,8 @@ namespace {
 // it can still cut short a call that was asleep in the kernel. With restart set, such a call is
 // made again, as the kernel would never have interrupted it; for the others (futex waits, epoll
 // waits, connect) the caller sees EINTR, which they allow for.
+//
+// A call that was not made at all is told apart from one that waited (Thread::call_skipped).
 long blocking(Thread& t, bool restart, long nr, std::intptr_t a0 = 0, std::intptr_t a1 = 0, std::intptr_t a2 = 0, std::intptr_t a3 = 0,
               std::intptr_t a4 = 0, std::intptr_t a5 = 0) {
     for (;;) {
@@ -240,7 +245,10 @@ long blocking(Thread& t, bool restart, long nr, std::intptr_t a0 = 0, std::intpt
         // for a signal the thread blocks (Process::send_signal), so one the thread has just unblocked must be found here.
         std::atomic_thread_fence(std::memory_order_seq_cst);
         std::intptr_t r = arm32_isys(a0, a1, a2, a3, a4, a5, &gate);
-        if (r == -EINTR && restart && !t.signal_ready()) continue;
+        t.call_skipped = r == kCallSkipped;
+        if (t.call_skipped) r = -EINTR;
+        // Also one that was not made, for a signal that another thread has taken since.
+        if (r == -EINTR && (restart || t.call_skipped) && !t.signal_ready()) continue;
         if (r < 0 && r > -4096) {
             errno = static_cast<int>(-r);
             return -1;
@@ -988,7 +996,7 @@ void install_interrupt_handler() {
     struct sigaction sa {};
     sa.sa_sigaction = [](int, siginfo_t*, void* context) {
         // Landed between arm32_isys's check and its system call instruction: skip the call when a
-        // guest signal is ready for the thread, as the signal would have cut it short anyway. An
+        // guest signal is ready for the thread: it is made after the signal's handler. An
         // interrupt can come late, after its signal was delivered some other way, or for a signal
         // the thread blocks: then the call goes ahead, since nothing would have stopped it.
         auto* uc = static_cast<ucontext_t*>(context);

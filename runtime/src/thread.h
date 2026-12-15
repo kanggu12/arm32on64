@@ -138,6 +138,9 @@ public:
     std::optional<SigInfo> take_signal(int sig);
     // The mask an rt_sigsuspend replaced, put back when the handler returns.
     std::optional<std::uint64_t> suspend_saved_mask;
+    // The system call under way was not made, as a signal was ready before it: its handler runs first and the call is made
+    // then, as Linux does it.
+    bool call_skipped = false;
     // rt_sigsuspend sleeps here until a signal arrives.
     std::mutex wait_lock;
     std::condition_variable wait_cv;

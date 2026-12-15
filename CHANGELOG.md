@@ -133,6 +133,7 @@ Fixes to the first release, and an interface that says more plainly what it does
   made of jumps through registers or a table alone, as an interpreter's may be; it stayed in its loop.
 - 32-bit code that calls Java classes which an app loads and drops again, as plugins and ad libraries are, no longer
   crashes or passes the wrong arguments when Android gives a new class's method the ID of one that has gone.
+- Reading or writing a file no longer fails now and then with "Interrupted system call" in an app that handles signals.
 
 ## [0.1.0] - 2026-12-15
 

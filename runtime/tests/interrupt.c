@@ -16,7 +16,7 @@
 
 enum { kRounds = 400 };
 
-static atomic_int handled, interrupted, stop;
+static atomic_int handled, interrupted, stop, out;
 static int pipe_fds[2], epoll_fd;
 static int futex_word;
 
@@ -43,6 +43,7 @@ static void* blocker(void* arg) {
         }
         if (r < 0 && errno == EINTR) atomic_fetch_add(&interrupted, 1);
     }
+    atomic_store(&out, 1);
     return NULL;
 }
 
@@ -91,9 +92,12 @@ int main(void) {
         failures++;
     }
     if (!failures) printf("ok   %d signals handled, %d of them ending a blocked call\n", kRounds, atomic_load(&interrupted));
-    // Let the blocker go: one more signal ends its last call.
+    // Let the blocker go. A signal that comes just before its last call does not end that one, so they go on until it is out.
     atomic_store(&stop, 1);
-    pthread_kill(t, SIGUSR1);
+    while (!atomic_load(&out)) {
+        pthread_kill(t, SIGUSR1);
+        usleep(1000);
+    }
     pthread_join(t, NULL);
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;

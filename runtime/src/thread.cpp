@@ -934,6 +934,7 @@ void Thread::CallSVC(std::uint32_t immediate) {
     ++n_syscalls;
     if (g_stats) note_syscall(number);
     mark_busy(kBusySyscall | number);
+    call_skipped = false;
     std::uint32_t result = do_syscall(*this, number);
     busy.store(0, std::memory_order_relaxed);
     r[0] = result;
@@ -947,9 +948,11 @@ void Thread::CallSVC(std::uint32_t immediate) {
     // back to the svc, with the first argument the result replaced.
     if (result == static_cast<std::uint32_t>(-EINTR)) {
         Restart kind = restart_after_handler(number, r);
-        bool again = kind == Restart::kAlways;
+        // One that was never made is made whatever it is, and waits from the start, unless the signal is one that only the
+        // call's own mask lets in: that one ends it.
+        bool again = kind == Restart::kAlways || (call_skipped && !suspend_saved_mask);
         std::uint64_t ready = pending.load() & ~sigmask;
-        if (kind == Restart::kWithSaRestart && ready) {
+        if (!again && kind == Restart::kWithSaRestart && ready) {
             int sig = __builtin_ctzll(ready) + 1;
             std::lock_guard<std::mutex> g(proc.sig_lock);
             again = proc.sigactions[sig].flags & kSaRestart;

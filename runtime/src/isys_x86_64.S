@@ -3,7 +3,8 @@
 //   long arm32_isys(long a0, long a1, long a2, long a3, long a4, long a5, const IsysGate* gate)
 //
 // The gate holds the address of the guest thread's pending signals, the signals it blocks and the
-// call number. A signal that is already ready skips the call (-EINTR). The interrupt signal
+// call number. A signal that is already ready skips the call (-ERESTARTNOINTR, kCallSkipped in
+// syscalls.cpp, which the kernel itself never gives a program). The interrupt signal
 // Process::send_signal sends after making one pending either cuts the call short (-EINTR) or, when
 // it lands between the check and the syscall, finds its pc in [arm32_isys_begin, arm32_isys_end)
 // and moves it to arm32_isys_cancel if a signal is still ready. The handler finds the gate at
@@ -31,7 +32,7 @@ arm32_isys_begin:
 arm32_isys_end:
     ret
 arm32_isys_cancel:
-    mov $-4, %rax
+    mov $-513, %rax
     ret
     .size arm32_isys, . - arm32_isys
     .section .note.GNU-stack, "", @progbits

@@ -1,5 +1,7 @@
 // What a signal handler does to the call it interrupts, as on Linux:
 //   - with SA_RESTART a blocked read goes on after the handler;
+//   - a call that does not wait never returns EINTR, whatever the handler: one that a signal comes just before is made
+//     after the handler;
 //   - sleeps, polls and timed waits are never restarted (they return EINTR, or a timed wait keeps
 //     its deadline), so a stream of signals cannot postpone them;
 //   - sigtimedwait gives way to an unblocked signal outside its set (EINTR, the handler runs);
@@ -8,12 +10,14 @@
 //   - a signal the thread blocks cuts no wait short;
 //   - pselect, ppoll and epoll_pwait wait with the mask they are given.
 #include <errno.h>
+#include <fcntl.h>
 #include <linux/futex.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/select.h>
@@ -59,6 +63,13 @@ static void stream_start(struct Stream* s, int sig, int interval_ms, int duratio
 }
 static void stream_end(struct Stream* s) { pthread_join(s->thread, NULL); }
 
+// Sends SIGUSR1 to the thread given without a pause, until told to stop.
+static atomic_int flooding;
+static void* flood(void* arg) {
+    while (atomic_load(&flooding)) pthread_kill(*(pthread_t*)arg, SIGUSR1);
+    return NULL;
+}
+
 // The pipe a reader blocks on, and a writer that fills it after a delay.
 static int pipe_fds[2];
 static void* write_later(void* arg) {
@@ -93,6 +104,37 @@ int main(void) {
         stream_end(&s);
         pthread_join(w, NULL);
         CHECK("read restarted after handlers (SA_RESTART)", n == 1 && ch == 'x' && atomic_load(&handled) > before);
+    }
+
+    // The calls on an ordinary file never wait, so that no signal cuts them short, even with a handler without SA_RESTART:
+    // programs do not expect EINTR from them, and the C library's streams take it for an error.
+    {
+        struct sigaction plain = sa;
+        plain.sa_flags = 0;
+        sigaction(SIGUSR1, &plain, NULL);
+        char name[] = "restart-XXXXXX", text[8];
+        const int fd = mkstemp(name);
+        write(fd, "ordinary", 8);
+        const int before = atomic_load(&handled);
+        pthread_t me = pthread_self(), sender;
+        atomic_store(&flooding, 1);
+        pthread_create(&sender, NULL, flood, &me);
+        int calls = 0, cut = 0;
+        for (long end = now_ms() + 1000; now_ms() < end; calls += 4) {
+            cut += pread(fd, text, 8, 0) != 8;
+            cut += pwrite(fd, "ordinary", 8, 0) != 8;
+            const int again = open(name, O_RDONLY);
+            cut += again < 0;
+            cut += read(again, text, 8) != 8;
+            close(again);
+        }
+        atomic_store(&flooding, 0);
+        pthread_join(sender, NULL);
+        printf("     (%d calls under %d signals, %d cut short)\n", calls, atomic_load(&handled) - before, cut);
+        CHECK("reading, writing and opening a file is cut short by no signal", cut == 0);
+        close(fd);
+        unlink(name);
+        sigaction(SIGUSR1, &sa, NULL);
     }
 
     // Sleeps and polls return EINTR at the first handler instead of starting over: with a signal
