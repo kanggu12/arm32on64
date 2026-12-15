@@ -11,8 +11,9 @@ import (
 // mid-word.
 const helpWidth = 80
 
-// usageTemplate is cobra's, with the flags wrapped to helpWidth.
-const usageTemplate = `Usage:{{if .Runnable}}
+// usageTemplate is cobra's, with the flags wrapped to helpWidth. A group of commands does
+// nothing by itself, so its usage names no line without one.
+const usageTemplate = `Usage:{{if and .Runnable (not (and .HasParent .HasSubCommands))}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
   {{.CommandPath}} [command]{{end}}{{if gt (len .Aliases) 0}}
 

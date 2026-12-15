@@ -170,9 +170,41 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error { return usageError{err} })
 	// Shell completion still works; it just does not crowd the list of commands.
 	root.CompletionOptions.HiddenDefaultCmd = true
-	// Last, so it reaches every command added above.
+	// After every command added above, so it reaches them.
 	fitHelp(root)
+	// Last: shell completion and help are commands by now, with texts of their own.
+	refuseUnknown(root)
 	return root
+}
+
+// refuseUnknown makes a word that is no command a wrong command line wherever one is
+// expected. By itself, cobra answers one under a group such as key, and after help, with a
+// help text and status 0: a script with a typo in it would take its work for done.
+func refuseUnknown(root *cobra.Command) {
+	// Cobra adds these two only when it runs.
+	root.InitDefaultCompletionCmd()
+	root.InitDefaultHelpCmd()
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+		// A group without a command is still asked what it has: its help.
+		if c.HasSubCommands() && !c.Runnable() {
+			c.Args = cobra.NoArgs
+			c.RunE = func(cmd *cobra.Command, args []string) error { return cmd.Help() }
+		}
+		if c.Name() == "help" {
+			// It names a command, with every word.
+			c.Args = func(cmd *cobra.Command, args []string) error {
+				if _, rest, err := root.Find(args); err != nil || len(rest) > 0 {
+					return usageError{fmt.Errorf("unknown command %q for %q", strings.Join(args, " "), root.Name())}
+				}
+				return nil
+			}
+		}
+	}
+	walk(root)
 }
 
 // isTerminal reports whether f is a terminal.
