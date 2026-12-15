@@ -85,6 +85,7 @@ public class Arm32JniTest {
     static native int androidLoopers();
     static native void prepareSignal();
     static native int signalPrepared(int tid);
+    static native int askedAndStopped(int times);
     static native int stackCheck();
     static native int localSymbols(String plugin);
     static native int libraryFile(String path, boolean remove);
@@ -409,6 +410,8 @@ public class Arm32JniTest {
             result[0] = -100;
         }
         check("signal and restart for a thread waiting in Java (" + result[0] + ")", result[0] == 1);
+        int stopped = askedAndStopped(200);
+        check("a thread that asks the VM about itself on the spot is stopped and goes on (" + stopped + "/200)", stopped == 200);
         // Java threads that call native code once and end, as audio, video and pool threads do over
         // an app's session: each gets a guest thread, which must end with it. Left behind, each would
         // keep one of the runtime's 256 processor slots and an 8 MB guest stack for good.

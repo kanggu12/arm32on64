@@ -2,6 +2,7 @@
 // references and IDs, every JNI function, and native methods registered by guest code.
 #include "jni_bridge.h"
 
+#include "growing_table.h"
 #include "qt.h"
 #include "unity.h"
 
@@ -50,6 +51,11 @@ std::uint32_t& word(gaddr g) { return *mem().ptr<std::uint32_t>(g); }
 constexpr std::uint32_t kEnvBase = kReentrantBase;
 // JNINativeInterface has fewer than 0x100 entries, so the JavaVM's numbers follow without meeting them.
 constexpr std::uint32_t kVmBase = kReentrantBase + 0x100;
+// The same for the few that the VM answers from what the calling thread knows itself, which run inside the JIT callback
+// (thread.h): no Java, no guest code, and no wait, as the thread does not have to be let into Java first. Every other
+// one, a plain field read too, waits for as long as the VM holds its threads for its garbage collector.
+constexpr std::uint32_t kPlainEnvBase = kHostBase + 0x6000;
+constexpr std::uint32_t kPlainVmBase = kPlainEnvBase + 0x100;
 // The tables' sizes in entries, the reserved ones included, from the host's jni.h: the guest's tables have the same
 // entries in the same places, one 32-bit word each.
 constexpr std::size_t kEnvCount = sizeof(JNINativeInterface) / sizeof(void*);
@@ -200,12 +206,12 @@ struct Method {
     std::string params;  // one character per parameter: ZBCSIJFD, or L for any reference
     char ret = 'V';
 };
-// Method and field IDs, shared by every thread under one lock. An ID seen before gets the handle it had: guest code
-// keeps IDs in static variables and compares them. Index 0 is never used.
+// Method and field IDs, shared by every thread: read without a lock, as every call and field access does, and added to
+// under one. An ID seen before gets the handle it had: guest code keeps IDs in static variables and compares them.
 std::mutex g_ids_lock;
-std::vector<Method> g_methods{Method{}};
+GrowingTable<Method> g_methods;
 std::unordered_map<jmethodID, std::uint32_t> g_method_index;
-std::vector<jfieldID> g_fields{nullptr};
+GrowingTable<jfieldID> g_fields;
 std::unordered_map<jfieldID, std::uint32_t> g_field_index;
 
 // "(ILjava/lang/String;[J)V" -> params "ILL", ret 'V'.
@@ -254,22 +260,16 @@ std::uint32_t method_handle(jmethodID id, const std::string& sig) {
     m.id = id;
     // Logged and kept: calls through it read only the parameters it could make out.
     if (!parse_signature(sig, m.params, m.ret)) log("arm32: jni: cannot parse method signature %s", sig.c_str());
-    auto i = static_cast<std::uint32_t>(g_methods.size());
-    g_methods.push_back(std::move(m));
+    const std::uint32_t i = g_methods.add(std::move(m));
     g_method_index[id] = i;
     return kMethod | i;
 }
 
-// A copy of the method's entry: the table may grow (and move) under another thread.
-bool method(std::uint32_t h, Method& out) {
-    std::lock_guard<std::mutex> g(g_ids_lock);
-    std::uint32_t i = h & ~kTagMask;
-    if ((h & kTagMask) != kMethod || i == 0 || i >= g_methods.size()) {
-        log("arm32: jni: bad method ID %#x", h);
-        return false;
-    }
-    out = g_methods[i];
-    return true;
+// The method behind a handle, there for good; null, logged, for anything else.
+const Method* method(std::uint32_t h) {
+    const Method* m = (h & kTagMask) == kMethod ? g_methods.at(h & ~kTagMask) : nullptr;
+    if (!m) log("arm32: jni: bad method ID %#x", h);
+    return m;
 }
 
 // The handle of a field ID. Fields need no signature: each Get and Set function names its type.
@@ -278,21 +278,17 @@ std::uint32_t field_handle(jfieldID id) {
     std::lock_guard<std::mutex> g(g_ids_lock);
     auto it = g_field_index.find(id);
     if (it != g_field_index.end()) return kField | it->second;
-    auto i = static_cast<std::uint32_t>(g_fields.size());
-    g_fields.push_back(id);
+    const std::uint32_t i = g_fields.add(id);
     g_field_index[id] = i;
     return kField | i;
 }
 
 // The host field ID behind a handle; null, logged, for anything else.
 jfieldID field(std::uint32_t h) {
-    std::lock_guard<std::mutex> g(g_ids_lock);
-    std::uint32_t i = h & ~kTagMask;
-    if ((h & kTagMask) != kField || i == 0 || i >= g_fields.size()) {
-        log("arm32: jni: bad field ID %#x", h);
-        return nullptr;
-    }
-    return g_fields[i];
+    const jfieldID* f = (h & kTagMask) == kField ? g_fields.at(h & ~kTagMask) : nullptr;
+    if (f) return *f;
+    log("arm32: jni: bad field ID %#x", h);
+    return nullptr;
 }
 
 // The handle of a method ID seen before, else 0.
@@ -496,10 +492,10 @@ std::uint64_t call_method(Thread& t) {
     // A nonvirtual call names the class whose body runs.
     jclass cls = K == kNonvirtual ? static_cast<jclass>(obj(w.u32())) : nullptr;
     // A bad method ID: logged by method(), and zero returned without a call.
-    Method m;
-    if (!method(w.u32(), m)) return 0;
-    jmethodID id = m.id;
-    const std::string& params = m.params;
+    const Method* m = method(w.u32());
+    if (!m) return 0;
+    jmethodID id = m->id;
+    const std::string& params = m->params;
     std::vector<jvalue> v;
     if constexpr (F == kDots) {
         v = values(params, w);
@@ -561,10 +557,10 @@ std::uint64_t new_object(Thread& t) {
     // The guest JNIEnv, which the host side has no use for.
     w.u32();
     auto cls = static_cast<jclass>(obj(w.u32()));
-    Method m;
-    if (!method(w.u32(), m)) return 0;
-    jmethodID id = m.id;
-    const std::string& params = m.params;
+    const Method* m = method(w.u32());
+    if (!m) return 0;
+    jmethodID id = m->id;
+    const std::string& params = m->params;
     std::vector<jvalue> v;
     if constexpr (F == kDots) {
         v = values(params, w);
@@ -1282,10 +1278,9 @@ ARM32_JNI(ToReflectedMethod) {
     ARGS;
     auto cls = static_cast<jclass>(obj(w.u32()));
     // All three arguments read in order before the method's handle is judged; a bad one gives null.
-    Method m;
-    bool ok = method(w.u32(), m);
+    const Method* m = method(w.u32());
     auto is_static = static_cast<jboolean>(w.u32());
-    return ok ? local(env()->ToReflectedMethod(cls, m.id, is_static)) : 0;
+    return m ? local(env()->ToReflectedMethod(cls, m->id, is_static)) : 0;
 }
 ARM32_JNI(GetSuperclass) {
     ARGS;
@@ -1982,8 +1977,18 @@ void jni_init(JavaVM* vm) {
 
     // The functions implemented, each in its own entry's place.
     auto reg = [](std::size_t index, HostFn fn) { register_host_fn(kEnvBase + static_cast<std::uint32_t>(index), fn); };
+    // One whose stub, the index-th, asks for the plain number instead.
+    auto reg_plain = [](std::size_t stub, std::uint32_t number, HostFn fn) {
+        register_host_fn(number, fn);
+        write_guest_stub(g_stubs + static_cast<gaddr>(stub * kStubSize), number);
+    };
+#define ARM32_REG_PLAIN(name) reg_plain(ENV_INDEX(name), kPlainEnvBase + static_cast<std::uint32_t>(ENV_INDEX(name)), &jni_##name)
+    ARM32_REG_PLAIN(GetVersion);
+    ARM32_REG_PLAIN(GetJavaVM);
+    ARM32_REG_PLAIN(ExceptionCheck);
+    ARM32_REG_PLAIN(GetObjectRefType);
+#undef ARM32_REG_PLAIN
 #define ARM32_REG(name) reg(ENV_INDEX(name), &jni_##name)
-    ARM32_REG(GetVersion);
     ARM32_REG(DefineClass);
     ARM32_REG(FindClass);
     ARM32_REG(FromReflectedMethod);
@@ -2025,18 +2030,15 @@ void jni_init(JavaVM* vm) {
     ARM32_REG(UnregisterNatives);
     ARM32_REG(MonitorEnter);
     ARM32_REG(MonitorExit);
-    ARM32_REG(GetJavaVM);
     ARM32_REG(GetStringRegion);
     ARM32_REG(GetStringUTFRegion);
     ARM32_REG(GetPrimitiveArrayCritical);
     ARM32_REG(ReleasePrimitiveArrayCritical);
     ARM32_REG(NewWeakGlobalRef);
     ARM32_REG(DeleteWeakGlobalRef);
-    ARM32_REG(ExceptionCheck);
     ARM32_REG(NewDirectByteBuffer);
     ARM32_REG(GetDirectBufferAddress);
     ARM32_REG(GetDirectBufferCapacity);
-    ARM32_REG(GetObjectRefType);
 #undef ARM32_REG
     // GetStringCritical and ReleaseStringCritical behave like GetStringChars here.
     reg(ENV_INDEX(GetStringCritical), &jni_GetStringChars);
@@ -2071,7 +2073,7 @@ void jni_init(JavaVM* vm) {
     register_host_fn(kVmBase + VM_INDEX(DestroyJavaVM), &vm_DestroyJavaVM);
     register_host_fn(kVmBase + VM_INDEX(AttachCurrentThread), &vm_AttachCurrentThread<false>);
     register_host_fn(kVmBase + VM_INDEX(DetachCurrentThread), &vm_DetachCurrentThread);
-    register_host_fn(kVmBase + VM_INDEX(GetEnv), &vm_GetEnv);
+    reg_plain(kEnvCount + VM_INDEX(GetEnv), kPlainVmBase + VM_INDEX(GetEnv), &vm_GetEnv);
     register_host_fn(kVmBase + VM_INDEX(AttachCurrentThreadAsDaemon), &vm_AttachCurrentThread<true>);
 }
 

@@ -19,6 +19,8 @@ Fixes to the first release.
   Packing an app of 600 MB takes a quarter less time without it. An app packed by 0.1.0 takes the update as before.
 - A packed app takes about 10 MB less memory from its start on (8 MB on phones with 16 KB pages).
 - A library with many native methods loads faster: one with 1600 of them in 9 ms instead of a second.
+- JNI's `ExceptionCheck`, `GetEnv`, `GetVersion`, `GetJavaVM` and `GetObjectRefType` take a sixth of the time they took,
+  and threads that call Java at the same time no longer wait for one another over method and field IDs.
 
 ### Fixed
 

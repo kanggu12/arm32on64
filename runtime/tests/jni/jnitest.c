@@ -9,6 +9,7 @@
 #include <semaphore.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,8 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+
+#include "trap.h"
 
 jint media_gl(JNIEnv* e, jclass c);
 jint media_audio(JNIEnv* e, jclass c, jint want);
@@ -273,6 +276,60 @@ static jint signal_prepared(JNIEnv* e, jclass c, jint tid) {
     return 1;
 }
 
+// Asks the VM what a thread knows itself, over and over, between calls that go into Java, until it is told to end; the
+// rounds it made, or a negative number when an answer was wrong.
+static atomic_int asking;
+static void* keep_asking(void* arg) {
+    (void)arg;
+    JNIEnv *e = NULL, *again = NULL;
+    // Not attached: GetEnv says so, and gives no JNIEnv.
+    if ((*vm)->GetEnv(vm, (void**)&e, JNI_VERSION_1_6) != JNI_EDETACHED || e) return (void*)-1;
+    if ((*vm)->AttachCurrentThread(vm, &e, NULL) != JNI_OK) return (void*)-2;
+    jfieldID counter = (*e)->GetStaticFieldID(e, test_class, "counter", "I");
+    jclass illegal = (*e)->FindClass(e, "java/lang/IllegalStateException");
+    intptr_t rounds = 0;
+    atomic_store(&asking, 1);
+    while (atomic_load(&asking) && rounds >= 0) {
+        (*e)->GetStaticIntField(e, test_class, counter);
+        // The exception is the VM's, and asking leaves it pending.
+        const int none = !(*e)->ExceptionCheck(e);
+        (*e)->ThrowNew(e, illegal, "asked for");
+        const int pending = (*e)->ExceptionCheck(e) && (*e)->ExceptionCheck(e);
+        (*e)->ExceptionClear(e);
+        const int cleared = !(*e)->ExceptionCheck(e) && (*e)->GetVersion(e) >= JNI_VERSION_1_6;
+        const int same = (*vm)->GetEnv(vm, (void**)&again, JNI_VERSION_1_6) == JNI_OK && again == e;
+        rounds = none && pending && cleared && same ? rounds + 1 : -3;
+    }
+    (*vm)->DetachCurrentThread(vm);
+    return (void*)rounds;
+}
+
+// How often a thread that calls the VM all the time was stopped by a signal and went on, as a garbage collector does
+// with it, of `times`; -1 when a call the runtime can answer itself sends the thread out of its code first, or one that
+// may wait does not.
+static jint asked_and_stopped(JNIEnv* e, jclass c, jint times) {
+    (void)c;
+    const struct JNINativeInterface* env = *e;
+    if (!made_at_once(env->ExceptionCheck) || !made_at_once(env->GetVersion) || !made_at_once(env->GetJavaVM) ||
+        !made_at_once(env->GetObjectRefType) || !made_at_once((*vm)->GetEnv)) return -1;
+    if (!reachable_during(env->GetIntField) || !reachable_during(env->CallIntMethod) || !reachable_during(env->ExceptionOccurred) ||
+        !reachable_during(env->MonitorEnter) || !reachable_during((*vm)->AttachCurrentThread)) return -1;
+    pthread_t t;
+    atomic_store(&asking, 0);
+    if (pthread_create(&t, NULL, keep_asking, NULL)) return -2;
+    while (!atomic_load(&asking)) usleep(1000);
+    jint stopped = 0;
+    while (stopped < times) {
+        // Stopped in its handler, then let go, each with its answer.
+        if (pthread_kill(t, SIGUSR2) != 0 || wait_ack() != 0 || pthread_kill(t, SIGUSR1) != 0 || wait_ack() != 0) break;
+        stopped++;
+    }
+    atomic_store(&asking, 0);
+    void* rounds = NULL;
+    pthread_join(t, &rounds);
+    return (intptr_t)rounds > 0 ? stopped : (jint)(intptr_t)rounds - 10;
+}
+
 // 1 when pthread_getattr_np's stack holds the caller's stack pointer. Called on the process's main
 // thread (thread id = process id, like an app's UI thread). The guest C library takes a thread
 // for the main one when its id equals getpid(), and then reads the "[stack]" line of
@@ -452,6 +509,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"aaudioWrite", "()I", (void*)aaudio_write},
         {"prepareSignal", "()V", (void*)prepare_signal},
         {"signalPrepared", "(I)I", (void*)signal_prepared},
+        {"askedAndStopped", "(I)I", (void*)asked_and_stopped},
         {"stackCheck", "()I", (void*)stack_check},
         {"localSymbols", "(Ljava/lang/String;)I", (void*)local_symbols},
         {"libraryFile", "(Ljava/lang/String;Z)I", (void*)library_file},
