@@ -12,12 +12,19 @@ type helpSection struct {
 var helpSections = []helpSection{
 	{"Devices", [][2]string{{"↑↓", "Select a device or an app"}, {"tab", "Devices or their apps"}, {"⏎", "Open the app's settings"},
 		{"p", "Pack an app"}, {"s", "Start the app"}, {"k", "Signing key"}, {"r", "Read the devices again"}, {"q", "Quit"}}},
-	{"Pack an app", [][2]string{{"⏎", "Open, choose, next"}, {"↑↓", "Choose"}, {"← ~", "Up a folder, home folder"}, {"/", "Type a path"},
+	// pgup and pgdown move ten files, as the file page does.
+	{"Pack an app", [][2]string{{"⏎", "Open, choose, next"}, {"↑↓", "Choose"}, {"pgup", "Ten files up"}, {"pgdown", "Ten files down"},
+		{"← ~", "Up a folder, home folder"}, {"/", "Type a path"},
 		{"r", "Read the devices again"}, {"p", "Pack, on the settings page"}, {"⌫", "Back a page"}, {"esc", "Close, or stop packing"}}},
-	{"App settings", [][2]string{{"←→↑↓", "Choose a setting"}, {"⏎", "Change it"}, {"a", "Apply the changes"},
+	// Space changes a setting as ⏎ does, as on a list of check boxes.
+	{"App settings", [][2]string{{"←→↑↓", "Choose a setting"}, {"⏎", "Change it"}, {"space", "Change it too"}, {"a", "Apply the changes"},
 		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"esc", "Back"}}},
 	{"Signing key", [][2]string{{"e", "Export the key"}, {"i", "Import a key"}, {"esc", "Back"}}},
-	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"ctrl+u", "Clear the field"}, {"esc", "Cancel"}}},
+	// o is the saved report's box's own key, in its words.
+	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"ctrl+u", "Clear the field"},
+		{"o", "Open the folder"}, {"esc", "Cancel"}}},
+	// Help's own keys, ? on every screen that has help.
+	{"Help", [][2]string{{"?", "Open or close help"}, {"↑↓", "Scroll"}, {"pgup", "A page up"}, {"pgdown", "A page down"}}},
 }
 
 // helpColumns are the sections laid out, each whole: in one column, or in two
