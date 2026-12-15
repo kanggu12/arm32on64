@@ -97,8 +97,10 @@
     if (-not (Test-Path $new)) { throw "arm32on64 install: $archive holds no $name\arm32on64.exe" }
     # It runs on this PC, and says which release it is, before it takes the place of the one
     # there: a download that does not run leaves the program that was installed.
-    $installed = & $new --version
-    if ($LASTEXITCODE -ne 0) { throw "arm32on64 install: $new does not run on this PC" }
+    # A program Windows cannot start at all (made for another processor) throws, one that starts and fails exits with
+    # a status: both say the same.
+    try { $installed = & $new --version } catch { $LASTEXITCODE = 1 }
+    if ($LASTEXITCODE -ne 0) { throw "arm32on64 install: the downloaded program does not run on this PC" }
     New-Item -ItemType Directory -Path $binDir -Force | Out-Null
     $exe = Join-Path $binDir 'arm32on64.exe'
     # Copies an earlier upgrade moved aside, once nothing runs them any more.
