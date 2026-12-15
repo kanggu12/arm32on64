@@ -258,28 +258,42 @@ func fitRight(s string, w int) string {
 	return strings.Repeat(" ", w-lipgloss.Width(s)) + s
 }
 
-// middle shortens a long path in its middle, keeping its start and its
-// end, which say the most: ~/Downloads/…/old-puzzle-2.4.1.apk.
+// middle shortens a long path in its middle, between names, keeping its
+// start and its end, which say the most: ~/Downloads/…/old-puzzle-2.4.1.apk.
+// A name too long by itself is cut in its own middle.
 func middle(s string, w int) string {
 	s = clean(s)
 	if lipgloss.Width(s) <= w || w < 8 {
 		return fit(s, w)
 	}
-	r := []rune(s)
-	// A third of the room for the start, the rest for the end, which
-	// names the file.
-	keep := w - 1
-	head := keep / 3
-	tail := keep - head
-	for lipgloss.Width(string(r[:head])) > keep/3 && head > 0 {
-		head--
+	slash := "/"
+	if !strings.Contains(s, slash) {
+		slash = `\`
 	}
-	end := len(r)
-	start := end
-	for start > 0 && lipgloss.Width(string(r[start-1:end])) <= tail {
-		start--
+	names := strings.Split(s, slash)
+	// What it stands under stays, with the folders after it that take no
+	// more than a third of the room.
+	head := 1
+	for head < len(names)-1 && 3*lipgloss.Width(strings.Join(names[:head+1], slash)) < w {
+		head++
 	}
-	return fit(string(r[:head])+"…"+string(r[start:]), w)
+	start := strings.Join(names[:head], slash) + slash + "…" + slash
+	// Then as many of the last names as fit.
+	for from := head + 1; from < len(names); from++ {
+		if short := start + strings.Join(names[from:], slash); lipgloss.Width(short) <= w {
+			return fit(short, w)
+		}
+	}
+	// Not even the last name fits.
+	name := names[len(names)-1]
+	if start = ""; len(names) > 1 {
+		start = "…" + slash
+	}
+	// A third of the room for the name's start, the rest for its end, which
+	// says what kind of file it is.
+	keep := w - lipgloss.Width(start) - 1
+	tail := ansi.TruncateLeft(name, lipgloss.Width(name)-(keep-keep/3), "")
+	return fit(start+ansi.Truncate(name, keep/3, "")+"…"+tail, w)
 }
 
 // highlight paints a laid-out row's background bg across w cells, also

@@ -77,6 +77,8 @@ Fixes to the first release.
   audio service in a player's `SetPlayState`.
 - The interface's messages leave the names of files, packages, devices and settings as they are written, also at the
   start of a sentence.
+- A path that is too long for its place in the interface is cut between folders, with the start and the file's name
+  kept whole.
 
 ## [0.1.0] - 2026-12-15
 

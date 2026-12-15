@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/kanggu12/arm32on64/internal/core"
 )
@@ -1370,5 +1371,32 @@ func TestNamesKeepTheirLetters(t *testing.T) {
 	s.Fail["Inspect"] = "marble-run.apk is cut short or damaged: download it again"
 	if page := ansi.Strip(press(start(s, 80, 24), "p", "enter").render()); !strings.Contains(page, "marble-run.apk is cut short") {
 		t.Errorf("the box gives the file another name:\n%s", page)
+	}
+}
+
+// TestALongPathKeepsWholeNames holds a path longer than its room: it is cut
+// between names, its start and its end kept, and only a name that is too
+// long by itself is cut within.
+func TestALongPathKeepsWholeNames(t *testing.T) {
+	long := "~/projects/phones/tools/settings/arm32on64/signing-key.pem"
+	for _, c := range []struct {
+		path string
+		w    int
+		want string
+	}{
+		{long, 60, long},
+		{long, 50, "~/projects/…/settings/arm32on64/signing-key.pem"},
+		{long, 40, "~/projects/…/arm32on64/signing-key.pem"},
+		{long, 30, "~/…/arm32on64/signing-key.pem"},
+		{long, 24, "~/…/signing-key.pem"},
+		{long, 14, "…/sig…-key.pem"},
+		{"/srv/apps/one/two/game.apk", 20, "/srv/…/two/game.apk"},
+		{`C:\Users\someone\Downloads\games\app.apk`, 30, `C:\Users\…\games\app.apk`},
+		{"~/내려받은 파일/게임 모음/퍼즐.apk", 24, "~/…/게임 모음/퍼즐.apk"},
+	} {
+		got := middle(c.path, c.w)
+		if strings.TrimRight(got, " ") != c.want || lipgloss.Width(got) != c.w {
+			t.Errorf("%d cells: %q, want %q", c.w, got, c.want)
+		}
 	}
 }
