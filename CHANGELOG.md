@@ -18,12 +18,13 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
   `pack --dry-run` says what packing would change and writes nothing.
 - `install` packs for the device at hand and installs, with the app's expansion files; an update keeps the app's data. An
   app made before Android 6 is given its storage access along with a new install.
+- A packed app installs on Android 7.0 and later: packing raises a lower minimum SDK, and a target SDK below 24, to 24.
 - `inspect` says what an app file is and whether it needs packing, without changing it.
 - `devices`, `list`, `start` and `report`: the devices adb sees, the packed apps on one with the settings each runs with,
   an app started as from its icon, and a zip of an app's logs and performance numbers for a bug report.
-- Settings for the runtime (frame rate, pacing, accuracy, an on-screen display, statistics and tracing): written into
-  the app with `--set` when packing, or changed on a device with `set`, which keeps them in the app's own data until it
-  is uninstalled.
+- Settings for the runtime (frame rate, pacing, a Unity game's own frame cap, accuracy, an on-screen display, statistics
+  and tracing): written into the app with `--set` when packing, or changed on a device with `set`, which keeps them in
+  the app's own data until it is uninstalled. `raisetarget` decides, when packing, whether a low target SDK is raised.
 - One signing key per computer, made on first use; `key export` and `key import` move it, so that updates from another
   computer install over the app.
 - Run without a command in a terminal, `arm32on64` opens an interface for the same tasks.
