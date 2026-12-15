@@ -182,7 +182,8 @@ func (m model) apply() (tea.Model, tea.Cmd) {
 	p.applying = s
 	m, tick := m.animate()
 	return m, tea.Batch(func() tea.Msg {
-		return setMsg{from: from, s: s, err: svc.Set(ctx, from.serial, from.app.Package, s)}
+		_, err := svc.Set(ctx, from.serial, from.app.Package, s)
+		return setMsg{from: from, s: s, err: err}
 	}, tick)
 }
 

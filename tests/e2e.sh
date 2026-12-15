@@ -202,6 +202,17 @@ run_app $jni
 check "the runtime reads the set settings" has "$log" "framerate=30 (saved)"
 refuses_packing_only() { ! "$bin" set $jni raisetarget=off >/dev/null 2>&1; }
 check "set refuses a packing-only setting" refuses_packing_only
+# A property for every app would go over the setting: set takes it away and says so. The docs' own command removes one too.
+"$adb" shell setprop debug.arm32on64.stats off
+out=$("$bin" set $jni stats=on 2>&1)
+last=$out
+check "set removes a property that goes over a setting" has "$out" "removed the device property debug.arm32on64.stats=off"
+last=$("$adb" shell getprop debug.arm32on64.stats | tr -d '\r')
+check "the property is gone" [ -z "$last" ]
+"$adb" shell setprop debug.arm32on64.hud off
+"$adb" shell "setprop debug.arm32on64.hud ''"
+last=$("$adb" shell getprop debug.arm32on64.hud | tr -d '\r')
+check "the docs' command removes a property" [ -z "$last" ]
 
 # A copy that stops half way: the app refuses to put it in the place of the file it has.
 obb=main.1.$jni.obb

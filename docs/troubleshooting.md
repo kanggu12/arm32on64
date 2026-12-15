@@ -114,8 +114,8 @@ Turn the overlay on and watch where it goes wrong: `arm32on64 set com.example.ga
 ## A setting does not apply
 
 - The app reads its settings when it starts. Close it, swiping it off the recent apps too, and open it again.
-- `arm32on64 list` shows what it runs with. The message "the device property ... goes over it" names the property to
-  clear, with the command that does.
+- `arm32on64 list` shows what it runs with. A value set with `adb shell setprop` goes over the others
+  ([which value wins](settings.md#which-value-wins)): `arm32on64 set` removes it.
 - **"settings change nothing there"**: the phone runs the app's 32-bit code itself,
   [without the runtime](compatibility.md#phones).
 

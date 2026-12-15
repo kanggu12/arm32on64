@@ -2,19 +2,10 @@ package cli
 
 import (
 	"io"
-
-	"github.com/kanggu12/arm32on64/internal/core"
 )
 
 // What the commands that act print under --json; the commands that read print the
 // service's own types.
-
-// setResult is what set changed.
-type setResult struct {
-	Package  string        `json:"package"`
-	Serial   string        `json:"serial"`
-	Settings core.Settings `json:"settings"` // as given; "" put a setting back to the packed value
-}
 
 // startResult is the app start opened.
 type startResult struct {

@@ -20,7 +20,7 @@ func (s askedService) Devices(ctx context.Context, got func([]core.Device)) ([]c
 	return s.Service.Devices(ctx, got)
 }
 
-func (s askedService) Set(ctx context.Context, serial, pkg string, set core.Settings) error {
+func (s askedService) Set(ctx context.Context, serial, pkg string, set core.Settings) (core.SetResult, error) {
 	*s.asked = true
 	return s.Service.Set(ctx, serial, pkg, set)
 }

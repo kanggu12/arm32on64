@@ -69,8 +69,8 @@ Each setting is read, the first found winning, from:
 
 Both files hold `key=value` lines; `#` starts a comment. The command-line runner also reads the environment variable
 `ARM32ON64_<KEY>` before all of these. Every source is read once, when the app starts: a property set with
-`adb shell setprop` or a saved setting applies at the app's next start; `setprop <name> ''` removes a property, and
-properties are gone after the phone restarts, saved settings are not.
+`adb shell setprop` or a saved setting applies at the app's next start; `adb shell "setprop <name> ''"` removes a
+property, and properties are gone after the phone restarts, saved settings are not.
 
 | Key | Values | Default | What it does |
 | --- | --- | --- | --- |

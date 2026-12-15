@@ -208,6 +208,36 @@ type Step struct {
 	Asks string `json:"asks,omitempty"`
 }
 
+// SetResult is what Set did.
+type SetResult struct {
+	Package  string   `json:"package"`
+	Serial   string   `json:"serial"`
+	Settings Settings `json:"settings"` // as they were saved; "" put a setting back to the packed value
+	// Removed are the Android properties that went over these settings, taken away so that the settings apply.
+	Removed []Property `json:"removed_properties,omitempty"`
+}
+
+// Property is an Android property that sets the runtime's behaviour (debug.arm32on64.*).
+type Property struct {
+	Name     string `json:"name"`
+	Value    string `json:"value"`     // what it was set to
+	EveryApp bool   `json:"every_app"` // it was for every packed app on the device, not for one
+}
+
+// Notes says what Set did beside saving the settings, one sentence each, in the words every part of arm32on64 uses.
+func (r SetResult) Notes() []string {
+	var out []string
+	for _, p := range r.Removed {
+		note := "removed the device property " + p.Name + "=" + p.Value + ", which went over it"
+		// The other apps lose it too.
+		if p.EveryApp {
+			note += " in every packed app"
+		}
+		out = append(out, note)
+	}
+	return out
+}
+
 // Service is every action. A method returns an error whose text is one plain sentence a
 // person can act on; the command line prints it and the terminal interface shows it.
 type Service interface {
@@ -230,8 +260,8 @@ type Service interface {
 	// List finds the packed apps installed on a device.
 	List(ctx context.Context, serial string) ([]InstalledApp, error)
 	// Set changes one packed app's settings on a device; they apply from its next start and
-	// last until it is uninstalled.
-	Set(ctx context.Context, serial, pkg string, s Settings) error
+	// last until it is uninstalled. Android properties that would go over them are removed.
+	Set(ctx context.Context, serial, pkg string, s Settings) (SetResult, error)
 	// Report collects one packed app's logs, performance and hang dumps from a device into
 	// a zip, with names and account details left out, and returns its path. out is the zip
 	// file when it ends in .zip and is no folder, else the folder it goes in.

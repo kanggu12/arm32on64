@@ -33,6 +33,9 @@ Fixes to the first release.
   every other command: it is `not answering` after 5 seconds, with what to do about it, and the others are listed.
   `-s` asks no other device. <kbd>ctrl</kbd>+<kbd>c</kbd> while devices are asked ends the command as stopped, with
   status 130, where it listed every device as offline.
+- `set` removes a device property (`adb shell setprop debug.arm32on64.KEY`) that goes over the value it saves, one for
+  every app too, and names it in its result. It failed after saving the value, with a command to remove the property that
+  no shell passed on whole. The docs have one that works.
 
 ## [0.1.0] - 2026-12-15
 

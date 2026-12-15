@@ -105,11 +105,13 @@ Properties are for a quick try over adb. They are gone once the phone restarts, 
 
 ```sh
 adb shell setprop debug.arm32on64.hud on
-adb shell setprop debug.arm32on64.hud ''
+adb shell "setprop debug.arm32on64.hud ''"
 ```
 
-`arm32on64 set` clears an app's own property as it saves a value, and says so when a property for every app is in the
-way. `arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's
+The double quotes keep the two single ones for the phone, in every shell.
+
+`arm32on64 set` removes a property that goes over a value it saves, one for every app too, and names it.
+`arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's
 page in the interface: a value is *packed*, *applied* by `set` or the interface, or a *property*, and one just changed
 waits for <kbd>a</kbd>.
 

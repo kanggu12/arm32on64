@@ -321,10 +321,10 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 }
 
 // Set changes the settings of a packed app; an empty value goes back to the default.
-func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
+func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) (core.SetResult, error) {
 	// A planned failure stands for an app that refused the settings.
 	if err := s.failed("Set"); err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -334,7 +334,7 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 		}
 		// As the real service refuses: nothing there reads a setting.
 		if a.Native {
-			return fmt.Errorf("%s runs %s's 32-bit code itself, without the runtime: settings change nothing there", serial, pkg)
+			return core.SetResult{}, fmt.Errorf("%s runs %s's 32-bit code itself, without the runtime: settings change nothing there", serial, pkg)
 		}
 		// The app's maps may be nil for one installed with no settings.
 		if a.Settings == nil {
@@ -343,7 +343,12 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 		if a.Sources == nil {
 			s.apps[serial][i].Sources = map[string]string{}
 		}
+		out := core.SetResult{Package: pkg, Serial: serial, Settings: settings}
 		for k, v := range settings {
+			// A value that came from a property stands for one set for every app: it goes, as on a real device.
+			if a.Sources[k] == core.SourceProperty {
+				out.Removed = append(out.Removed, core.Property{Name: "debug.arm32on64." + k, Value: a.Settings[k], EveryApp: true})
+			}
 			// "" is the default again: no entry at all.
 			if v == "" {
 				delete(s.apps[serial][i].Settings, k)
@@ -354,9 +359,9 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 			s.apps[serial][i].Settings[k] = v
 			s.apps[serial][i].Sources[k] = core.SourceDevice
 		}
-		return nil
+		return out, nil
 	}
-	return fmt.Errorf("%s is not a packed app on %s", pkg, serial)
+	return core.SetResult{}, fmt.Errorf("%s is not a packed app on %s", pkg, serial)
 }
 
 // Report writes a small zip with a made-up log into outDir and returns its path.

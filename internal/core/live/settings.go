@@ -234,21 +234,22 @@ func providerFailed(pkg string, err error) error {
 // Set changes a packed app's settings on a device. They are kept in the app's own data,
 // through its provider, so they last across restarts and go when the app is uninstalled;
 // the runtime reads them at the app's next start. "" puts a setting back to the packed value.
-func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) error {
+// A property that would go over one of them is removed.
+func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Settings) (core.SetResult, error) {
 	// Checked here too: a program calling the service has no command line to check them.
 	settings, err := settings.Validate()
 	if err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	// Nothing to set is a mistake in the call, not a success.
 	if len(settings) == 0 {
-		return errors.New("no settings given: give key=value, such as framerate=60")
+		return core.SetResult{}, errors.New("no settings given: give key=value, such as framerate=60")
 	}
 	keys := make([]string, 0, len(settings))
 	for k := range settings {
 		// raisetarget changes the packed file itself; the runtime never reads it.
 		if info, _ := core.Setting(k); info.Packing {
-			return fmt.Errorf("%s only applies when packing: pack and install the app again to change it", k)
+			return core.SetResult{}, fmt.Errorf("%s only applies when packing: pack and install the app again to change it", k)
 		}
 		keys = append(keys, k)
 	}
@@ -256,36 +257,36 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	sort.Strings(keys)
 	c, err := s.client(ctx)
 	if err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	// A device that is not ready says why, before anything is asked of it.
 	if _, err := s.device(ctx, c, serial); err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	// The name goes into shell commands: only a package name is let through.
 	if err := adb.CheckPackage(pkg); err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	// Only a packed app has the provider that keeps settings.
 	pkgs, err := packedPackages(ctx, c, serial)
 	if err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	if !contains(pkgs, pkg) {
 		// Two different fixes: pack the installed app, or check the name.
 		if ok, _ := c.Installed(ctx, serial, pkg); ok {
-			return fmt.Errorf("%s on %s was not packed by arm32on64: pack it and install it again", pkg, serial)
+			return core.SetResult{}, fmt.Errorf("%s on %s was not packed by arm32on64: pack it and install it again", pkg, serial)
 		}
-		return fmt.Errorf("%s is not installed on %s", pkg, serial)
+		return core.SetResult{}, fmt.Errorf("%s is not installed on %s", pkg, serial)
 	}
 	// Where the runtime is not loaded nothing reads the settings: saying they were set
 	// would have the person look for a change that cannot come.
 	var app appState
 	if err := app.readPackage(ctx, c, serial, pkg); err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	if app.native() {
-		return fmt.Errorf("%s runs %s's 32-bit code itself, without the runtime: settings change nothing there", serial, pkg)
+		return core.SetResult{}, fmt.Errorf("%s runs %s's 32-bit code itself, without the runtime: settings change nothing there", serial, pkg)
 	}
 	uri := settingsURI(pkg)
 	var binds []string
@@ -297,44 +298,46 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 		}
 		// Back to the packed value: the line goes from the app's file.
 		if _, err := c.Content(ctx, serial, "delete --uri "+uri+"/"+k); err != nil {
-			return providerFailed(pkg, err)
+			return core.SetResult{}, providerFailed(pkg, err)
 		}
 	}
 	if len(binds) > 0 {
 		// All in one insert: the provider checks them all before it writes any.
 		if _, err := c.Content(ctx, serial, "insert --uri "+uri+" "+strings.Join(binds, " ")); err != nil {
-			return providerFailed(pkg, err)
+			return core.SetResult{}, providerFailed(pkg, err)
 		}
 	}
 	// Read back: the app's own word on what it keeps.
 	st, err := readState(ctx, c, serial, pkg)
 	if err != nil {
-		return err
+		return core.SetResult{}, err
 	}
 	for _, k := range keys {
 		if st.device[k] != settings[k] {
-			return fmt.Errorf("%s did not keep %s: pack and install it again with this arm32on64", pkg, k)
+			return core.SetResult{}, fmt.Errorf("%s did not keep %s: pack and install it again with this arm32on64", pkg, k)
 		}
 	}
-	// A property for this app and a key just set would hide it; set is the newer choice.
-	var unset []string
+	out := core.SetResult{Package: pkg, Serial: serial, Settings: settings}
+	// A property for a key just set would hide it, whether it is for this app or for every one. It is left from a try
+	// over adb, and gone at the device's next restart anyway: set is the newer choice, and the result names what went.
 	for _, k := range keys {
-		if _, ok := st.props[k]; ok {
-			unset = append(unset, fmt.Sprintf("setprop %s%s.%s ''", propPrefix, pkg, k))
+		if v, ok := st.props[k]; ok {
+			out.Removed = append(out.Removed, core.Property{Name: propPrefix + pkg + "." + k, Value: v})
 		}
-	}
-	// One shell call for all of them.
-	if len(unset) > 0 {
-		if _, err := c.Shell(ctx, serial, strings.Join(unset, " && ")); err != nil {
-			return fmt.Errorf("removing the properties that hid the settings: %w", err)
-		}
-	}
-	// A property for every app is someone's choice for the whole device: it stays, and is named.
-	for _, k := range keys {
 		if v, ok := st.global[k]; ok {
-			return fmt.Errorf("%s is set, but the device property %s%s=%s goes over it for every app: "+
-				"remove it with adb shell setprop %s%s ''", k, propPrefix, k, v, propPrefix, k)
+			out.Removed = append(out.Removed, core.Property{Name: propPrefix + k, Value: v, EveryApp: true})
 		}
 	}
-	return nil
+	if len(out.Removed) == 0 {
+		return out, nil
+	}
+	// One shell call for all of them. An empty value is how a property is removed.
+	var unset []string
+	for _, p := range out.Removed {
+		unset = append(unset, "setprop "+p.Name+" ''")
+	}
+	if _, err := c.Shell(ctx, serial, strings.Join(unset, " && ")); err != nil {
+		return core.SetResult{}, fmt.Errorf("the settings are saved, but a device property goes over them and stays until the device restarts: %w", err)
+	}
+	return out, nil
 }

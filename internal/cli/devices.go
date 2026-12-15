@@ -230,7 +230,7 @@ func cmdList(g *globals) *cobra.Command {
 		Short: "List the packed apps on a device and their settings",
 		Long: `list finds the apps packed by arm32on64 on a device, with the settings each runs
 with: the packed ones, those changed on the device with set over them, and over
-both the debug.arm32on64.* properties a developer may set with adb setprop.`,
+both the debug.arm32on64.* properties a developer may set with adb shell setprop.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := newService(g)
@@ -335,15 +335,19 @@ until the app is uninstalled. KEY= with no value goes back to the packed setting
 			if err != nil {
 				return err
 			}
-			if err := svc.Set(cmd.Context(), dev, args[0], s); err != nil {
+			res, err := svc.Set(cmd.Context(), dev, args[0], s)
+			if err != nil {
 				return err
 			}
 			if g.jsonOut {
-				return printJSON(cmd.OutOrStdout(), setResult{Package: args[0], Serial: dev, Settings: s})
+				return printJSON(cmd.OutOrStdout(), res)
 			}
 			// The runtime reads settings when the app starts: a running app keeps its old ones.
 			fmt.Fprintf(cmd.OutOrStdout(), "set %s for %s on %s: it applies from the app's next start\n",
 				strings.Join(args[1:], " "), args[0], dev)
+			for _, note := range res.Notes() {
+				fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", note)
+			}
 			return nil
 		},
 	}

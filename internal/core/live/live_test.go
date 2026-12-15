@@ -128,8 +128,13 @@ func TestSet(t *testing.T) {
 	f := adbtest.New(t, deviceRules(after)...)
 	s := New(Options{})
 	ctx := context.Background()
-	if err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60", core.KeyStats: "on"}); err != nil {
+	res, err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60", core.KeyStats: "on"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	// The result names what went, and the value it had.
+	if notes := res.Notes(); len(notes) != 1 || notes[0] != "removed the device property debug.arm32on64.org.example.app.framerate=30, which went over it" {
+		t.Errorf("notes %q", notes)
 	}
 	for _, call := range []string{
 		`^-s emulator-5554 shell content insert --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings --bind framerate:s:60 --bind stats:s:on$`,
@@ -145,11 +150,42 @@ func TestSet(t *testing.T) {
 	}
 	// Back to the packed value: one delete.
 	f = adbtest.New(t, deviceRules(appSettingsOut)...)
-	if err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyHUD: ""}); err != nil {
-		t.Fatal(err)
+	if res, err := s.Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyHUD: ""}); err != nil || len(res.Removed) != 0 {
+		t.Fatalf("%+v %v", res, err)
 	}
 	if !f.Called(`^-s emulator-5554 shell content delete --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/settings/hud$`) {
 		t.Fatalf("calls %q", f.Calls())
+	}
+}
+
+// TestSetOverAPropertyForEveryApp takes away a property for every app that would go over the setting, and says so in the
+// result: the setting is saved and applies, which is no failure, and nobody has to take a command to a shell.
+func TestSetOverAPropertyForEveryApp(t *testing.T) {
+	f := adbtest.New(t, deviceRules(appSettingsOut+"Row: 7 name=accuracy, value=fast, source=device\n")...)
+	res, err := New(Options{}).Set(context.Background(), "emulator-5554", "org.example.app", core.Settings{core.KeyAccuracy: "fast"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := core.SetResult{Package: "org.example.app", Serial: "emulator-5554", Settings: core.Settings{core.KeyAccuracy: "fast"},
+		Removed: []core.Property{{Name: "debug.arm32on64.accuracy", Value: "exact", EveryApp: true}}}
+	if !reflect.DeepEqual(res, want) {
+		t.Errorf("got  %+v\nwant %+v", res, want)
+	}
+	if notes := res.Notes(); len(notes) != 1 || notes[0] != "removed the device property debug.arm32on64.accuracy=exact, which went over it in every packed app" {
+		t.Errorf("notes %q", notes)
+	}
+	if !f.Called(`^-s emulator-5554 shell setprop debug\.arm32on64\.accuracy ''$`) {
+		t.Errorf("calls %q", f.Calls())
+	}
+}
+
+// TestPropertyThatStays says that the settings are saved when a property over them could not be removed.
+func TestPropertyThatStays(t *testing.T) {
+	rules := deviceRules(appSettingsOut + "Row: 7 name=accuracy, value=fast, source=device\n")
+	adbtest.New(t, append([]adbtest.Rule{{Match: `shell setprop`, Err: "Failed to set property\n", Code: 1}}, rules...)...)
+	_, err := New(Options{}).Set(context.Background(), "emulator-5554", "org.example.app", core.Settings{core.KeyAccuracy: "fast"})
+	if err == nil || !strings.HasPrefix(err.Error(), "the settings are saved, but a device property goes over them and stays") {
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -170,24 +206,21 @@ func TestSetRefused(t *testing.T) {
 		{"org.example.native", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "without the runtime"},
 		// An app packed before set kept settings in its data takes the insert and keeps nothing.
 		{"org.example.app", core.Settings{core.KeyHUD: "off"}, appSettingsOut, "pack and install it again"},
-		// A property for every app goes over what was set.
-		{"org.example.app", core.Settings{core.KeyAccuracy: "fast"},
-			appSettingsOut + "Row: 6 name=accuracy, value=fast, source=device\n", "debug.arm32on64.accuracy ''"},
 	} {
 		adbtest.New(t, deviceRules(c.device)...)
-		if err := New(Options{}).Set(ctx, "emulator-5554", c.pkg, c.settings); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := New(Options{}).Set(ctx, "emulator-5554", c.pkg, c.settings); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s %v: %v", c.pkg, c.settings, err)
 		}
 	}
 	// The provider's own words when it refuses.
 	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`, Err: refusedOut}}, deviceRules(appSettingsOut)...)...)
-	err := New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
+	_, err := New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
 	if err == nil || err.Error() != "org.example.app did not take the settings: framerate cannot be fast" {
 		t.Fatalf("refused: %v", err)
 	}
 	// A packed app that stops when it starts: packing it again would change nothing.
 	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`, Err: noProviderOut}}, deviceRules(appSettingsOut)...)...)
-	err = New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
+	_, err = New(Options{}).Set(ctx, "emulator-5554", "org.example.app", core.Settings{core.KeyFrameRate: "60"})
 	if err == nil || !strings.Contains(err.Error(), "arm32on64 report org.example.app") {
 		t.Fatalf("no answer: %v", err)
 	}

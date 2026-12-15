@@ -40,7 +40,7 @@ func TestInstallAddsAndSetChanges(t *testing.T) {
 	if err != nil || !res.Updated {
 		t.Fatalf("second install: %v updated=%v", err, res.Updated)
 	}
-	if err := s.Set(ctx, serial, res.Pack.Info.Package, core.Settings{core.KeyHUD: "on"}); err != nil {
+	if _, err := s.Set(ctx, serial, res.Pack.Info.Package, core.Settings{core.KeyHUD: "on"}); err != nil {
 		t.Fatal(err)
 	}
 	apps, _ := s.List(ctx, serial)
