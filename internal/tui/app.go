@@ -301,12 +301,12 @@ func (m model) appView() string {
 	if !m.appReady() {
 		dot = t.dot(catOff)
 	}
-	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(deviceName(d)))
+	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(m.nameOf(d)))
 	body, _ := m.appBody()
 	keys := m.appKeys()
 	status := m.status("")
 	if p.working {
-		status = " " + m.spinner() + " " + fg(t.muted).Render("Talking to "+deviceName(d))
+		status = " " + m.spinner() + " " + fg(t.muted).Render("Talking to "+m.nameOf(d))
 	}
 	screen := m.page(head, body, status, m.keyBar(keys))
 	if sh := p.sheet; sh != nil {

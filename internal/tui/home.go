@@ -18,15 +18,6 @@ type hit struct {
 	i      int    // which one
 }
 
-// deviceName is how the screen names a device: its model, or its serial
-// where adb does not know the model yet.
-func deviceName(d core.Device) string {
-	if d.Model != "" {
-		return clean(d.Model)
-	}
-	return clean(d.Serial)
-}
-
 // deviceVerdict is what a device means for 32-bit apps: its category, the
 // word in the table, and the sentence in its details.
 func deviceVerdict(d core.Device) (category, string, string) {
@@ -212,7 +203,7 @@ type tableColumns struct{ name, ver, set int }
 func (m model) tableColumns() tableColumns {
 	longest, ver, set := 12, minVersionW, minSetW
 	for _, d := range m.devices {
-		longest = max(longest, lipgloss.Width(deviceName(d)))
+		longest = max(longest, lipgloss.Width(m.nameOf(d)))
 		ver = max(ver, lipgloss.Width(d.Android))
 	}
 	for _, a := range m.appsOn() {
@@ -307,13 +298,13 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 	for i := first; i < len(m.devices) && i < first+devRoom; i++ {
 		d := m.devices[i]
 		cat, word, _ := deviceVerdict(d)
-		name := fg(t.ink).Render(fit(deviceName(d), nameW))
+		name := fg(t.ink).Render(padCells(m.nameIn(d, nameW), nameW))
 		android := d.Android
 		if android == "" {
 			android = "—"
 		}
 		if !ready(d) {
-			name = fg(t.muted).Render(fit(deviceName(d), nameW))
+			name = fg(t.muted).Render(padCells(m.nameIn(d, nameW), nameW))
 		}
 		row := t.dot(cat) + " " + name + "  " + fg(t.muted).Render(fit(android, androidW)) + "  " + fg(t.cat[cat]).Render(word)
 		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "device", i: i})
@@ -479,7 +470,7 @@ func (m model) deviceDetails(w int) [][]string {
 	t := m.th
 	d, _ := m.device()
 	cat, _, verdict := deviceVerdict(d)
-	title := []string{bold(t.ink).Render(fit(deviceName(d), w)), bold(t.cat[cat]).Render(fit(verdict, w))}
+	title := []string{bold(t.ink).Render(m.nameIn(d, w)), bold(t.cat[cat]).Render(fit(verdict, w))}
 	if !ready(d) {
 		for _, l := range wrap(waitingFor(d), w) {
 			title = append(title, fg(t.muted).Render(l))
@@ -537,7 +528,7 @@ func (m model) appDetails(w int) [][]string {
 	a := apps[min(m.app, len(apps)-1)]
 	d, _ := m.device()
 	title := []string{bold(t.ink).Render(fit(a.Label, w)), bold(t.brand).Render(fit(packedWith(a), w))}
-	app := append([]string{bold(t.ink).Render("App")}, m.facts(w, append(appFacts(a), [2]string{"Device", deviceName(d)})...)...)
+	app := append([]string{bold(t.ink).Render("App")}, m.facts(w, append(appFacts(a), [2]string{"Device", m.nameIn(d, w-9)})...)...)
 	set := []string{bold(t.ink).Render("Settings")}
 	if why, ink := m.noSettings(a); why != "" {
 		for _, l := range wrap(why, w) {

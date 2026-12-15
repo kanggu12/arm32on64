@@ -243,7 +243,7 @@ func (m model) retarget() (model, tea.Cmd) {
 		if there {
 			why = " is not ready any more"
 		}
-		m.toast = &toast{cat: catWarn, text: deviceName(w.to.dev) + why}
+		m.toast = &toast{cat: catWarn, text: m.nameOf(w.to.dev) + why}
 		w.to, w.step, w.sheet = target{}, wDevice, nil
 	}
 	if w.step == wApp && !w.inspecting {
@@ -407,7 +407,7 @@ func (m model) startRun() (model, tea.Cmd) {
 	ctx, cancel := context.WithCancel(m.ctx)
 	r := newRun(cancel)
 	if !w.to.file {
-		r.serial, r.device = w.to.dev.Serial, deviceName(w.to.dev)
+		r.serial, r.device = w.to.dev.Serial, m.nameOf(w.to.dev)
 	}
 	// Every setting the page shows, so the packed app holds what was seen;
 	// a file installed as it is takes none.
@@ -1300,7 +1300,7 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 	asIs := m.asIs()
 	nameW := len("Only pack it")
 	for _, d := range m.devices {
-		nameW = max(nameW, lipgloss.Width(deviceName(d)))
+		nameW = max(nameW, lipgloss.Width(m.nameOf(d)))
 	}
 	nameW = min(nameW, w/2)
 	// Under the devices, what there is to wait for or to do before one can
@@ -1373,7 +1373,7 @@ func (m model) devicePage(w, h int) ([]string, []hit) {
 			note = "  " + fg(t.muted).Render("Android "+d.Android)
 		}
 		hits = append(hits, hit{y: len(lines), x0: 0, x1: w, kind: "pick", i: i})
-		lines = append(lines, fit(m.option(m.chosenRow() == i, ready(d), fit(deviceName(d), nameW), note, nameW), w))
+		lines = append(lines, fit(m.option(m.chosenRow() == i, ready(d), m.nameIn(d, nameW), note, nameW), w))
 	}
 	if len(below) > 0 {
 		if len(m.devices) > 0 {

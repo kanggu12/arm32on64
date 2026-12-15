@@ -1400,3 +1400,54 @@ func TestALongPathKeepsWholeNames(t *testing.T) {
 		}
 	}
 }
+
+// TestDevicesOfOneNameAreToldApart holds devices that have one name: every
+// place that names one says which it is, by how it is connected when that
+// is enough, else by its serial.
+func TestDevicesOfOneNameAreToldApart(t *testing.T) {
+	const name = "Example Phone X9"
+	for _, c := range []struct {
+		serials []string
+		want    []string
+	}{
+		{[]string{"R5CX10ABCDE"}, []string{name}},
+		{[]string{"R5CX10ABCDE", "R5CX10ABCFG"}, []string{name + " · R5CX10ABCDE", name + " · R5CX10ABCFG"}},
+		{[]string{"R5CX10ABCDE", "192.0.2.10:41235"}, []string{name + " · USB", name + " · Wi-Fi"}},
+		{[]string{"R5CX10ABCDE", "adb-R5CX10ABCDE-a1B2c3._adb-tls-connect._tcp"}, []string{name + " · USB", name + " · Wi-Fi"}},
+		{[]string{"192.0.2.10:41235", "192.0.2.11:41235"}, []string{name + " · 192.0.2.10", name + " · 192.0.2.11"}},
+		{[]string{"192.0.2.10:5555", "192.0.2.10:5556"}, []string{name + " · 192.0.2.10:5555", name + " · 192.0.2.10:5556"}},
+		{[]string{"emulator-5554", "emulator-5556"}, []string{name + " · emulator-5554", name + " · emulator-5556"}},
+		{[]string{"0123456789ABCDEF0123456789", "0123456789ABCDEF0123456777"}, []string{name + " · 0123…23456789", name + " · 0123…23456777"}},
+		{[]string{"A23456789ABCDEF0123456789", "A23477789ABCDEF0123456789"},
+			[]string{name + " · A23456789ABCDEF0123456789", name + " · A23477789ABCDEF0123456789"}},
+	} {
+		m := model{}
+		for _, s := range c.serials {
+			m.devices = append(m.devices, phone(s, name, "17", 37, "arm64-v8a"))
+		}
+		for i, d := range m.devices {
+			if got := m.nameOf(d); got != c.want[i] {
+				t.Errorf("%s is %q, want %q", d.Serial, got, c.want[i])
+			}
+		}
+	}
+
+	// On the screens, at every size: the table, the wizard's page and the
+	// last page, which says where the app went.
+	for _, sz := range measureSizes {
+		s := newTestService()
+		s.devices = bothWays
+		m := start(s, sz[0], sz[1])
+		for step, page := range map[string]string{
+			"home": ansi.Strip(m.render()), "the device page": ansi.Strip(press(m, "p", "enter", "enter").render()),
+		} {
+			if !strings.Contains(page, "· USB") || !strings.Contains(page, "· Wi-Fi") {
+				t.Errorf("%dx%d: %s does not tell one way from the other:\n%s", sz[0], sz[1], step, page)
+			}
+		}
+		end := ansi.Strip(press(m, strings.Fields("p enter enter down enter p")...).render())
+		if !strings.Contains(end, "Installed on Example Phone X9 Ultra · Wi-Fi") {
+			t.Errorf("%dx%d: the last page does not say which:\n%s", sz[0], sz[1], end)
+		}
+	}
+}

@@ -3,10 +3,10 @@
                                                                                 
   Install it on                                                                 
                                                                                 
-  ▌ ● Example Phone X9 Ultra  Android 17  needs arm32on64                       
-    ○ Example Phone X9 Ultra  Android 17  needs arm32on64                       
+  ▌ ● Example Phone X9 Ultra · R5CX10ABCDE  Android 17  needs arm32on64         
+    ○ Example Phone X9 Ultra · R5CX10ABCFG  Android 17  needs arm32on64         
                                                                                 
-    ○ Only pack it            a file to install later                           
+    ○ Only pack it                          a file to install later             
                                                                                 
                                                                                 
                                                                                 

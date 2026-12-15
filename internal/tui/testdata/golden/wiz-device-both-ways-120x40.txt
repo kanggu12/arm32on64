@@ -4,10 +4,10 @@
   ✓ File                                                                                                                
   ✓ The app       Install it on                                                                                         
   ▪ Device                                                                                                              
-  ▪ Settings      ▌ ● Example Phone X9 Ultra  Android 17  needs arm32on64                                               
-  ▪ Packing         ○ Example Phone X9 Ultra  Android 17  needs arm32on64                                               
+  ▪ Settings      ▌ ● Example Phone X9 Ultra · USB    Android 17  needs arm32on64                                       
+  ▪ Packing         ○ Example Phone X9 Ultra · Wi-Fi  Android 17  needs arm32on64                                       
   ▪ Done                                                                                                                
-                    ○ Only pack it            a file to install later                                                   
+                    ○ Only pack it                    a file to install later                                           
                                                                                                                         
                                                                                                                         
                                                                                                                         
