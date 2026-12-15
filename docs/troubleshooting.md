@@ -51,6 +51,8 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"target SDK is too low for this Android"**: the app was packed with `raisetarget=off`. Pack it
   [without](settings.md#target-sdk).
 - **"is a 32-bit device"**: it runs the original app. Install that.
+- **"every phone before Android 7 runs 32-bit apps itself"**: the phone has Android 6 or older, which a packed app
+  does not install on. Install the original app, or `arm32on64 install --as-is FILE`.
 - **"out of storage"**: the phone is full. A packed app needs room for itself and, while installing, for its copy.
 - **"no space is left in"** a folder: the computer's disk is full. `install` packs the app in the temporary folder, and
   `TMPDIR` (`TMP` on Windows) can name another. `pack` writes beside the input, or where `-o` says.
