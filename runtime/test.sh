@@ -222,15 +222,18 @@ if [ "$mode" = adb ]; then
     fi
 fi
 
-# The benchmark, translated against native, and each line's ratio (guest time over native time).
-guest=$(on "$runner --sysroot $sysroot $dir/bench")
+# The benchmark, translated against native, and each line's ratio (guest time over native time): with the speed-ups an app
+# has by default (src/app.cpp), and as with accuracy=exact, which turns them off.
 host=$(on "$native")
-echo "bench (guest / native):"
-for name in sieve matmul memcpy atomic clock shared neon; do
-    # Each line's name, then its number (seconds or nanoseconds; the same unit in both runs).
-    g=$(echo "$guest" | awk -v k=$name '$1 == k { print $2; exit }')
-    n=$(echo "$host" | awk -v k=$name '$1 == k { print $2; exit }')
-    awk -v k=$name -v g="${g:-0}" -v n="${n:-0}" 'BEGIN { if (g > 0 && n > 0) printf "  %-7s guest %9.3f  native %9.3f  x%.2f\n", k, g, n, g / n; else printf "  %-7s missing\n", k }'
+for options in "default:--fastmem --fast-neon --fast-atomics" "exact:--fp-flags"; do
+    guest=$(on "$runner --sysroot $sysroot ${options#*:} $dir/bench")
+    echo "bench, ${options%%:*} (guest / native):"
+    for name in sieve matmul memcpy atomic clock shared neon; do
+        # Each line's name, then its number (seconds or nanoseconds; the same unit in both runs).
+        g=$(echo "$guest" | awk -v k=$name '$1 == k { print $2; exit }')
+        n=$(echo "$host" | awk -v k=$name '$1 == k { print $2; exit }')
+        awk -v k=$name -v g="${g:-0}" -v n="${n:-0}" 'BEGIN { if (g > 0 && n > 0) printf "  %-7s guest %9.3f  native %9.3f  x%.2f\n", k, g, n, g / n; else printf "  %-7s missing\n", k }'
+    done
 done
 
 echo "$passed passed"

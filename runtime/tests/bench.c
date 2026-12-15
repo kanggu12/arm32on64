@@ -64,7 +64,12 @@ int main(void) {
     size_t size = 64 << 20;
     char *x = malloc(size), *y = malloc(size);
     memset(x, 1, size);
-    for (int i = 0; i < 10; i++) memcpy(y, x, size);
+    for (int i = 0; i < 10; i++) {
+        memcpy(y, x, size);
+        // The copy is read, as far as the compiler knows: without this it sees that only one byte of it is ever used and
+        // copies nothing (clang for the guest did).
+        __asm__ volatile("" : : "r"(y), "r"(x) : "memory");
+    }
     double t3 = now();
     static volatile int counter;
     int m = 5000000;

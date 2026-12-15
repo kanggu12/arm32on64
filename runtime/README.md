@@ -119,14 +119,14 @@ SIGNAL_RUNS=50 runtime/test.sh  # everything on the device adb sees (an x86_64 e
 runtime/test_apps.sh            # the packed GLES test app on that device (tests/apps/build.sh first)
 ```
 
-On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
-memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run with app_process
-under a package name) with the settings file, the properties, the saved settings, the report folder and the overlay
-on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the benchmark against the same
-code built natively, with each line's ratio. `test_apps.sh` packs the repository's NativeActivity test app with this
-runtime, installs it, and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws
-again when it comes back, and draws the overlay in under 0.3 ms a frame with its copy of the GL state equal to the
-driver's (`hudcheck`).
+On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page
+under fast memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
+with app_process under a package name) with the settings file, the properties, the saved settings, the report
+folder and the overlay on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the
+benchmark against the same code built natively, with each line's ratio, run with an app's default settings and with
+`accuracy=exact`. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it,
+and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes
+back, and draws the overlay in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
 
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
 must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that
