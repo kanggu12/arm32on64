@@ -8,6 +8,15 @@ namespace arm32 {
 namespace {
 // What every handle has in its upper bits: no address the guest can have, and no small number either.
 constexpr std::uint32_t kMark = 0x70000000, kMarkBits = 0xf0000000;
+
+// The kinds by name, in HandleKind's order, for the line about a handle used as another kind.
+constexpr const char* kKindNames[] = {
+    "anything", "an EGL display", "an EGL config", "an EGL context", "an EGL surface", "an EGL image", "an EGL sync",
+    "a GL sync", "a window", "an asset manager", "an asset", "an asset folder", "a configuration", "an input event",
+    "an input queue", "a looper", "a sensor manager", "a sensor", "a sensor queue", "a choreographer", "an audio builder",
+    "an audio stream"};
+static_assert(sizeof kKindNames / sizeof kKindNames[0] == static_cast<std::size_t>(HandleKind::kCount));
+const char* kind_name(HandleKind k) { return kKindNames[static_cast<std::size_t>(k)]; }
 }  // namespace
 
 std::uint32_t HandleTable::put(HandleKind kind, const void* p) {
@@ -39,7 +48,13 @@ void* HandleTable::get(HandleKind kind, std::uint32_t h) {
     if (!h) return nullptr;
     std::lock_guard<std::mutex> l(lock_);
     const std::uint32_t i = find(kind, h);
-    if (!i) log("arm32: bad handle %#x", h);
+    if (!i) {
+        // What the handle is, if anything: a handle of one kind given for another is a bridge reading the wrong argument,
+        // one that is no handle at all an app's own mistake.
+        const std::uint32_t at = h & ~kMarkBits;
+        const bool there = (h & kMarkBits) == kMark && at < entries_.size() && entries_[at].p;
+        log("arm32: bad handle %#x given for %s: %s", h, kind_name(kind), there ? kind_name(entries_[at].kind) : "no handle");
+    }
     // The first entry's pointer is null.
     return const_cast<void*>(entries_[i].p);
 }
