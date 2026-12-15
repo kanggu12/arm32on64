@@ -321,9 +321,5 @@ func (m model) keyView() string {
 		keys = append(keys, [2]string{"e", "Export"})
 	}
 	keys = append(keys, [2]string{"i", "Import"}, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
-	status := m.status("")
-	if k.working {
-		status = " " + m.spinner() + " " + fg(t.muted).Render("Working on the key")
-	}
-	return m.page(head, body, status, m.keyBar(keys))
+	return m.page(head, body, m.keyBar(keys))
 }

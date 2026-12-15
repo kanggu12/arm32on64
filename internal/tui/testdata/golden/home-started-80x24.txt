@@ -19,6 +19,6 @@
   Engine   Native code                                                          
   Device   Example Phone X9                                                     
                                                                                 
-                                                                                
  ✓ Started Field Notes                                                          
+                                                                                
   ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 

@@ -19,6 +19,6 @@
                                                                                 
                                                                                 
                                                                                 
-                                                                                
  ✓ Imported the key; the old one is signing-key.pem.old                         
+                                                                                
   e  Export   i  Import   esc  Back   ?  Help                                   

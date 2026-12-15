@@ -34,7 +34,7 @@
                                                                   │                                                     
                                                                   │                                                     
                                                                   │                                                     
-                                                                  │                                                     
-                                                                  │                                                     
+                                                                                                                        
  ✓ Applied 1 setting, from the next start of Field Notes                                                                
+                                                                                                                        
   ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help                                                 

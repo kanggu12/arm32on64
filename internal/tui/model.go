@@ -518,14 +518,8 @@ func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		switch keyName(k) {
 		case "esc", "?", "q", "enter", "backspace":
 			m.screen = m.helpFrom
-		case "up":
-			m.helpAt = max(0, min(m.helpAt, m.helpMore())-1)
-		case "down":
-			m.helpAt = min(m.helpAt+1, m.helpMore())
-		case "pgup":
-			m.helpAt = max(0, min(m.helpAt, m.helpMore())-m.helpRows())
-		case "pgdown":
-			m.helpAt = min(m.helpAt+m.helpRows(), m.helpMore())
+		default:
+			m.helpAt = scrolled(keyName(k), m.helpAt, len(m.helpLines()), m.helpRows())
 		}
 		return m, nil
 	case scrWizard:

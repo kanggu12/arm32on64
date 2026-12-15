@@ -19,6 +19,6 @@
                                                                                 
                                                                                 
                                                                                 
+  ! Example Phone X9 is not connected any more                                  
                                                                                 
- ! Example Phone X9 is not connected any more                                   
   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                                 

@@ -19,6 +19,6 @@
     ← ~     Up a folder, home folder      Boxes and sheets                      
     /       Type a path                     ⏎       Do it, or set               
     r       Read the devices again          tab     Next field                  
-    p       Pack, on the settings page      ctrl+u  Clear the field             
-  …                                                                             
+  ↓ 9 more lines                                                                
+                                                                                
   ↑↓  Scroll   esc  Back                                                        

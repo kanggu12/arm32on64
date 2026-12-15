@@ -190,11 +190,11 @@ func TestTheDonePageKeepsItsChoices(t *testing.T) {
 // app's last changes end in …, and every tile of an app's settings is on
 // its page.
 func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
-	for _, sz := range [][2]int{{60, 18}, {80, 18}, {80, 20}, {80, 22}} {
+	for _, sz := range [][2]int{{60, 18}, {80, 18}, {80, 20}} {
 		at := itoa(sz[0]) + "x" + itoa(sz[1])
 		m := press(start(newTestService(), sz[0], sz[1]), "?")
 		seen := ansi.Strip(m.render())
-		if !strings.Contains(seen, "…") || !strings.Contains(seen, "Scroll") {
+		if !strings.Contains(seen, "more lines") || !strings.Contains(seen, "Scroll") {
 			t.Errorf("%s: help does not say there is more:\n%s", at, seen)
 		}
 		for range 40 {

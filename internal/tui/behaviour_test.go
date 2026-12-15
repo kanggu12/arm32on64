@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1602,5 +1603,35 @@ func TestKeepingTheKeyStaysOnThePage(t *testing.T) {
 	}
 	if m = press(m, "enter"); m.screen != scrWizard || m.wiz.step != wDone {
 		t.Error("the page is gone after the export failed")
+	}
+}
+
+// TestTheStatusLineStandsApart holds what the last key did to its own row
+// on every screen that says it: a blank row over it and one under it, over
+// the keys, also where the list over it fills the screen.
+func TestTheStatusLineStandsApart(t *testing.T) {
+	for _, sz := range measureSizes {
+		for name, m := range map[string]model{
+			"home":          press(start(newTestService(), sz[0], sz[1]), "tab", "s"),
+			"an app's page": press(start(newTestService(), sz[0], sz[1]), "tab", "enter", "s"),
+			"the last page": press(start(newTestService(), sz[0], sz[1]), strings.Fields(toPacked+" enter")...),
+			"a full home": func() model {
+				m := start(manyRows(40, 40), sz[0], sz[1])
+				m.toast = &toast{cat: catNative, text: "Started one of many"}
+				return m
+			}(),
+		} {
+			rows := strings.Split(ansi.Strip(m.render()), "\n")
+			at := slices.IndexFunc(rows, func(r string) bool { return strings.Contains(r, "✓ Started") })
+			if at != sz[1]-3 && !(m.screen == scrWizard && m.wizardWide() && at == sz[1]-4) {
+				t.Errorf("%s at %dx%d: the status line is on row %d:\n%s", name, sz[0], sz[1], at, strings.Join(rows, "\n"))
+				continue
+			}
+			for _, y := range []int{at - 1, at + 1, sz[1] - 2} {
+				if strings.Trim(rows[y], " │▪") != "" {
+					t.Errorf("%s at %dx%d: row %d beside the status line is not blank:\n%s", name, sz[0], sz[1], y, strings.Join(rows, "\n"))
+				}
+			}
+		}
 	}
 }

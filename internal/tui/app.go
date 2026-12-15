@@ -302,15 +302,11 @@ func (m model) appView() string {
 	head := m.header(p.app.Label, dot+" "+fg(t.muted).Render(m.nameOf(d)))
 	body, _ := m.appBody()
 	keys := m.appKeys()
-	status := m.status("")
-	if p.working {
-		status = " " + m.spinner() + " " + fg(t.muted).Render("Talking to "+m.nameOf(d))
-	}
-	screen := m.page(head, body, status, m.keyBar(keys))
+	screen := m.page(head, body, m.keyBar(keys))
 	if sh := p.sheet; sh != nil {
-		// From under the header's rule to above the keys, the status line
-		// under it too: the sheet is what the keys work on.
-		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-3, valueOf(p.settings, sh.set)))
+		// From under the header's rule, the status line under it too: the
+		// sheet is what the keys work on. The blank row over them stays.
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, valueOf(p.settings, sh.set)))
 	}
 	return screen
 }

@@ -39,6 +39,8 @@ Fixes to the first release.
   whether to allow USB debugging is shown the same way.
 - Keeping a copy of a new signing key from the interface's last page leaves that page open, with the copy ticked and
   the app still there to start.
+- What the last key did, such as "Started", stands on a line of its own in the interface, a blank row over and under
+  it, and help says how many more lines there are.
 
 ### Fixed
 

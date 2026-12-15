@@ -72,44 +72,43 @@ func (m model) helpColumns() [][]string {
 	return best
 }
 
-// helpRows are the rows of help the screen has room for.
-func (m model) helpRows() int { return m.bodyHeight() - 1 }
-
-// helpMore is how far help scrolls: the rows it has beyond the screen's.
-func (m model) helpMore() int {
+// helpLines is help laid out, its columns side by side.
+func (m model) helpLines() []string {
+	columns := m.helpColumns()
 	n := 0
-	for _, c := range m.helpColumns() {
+	for _, c := range columns {
 		n = max(n, len(c))
 	}
-	return max(0, n-m.helpRows())
-}
-
-// helpView lists every key, a section a screen. On a short screen it
-// scrolls, and a … under it says there is more.
-func (m model) helpView() string {
-	more := m.helpMore()
-	at := min(m.helpAt, more)
-	body, columns := []string{""}, m.helpColumns()
-	for i := at; i < at+m.helpRows(); i++ {
-		line := "  "
+	out := make([]string, n)
+	for i := range out {
 		for c, col := range columns {
 			if c > 0 {
-				line += "    "
+				out[i] += "    "
 			}
 			if i < len(col) {
-				line += col[i]
+				out[i] += col[i]
 			} else if len(col) > 0 {
-				line += fit("", lipgloss.Width(col[0]))
+				out[i] += fit("", lipgloss.Width(col[0]))
 			}
 		}
-		body = append(body, line)
 	}
-	keys, status := [][2]string{{"esc", "Back"}}, ""
-	if more > 0 {
+	return out
+}
+
+// helpRows are the rows of help the screen has room for, under a blank one.
+func (m model) helpRows() int { return m.bodyHeight() - 1 }
+
+// helpView lists every key, a section a screen. On a short screen it
+// scrolls.
+func (m model) helpView() string {
+	lines, h := m.helpLines(), m.helpRows()
+	keys := [][2]string{{"esc", "Back"}}
+	if len(lines) > h {
 		keys = [][2]string{{"↑↓", "Scroll"}, {"esc", "Back"}}
 	}
-	if at < more {
-		status = "  " + fg(m.th.muted).Render("…")
+	body := []string{""}
+	for _, l := range m.th.part(lines, m.helpAt, h) {
+		body = append(body, "  "+l)
 	}
-	return m.page(m.header("Help"), body, status, m.keyBar(keys))
+	return m.page(m.header("Help"), body, m.keyBar(keys))
 }

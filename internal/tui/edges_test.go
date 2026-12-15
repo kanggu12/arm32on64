@@ -206,7 +206,7 @@ func TestDockedSheetsMeetTheEdge(t *testing.T) {
 			in = func(c cell) bool { return c.bg == "" }
 			edge = func(c cell) bool { return c.r == '│' }
 		}
-		for y := top; y <= h-2; y++ {
+		for y := top; y <= h-3; y++ {
 			if !edge(g[y][left]) || !in(g[y][w-1]) {
 				t.Errorf("%s: row %d: the sheet does not run from column %d to the edge", name, y, left)
 			}
@@ -214,19 +214,19 @@ func TestDockedSheetsMeetTheEdge(t *testing.T) {
 				t.Errorf("%s: row %d: the cell beside the sheet is %q on %q", name, y, c.r, c.bg)
 			}
 		}
-		// Above it, a clear row over its width and the cell beside it; under
-		// it, the keys.
+		// Above it and under it, a clear row over its width and the cell
+		// beside it.
 		for x := left - 1; x < w; x++ {
 			if c := g[top-1][x]; c.r != ' ' || c.bg != "" {
 				t.Errorf("%s: the row above the sheet has %q at column %d", name, c.r, x)
 				break
 			}
 		}
-		if c := g[h-1][w-1]; !m.th.plain && in(c) {
-			t.Errorf("%s: the sheet runs into the keys' row", name)
-		}
-		if c := g[h-1][left]; m.th.plain && edge(c) {
-			t.Errorf("%s: the sheet runs into the keys' row", name)
+		for x := left - 1; x < w; x++ {
+			if c := g[h-2][x]; c.r != ' ' || c.bg != "" {
+				t.Errorf("%s: the row between the sheet and the keys has %q at column %d", name, c.r, x)
+				break
+			}
 		}
 	})
 }

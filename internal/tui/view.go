@@ -93,9 +93,9 @@ func (m model) frame(lines []string) string {
 	return strings.Join(out, "\n")
 }
 
-// page lays out a screen: the header and the rule under it, the body, then
-// the status line and the keys at the bottom.
-func (m model) page(head string, body []string, status, keys string) string {
+// page lays out a screen: the header and the rule under it, the body, the
+// status line while there is one, and the keys, a blank row over each.
+func (m model) page(head string, body []string, keys string) string {
 	first := ""
 	if len(body) > 0 {
 		first = body[0]
@@ -104,12 +104,20 @@ func (m model) page(head string, body []string, status, keys string) string {
 	for len(lines) < m.height-2 {
 		lines = append(lines, "")
 	}
-	lines = append(lines[:m.height-2], status, keys)
-	return m.frame(lines)
+	if s := m.status(); s != "" {
+		// The body has left these rows.
+		lines[m.height-4], lines[m.height-3] = "", s
+	}
+	return m.frame(append(lines[:m.height-2], "", keys))
 }
 
-// bodyHeight is the rows between the header's rule and the status line.
-func (m model) bodyHeight() int { return m.height - 4 }
+// bodyHeight is the rows the body has: fewer while there is a status line.
+func (m model) bodyHeight() int {
+	if m.status() != "" {
+		return m.height - 6
+	}
+	return m.height - 4
+}
 
 // paneRule is the rule between two panes, quieter than any text.
 func (m model) paneRule() string { return fg(m.th.rule).Render("│") }
@@ -223,17 +231,27 @@ func (m model) keyBar(keys [][2]string) string {
 	return render(keys)
 }
 
-// status is the line above the keys: the last toast, or what is under way.
-func (m model) status(idle string) string {
+// status is the line over the keys: what is under way where the screen
+// itself does not say it, or what the last key did; "" while there is
+// neither.
+func (m model) status() string {
 	t := m.th
+	under := ""
 	switch {
+	case m.screen == scrApp && m.ap.working:
+		under = "Talking to " + m.nameOf(m.ap.dev)
+	case m.key.working:
+		under = "Working on the key"
 	case m.toast != nil:
 		mark := map[category]string{catNative: "✓", catFail: "✗", catWarn: "!", catNeeds: block, catOff: block}[m.toast.cat]
 		return " " + fg(t.cat[m.toast.cat]).Render(mark+" "+clean(m.toast.text))
-	case idle != "":
-		return " " + fg(t.muted).Render(idle)
+	case m.screen == scrHome && m.loading && m.loaded:
+		under = "Reading devices again"
 	}
-	return ""
+	if under == "" {
+		return ""
+	}
+	return " " + m.spinner() + " " + fg(t.muted).Render(under)
 }
 
 // spinner is a frame of the spinner for work under way, in the brand's

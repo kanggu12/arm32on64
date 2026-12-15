@@ -805,12 +805,21 @@ func (m model) wizardPageWidth() int {
 
 // wizardPageHeight is the rows the open page is laid out in.
 func (m model) wizardPageHeight() int {
+	// Under the header, the bar and a blank; above a blank and the keys.
+	h := m.height - 3 - 2
 	if m.wizardWide() {
-		// Under the header, the bar and a blank; the panel's blank first
-		// row; above a blank and the keys.
-		return m.height - 3 - 1 - 2
+		// The panel's blank first row.
+		h--
 	}
-	return m.height - 3 - 2
+	if m.status() != "" {
+		// What the last key did stands at the page's foot, a blank row over
+		// it, and in the panel one under it.
+		h -= 2
+		if m.wizardWide() {
+			h--
+		}
+	}
+	return h
 }
 
 // wizardOrigin is the screen cell the page's first line starts at.
@@ -829,6 +838,15 @@ func (m model) wizardView() string {
 	lines := []string{m.withStep(), " " + m.segments(m.width-2), ""}
 	pw, ph := m.wizardPageWidth(), m.wizardPageHeight()
 	page, keys, _ := m.wizardPage(pw, ph, m.wizardWide())
+	// The blank row over the keys is nobody's.
+	page = page[:min(len(page), ph)]
+	if s := m.status(); s != "" {
+		for len(page) <= ph {
+			page = append(page, "")
+		}
+		// In line with the page: the status line's own margin goes.
+		page = append(page, strings.TrimPrefix(s, " "))
+	}
 	if m.wizardWide() {
 		rw := railWidth()
 		panelW := m.width - 1 - rw - 1 - 1
@@ -864,15 +882,11 @@ func (m model) wizardView() string {
 		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
 	}
 	lines = append(lines[:m.height-1], m.keyBar(keys))
-	// What the last key did, in the row over the keys, as on every screen.
-	if s := m.status(""); s != "" {
-		lines[m.height-2] = s
-	}
 	screen := m.frame(lines)
 	if sh := m.wiz.sheet; sh != nil {
 		// From under the segments, which stand in the header's rule, down
-		// to the row above the keys.
-		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-3, valueOf(m.wiz.settings, sh.set)))
+		// to the blank row over the keys.
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, valueOf(m.wiz.settings, sh.set)))
 	}
 	return screen
 }

@@ -329,7 +329,7 @@ type sheet struct {
 }
 
 // sheetWidth is the sheet's width on a screen w cells wide.
-func sheetWidth(w int) int { return min(42, max(30, w*2/5)) }
+func sheetWidth(w int) int { return min(42, max(33, w*2/5)) }
 
 // view draws the sheet h rows high, all of it on the raised surface, whose
 // edge is the sheet's only edge: the setting's name, what it does, and its

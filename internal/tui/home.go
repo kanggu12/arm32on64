@@ -142,15 +142,7 @@ func (m model) homeView() string {
 		}
 	}
 	body, _ := m.homeBody()
-	idle := ""
-	if m.loading && m.loaded {
-		idle = "Reading devices again"
-	}
-	status := m.status(idle)
-	if m.loading && m.loaded && m.toast == nil {
-		status = " " + m.spinner() + " " + fg(t.muted).Render(idle)
-	}
-	return m.page(m.header("", right...), body, status, m.keyBar(m.homeKeys()))
+	return m.page(m.header("", right...), body, m.keyBar(m.homeKeys()))
 }
 
 // homeBody is the home screen's body and the rows a click selects.
