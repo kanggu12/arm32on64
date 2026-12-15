@@ -1,4 +1,5 @@
-// First guest test: C library start-up, stdio, heap, time, files, floating point and threads.
+// First guest test: C library start-up, stdio, heap, time, files, floating point, threads, and an instruction in a form
+// that compilers do not choose but some libraries have.
 // Prints one line per check and exits with 7 when every check passed.
 #include <math.h>
 #include <pthread.h>
@@ -13,6 +14,17 @@ static int failures = 0;
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static long counter = 0;
+
+// CMP r3, r1 in the 16-bit form meant for high registers (0x450b). The manual calls it UNPREDICTABLE with two low
+// registers, ARM cores run it as the compare it reads as, and some libraries have it. Returns 1 when a < b, else 0.
+__attribute__((naked, noinline, target("thumb"))) static int below(unsigned a, unsigned b) {
+    __asm__("mov r3, r0\n"        // the first operand where the encoding wants it
+            " movs r0, #0\n"      // the answer when a is not below b
+            " .inst.n 0x450b\n"   // cmp r3, r1: flags from a - b
+            " bhs 1f\n"           // carry set: a is b or more
+            " movs r0, #1\n"      // carry clear: a is below b
+            "1: bx lr\n");
+}
 
 static void* worker(void* arg) {
     for (int i = 0; i < 100000; i++) {
@@ -51,6 +63,7 @@ int main(int argc, char** argv) {
         sum += (long)ret;
     }
     CHECK("4 threads, mutex counter", counter == 400000 && sum == 6);
+    CHECK("a compare of two low registers in the 16-bit form for high ones", below(1, 2) == 1 && below(2, 1) == 0 && below(2, 2) == 0);
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;
 }

@@ -69,8 +69,8 @@ beside it, where an app built for a newer Android finds them.
 
 **CPU.** [Dynarmic](https://github.com/azahar-emu/dynarmic) translates the ARM, Thumb and NEON instructions to arm64
 block by block as they are first reached, and keeps the result. Patches on top of it add NEON instructions it did not
-know, make its floating point, atomics and cache faster, and let an app handle its own bad memory accesses
-([the list](../runtime/patches/dynarmic/README.md)).
+know and a Thumb compare it refused, make its floating point, atomics and cache faster, and let an app handle its own
+bad memory accesses ([the list](../runtime/patches/dynarmic/README.md)).
 [`accuracy=exact`](settings.md#cpu-accuracy) trades most of that speed for exactness.
 
 **System calls.** A 32-bit call is converted to the 64-bit kernel's layout and made for real. The runtime delivers
