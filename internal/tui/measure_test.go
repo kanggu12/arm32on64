@@ -405,12 +405,14 @@ func TestHeaderSidesStayApart(t *testing.T) {
 }
 
 // TestASCIIConsolesGetOnlyASCII holds that with MarksASCII every frame is
-// ASCII but for the words in it, and still exactly the screen.
+// ASCII but for the words in it, and still exactly the screen: the screen
+// that asks for a larger window too.
 func TestASCIIConsolesGetOnlyASCII(t *testing.T) {
 	SetMarks(MarksASCII)
 	defer SetMarks(MarksUnicode)
 	for _, sc := range scenes {
-		for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		// 50x15 is below the least size: it draws the screen that says so.
+		for _, sz := range [][2]int{{80, 24}, {120, 40}, {50, 15}} {
 			frame := ansi.Strip(sc.draw(sz[0], sz[1], true))
 			for i, l := range strings.Split(frame, "\n") {
 				for _, r := range l {
