@@ -329,6 +329,26 @@ static void private_files(void) {
     munmap(past + 6 * kPage, 2 * kPage);
     CHECK("a mapping past the file's end loses that part alone", past != MAP_FAILED && !strcmp(past + 4 * kPage, "page") && past[0] == 0);
     munmap(past, 6 * kPage);
+
+    // Memory in the place of one of the file's pages, grown over the three after it, which have gone: all of a 16 KB page
+    // is memory then that was the file's, and given back it reads as zeros, not as the file.
+    static char filled[kPage];
+    memset(filled, 'f', sizeof filled);
+    for (int k = 0; k < 8; k++) pwrite(fd, filled, sizeof filled, (off_t)(k * kPage));
+    char* whole = mmap(NULL, 8 * kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    char* one = (char*)(((uintptr_t)whole + 4 * kPage - 1) & ~(uintptr_t)(4 * kPage - 1));
+    const int file_there = whole != MAP_FAILED && one[0] == 'f' && one[4 * kPage - 1] == 'f';
+    one = mmap(one, kPage, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    munmap(one + kPage, 3 * kPage);
+    char* four = mremap(one, kPage, 4 * kPage, 0);
+    int zeros = file_there && four == one;
+    if (zeros) {
+        memset(four, 'm', 4 * kPage);
+        zeros = madvise(four, 4 * kPage, MADV_DONTNEED) == 0;
+        for (size_t k = 0; zeros && k < 4 * kPage; k += 64) zeros = four[k] == 0;
+    }
+    CHECK("memory grown over a file's pages, given back, reads as zeros", zeros);
+    munmap(whole, 8 * kPage);
     close(fd);
     unlink(name);
 }
