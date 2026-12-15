@@ -52,7 +52,7 @@ func (m model) render() string {
 		// The keys are the box's while it is open.
 		rows := strings.Split(body, "\n")
 		rows[len(rows)-1] = fit(m.keyBar(m.dialogKeys()), m.width)
-		body = m.overlay(strings.Join(rows, "\n"), m.box(*m.dlg))
+		body = m.overlay(strings.Join(rows, "\n"), m.box(*m.dlg), m.errGrowth(*m.dlg))
 	}
 	// The marks a console's font may lack, swapped once all is laid out.
 	return marks(body)
@@ -257,11 +257,14 @@ func (m model) centered(h int, lines ...string) []string {
 
 // overlay floats a box over the screen, which is dimmed behind it. The rows
 // the box stands on, and one above and below, are cleared from edge to
-// edge, so nothing behind it touches its border.
-func (m model) overlay(screen, box string) string {
+// edge, so nothing behind it touches its border. grown is the rows the box
+// grew by while open: it is placed as it was before them, and grows down.
+func (m model) overlay(screen, box string, grown int) string {
 	rows := strings.Split(screen, "\n")
 	bw, bh := lipgloss.Width(box), lipgloss.Height(box)
-	x, y := max(0, (m.width-bw)/2), max(2, (m.height-bh)/2)
+	x, y := max(0, (m.width-bw)/2), max(2, (m.height-bh+grown)/2)
+	// It still ends above the status line, which the box's rows leave free.
+	y = max(2, min(y, m.height-2-bh))
 	top, end := max(1, y-1), min(len(rows)-1, y+bh+1)
 	for i, r := range rows {
 		switch {
@@ -430,10 +433,14 @@ func (m model) boxLines(d dialog, words, path []string, airy bool) []string {
 		fl := f.view(t, inner-2, i == d.focus)
 		lines = append(lines, "  "+fl[0], "  "+fl[1])
 	}
+	// A form keeps a blank row and a row for its error from the start, so
+	// the box does not move when the error comes.
+	if len(d.fields) > 0 && d.err == "" {
+		lines = append(lines, "", "")
+	}
 	if d.err != "" {
 		lines = append(lines, "")
-		// Three lines say why; a long path in it would push the fields out.
-		for i, l := range cutLines(wrap(d.err, inner-4), 3, inner-4) {
+		for i, l := range errLines(d.err, inner) {
 			lead := "  " + fg(t.cat[catFail]).Render("✗ ")
 			if i > 0 {
 				lead = "    "
@@ -446,6 +453,21 @@ func (m model) boxLines(d dialog, words, path []string, airy bool) []string {
 		lines[i] = padCells(lines[i], inner)
 	}
 	return lines
+}
+
+// errLines are a box's error in lines inside a box inner cells wide. Three
+// lines say why; a long path in it would push the fields out.
+func errLines(err string, inner int) []string {
+	return cutLines(wrap(err, inner-4), 3, inner-4)
+}
+
+// errGrowth is how many rows a form's error takes beyond the one kept for
+// it: the rows the box grew by, which it grows downwards.
+func (m model) errGrowth(d dialog) int {
+	if len(d.fields) == 0 || d.err == "" {
+		return 0
+	}
+	return max(0, len(errLines(d.err, m.boxWidth()-6))-1)
 }
 
 // dialogKeys are the keys of the open box, for the key bar.

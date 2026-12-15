@@ -68,3 +68,38 @@ func inList(keys [][2]string, word string) bool {
 	}
 	return false
 }
+
+// TestABoxKeepsItsPlaceWhenAnErrorComes holds a form in place when it says
+// what is wrong: the row for the error is there from the start, so neither
+// border moves when the error comes.
+func TestABoxKeepsItsPlaceWhenAnErrorComes(t *testing.T) {
+	// edges are the rows of a box's top and bottom borders.
+	edges := func(m model) (int, int) {
+		top, bottom := -1, -1
+		for i, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+			if strings.Contains(l, "┌") {
+				top = i
+			}
+			if strings.Contains(l, "└") {
+				bottom = i
+			}
+		}
+		return top, bottom
+	}
+	for _, sz := range [][2]int{{60, 18}, {80, 24}, {100, 30}, {120, 40}} {
+		// Where the box stands before anything is typed. Each try opens a
+		// box of its own: a box is shared by the models that have it.
+		t0, b0 := edges(press(start(newTestService(), sz[0], sz[1]), "k", "e"))
+		// A short password, then two that differ.
+		short := press(start(newTestService(), sz[0], sz[1]), "k", "e", "tab", "type:abc", "enter")
+		differ := press(start(newTestService(), sz[0], sz[1]), "k", "e", "tab", "type:abcdefgh", "tab", "type:abcdefgx", "enter")
+		for name, m := range map[string]model{"short": short, "differ": differ} {
+			if m.dlg == nil || m.dlg.err == "" {
+				t.Fatalf("%dx%d %s: no error to show", sz[0], sz[1], name)
+			}
+			if t1, b1 := edges(m); t1 != t0 || b1 != b0 {
+				t.Errorf("%dx%d %s: the box moved from rows %d-%d to %d-%d:\n%s", sz[0], sz[1], name, t0, b0, t1, b1, ansi.Strip(m.render()))
+			}
+		}
+	}
+}
