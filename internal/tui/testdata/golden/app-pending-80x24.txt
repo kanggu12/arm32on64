@@ -5,7 +5,7 @@
   Settings  2 changes to apply                                                  
                                                                                 
     Frame rate                Frame pacing              CPU accuracy            
-    60 fps •                  On                        Exact • packed          
+    60 fps •                  On                        Exact •                 
                                                                                 
     Performance HUD         ▌ Statistics                Trace log               
     Off                     ▌ On •                      Off                     

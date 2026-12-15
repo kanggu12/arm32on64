@@ -41,6 +41,8 @@ Fixes to the first release.
   the app still there to start.
 - What the last key did, such as "Started", stands on a line of its own in the interface, a blank row over and under
   it, and help says how many more lines there are.
+- The interface says where a setting's value comes from only when it is not the default, and in words: "from
+  packing", "set on this phone" or "from a system property".
 
 ### Fixed
 

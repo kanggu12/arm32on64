@@ -1454,7 +1454,7 @@ func (m model) settingsPage(w int, panel bool) ([]string, []hit) {
 	lines = append(lines, "")
 	top := len(lines)
 	sf := surface{t: t, on: panel}
-	lines = append(lines, t.tiles(list, m.wiz.settings, nil, nil, m.wiz.tile, w, sf)...)
+	lines = append(lines, t.tiles(list, m.wiz.settings, nil, m.wiz.tile, w, sf)...)
 	g := gridFor(len(list), w)
 	var hits []hit
 	for i := range list {

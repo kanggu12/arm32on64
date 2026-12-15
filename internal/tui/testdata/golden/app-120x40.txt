@@ -6,7 +6,7 @@
   ▌ Automatic                     On                          │  App                                                    
                                                               │  Package  com.example.fieldnotes                        
     CPU accuracy                  Performance HUD             │  Version  2.4                                           
-    Exact • packed                Off                         │  Engine   Native code                                   
+    Exact •                       Off                         │  Engine   Native code                                   
                                                               │                                                         
     Statistics                    Trace log                   │  Device                                                 
     Off                           Off                         │  Model    Example Phone X9                              

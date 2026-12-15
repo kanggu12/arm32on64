@@ -111,13 +111,13 @@ adb shell "setprop debug.arm32on64.hud ''"
 The double quotes keep the two single ones for the phone, in every shell.
 
 `arm32on64 set` removes a property that goes over a value it saves, one for every app too, and names it.
-`arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's
-page in the interface: a value is *packed*, *applied* by `set` or the interface, or a *property*, and one just changed
-waits for <kbd>a</kbd>.
+`arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's page in
+the interface: a value that is not the default is *from packing*, *set on this phone*, by `set` or the interface, or
+*from a system property*. One just changed waits for <kbd>a</kbd>.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screen-app-settings-dark.png">
-    <img alt="An app's page in the interface, with one change to apply: Frame rate is set to 30 fps and not applied yet, Performance HUD is On and applied, and Frame pacing, CPU accuracy, Statistics and Trace log have the values they were packed with. Beside them are the app, its device, and its last report." src="assets/screen-app-settings-light.png">
+    <img alt="An app's page in the interface, with one change to apply: Frame rate is set to 30 fps and not applied yet, Performance HUD is On and applied, and Frame pacing, CPU accuracy, Statistics and Trace log have their defaults. Beside them are the app, its device, and its last report." src="assets/screen-app-settings-light.png">
   </picture>
 </p>

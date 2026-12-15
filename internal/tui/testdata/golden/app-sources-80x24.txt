@@ -5,18 +5,18 @@
   Settings                                                                      
                                                                                 
     Frame rate                Frame pacing              CPU accuracy            
-    60 fps • applied          On                        Fast                    
+    60 fps •                  On                        Fast                    
                                                                                 
   ▌ Performance HUD           Statistics                Trace log               
-  ▌ On • property             Off                       Off                     
+  ▌ On •                      Off                       Off                     
                                                                                 
-  Frame rate and frame times drawn over the app. A system property sets it      
-  now, over what is applied here, until the device restarts.                    
+  Frame rate and frame times drawn over the app.                                
+                                                                                
+  On, from a system property: it goes over what is applied here, until the      
+  device restarts                                                               
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
-                                                                                
-                                                                                
                                                                                 
                                                                                 
                                                                                 

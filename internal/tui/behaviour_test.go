@@ -1635,3 +1635,56 @@ func TestTheStatusLineStandsApart(t *testing.T) {
 		}
 	}
 }
+
+// TestWhereAValueComesFromReadsAsWords holds the pages to say where a
+// setting's value comes from only when it is not the default, in words that
+// need no explaining, and not in the tiles.
+func TestWhereAValueComesFromReadsAsWords(t *testing.T) {
+	for _, sz := range [][2]int{{80, 24}, {120, 40}} {
+		s := newTestService()
+		// Field Notes was packed with exact CPU accuracy; Pixel Farm runs at
+		// 60 fps set on the device, its HUD on by a property.
+		field, pixel := press(start(s, sz[0], sz[1]), "tab", "enter"), press(start(s, sz[0], sz[1]), "tab", "down", "down", "enter")
+		hud, exact := moveTo(pixel, core.KeyHUD), moveTo(field, core.KeyAccuracy)
+		for _, c := range []struct {
+			what string
+			m    model
+			want string
+		}{
+			{"a default", field, ""},
+			{"a packed value", exact, "Exact, from packing"},
+			{"a value set on the device", pixel, "60 fps, set on this phone"},
+			{"a property's value", hud, "On, from a system property"},
+		} {
+			page := ansi.Strip(c.m.render())
+			if c.want != "" && !strings.Contains(strings.Join(strings.Fields(page), " "), c.want) {
+				t.Errorf("%s at %dx%d: no %q:\n%s", c.what, sz[0], sz[1], c.want, page)
+			}
+			for _, word := range []string{"• packed", "• applied", "• property"} {
+				if strings.Contains(page, word) {
+					t.Errorf("%s at %dx%d: a tile says %q:\n%s", c.what, sz[0], sz[1], word, page)
+				}
+			}
+			if c.want == "" && (strings.Contains(page, "from packing") || strings.Contains(page, "set on this phone")) {
+				t.Errorf("%s at %dx%d: the page says where the default comes from:\n%s", c.what, sz[0], sz[1], page)
+			}
+		}
+	}
+	// On the home screen the changed settings come first.
+	m := press(start(newTestService(), 120, 40), "tab", "down", "down")
+	page := ansi.Strip(m.render())
+	at := func(s string) int { return strings.Index(page, s) }
+	if at("60 fps • set on this phone") < 0 || at("On • from a system property") < 0 || at("Performance HUD") > at("Frame pacing") {
+		t.Errorf("the changed settings are not first, with where they come from:\n%s", page)
+	}
+}
+
+// moveTo moves an app's page to a setting's tile.
+func moveTo(m model, key string) model {
+	for i, c := range appSettings(m.ap.app) {
+		if c.key == key {
+			m.ap.tile = i
+		}
+	}
+	return m
+}

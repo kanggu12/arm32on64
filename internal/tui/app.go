@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
@@ -333,16 +334,14 @@ func (m model) appBody() ([]string, []hit) {
 			left = append(left, fg(ink).Render(l))
 		}
 	} else {
-		left = append(left, t.tiles(list, p.settings, p.app.Settings, p.app.Sources, p.tile, tw, surface{t: t})...)
+		left = append(left, t.tiles(list, p.settings, p.app.Settings, p.tile, tw, surface{t: t})...)
 		c := list[min(p.tile, len(list)-1)]
-		about := c.about
-		// A property wins over what Apply saves: say so where it matters.
-		if p.app.Sources[c.key] == core.SourceProperty {
-			about += " " + propertyWords
-		}
 		words = append(words, "")
-		for _, l := range wrap(about, tw) {
+		for _, l := range wrap(c.about, tw) {
 			words = append(words, fg(t.muted).Render(l))
+		}
+		if from := t.sourceLine(c, p.app, valueOf(p.settings, c)); from != "" {
+			words = append(append(words, ""), strings.Split(ansi.Wrap(from, tw, ""), "\n")...)
 		}
 		left = append(left, words...)
 	}

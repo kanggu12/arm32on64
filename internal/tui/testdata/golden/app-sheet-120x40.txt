@@ -6,7 +6,7 @@
   ▌ Automatic                     On                          │  App            Automatic is 60 fps, or the             
                                                               │  Package        display's own rate in a Unity game      
     CPU accuracy                  Performance HUD             │  Version  2.4   set to match it.                        
-    Exact • packed                Off                         │  Engine                                                 
+    Exact •                       Off                         │  Engine                                                 
                                                               │                 ▌ ● Automatic                           
     Statistics                    Trace log                   │  Device           ○ 30 fps                              
     Off                           Off                         │  Model            ○ 60 fps                              

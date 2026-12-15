@@ -5,7 +5,7 @@
   Settings                                                                      
                                                                                 
   ▌ Frame rate                Frame pacing              CPU accuracy            
-  ▌ 60 fps • applied          On                        Exact • packed          
+  ▌ 60 fps •                  On                        Exact •                 
                                                                                 
     Performance HUD           Statistics                Trace log               
     Off                       Off                       Off                     
@@ -13,10 +13,10 @@
   How often the app may draw a frame. Automatic is 60 fps, or the display's     
   own rate in a Unity game set to match it.                                     
                                                                                 
+  60 fps, set on this phone                                                     
+                                                                                
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
-                                                                                
-                                                                                
                                                                                 
                                                                                 
  ✓ Applied 1 setting, from the next start of Field Notes                        

@@ -536,19 +536,23 @@ func (m model) appDetails(w int) [][]string {
 	for _, c := range catalogue {
 		nameW = max(nameW, lipgloss.Width(c.name))
 	}
+	var rest []string
 	for _, c := range appSettings(a) {
 		v := valueOf(a.Settings, c)
-		val := fg(t.muted).Render(c.valueWords(v))
-		if v != c.def() {
-			val = bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
+		name := fg(t.muted).Render(padCells(c.name, nameW+2))
+		if v == c.def() {
+			rest = append(rest, name+fg(t.muted).Render(c.valueWords(v)))
+			continue
 		}
-		// Where it comes from, quieter, when the column has room.
+		// The changed ones first, with where each comes from, quieter, when
+		// the column has room.
+		val := bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
 		if word := sourceWords[a.Sources[c.key]]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
 			val += " " + fg(t.muted).Italic(true).Render(word)
 		}
-		set = append(set, fg(t.muted).Render(padCells(c.name, nameW+2))+val)
+		set = append(set, name+val)
 	}
-	return [][]string{title, app, set}
+	return [][]string{title, app, append(set, rest...)}
 }
 
 // plural is a count with its noun.
