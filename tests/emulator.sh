@@ -96,8 +96,9 @@ done
 others=$(devices | grep -vx "$serial" || true)
 [ -z "$others" ] || fail "the adb server on port $server lists $(echo "$others" | tr '\n' ' ')- stop it (adb kill-server) and start again"
 
-# The emulator, telling the server on ANDROID_ADB_SERVER_PORT that it is there.
-"$emulator" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot \
+# The emulator, telling the server on ANDROID_ADB_SERVER_PORT that it is there. With 4 GB of memory, as a new AVD has 2
+# and a new device's Android nearly fills them.
+"$emulator" -avd "$avd" -port "$port" -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 \
   -gpu swiftshader_indirect >"$logs/emulator.log" 2>&1 &
 pid=$!
 i=0
@@ -108,6 +109,22 @@ until [ "$("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr
   [ $i -lt 300 ] || fail "$serial did not start in ten minutes: $logs/emulator.log"
   sleep 2
 done
+# A device that says it has started, for the first time above all, goes on starting what comes with it, and Android
+# ends apps for want of memory meanwhile, the one in front too; some images even start over then. Ready once neither
+# has happened for ten seconds.
+quiet=0
+last=
+i=0
+while [ $quiet -lt 5 ] && [ $i -lt 90 ]; do
+  sleep 2
+  # The apps ended so far, and the process that runs Android's services: another one after a start over.
+  now=$("$adb" -s "$serial" shell 'logcat -d -b all -s lowmemorykiller:I | grep -c Kill; pidof system_server' \
+    2>/dev/null | tr '\r\n' '  ' || true)
+  if [ -n "$now" ] && [ "$now" = "$last" ]; then quiet=$((quiet + 1)); else quiet=0; fi
+  last=$now
+  i=$((i + 1))
+done
+[ $quiet -ge 5 ] || fail "$serial did not settle in three minutes: $logs/emulator.log"
 # The server sees this emulator and nothing else.
 seen=$(devices | tr '\n' ' ' | sed 's/ $//')
 [ "$seen" = "$serial" ] || fail "the adb server on port $server lists $seen, not $serial alone"
