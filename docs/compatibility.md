@@ -129,5 +129,9 @@ used by hand on Android 11, two of those without two OpenGL ES 1 calls that cras
 game made with Unity 2022.3 came up in both its builds, IL2CPP and Mono, on Android 15 and 17, and with
 `unityfps=auto` its IL2CPP build took the display's rate as its cap.
 
+On a phone, a Galaxy S26 Ultra with Android 17 that runs 64-bit code only, the runtime's own tests passed, and so did
+the end-to-end test without its two checks that restart the device. All 24 open-source apps came up and drew their
+screens, and the Unity game came up in both its builds, the IL2CPP one at the display's 120 Hz with `unityfps=auto`.
+
 Reports from phones are welcome, the ones that work and the ones that do not: the phone, its Android version and the
 kind of app.
