@@ -138,7 +138,7 @@ echo "    $cost ms a frame, $checks times 1200 checks of the state matched, on $
 # same after the screen has turned and after a pause. The screen is turned while the app shows: the home screen has a turn
 # of its own. How it turns ("free", or "lock" and a turn) is put back at the end.
 rotation="wm user-rotation"
-turns=$($adb shell $rotation | tr -d '\r' | grep -E '^(free|lock [0-3])$' || true)
+turns=$($adb shell "$rotation" | tr -d '\r' | grep -E '^(free|lock [0-3])$' || true)
 # Android 11 has another name for it, and does not tell how it is.
 [ -n "$turns" ] || { rotation="wm set-user-rotation" && turns=free; }
 clear_picture() {
