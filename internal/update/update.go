@@ -45,8 +45,18 @@ type Source struct {
 
 // From is the source of releases for the program that runs, which is of the given version.
 func From(running string) Source {
-	return Source{Base: Releases, Version: running, OS: runtime.GOOS, Arch: runtime.GOARCH, Client: &http.Client{CheckRedirect: onlyHTTPS}}
+	// With the limits that connecting has, and one for the answer.
+	way := http.DefaultTransport.(*http.Transport).Clone()
+	way.ResponseHeaderTimeout = patience
+	return Source{Base: Releases, Version: running, OS: runtime.GOOS, Arch: runtime.GOARCH, Client: &http.Client{CheckRedirect: onlyHTTPS, Transport: way}}
 }
+
+// patience is how long GitHub may say nothing: before it answers, and in the middle of a download. A variable, so that a
+// test need not wait that long.
+var patience = 30 * time.Second
+
+// errSilent is a download that stands still.
+var errSilent = errors.New("GitHub stopped sending")
 
 // onlyHTTPS follows a redirect, as GitHub sends a download to another host, to nowhere without encryption: a downgrade on
 // the way could hand over another executable with checksums of its own.
@@ -167,6 +177,10 @@ func (s Source) Install(ctx context.Context, to string, report func(done, total 
 		err = untar(place, archive, folder+"/"+program)
 	}
 	if err == nil {
+		// On the disk before it has the old one's name: a computer that loses its power then has one of the two.
+		err = place.Sync()
+	}
+	if err == nil {
 		err = place.Close()
 	}
 	if err != nil {
@@ -208,6 +222,8 @@ func reason(err error) error {
 
 // get downloads a file of a release.
 func (s Source) get(ctx context.Context, to, name string, most int64, report func(done, total int64)) ([]byte, error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Base+"/download/v"+to+"/"+name, nil)
 	if err != nil {
 		return nil, err
@@ -224,8 +240,13 @@ func (s Source) get(ctx context.Context, to, name string, most int64, report fun
 	if res.ContentLength > 0 && res.ContentLength <= most {
 		out.Grow(int(res.ContentLength))
 	}
-	n, err := io.Copy(&out, &told{r: io.LimitReader(res.Body, most+1), total: res.ContentLength, report: report})
+	// Wound up again by each piece that comes.
+	silence := time.AfterFunc(patience, func() { stop(errSilent) })
+	defer silence.Stop()
+	n, err := io.Copy(&out, &told{r: io.LimitReader(res.Body, most+1), total: res.ContentLength, report: report, came: func() { silence.Reset(patience) }})
 	switch {
+	case context.Cause(ctx) == errSilent:
+		return nil, fmt.Errorf("the download of %s was cut off: %w", name, errSilent)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case err != nil:
@@ -242,11 +263,15 @@ type told struct {
 	done, total int64
 	last        int64
 	report      func(done, total int64)
+	came        func() // told of each piece
 }
 
 func (t *told) Read(p []byte) (int, error) {
 	n, err := t.r.Read(p)
 	t.done += int64(n)
+	if n > 0 {
+		t.came()
+	}
 	if t.report != nil && (t.done-t.last >= 1<<18 || err == io.EOF) {
 		t.last = t.done
 		t.report(t.done, max(t.total, t.done))

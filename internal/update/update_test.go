@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -50,6 +51,8 @@ type server struct {
 	latest string            // where the latest release's page leads
 	files  map[string][]byte // by name
 	cut    bool              // ends each answer half way
+	holds  chan struct{}     // where there is one, each answer stops half way until it is closed
+	mute   bool              // and does not begin
 }
 
 func serve(t *testing.T) *server {
@@ -64,7 +67,17 @@ func serve(t *testing.T) *server {
 			http.NotFound(w, r)
 			return
 		}
+		if s.mute {
+			<-s.holds
+			return
+		}
 		w.Header().Set("Content-Length", fmt.Sprint(len(b)))
+		if s.holds != nil {
+			w.Write(b[:len(b)/2])
+			w.(http.Flusher).Flush()
+			<-s.holds
+			return
+		}
 		if s.cut {
 			b = b[:len(b)/2]
 		}
@@ -293,6 +306,38 @@ func TestInstallLeavesTheOldOne(t *testing.T) {
 		if b, err := os.ReadFile(src.Path); err != nil || string(b) != "old" || len(left(t, src.Path)) != 1 {
 			t.Errorf("%s: %d bytes there, %v, beside %v", name, len(b), err, left(t, src.Path))
 		}
+	}
+}
+
+// TestSilence gives up on a server that takes the connection and then says nothing, before its answer or in the middle of
+// a download, and not on a slow one.
+func TestSilence(t *testing.T) {
+	was := patience
+	patience = 300 * time.Millisecond
+	t.Cleanup(func() { patience = was })
+	s := serve(t)
+	s.holds = make(chan struct{})
+	// Before the server closes, which waits for its answers.
+	t.Cleanup(func() { close(s.holds) })
+	s.release(t, "arm32on64-1.2.3-linux-x64.tar.gz", "arm32on64-1.2.3-linux-x64/arm32on64")
+	src := s.source(t, "linux")
+	src.Client = From("1.2.2").Client
+	src.Client.CheckRedirect = nil
+	for mute, want := range map[bool]string{false: "was cut off: GitHub stopped sending", true: "could not reach GitHub"} {
+		s.mute = mute
+		began := time.Now()
+		_, err := src.Install(context.Background(), "1.2.3", nil)
+		if err == nil || !strings.Contains(err.Error(), want) || time.Since(began) > 5*time.Second {
+			t.Errorf("no beginning %t: %v after %v", mute, err, time.Since(began))
+		}
+		if got := left(t, src.Path); len(got) != 1 {
+			t.Errorf("left %q", got)
+		}
+	}
+	// A piece now and then is enough.
+	slow := &told{r: iotest.OneByteReader(strings.NewReader("slow")), came: func() {}}
+	if b, err := io.ReadAll(slow); err != nil || string(b) != "slow" || slow.done != 4 {
+		t.Errorf("%q, %v", b, err)
 	}
 }
 
