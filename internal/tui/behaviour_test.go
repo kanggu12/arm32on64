@@ -190,8 +190,8 @@ func TestLeavingWhileApplyingAsksNothing(t *testing.T) {
 	if left := press(m, "esc"); left.dlg != nil || left.screen != scrHome {
 		t.Errorf("esc while applying: screen %d, box %+v", left.screen, left.dlg)
 	}
-	// The frame pacing changed after Apply.
-	m = press(m, "right", "enter", "down", "enter", "esc")
+	// The frame pacing changed after Apply, in the list behind its tile.
+	m = press(m, "right", "enter", "enter", "down", "enter", "esc", "esc")
 	if m.dlg == nil || !strings.Contains(m.dlg.text[0], "1 setting is") {
 		t.Errorf("esc with one more change: box %+v", m.dlg)
 	}
@@ -1904,7 +1904,7 @@ func TestThePictureTileLeadsToItsSettings(t *testing.T) {
 		m := press(start(s, sz[0], sz[1]), strings.Fields("tab enter right right enter")...)
 		page := ansi.Strip(m.render())
 		for _, c := range catalogue {
-			if c.picture && !strings.Contains(page, c.name) {
+			if c.group == groupPicture && !strings.Contains(page, c.name) {
 				t.Errorf("%dx%d: %s is not in the list:\n%s", sz[0], sz[1], c.name, page)
 			}
 		}
@@ -1936,6 +1936,26 @@ func TestThePictureTileLeadsToItsSettings(t *testing.T) {
 	m.wiz.settings[core.KeySaturation] = "150"
 	if got := m.packOptions().Settings; got[core.KeySaturation] != "150" || got[core.KeyScale] != "100" || got[""] != "" {
 		t.Errorf("packed with %v", got)
+	}
+}
+
+// TestThePacingTileSaysBothOfItsSettings holds the tile that frame pacing
+// and latency share to what each is at: pacing always, latency where it is
+// not the default.
+func TestThePacingTileSaysBothOfItsSettings(t *testing.T) {
+	for _, sz := range measureSizes {
+		m := press(start(newTestService(), sz[0], sz[1]), strings.Fields("tab enter right")...)
+		if c := tilesFor(appSettings(m.ap.app))[1]; c.words(m.ap.settings) != "On" {
+			t.Errorf("the tile at its defaults says %q", c.words(m.ap.settings))
+		}
+		m = press(m, strings.Fields("enter down enter down enter esc")...)
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "On, low latency") {
+			t.Errorf("%dx%d: the tile does not say that latency is low:\n%s", sz[0], sz[1], page)
+		}
+		m = press(m, strings.Fields("enter enter down enter esc")...)
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "Off, low latency") {
+			t.Errorf("%dx%d: the tile does not say that pacing is off:\n%s", sz[0], sz[1], page)
+		}
 	}
 }
 

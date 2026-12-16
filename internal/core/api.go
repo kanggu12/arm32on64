@@ -178,6 +178,7 @@ type Settings map[string]string
 const (
 	KeyFrameRate   = "framerate"   // "auto" (follow the display), "0" (leave the app's cap), or a rate such as "60"
 	KeyPacing      = "pacing"      // "on" or "off": hold each frame to whole display refreshes
+	KeyLatency     = "latency"     // "normal" or "low": start each frame as late as it can, so that touches show sooner
 	KeyUnityFPS    = "unityfps"    // "off", "auto" or a rate: raise a Unity app's own frame cap
 	KeyScale       = "scale"       // percent of the window's width and height the app draws its frames with, or "auto"
 	KeyUpscale     = "upscale"     // "fsr", "nis" or "linear": what enlarges frames drawn with a scale under 100

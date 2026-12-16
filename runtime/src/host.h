@@ -40,6 +40,9 @@ void note_shown(float interval_ms, bool late);
 // With stats on, what the GPU took for a frame: the app's part, and the way from there to the window, where the frame goes
 // through the runtime's buffer (own_frame.h); else all of it, and 0.
 void note_gpu(float drawn_ms, float to_window_ms);
+// With stats on, how long after the app began a frame it reached the screen, and how long after a finger came down, if the app
+// learned of one in it (0: it did not).
+void note_age(float from_start_ms, float from_touch_ms);
 
 // How long the calling guest thread has slept in nanosleep and clock_nanosleep, in all. Between two
 // swaps that is the app's own frame limiter (pacing.cpp).

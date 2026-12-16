@@ -2,7 +2,8 @@
 # Packs the repository's GLES test app (tests/apps/gles: a NativeActivity with the NDK's native app glue) with this
 # runtime and runs it on the device adb sees: it has to start, draw frames, take touches, stop drawing in the
 # background and draw again when it comes back, draw the performance overlay (hud) cheaply and without changing the
-# app's GL state, and go through the picture settings (scale and the like) with its pixels and its state as it left them.
+# app's GL state, and go through the picture settings (scale and the like) with its pixels and its state as it left them. With latency=low
+# its frames have to start later, and so reach the screen sooner after their start.
 #
 #   runtime/test_apps.sh     (build first: runtime/bundle.sh and tests/apps/build.sh; needs Go for the packer)
 #
@@ -205,6 +206,38 @@ for slow in slowgpu slowframe; do
     [ "$untold" = 0 ] && echo "    $steps steps down" || echo "    this device does not tell when its GPU is done"
 done
 clear_picture
+
+# The latency setting: at "low" a frame takes less time from its start to the screen than at "normal", and the app's pixels
+# and state are as it left them. At "normal" no frame is held back. Also at half of a 60 Hz display's rate, where a compositor
+# may take frames at every second refresh only. A device that does not tell when it takes a frame says so.
+clear_latency() {
+    for k in latency framerate stats glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
+}
+trap 'clear_props; clear_picture; clear_latency' EXIT
+for settings in latency=normal latency=low "framerate=30 latency=normal" "framerate=30 latency=low"; do
+    latency=${settings##*=}
+    for s in $settings stats=on glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
+    t8=$(now)
+    $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
+    # The statistics come every five seconds; the first are those of the start.
+    await "$t8" "stats: ms from a frame's start" 3
+    $adb shell am force-stop $package
+    clear_latency
+    log_since "$t8" | grep -E "latency:|from a frame's start|glcheck|a32test.*window" >"$out/latency.log" || true
+    took=$(sed -n "s/.*from a frame's start to the screen p50 \([0-9.]*\) .*/\1/p" "$out/latency.log" | tail -n 1)
+    held=$(grep -c "latency: frames start just in time" "$out/latency.log" || true)
+    untold=$(grep -c "latency: frames start as they come, as this device" "$out/latency.log" || true)
+    right=$(grep -c "window .*: as drawn" "$out/latency.log" || true)
+    wrong=$(grep -c -E "window .*: WRONG|glcheck: the copy is unlike" "$out/latency.log" || true)
+    [ "$right" -ge 1 ] && [ "$wrong" = 0 ] && code=0 || code=1
+    case "$latency $untold" in
+        "low 0") [ "$held" = 1 ] && awk -v low="$took" -v normal="$before" 'BEGIN { exit !(low > 0 && low < normal) }' || code=1 ;;
+        *) [ "$held" = 0 ] || code=1 ;;
+    esac
+    result "$code" "$settings" "$(cat "$out/latency.log")"
+    [ "$untold" = 0 ] && echo "    ${took:-?} ms from a frame's start to the screen" || echo "    this device does not tell when it takes a frame"
+    before=$took
+done
 
 echo "$passed passed"
 [ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"

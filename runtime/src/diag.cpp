@@ -39,6 +39,7 @@ std::vector<float> g_frame_ms;            // intervals between presented frames
 std::vector<float> g_shown_ms;            // intervals between frames reaching the screen
 std::size_t g_shown_late = 0;             // paced frames shown later than asked
 std::vector<float> g_gpu_ms, g_window_ms; // what the GPU took for each frame, and for its way to the window
+std::vector<float> g_age_ms, g_touch_ms;  // from a frame's start to the screen, and from a touch that it was the first to know of
 std::vector<float> g_mix_ms;              // audio mixes: how long each took
 std::vector<float> g_mix_period_ms;       // audio mixes: time since the one before
 std::chrono::steady_clock::time_point g_last_frame;
@@ -81,6 +82,12 @@ void note_gpu(float drawn_ms, float to_window_ms) {
     std::lock_guard<std::mutex> g(g_timing_lock);
     g_gpu_ms.push_back(drawn_ms);
     g_window_ms.push_back(to_window_ms);
+}
+
+void note_age(float from_start_ms, float from_touch_ms) {
+    std::lock_guard<std::mutex> g(g_timing_lock);
+    g_age_ms.push_back(from_start_ms);
+    if (from_touch_ms > 0) g_touch_ms.push_back(from_touch_ms);
 }
 
 namespace {
@@ -311,7 +318,7 @@ void stats_loop(Process& p) {
                 own / mb, std::max(0.0, own - held) / mb);
         }
         // Smoothness: frame intervals and collector pauses over the same five seconds.
-        std::vector<float> frame_ms, gc_ms, shown_ms, gpu_ms, window_ms, mix_ms, mix_period_ms;
+        std::vector<float> frame_ms, gc_ms, shown_ms, gpu_ms, window_ms, age_ms, touch_ms, mix_ms, mix_period_ms;
         std::size_t shown_late = 0;
         {
             std::lock_guard<std::mutex> g(g_timing_lock);
@@ -321,6 +328,8 @@ void stats_loop(Process& p) {
             std::swap(shown_late, g_shown_late);
             gpu_ms.swap(g_gpu_ms);
             window_ms.swap(g_window_ms);
+            age_ms.swap(g_age_ms);
+            touch_ms.swap(g_touch_ms);
             mix_ms.swap(g_mix_ms);
             mix_period_ms.swap(g_mix_period_ms);
         }
@@ -352,6 +361,14 @@ void stats_loop(Process& p) {
             const float p50 = percentile(gpu_ms, 0.5), p95 = percentile(gpu_ms, 0.95), w50 = percentile(window_ms, 0.5), w95 = percentile(window_ms, 0.95);
             if (w95 > 0) log("stats: GPU ms: the app's frame p50 %.2f p95 %.2f, from there to the window p50 %.2f p95 %.2f, %zu frames", p50, p95, w50, w95, frames_seen);
             else log("stats: GPU ms: a frame p50 %.2f p95 %.2f with any wait for the window's buffer, %zu frames", p50, p95, frames_seen);
+        }
+        if (!age_ms.empty()) {
+            // How old what a frame shows is, at the least: the app reads its input after it began the frame.
+            log("stats: ms from a frame's start to the screen p50 %.1f p95 %.1f", percentile(age_ms, 0.5), percentile(age_ms, 0.95));
+        }
+        if (!touch_ms.empty()) {
+            const std::size_t touches = touch_ms.size();
+            log("stats: ms from a touch to the screen p50 %.1f p95 %.1f, %zu touches", percentile(touch_ms, 0.5), percentile(touch_ms, 0.95), touches);
         }
         if (!mix_ms.empty()) {
             // Audio: each mix fills one buffer (an OpenSL callback, or FMOD's Java loop before

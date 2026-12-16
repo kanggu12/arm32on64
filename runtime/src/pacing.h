@@ -23,6 +23,8 @@ float followed_frame_rate();
 float followed_window_rate();
 // The render scale while it goes by what the GPU manages (the setting scale at "auto", scale_follow.h): 100 at the start.
 int pacing_render_scale();
+// With stats on, called when the app is handed a finger coming down on the screen, at `when` on the monotonic clock.
+void pacing_touched(std::int64_t when);
 // Reads the phone's thermal status for the frame rate's next check. A call into the system: from a
 // thread of its own, every few seconds.
 void pacing_thermal_tick();

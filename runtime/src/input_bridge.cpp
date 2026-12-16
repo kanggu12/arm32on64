@@ -9,6 +9,7 @@
 #include "android_numbers.h"
 #include "gl_bridge.h"
 #include "looper_callbacks.h"
+#include "pacing.h"
 
 #include <android/input.h>
 #include <android/looper.h>
@@ -208,6 +209,10 @@ std::uint64_t a_AInputQueue_getEvent(Thread& t) {
     AInputEvent* event = nullptr;
     const int r = AInputQueue_getEvent(queue, &event);
     if (r >= 0 && event && g_trace) trace_event(event);
+    if (r >= 0 && event && g_stats && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION &&
+        (AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_DOWN) {
+        pacing_touched(AMotionEvent_getEventTime(event));
+    }
     if (out) *gmem().ptr<std::uint32_t>(out) = r >= 0 ? PUT(kInputEvent, event) : 0;
     return static_cast<std::uint32_t>(r);
 }

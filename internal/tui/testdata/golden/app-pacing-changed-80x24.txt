@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ─────────────────────────────────────────────                                  
+  com.example.fieldnotes · 2.4 · Native code ·                                  
+                                                 Frame pacing                   
+  Settings  1 change to apply                    Times each frame to the        
+                                                 display, and to your touches.  
+    Frame rate              ▌ Frame pacing                                      
+    Automatic               ▌ On, low latency      Frame pacing  On             
+                                                 ▌ Latency       Low •          
+    CPU accuracy              Performance HUD                                   
+    Exact •                   Off                                               
+                                                                                
+    Trace log                                                                   
+    Off                                                                         
+                                                                                
+  Times each frame to the display, and to your                                  
+                                                                                
+  Device  Example Phone X9 · Android 17                                         
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ↑↓  Choose   ⏎  Change   esc  Close                                           

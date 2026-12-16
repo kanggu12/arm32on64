@@ -7,6 +7,7 @@ the phone, and the interface offers them by their names.
 |:---|:---|:---|:---:|
 | [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0` | `auto` |
 | [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
+| [Latency](#latency)<br>`latency` | `low` shows touches sooner | `normal`, `low` | `normal` |
 | [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
 | [Render scale](#picture)<br>`scale` | how large the app draws its picture, in percent of the screen's width and height | `50` to `200` | `100` |
 | [Upscaling](#picture)<br>`upscale` | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
@@ -36,6 +37,22 @@ looks](how-it-works.md#frames)).
 
 ```sh
 arm32on64 set com.example.game framerate=120
+```
+
+## Latency
+
+An app reads its touches when it begins a frame, and frames that are ready early wait for the display, one behind the
+other: what the screen shows is that much older. With `latency=low` the runtime holds the app after each frame, so that
+none wait in line and the next one begins as late as it can and still be ready: by what the last few hundred frames
+took, and one refresh of the display before it is due at the latest. A frame that takes much longer than those before
+it then shows late, where `normal` often has another one waiting that covers for it. After such a frame the next ones
+begin at once, for longer each time it happens, and so do those of an app with no time to spare.
+
+It takes `pacing`, and works where the app's 32-bit code shows its frames itself, as the
+[picture settings](#picture) do.
+
+```sh
+arm32on64 set com.example.game latency=low
 ```
 
 ## Unity games

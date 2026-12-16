@@ -30,11 +30,26 @@ type setting struct {
 	same map[string]string
 	// unity is a setting only Unity games read: offered for those alone.
 	unity bool
-	// picture is one of those of the app's picture, which share a tile.
-	picture bool
+	// group names the settings that share a tile (tileGroups); "" for one with
+	// a tile of its own.
+	group string
 	// parts are the settings behind a tile that stands for several: it has
 	// no key of its own, and its sheet lists them.
 	parts []setting
+}
+
+// The groups of settings that share a tile.
+const (
+	groupPacing  = "Frame pacing"
+	groupPicture = "Picture"
+)
+
+// tileGroups are the tiles that stand for several settings, by name: what they
+// do, and what one says with all of them at their defaults; "" for one that
+// says its first setting's value always.
+var tileGroups = map[string]struct{ about, plain string }{
+	groupPacing:  {about: "Times each frame to the display, and to your touches."},
+	groupPicture: {about: "Its size, sharpness, edges and colours.", plain: "As the app draws"},
 }
 
 // onOff is the two choices of a switch.
@@ -56,19 +71,21 @@ var catalogue = []setting{
 		more:    "Automatic is 60 fps, or the display's own rate in a Unity game set to match it.",
 		choices: []choice{{"auto", "Automatic"}, {"30", "30 fps"}, {"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"0", "As the app sets"}},
 		same:    map[string]string{"off": "0"}},
-	{key: core.KeyPacing, name: "Frame pacing", about: "Times each frame to the display, so motion stays even.", choices: onOff},
+	{key: core.KeyPacing, name: "Frame pacing", about: "Times each frame to the display, so motion stays even.", group: groupPacing, choices: onOff},
+	{key: core.KeyLatency, name: "Latency", about: "How soon a touch shows on the screen.", more: "Low starts each frame as late as it can. It takes frame pacing.", group: groupPacing,
+		choices: []choice{{"normal", "Normal"}, {"low", "Low"}}},
 	{key: core.KeyUnityFPS, name: "Unity frame rate", about: "Raises the frame rate a Unity game caps itself at.", unity: true,
 		choices: []choice{{"off", "As the game sets"}, {"auto", "Match the display"}, {"60", "60 fps"}, {"120", "120 fps"}}},
-	{key: core.KeyScale, name: "Render scale", about: "How large the app draws, against the screen.", more: "Automatic lowers it where the GPU is late.", picture: true,
+	{key: core.KeyScale, name: "Render scale", about: "How large the app draws, against the screen.", more: "Automatic lowers it where the GPU is late.", group: groupPicture,
 		choices: append([]choice{{"auto", "Automatic"}}, percents("50", "67", "75", "85", "100", "150", "200")...)},
-	{key: core.KeyUpscale, name: "Upscaling", about: "What enlarges a picture drawn under 100 %.", more: "FSR and NIS keep its edges sharp.", picture: true,
+	{key: core.KeyUpscale, name: "Upscaling", about: "What enlarges a picture drawn under 100 %.", more: "FSR and NIS keep its edges sharp.", group: groupPicture,
 		choices: []choice{{"fsr", "FSR"}, {"nis", "NIS"}, {"linear", "Linear"}}},
-	{key: core.KeySharpness, name: "Sharpness", about: "How much FSR and NIS sharpen what they enlarge.", picture: true, choices: percents("0", "25", "50", "75", "100")},
-	{key: core.KeyAntialias, name: "Anti-aliasing", about: "Smooths the stairs on slanted edges.", more: "SMAA keeps text sharper and takes longer.", picture: true,
+	{key: core.KeySharpness, name: "Sharpness", about: "How much FSR and NIS sharpen what they enlarge.", group: groupPicture, choices: percents("0", "25", "50", "75", "100")},
+	{key: core.KeyAntialias, name: "Anti-aliasing", about: "Smooths the stairs on slanted edges.", more: "SMAA keeps text sharper and takes longer.", group: groupPicture,
 		choices: []choice{{"off", "Off"}, {"fxaa", "FXAA"}, {"smaa", "SMAA"}}},
-	{key: core.KeyBrightness, name: "Brightness", about: "Makes the picture brighter or darker.", picture: true, choices: percents("50", "75", "90", "100", "110", "125", "150")},
-	{key: core.KeyContrast, name: "Contrast", about: "Sets light and dark further apart, or closer.", picture: true, choices: percents("50", "75", "90", "100", "110", "125", "150")},
-	{key: core.KeySaturation, name: "Saturation", about: "Makes the colours stronger or paler.", more: "0 % is grey.", picture: true,
+	{key: core.KeyBrightness, name: "Brightness", about: "Makes the picture brighter or darker.", group: groupPicture, choices: percents("50", "75", "90", "100", "110", "125", "150")},
+	{key: core.KeyContrast, name: "Contrast", about: "Sets light and dark further apart, or closer.", group: groupPicture, choices: percents("50", "75", "90", "100", "110", "125", "150")},
+	{key: core.KeySaturation, name: "Saturation", about: "Makes the colours stronger or paler.", more: "0 % is grey.", group: groupPicture,
 		choices: percents("0", "50", "75", "100", "125", "150", "200")},
 	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with.", more: "Exact takes none.",
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},
@@ -109,18 +126,17 @@ func shownSettings(packing bool, engine string) []setting {
 	return out
 }
 
-// tilesFor are the settings as the tiles show them: those of the picture
+// tilesFor are the settings as the tiles show them: those of a group
 // behind one, at the place of the first of them.
 func tilesFor(list []setting) []setting {
 	var out []setting
-	at := -1
 	for _, c := range list {
+		at := slices.IndexFunc(out, func(o setting) bool { return o.parts != nil && o.name == c.group })
 		switch {
-		case !c.picture:
+		case c.group == "":
 			out = append(out, c)
 		case at < 0:
-			at = len(out)
-			out = append(out, setting{name: "Picture", about: "Its size, sharpness, edges and colours.", parts: []setting{c}})
+			out = append(out, setting{name: c.group, about: tileGroups[c.group].about, parts: []setting{c}})
 		default:
 			out[at].parts = append(out[at].parts, c)
 		}
@@ -147,19 +163,24 @@ func (c setting) differs(s, other core.Settings) bool {
 }
 
 // words is what a tile says of its settings in s: the value, or of several
-// those that are not the default.
+// those that are not the default, after the first where the group always says
+// that.
 func (c setting) words(s core.Settings) string {
 	if c.parts == nil {
 		return c.valueWords(valueOf(s, c))
 	}
 	var out []string
-	for _, p := range c.parts {
+	parts, plain := c.parts, tileGroups[c.name].plain
+	if plain == "" {
+		out, parts = append(out, parts[0].words(s)), parts[1:]
+	}
+	for _, p := range parts {
 		if b := brief(p, valueOf(s, p)); b != "" {
 			out = append(out, b)
 		}
 	}
 	if len(out) == 0 {
-		return "As the app draws"
+		return plain
 	}
 	return strings.Join(out, ", ")
 }

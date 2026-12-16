@@ -75,6 +75,8 @@ func brief(c setting, v string) string {
 		return c.valueWords(v)
 	case core.KeyPacing:
 		return "no pacing"
+	case core.KeyLatency:
+		return clean(v) + " latency"
 	case core.KeyUnityFPS:
 		return "Unity " + strings.TrimSuffix(c.valueWords(v), " fps")
 	case core.KeyScale, core.KeyUpscale, core.KeyAntialias:

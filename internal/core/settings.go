@@ -8,8 +8,8 @@ import (
 )
 
 // SettingKeys are the settings keys in the order people read them.
-var SettingKeys = []string{KeyFrameRate, KeyPacing, KeyUnityFPS, KeyScale, KeyUpscale, KeySharpness, KeyAntialias, KeyBrightness,
-	KeyContrast, KeySaturation, KeyHUD, KeyAccuracy, KeyStats, KeyTrace, KeyRaiseTarget}
+var SettingKeys = []string{KeyFrameRate, KeyPacing, KeyLatency, KeyUnityFPS, KeyScale, KeyUpscale, KeySharpness, KeyAntialias,
+	KeyBrightness, KeyContrast, KeySaturation, KeyHUD, KeyAccuracy, KeyStats, KeyTrace, KeyRaiseTarget}
 
 // SettingInfo describes one setting for help text and the interface.
 type SettingInfo struct {
@@ -27,6 +27,7 @@ type SettingInfo struct {
 var settingInfo = map[string]SettingInfo{
 	KeyFrameRate:   {Default: "auto", Values: []string{"auto", "0", "off"}, Rate: true, Help: "frame rate: auto is 60, or what unityfps asks for"},
 	KeyPacing:      {Default: "on", Values: []string{"on", "off"}, Help: "hold frames to whole refreshes"},
+	KeyLatency:     {Default: "normal", Values: []string{"normal", "low"}, Help: "low shows touches sooner"},
 	KeyUnityFPS:    {Default: "off", Values: []string{"off", "auto"}, Rate: true, Help: "raise a Unity game's own frame cap"},
 	KeyScale:       {Default: "100", Values: []string{"auto"}, Min: 50, Max: 200, Help: "frame size in %; auto goes by the GPU"},
 	KeyUpscale:     {Default: "fsr", Values: []string{"fsr", "nis", "linear"}, Help: "what enlarges a scale under 100"},

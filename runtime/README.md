@@ -51,6 +51,11 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
   short or the phone runs hot. Only window surfaces are paced.
+- **Latency** (`src/just_in_time.cpp`): with `latency` at `low` the app's thread is held after its swap until the next
+  frame has to start to be ready for its composition: the longest that the app took for one of the last 300 frames,
+  what the GPU takes for three of four, and a spare that grows when a held frame was late, and never less than a
+  refresh. Such a frame has a presentation time, so that frames do not queue up after a refresh that the display
+  missed.
 - **Picture** (`src/own_frame.cpp`, `src/own_frame_gl.cpp`, `src/passes.cpp`): with a picture setting on, the app draws
   its window's frames in a framebuffer object of the runtime's, which goes to the window at the swap, so it can have
   more or fewer pixels than the window. The app keeps the window's own size in all it sets and asks for: the bridge
@@ -95,6 +100,7 @@ property, and properties are gone after the phone restarts, saved settings are n
 | --- | --- | --- | --- |
 | `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
+| `latency` | `normal`, `low` | `normal` | `low` starts each frame as late as it can and still be ready, so that the app reads its input later; with `pacing` on |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
 | `scale` | 50 to 200, `auto` | `100` | Draw the app's frames with this percentage of the window's width and height; `auto` lowers it from 100 while the GPU holds the frames up or the phone is hot |
 | `upscale` | `fsr`, `nis`, `linear` | `fsr` | What enlarges frames with a `scale` below 100: FidelityFX Super Resolution 1, NVIDIA Image Scaling, or linear interpolation |

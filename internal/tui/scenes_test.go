@@ -127,6 +127,7 @@ var scenes = []scene{
 	{name: "app-picture", keys: toPicture},
 	{name: "app-picture-choices", keys: toPicture + " enter"},
 	{name: "app-picture-changed", keys: toPicture + " enter up up up up enter down down down enter down enter esc"},
+	{name: "app-pacing-changed", keys: "tab enter right enter down enter down enter"},
 	{name: "app-sources", keys: "tab down down enter right right right right"},
 	{name: "app-pending", keys: "tab enter enter down down enter down down enter up enter"},
 	{name: "app-applied", keys: "tab enter enter down down enter a"},

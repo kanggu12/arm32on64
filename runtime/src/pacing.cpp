@@ -21,6 +21,11 @@
 // app frame rate, and it usually switches) there is nothing to even out: measured on a 120 Hz
 // phone, an app's own limiter kept 99.8 % of the frames one refresh apart, at 60 Hz and at 120 Hz.
 //
+// With the latency setting at "low" the app's thread is held after the swap, of a paced frame for longer than that: the
+// next frame starts as late as it can and still be ready for its own deadline (just_in_time.h), so that the app reads its
+// input that much later. A frame that was held so has a presentation time, also where it stays for one refresh: should the
+// display miss one, the compositor then shows the newest frame that is due, and they do not queue up.
+//
 // While pacing, swaps use interval 1, so no swap replaces a frame still in the queue; otherwise
 // the interval the app asked for stands. A Unity app's own limiter is set above the app frame rate
 // meanwhile (unity.cpp), so this is the only one. On Android 13 and later each frame's work time
@@ -65,6 +70,7 @@
 
 #include "framerate.h"
 #include "host.h"
+#include "just_in_time.h"
 #include "own_frame.h"
 #include "scale_follow.h"
 #include "settings.h"
@@ -179,6 +185,11 @@ struct Swapped {
     Nanos period;    // how long it was meant to stay on screen: the refreshes per frame in that interval
     Nanos at;        // when it was swapped
     Nanos gap;       // since the swap before it (0: the first one)
+    Nanos start;     // when the app began it (0: not known)
+    Nanos deadline;  // the composition that it was swapped for, when latency is "low" (0: not known)
+    Nanos latency;   // from a composition to the screen
+    bool held;       // its start was held back for a deadline
+    Nanos touched;   // a finger came down on the screen then, and the app learned of it in this frame (0: none)
     Nanos slowed;    // what the test aid slowgpu added to it
     GpuFence drawn;  // the end of the app's part of it, where that went into the runtime's buffer
     GpuFence done;   // the end of all of it
@@ -197,6 +208,11 @@ struct Pacer {
     Nanos logged_interval = -1;  // the refresh interval last logged (-1: nothing logged yet)
     Nanos target = 0;         // when the last frame was asked to be shown
     Nanos frame_start = 0;    // when the current frame's work began: the end of the last wait
+    // With latency at "low":
+    Nanos stays = 0;          // how long a frame is to stay on the screen
+    Nanos began = 0;          // when the app got the thread back and began the current frame
+    Nanos due = 0;            // the deadline that its start was held back for (0: it was not)
+    Nanos turn = 0;           // how much later than their turn the frames from now on are to be shown
     // Between unpaced swaps: when the last one returned, and the thread's sleep total then.
     Nanos unpaced_start = 0;
     std::int64_t unpaced_slept = 0;
@@ -215,13 +231,17 @@ struct Session {
     bool unavailable = false;
 };
 
-// g_lock: the Pacer and the ScaleFollow below, and follow.cpp's state through the follow_ calls made under it (follow_display,
-// follow_note_shown, follow_restart), one thread at a time. paced_swap takes it for its bookkeeping and lets it go for the
-// swap, a wait and a call into the system (the window's rate); pacing_surface_destroyed takes it from another thread.
+// g_lock: the Pacer, the ScaleFollow and the JustInTime below, and follow.cpp's state through the follow_ calls made under
+// it (follow_display, follow_note_shown, follow_restart), one thread at a time. paced_swap takes it for its bookkeeping and
+// lets it go for the swap, a wait and a call into the system (the window's rate); pacing_surface_destroyed takes it from
+// another thread.
 // The rates and pacing_active() are atomics, read without it.
 std::mutex g_lock;
 Pacer g_pacer;
 ScaleFollow g_scale;
+JustInTime g_start;
+// When the finger came down that the app learned of last, until its frame is swapped (0: none). With stats on.
+std::atomic<Nanos> g_touched{0};
 // The app's window surfaces: the only ones paced. A pbuffer has no window to time, and Android's
 // eglPresentationTimeANDROID dereferences a pbuffer's missing window (a crash on Android 11).
 std::unordered_set<EGLSurface> g_windows;
@@ -292,22 +312,63 @@ void note_gpu_time(Pacer& p, const Swapped& f, Nanos complete, Nanos gap) {
     if (g_scale.frame({f.at, took, complete - drawn, period, gap, gap > period + f.interval / 2}, follow_hot())) follow_scaled();
 }
 
+// What frame `f` says of the frames to come, with latency at "low": the GPU was done with it at `complete`, and the
+// compositor took it at `latched`.
+void note_start(Pacer& p, const Swapped& f, Nanos complete, Nanos latched) {
+    if (complete <= 0) return;
+    // Taken by a later composition than it was made for: the GPU was late, or other frames were before it. One that never
+    // was taken had the next one in its place.
+    const bool waited = latched <= 0 || latched > f.deadline + f.interval / 2;
+    if (f.held && waited && complete > f.deadline) g_start.late(f.at - f.start);
+    if (f.held && latched > 0 && complete <= f.deadline) {
+        p.turn += g_start.turn(static_cast<int>(std::llround(static_cast<double>(latched - f.deadline) / static_cast<double>(f.interval))),
+                               static_cast<int>(f.period / f.interval)) * f.interval;
+    }
+    // The swap alone takes the margin that a paced frame has for it.
+    if (latched > 0) g_start.shown(f.at - f.start, std::max(kMargin, complete - f.at + kMargin / 4), waited);
+}
+
+// Holds the app's thread after a swap until `until` (0: no longer), or until the next frame, made for the composition after
+// `deadline` (0: latency is not "low"), has to start. False: the surface is gone meanwhile.
+bool hold_thread(std::unique_lock<std::mutex>& lock, Pacer& p, EGLSurface s, Nanos deadline, Nanos until) {
+    p.due = 0;
+    const Nanos lead = deadline ? g_start.lead() : 0, next = deadline + p.stays;
+    // Only where there is room. A swap that came back late, after a wait for a buffer, may leave enough to start now: the
+    // frame then has its deadline as a held one has, and the queue that the swap waited for gets shorter.
+    if (lead > 0 && now_ns() < next - g_start.need()) {
+        until = std::max(until, next - lead);
+        p.due = next;
+        // Once, and what it comes to with stats on.
+        static bool told = false;
+        if (!std::exchange(told, true)) log("arm32: latency: frames start just in time, this one %.1f ms before its composition", static_cast<double>(ms(lead)));
+    }
+    if (until > now_ns()) {
+        lock.unlock();
+        sleep_until(until);
+        lock.lock();
+        if (p.surface != s) return false;
+    }
+    p.began = now_ns();
+    return true;
+}
+
 // When the frames swapped a few frames ago were done and reached the screen. The window keeps the timestamps of its last 8
 // frames; a frame not on screen by then is given up.
 void collect_shown(Pacer& p, EGLDisplay d, EGLSurface s, const Egl& e) {
-    static const EGLint kWhat[] = {EGL_RENDERING_COMPLETE_TIME_ANDROID, EGL_DISPLAY_PRESENT_TIME_ANDROID};
+    static const EGLint kWhat[] = {EGL_RENDERING_COMPLETE_TIME_ANDROID, EGL_COMPOSITION_LATCH_TIME_ANDROID, EGL_DISPLAY_PRESENT_TIME_ANDROID};
     while (p.swapped.size() > 3) {
-        EGLnsecsANDROID times[2] = {EGL_TIMESTAMP_INVALID_ANDROID, EGL_TIMESTAMP_INVALID_ANDROID};
-        EGLnsecsANDROID &complete = times[0], &shown = times[1];
-        bool known = e.frame_timestamps(d, s, p.swapped.front().id, p.no_present ? 1 : 2, kWhat, times) == EGL_TRUE;
+        EGLnsecsANDROID times[3] = {EGL_TIMESTAMP_INVALID_ANDROID, EGL_TIMESTAMP_INVALID_ANDROID, EGL_TIMESTAMP_INVALID_ANDROID};
+        EGLnsecsANDROID &complete = times[0], &latched = times[1], &shown = times[2];
+        bool known = e.frame_timestamps(d, s, p.swapped.front().id, p.no_present ? 2 : 3, kWhat, times) == EGL_TRUE;
         // Not on screen yet: ask again after the next frame, while the window keeps its times (it
         // holds the last 8 frames).
-        if (known && shown == EGL_TIMESTAMP_PENDING_ANDROID && p.swapped.size() <= 7) break;
+        const bool waits = known && (p.no_present ? latched : shown) == EGL_TIMESTAMP_PENDING_ANDROID;
+        if (waits && p.swapped.size() <= 7) break;
         const Swapped f = std::move(p.swapped.front());
         p.swapped.pop_front();
         // Given up while its time was still to come (a device that reports late): the gap to the
         // next frame is not known either.
-        if (known && shown == EGL_TIMESTAMP_PENDING_ANDROID) {
+        if (waits) {
             p.last_shown = p.last_complete = 0;
             continue;
         }
@@ -334,6 +395,10 @@ void collect_shown(Pacer& p, EGLDisplay d, EGLSurface s, const Egl& e) {
         }
         // The window's own time may be when the compositor looked at the frame, where nobody looked before.
         if (const Nanos done = f.done.reached(); done > 0) complete = done;
+        if (f.start && f.deadline) note_start(p, f, complete, latched);
+        // Where the present times are not known, the time that a composition takes to the screen.
+        const Nanos seen = shown > 0 ? shown : latched > 0 && f.latency ? latched + f.latency : 0;
+        if (g_stats && f.start && seen) note_age(ms(seen - f.start), f.touched ? ms(seen - f.touched) : 0);
         if (p.no_present) {
             // The gaps between the swaps then say which frames stayed for too long.
             if (complete > 0) note_gpu_time(p, f, complete, f.gap);
@@ -364,6 +429,12 @@ void collect_shown(Pacer& p, EGLDisplay d, EGLSurface s, const Egl& e) {
 bool pacing_enabled() {
     static const bool wanted = setting_on("pacing", true);
     return wanted && app_frame_rate() > 0;
+}
+
+void pacing_touched(std::int64_t when) {
+    // The first of those that come before a frame.
+    Nanos none = 0;
+    g_touched.compare_exchange_strong(none, when, std::memory_order_relaxed);
 }
 
 int pacing_render_scale() { return g_scale.percent(); }
@@ -426,6 +497,12 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
     // No surface: the driver's error to give, nothing to pace.
     if (!s) return e.swap(d, s);
     const bool pace = pacing_enabled() && e.compositor_timing && e.presentation_time;
+    // Frames that start just in time (see the top of the file).
+    static const bool low = [] {
+        if (setting("latency") != "low") return false;
+        if (!pacing_enabled()) log("arm32: latency: frames start as they come, as pacing is off");
+        return pacing_enabled();
+    }();
     const bool times = e.next_frame_id && e.frame_timestamps;
     const bool count = g_stats && times;
     const bool scale = own_frame_follows(s) && times && e.compositor_timing && GpuFence::available(d);
@@ -478,9 +555,16 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
     }
     p.scaled = scale && p.timestamps && !p.no_complete;
     // A pause: what came before it is not judged with what comes after.
-    if (gap > kSecond / 2) g_scale.restart();
+    if (gap > kSecond / 2) {
+        g_scale.restart();
+        p.stays = p.began = p.due = p.turn = 0;
+    }
+    if (low && !(pace && times && p.timestamps && !p.no_complete)) {
+        static bool told = false;
+        if (!std::exchange(told, true)) log("arm32: latency: frames start as they come, as this device does not tell when it takes one");
+    }
     // This frame's refresh: n refreshes after the last frame's, or the first one it can still make.
-    Nanos interval = 0, latency = 0, target = 0, n = 0;
+    Nanos interval = 0, latency = 0, target = 0, n = 0, made_for = 0;
     bool ask_again = false;
     if ((pace || follow || scale) && p.timestamps) {
         static const EGLint kNames[] = {EGL_COMPOSITE_DEADLINE_ANDROID, EGL_COMPOSITE_INTERVAL_ANDROID,
@@ -519,6 +603,10 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
                     n == 0 ? " (not a whole number: unpaced)" : n == 1 ? " (unpaced: the app's limiter keeps step)" : "");
                 p.logged_interval = interval;
             }
+            // The next composition deadline far enough ahead.
+            Nanos deadline = t[0];
+            while (deadline < now + kMargin) deadline += interval;
+            const Nanos stays = n * interval;
             // One refresh per frame: nothing to even out (see the top of the file).
             if (n == 1) {
                 n = 0;
@@ -526,9 +614,7 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
                 g_active_until.store(0, std::memory_order_relaxed);
             }
             if (n) {
-                // The next composition deadline far enough ahead, and when that composition shows.
-                Nanos deadline = t[0];
-                while (deadline < now + kMargin) deadline += interval;
+                // When that composition shows.
                 Nanos earliest = deadline + latency;
                 target = earliest;
                 if (p.target) {
@@ -538,14 +624,28 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
                     if (want >= earliest - interval / 2) target = earliest + std::min((want - earliest + interval / 2) / interval, n - 1) * interval;
                 }
                 if (p.frame_start) report_work(now - p.frame_start, n * interval);
-                // Halfway between refreshes, so the compositor shows it at `target` and not one off.
-                if (e.presentation_time(d, s, target - interval / 2) == EGL_TRUE) p.timed = true;
-                else take_error(e);
+            }
+            if (low && stays) {
+                made_for = n ? target - latency : deadline;
+                // Another rate, or a new window: what a frame needs, and has room for, is learned anew.
+                if (std::llabs(stays - p.stays) > interval / 20) {
+                    p.stays = stays;
+                    p.due = 0;
+                    g_start.restart(stays, interval);
+                }
+                // Held back, and not here for the composition it was held for.
+                if (p.due && !n) target = made_for + latency;
+                if (p.due && made_for > p.due + interval / 2) g_start.late(now - p.began);
             }
         }
     } else if (follow) {
         // No frame timestamps on this window: nothing to follow.
         ask_again = follow_display(kFollow, now, 0, gap);
+    }
+    // Halfway between refreshes, so the compositor shows it at `target` and not one off.
+    if (target) {
+        if (e.presentation_time(d, s, target - interval / 2) == EGL_TRUE) p.timed = true;
+        else take_error(e);
     }
     // Interval 1 while pacing, the app's own otherwise (see the top of the file).
     const bool paced = n > 1;
@@ -553,7 +653,7 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
     // go back to the automatic one: the compositor drops a frame with a time of its own when a
     // newer one is due too. An adaptive 120 Hz panel went to 120 Hz for a second now and then
     // (paced meanwhile), and afterwards 6 to 7 % of the frames never reached the screen.
-    if (!paced && p.timed) {
+    if (!target && p.timed) {
         if (e.presentation_time(d, s, kAutoTimestamp) != EGL_TRUE) take_error(e);
         p.timed = false;
     }
@@ -569,14 +669,16 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
         }
     }
     EGLuint64KHR id = 0;
-    // Present times for the stats, for the pace check of a followed rate above 60, and for the render scale.
-    bool tracked = p.timestamps && ((count && !p.no_complete) || (follow && times && followed_frame_rate() > 60 && !p.no_present) || (p.scaled && interval > 0));
+    // Present times for the stats, for the pace check of a followed rate above 60, for the render scale, and for frames that
+    // start just in time.
+    bool tracked = p.timestamps && ((count && !p.no_complete) || (follow && times && followed_frame_rate() > 60 && !p.no_present) ||
+                                    (p.scaled && interval > 0) || (made_for && times && !p.no_complete));
     if (tracked && e.next_frame_id(d, s, &id) != EGL_TRUE) {
         take_error(e);
         tracked = false;
     }
     GpuFence done;
-    if (tracked && (g_stats || p.scaled)) done = GpuFence(d);
+    if (tracked && (g_stats || p.scaled || made_for)) done = GpuFence(d);
     // The swap itself without the lock: it may block, and another thread may want to report a
     // destroyed surface meanwhile.
     lock.unlock();
@@ -591,7 +693,8 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
         // Not paced, a frame's time is what the rate says; the app's limiter holds it there.
         const float pace_rate = app_frame_rate();
         const Nanos unpaced = pace_rate > 0 ? static_cast<Nanos>(1e9f / pace_rate) : interval;
-        p.swapped.push_back(Swapped{id, target, interval, n ? interval * n : std::max(interval, unpaced), now, gap, slow_gpu(), own_frame_drawn(), std::move(done)});
+        p.swapped.push_back(Swapped{id, target, interval, n ? interval * n : std::max(interval, unpaced), now, gap, p.began, made_for, latency,
+                                    p.due != 0, g_touched.exchange(0, std::memory_order_relaxed), slow_gpu(), own_frame_drawn(), std::move(done)});
         collect_shown(p, d, s, e);
     }
     if (!n) {
@@ -600,7 +703,6 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
         p.frame_start = 0;
         // The time since the last swap, without the limiter's sleep, is this frame's work. Not after
         // a pause: that gap says nothing about a frame.
-        const Nanos returned = now_ns();
         if (p.unpaced_start && interval > 0 && now - p.unpaced_start < 100000000) {
             const Nanos budget = static_cast<Nanos>(1e9f / app_frame_rate());
             const Nanos slept = t_guest_sleep_ns - p.unpaced_slept;
@@ -621,9 +723,16 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
                 }
             }
         }
-        p.unpaced_start = returned;
+        if (!hold_thread(lock, p, s, made_for, 0)) return ok;
+        p.unpaced_start = now_ns();
         p.unpaced_slept = t_guest_sleep_ns;
         return ok;
+    }
+    // To the refreshes that the compositor takes frames at.
+    if (const Nanos turn = std::exchange(p.turn, 0)) {
+        target += turn;
+        made_for += turn;
+        log("arm32: latency: frames go %.1f ms later, when this device takes them", static_cast<double>(ms(turn)));
     }
     p.target = target;
     p.unpaced_start = 0;
@@ -631,10 +740,7 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
     // The next frame starts shortly before this one's composition deadline: it then has its n
     // refreshes, and this frame is no longer waiting in the queue.
     const Nanos resume = target - latency - kMargin;
-    lock.unlock();
-    if (resume > now_ns()) sleep_until(resume);
-    lock.lock();
-    if (p.surface == s) p.frame_start = now_ns();
+    if (hold_thread(lock, p, s, made_for, resume)) p.frame_start = now_ns();
     return ok;
 }
 

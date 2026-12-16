@@ -24,7 +24,7 @@ std::map<std::string, std::string> g_saved, g_file;
 
 // Every key the runtime reads, for the log line of the settings in effect: the settings a user sets (README.md), then the
 // test aids that only measurements and bug hunts turn (README.md, "Test aids").
-constexpr const char* kKeys[] = {"framerate", "pacing", "unityfps", "scale", "upscale", "sharpness", "antialias", "brightness",
+constexpr const char* kKeys[] = {"framerate", "pacing", "latency", "unityfps", "scale", "upscale", "sharpness", "antialias", "brightness",
                                  "contrast", "saturation", "hud", "accuracy", "stats", "trace",
                                  // test aids
                                  "adpf", "slowframe", "slowgpu", "fastmem", "fastneon", "fastatomics", "glcheck", "ownframe"};

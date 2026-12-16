@@ -144,6 +144,7 @@ public final class Bootstrap extends ContentProvider {
     private static final String[][] SETTINGS = {
         {"framerate", "auto|0|off|[1-9][0-9]{0,2}|1000"},
         {"pacing", "on|off"},
+        {"latency", "normal|low"},
         {"unityfps", "off|auto|[1-9][0-9]{0,2}|1000"},
         {"scale", "auto|[5-9][0-9]|1[0-9]{2}|200"},
         {"upscale", "fsr|nis|linear"},

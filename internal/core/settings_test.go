@@ -8,13 +8,13 @@ import (
 // TestValidate accepts every documented value and refuses others.
 func TestValidate(t *testing.T) {
 	// Keys and words in lower case, a rate in its plain form.
-	good := Settings{"FrameRate": "060", "pacing": "OFF", "unityfps": "auto", "hud": "on", "accuracy": "exact",
+	good := Settings{"FrameRate": "060", "pacing": "OFF", "latency": "Low", "unityfps": "auto", "hud": "on", "accuracy": "exact",
 		"stats": "", "trace": "off", "raisetarget": "on", "scale": "067", "upscale": "NIS", "sharpness": "0", "saturation": "200"}
 	out, err := good.Validate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Settings{"framerate": "60", "pacing": "off", "unityfps": "auto", "hud": "on", "accuracy": "exact",
+	want := Settings{"framerate": "60", "pacing": "off", "latency": "low", "unityfps": "auto", "hud": "on", "accuracy": "exact",
 		"stats": "", "trace": "off", "raisetarget": "on", "scale": "67", "upscale": "nis", "sharpness": "0", "saturation": "200"}
 	if !reflect.DeepEqual(out, want) {
 		t.Fatalf("%v", out)
