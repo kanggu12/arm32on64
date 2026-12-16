@@ -1,11 +1,8 @@
 // The performance overlay (hud.h). It draws with the app's own context into the app's own frame, so it shows what the
 // app's frames cost as the display gets them, and it leaves the context exactly as the app had it.
 //
-// It knows the app's state without asking the driver for it each frame: the GL bridge reports the app's calls that
-// change what the overlay changes (tools/gen_gl.py, WATCHED), and the overlay reads that state from the driver only
-// once a context, and again after a call it cannot follow (a value it does not know). Reading it every frame costs a
-// round trip that waits for the GPU on some drivers: 4.7 ms a frame on the Android emulator for the twenty reads,
-// against the 0.3 ms the overlay may take. It never reads the error flag (glGetError would take the app's error away).
+// The app's state it knows from the app's own calls (gl_state.h). It never reads the error flag (glGetError would take
+// the app's error away).
 //
 // One program, a vertex buffer, an index buffer and a vertex array object of its own per context, made the first time
 // it draws there. Each frame: one array of uniforms (the sparkline's 95 columns) and one draw call; the vertices (about
@@ -15,17 +12,14 @@
 
 #include "framerate.h"
 #include "gl_bridge.h"
+#include "gl_state.h"
 #include "hud_layout.h"
 #include "settings.h"
 
-// gl2ext.h takes its types from gl3.h (or gl2.h): first.
-#include <GLES3/gl3.h>
-#include <GLES2/gl2ext.h>
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdio>
@@ -33,88 +27,12 @@
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
-#include <new>
 #include <unistd.h>
 #include <unordered_map>
 
 namespace arm32 {
 
-bool g_gl_watch = false;
-
 namespace {
-
-// The host GL and EGL functions the overlay calls, looked up once.
-struct Gl {
-    const GLubyte* (*GetString)(GLenum);
-    void (*GetIntegerv)(GLenum, GLint*);
-    void (*GetBooleanv)(GLenum, GLboolean*);
-    GLboolean (*IsEnabled)(GLenum);
-    void (*Enable)(GLenum);
-    void (*Disable)(GLenum);
-    void (*Viewport)(GLint, GLint, GLsizei, GLsizei);
-    void (*BlendFuncSeparate)(GLenum, GLenum, GLenum, GLenum);
-    void (*BlendEquation)(GLenum);
-    void (*BlendEquationSeparate)(GLenum, GLenum);
-    void (*ColorMask)(GLboolean, GLboolean, GLboolean, GLboolean);
-    void (*BindFramebuffer)(GLenum, GLuint);
-    GLuint (*CreateShader)(GLenum);
-    void (*ShaderSource)(GLuint, GLsizei, const GLchar* const*, const GLint*);
-    void (*CompileShader)(GLuint);
-    void (*GetShaderiv)(GLuint, GLenum, GLint*);
-    GLuint (*CreateProgram)();
-    void (*AttachShader)(GLuint, GLuint);
-    void (*BindAttribLocation)(GLuint, GLuint, const GLchar*);
-    void (*LinkProgram)(GLuint);
-    void (*GetProgramiv)(GLuint, GLenum, GLint*);
-    void (*DeleteShader)(GLuint);
-    GLint (*GetUniformLocation)(GLuint, const GLchar*);
-    void (*UseProgram)(GLuint);
-    void (*Uniform1f)(GLint, GLfloat);
-    void (*Uniform2f)(GLint, GLfloat, GLfloat);
-    void (*Uniform4f)(GLint, GLfloat, GLfloat, GLfloat, GLfloat);
-    void (*Uniform4fv)(GLint, GLsizei, const GLfloat*);
-    void (*GenBuffers)(GLsizei, GLuint*);
-    void (*BindBuffer)(GLenum, GLuint);
-    void (*BufferData)(GLenum, GLsizeiptr, const void*, GLenum);
-    void (*VertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*);
-    void (*EnableVertexAttribArray)(GLuint);
-    void (*DrawElements)(GLenum, GLsizei, GLenum, const void*);
-    // ES 3.0, or the OES extension on ES 2.0.
-    void (*GenVertexArrays)(GLsizei, GLuint*);
-    void (*BindVertexArray)(GLuint);
-    void (*GenVertexArraysOES)(GLsizei, GLuint*);
-    void (*BindVertexArrayOES)(GLuint);
-    EGLBoolean (*QuerySurface)(EGLDisplay, EGLSurface, EGLint, EGLint*);
-};
-
-template <class F>
-void load(F& f, const char* name) { f = reinterpret_cast<F>(gl_proc(name)); }
-
-const Gl* gl() {
-    static const Gl g = [] {
-        Gl g{};
-#define L(name) load(g.name, "gl" #name)
-        L(GetString); L(GetIntegerv); L(GetBooleanv); L(IsEnabled); L(Enable); L(Disable); L(Viewport);
-        L(BlendFuncSeparate); L(BlendEquation); L(BlendEquationSeparate); L(ColorMask); L(BindFramebuffer);
-        L(CreateShader); L(ShaderSource); L(CompileShader); L(GetShaderiv); L(CreateProgram); L(AttachShader);
-        L(BindAttribLocation); L(LinkProgram); L(GetProgramiv); L(DeleteShader); L(GetUniformLocation); L(UseProgram);
-        L(Uniform1f); L(Uniform2f); L(Uniform4f); L(Uniform4fv); L(GenBuffers); L(BindBuffer); L(BufferData); L(VertexAttribPointer); L(EnableVertexAttribArray);
-        L(DrawElements); L(GenVertexArrays); L(BindVertexArray); L(GenVertexArraysOES); L(BindVertexArrayOES);
-#undef L
-        load(g.QuerySurface, "eglQuerySurface");
-        return g;
-    }();
-    // Every ES 2.0 function and eglQuerySurface are needed; one of the two pairs of vertex array functions too, which
-    // prepare() checks for the context.
-    static const bool complete = g.GetString && g.GetIntegerv && g.GetBooleanv && g.IsEnabled && g.Enable && g.Disable &&
-                                 g.Viewport && g.BlendFuncSeparate && g.BlendEquation && g.BlendEquationSeparate &&
-                                 g.ColorMask && g.BindFramebuffer && g.CreateShader && g.ShaderSource && g.CompileShader &&
-                                 g.GetShaderiv && g.CreateProgram && g.AttachShader && g.BindAttribLocation &&
-                                 g.LinkProgram && g.GetProgramiv && g.DeleteShader && g.GetUniformLocation &&
-                                 g.UseProgram && g.Uniform1f && g.Uniform2f && g.Uniform4f && g.Uniform4fv && g.GenBuffers && g.BindBuffer && g.BufferData &&
-                                 g.VertexAttribPointer && g.EnableVertexAttribArray && g.DrawElements && g.QuerySurface;
-    return complete ? &g : nullptr;
-}
 
 // Positions in surface pixels, top-left the origin, turned into clip space by one scale; colours as bytes. A sparkline
 // column's corner (y below 0: -(1 + 2 * column + top), hud_layout.h) goes to the baseline or up from it by the column's
@@ -154,237 +72,66 @@ constexpr const char* kFragmentShader =
 // compositor may blend the window with what is under it by that alpha, and the colour mask keeps it anyway).
 constexpr GLenum kSrcRgb = GL_SRC_ALPHA, kDstRgb = GL_ONE_MINUS_SRC_ALPHA, kSrcAlpha = GL_ZERO, kDstAlpha = GL_ONE;
 
-// The state the overlay changes, as the app's calls left it.
-struct State {
-    GLuint program = 0, array_buffer = 0, vao = 0, framebuffer = 0;  // framebuffer: the one drawn to
-    GLint viewport[4] = {};
-    bool scissor = false, blend = false, depth = false, stencil = false, cull = false, alpha_coverage = false,
-         coverage = false, discard = false;
-    GLenum src_rgb = GL_ONE, dst_rgb = GL_ZERO, src_alpha = GL_ONE, dst_alpha = GL_ZERO;
-    GLenum eq_rgb = GL_FUNC_ADD, eq_alpha = GL_FUNC_ADD;
-    GLboolean mask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
-    bool feedback = false;  // transform feedback begun (paused or not): it would capture the overlay's triangles
-};
-
-// One context of the app's, and the overlay's objects in it (vertex array objects are not shared between contexts).
-struct Context {
-    State app;
-    // `app` has been read from the driver since the context was made, and nothing since was a call the overlay could
-    // not follow.
-    bool known = false;
-    // Held back from switching away from the app's program or array buffer: deleted (here or in a context that shares
-    // them) while still in use here, they would go with the switch. Until the app binds another. Atomics: another
-    // context's thread sets them.
-    std::atomic<bool> program_deleted{false}, buffer_deleted{false};
-    // The app gave draw buffers their own blending or colour mask, which the overlay does not keep: not drawn here.
-    bool indexed = false;
-    int major = 0;          // the context's ES version
-    bool failed = false;    // the overlay cannot draw here (logged once)
+// The overlay's objects in one context of the app's (vertex array objects are not shared between contexts).
+struct Objects {
+    unsigned serial = 0;      // the context's (gl_state.h): another one, and these are gone with the one before
+    bool failed = false;      // the overlay cannot draw here (logged once)
     bool attributes = false;  // the vertex array object's attributes and index buffer are set
     GLuint program = 0, buffers[2] = {}, vao = 0;  // buffers: the vertices, the indices
     GLint scale = -1, baseline = -1, late = -1, bars = -1;  // the program's uniforms
     // The shapes (g_shapes) this context's buffer and uniforms hold: they go to the driver only when they change.
     unsigned generation = 0;
 };
-
-std::mutex g_contexts_lock;
-// Node-based: a context's record stays where it is while the map grows, for the threads that point to it. A
-// destroyed context's record is kept (a thread may still point to it) and starts over when a new context takes its
-// address.
-std::unordered_map<EGLContext, Context> g_contexts;
-// The calling thread's current context's record.
-thread_local Context* t_context = nullptr;
-
-// The overlay's state for a capability glEnable switches; null for one it does not change.
-bool* capability(State& s, GLenum cap) {
-    switch (cap) {
-        case GL_SCISSOR_TEST: return &s.scissor;
-        case GL_BLEND: return &s.blend;
-        case GL_DEPTH_TEST: return &s.depth;
-        case GL_STENCIL_TEST: return &s.stencil;
-        case GL_CULL_FACE: return &s.cull;
-        case GL_SAMPLE_ALPHA_TO_COVERAGE: return &s.alpha_coverage;
-        case GL_SAMPLE_COVERAGE: return &s.coverage;
-        case GL_RASTERIZER_DISCARD: return &s.discard;
-        default: return nullptr;
-    }
-}
-
-// Blend factors and equations the overlay knows to be valid where it sets them back; another value (an error of the
-// app's, which leaves the state as it was, or an extension's) has the state read again.
-bool known_factor(GLenum f) {
-    switch (f) {
-        case GL_ZERO: case GL_ONE: case GL_SRC_COLOR: case GL_ONE_MINUS_SRC_COLOR: case GL_DST_COLOR:
-        case GL_ONE_MINUS_DST_COLOR: case GL_SRC_ALPHA: case GL_ONE_MINUS_SRC_ALPHA: case GL_DST_ALPHA:
-        case GL_ONE_MINUS_DST_ALPHA: case GL_CONSTANT_COLOR: case GL_ONE_MINUS_CONSTANT_COLOR: case GL_CONSTANT_ALPHA:
-        case GL_ONE_MINUS_CONSTANT_ALPHA:
-            return true;
-        default:
-            return false;
-    }
-}
-bool known_equation(GLenum e) {
-    return e == GL_FUNC_ADD || e == GL_FUNC_SUBTRACT || e == GL_FUNC_REVERSE_SUBTRACT || e == GL_MIN || e == GL_MAX;
-}
-// KHR_blend_equation_advanced's: valid in glBlendEquation only, so set back through it.
-bool advanced_equation(GLenum e) { return (e >= 0x9294 && e <= 0x92A0) || (e >= 0x92AD && e <= 0x92B0); }
-
-GLuint compile(const Gl& g, GLenum type, const char* src) {
-    GLuint s = g.CreateShader(type);
-    g.ShaderSource(s, 1, &src, nullptr);
-    g.CompileShader(s);
-    GLint ok = 0;
-    g.GetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        g.DeleteShader(s);
-        return 0;
-    }
-    return s;
-}
+std::unordered_map<const GlContext*, Objects> g_objects;  // under g_lock
 
 // The overlay's objects in the current context, made the first time it draws there. None of these calls changes
 // state the app sees: shaders, programs, buffers and vertex arrays are made without binding them.
-bool prepare(const Gl& g, Context& c) {
-    if (c.failed) return false;
-    if (c.program) return true;
-    c.failed = true;
+bool prepare(const GlHost& g, const GlContext& c, Objects& o) {
+    if (o.failed) return false;
+    if (o.program) return true;
+    o.failed = true;
     const char* version = reinterpret_cast<const char*>(g.GetString(GL_VERSION));
     const char* renderer = reinterpret_cast<const char*>(g.GetString(GL_RENDERER));
-    // "OpenGL ES 3.2 ...", or "OpenGL ES-CM 1.1" for the first version, which has no shaders.
-    if (!version || std::sscanf(version, "OpenGL ES %d", &c.major) != 1 || c.major < 2) {
+    if (c.major < 2) {
         log("arm32: hud: not drawn in an OpenGL ES %s context", version ? version : "?");
         return false;
     }
-    const char* ext = reinterpret_cast<const char*>(g.GetString(GL_EXTENSIONS));
-    const bool oes_vao = ext && std::strstr(ext, "GL_OES_vertex_array_object") && g.GenVertexArraysOES && g.BindVertexArrayOES;
     // A vertex array object of its own keeps the app's attribute arrays untouched; every ES 3 driver has them and
     // nearly every ES 2 one.
-    if (!(c.major >= 3 && g.GenVertexArrays && g.BindVertexArray) && !oes_vao) {
+    if (!gl_has_vertex_arrays(g, c.major)) {
         log("arm32: hud: not drawn: this OpenGL ES %d context has no vertex array objects", c.major);
         return false;
     }
-    GLuint vs = compile(g, GL_VERTEX_SHADER, kVertexShader), fs = compile(g, GL_FRAGMENT_SHADER, kFragmentShader);
-    GLuint program = 0;
-    if (vs && fs) {
-        program = g.CreateProgram();
-        g.AttachShader(program, vs);
-        g.AttachShader(program, fs);
-        g.BindAttribLocation(program, 0, "a_pos");
-        g.BindAttribLocation(program, 1, "a_colour");
-        g.LinkProgram(program);
-        GLint linked = 0;
-        g.GetProgramiv(program, GL_LINK_STATUS, &linked);
-        if (!linked) program = 0;
-    }
-    // Deleted now, they go with the program.
-    if (vs) g.DeleteShader(vs);
-    if (fs) g.DeleteShader(fs);
+    const GLuint program = gl_build_program(g, kVertexShader, kFragmentShader, {"a_pos", "a_colour"});
     if (!program) {
         log("arm32: hud: not drawn: its shaders do not build in this context");
         return false;
     }
-    c.program = program;
-    c.scale = g.GetUniformLocation(program, "u_scale");
-    c.baseline = g.GetUniformLocation(program, "u_baseline");
-    c.late = g.GetUniformLocation(program, "u_late");
-    c.bars = g.GetUniformLocation(program, "u_bars");
-    g.GenBuffers(2, c.buffers);
-    if (c.major >= 3 && g.GenVertexArrays) g.GenVertexArrays(1, &c.vao);
-    else g.GenVertexArraysOES(1, &c.vao);
-    c.failed = false;
+    o.program = program;
+    o.scale = g.GetUniformLocation(program, "u_scale");
+    o.baseline = g.GetUniformLocation(program, "u_baseline");
+    o.late = g.GetUniformLocation(program, "u_late");
+    o.bars = g.GetUniformLocation(program, "u_bars");
+    g.GenBuffers(2, o.buffers);
+    c.major >= 3 ? g.GenVertexArrays(1, &o.vao) : g.GenVertexArraysOES(1, &o.vao);
+    o.failed = false;
     log("arm32: hud: drawing with %s, %s", renderer ? renderer : "?", version);
     return true;
 }
 
-// The app's state read from the driver: once a context, and after a call the overlay could not follow.
-void read_state(const Gl& g, const Context& c, State& s) {
-    GLint v = 0;
-    g.GetIntegerv(GL_CURRENT_PROGRAM, &v);
-    s.program = static_cast<GLuint>(v);
-    g.GetIntegerv(GL_ARRAY_BUFFER_BINDING, &v);
-    s.array_buffer = static_cast<GLuint>(v);
-    // The same number as GL_VERTEX_ARRAY_BINDING_OES, and as GL_FRAMEBUFFER_BINDING on ES 2.
-    g.GetIntegerv(GL_VERTEX_ARRAY_BINDING, &v);
-    s.vao = static_cast<GLuint>(v);
-    g.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &v);
-    s.framebuffer = static_cast<GLuint>(v);
-    g.GetIntegerv(GL_VIEWPORT, s.viewport);
-    s.scissor = g.IsEnabled(GL_SCISSOR_TEST);
-    s.blend = g.IsEnabled(GL_BLEND);
-    s.depth = g.IsEnabled(GL_DEPTH_TEST);
-    s.stencil = g.IsEnabled(GL_STENCIL_TEST);
-    s.cull = g.IsEnabled(GL_CULL_FACE);
-    s.alpha_coverage = g.IsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    s.coverage = g.IsEnabled(GL_SAMPLE_COVERAGE);
-    s.discard = c.major >= 3 && g.IsEnabled(GL_RASTERIZER_DISCARD);
-    GLint f[6] = {};
-    g.GetIntegerv(GL_BLEND_SRC_RGB, &f[0]);
-    g.GetIntegerv(GL_BLEND_DST_RGB, &f[1]);
-    g.GetIntegerv(GL_BLEND_SRC_ALPHA, &f[2]);
-    g.GetIntegerv(GL_BLEND_DST_ALPHA, &f[3]);
-    g.GetIntegerv(GL_BLEND_EQUATION_RGB, &f[4]);
-    g.GetIntegerv(GL_BLEND_EQUATION_ALPHA, &f[5]);
-    s.src_rgb = static_cast<GLenum>(f[0]);
-    s.dst_rgb = static_cast<GLenum>(f[1]);
-    s.src_alpha = static_cast<GLenum>(f[2]);
-    s.dst_alpha = static_cast<GLenum>(f[3]);
-    s.eq_rgb = static_cast<GLenum>(f[4]);
-    s.eq_alpha = static_cast<GLenum>(f[5]);
-    g.GetBooleanv(GL_COLOR_WRITEMASK, s.mask);
-    GLboolean feedback = GL_FALSE;
-    if (c.major >= 3) g.GetBooleanv(GL_TRANSFORM_FEEDBACK_ACTIVE, &feedback);
-    s.feedback = feedback;
-}
-
-GLenum draw_target(const Context& c) { return c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER; }
-void bind_vao(const Gl& g, const Context& c, GLuint vao) { c.major >= 3 ? g.BindVertexArray(vao) : g.BindVertexArrayOES(vao); }
-bool viewport_is(const State& s, int w, int h) { return s.viewport[0] == 0 && s.viewport[1] == 0 && s.viewport[2] == w && s.viewport[3] == h; }
-bool blending_is_ours(const State& s) {
-    return s.src_rgb == kSrcRgb && s.dst_rgb == kDstRgb && s.src_alpha == kSrcAlpha && s.dst_alpha == kDstAlpha;
-}
-bool mask_is_ours(const State& s) { return s.mask[0] && s.mask[1] && s.mask[2] && !s.mask[3]; }
-
-// The overlay's state, changing only what differs from the app's (each call is work for the driver).
-void set_ours(const Gl& g, const Context& c, const State& a, int w, int h) {
-    // The window's own framebuffer, all of it, colour only.
-    if (a.framebuffer) g.BindFramebuffer(draw_target(c), 0);
-    if (!viewport_is(a, w, h)) g.Viewport(0, 0, w, h);
-    if (a.scissor) g.Disable(GL_SCISSOR_TEST);
-    if (a.depth) g.Disable(GL_DEPTH_TEST);
-    if (a.stencil) g.Disable(GL_STENCIL_TEST);
-    if (a.cull) g.Disable(GL_CULL_FACE);
-    if (a.alpha_coverage) g.Disable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    if (a.coverage) g.Disable(GL_SAMPLE_COVERAGE);
-    if (a.discard) g.Disable(GL_RASTERIZER_DISCARD);
-    if (!a.blend) g.Enable(GL_BLEND);
-    if (a.eq_rgb != GL_FUNC_ADD || a.eq_alpha != GL_FUNC_ADD) g.BlendEquation(GL_FUNC_ADD);
-    if (!blending_is_ours(a)) g.BlendFuncSeparate(kSrcRgb, kDstRgb, kSrcAlpha, kDstAlpha);
-    if (!mask_is_ours(a)) g.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-    g.UseProgram(c.program);
-    bind_vao(g, c, c.vao);
-}
-
-// The app's state back, exactly what set_ours changed (and the array buffer when the shapes were sent).
-void set_app(const Gl& g, const Context& c, const State& a, int w, int h, bool sent) {
-    if (sent) g.BindBuffer(GL_ARRAY_BUFFER, a.array_buffer);
-    bind_vao(g, c, a.vao);
-    g.UseProgram(a.program);
-    if (!mask_is_ours(a)) g.ColorMask(a.mask[0], a.mask[1], a.mask[2], a.mask[3]);
-    if (!blending_is_ours(a)) g.BlendFuncSeparate(a.src_rgb, a.dst_rgb, a.src_alpha, a.dst_alpha);
-    // One equation for both through glBlendEquation, the only call that takes the advanced ones.
-    if (a.eq_rgb != GL_FUNC_ADD || a.eq_alpha != GL_FUNC_ADD) {
-        a.eq_rgb == a.eq_alpha ? g.BlendEquation(a.eq_rgb) : g.BlendEquationSeparate(a.eq_rgb, a.eq_alpha);
-    }
-    if (!a.blend) g.Disable(GL_BLEND);
-    if (a.discard) g.Enable(GL_RASTERIZER_DISCARD);
-    if (a.coverage) g.Enable(GL_SAMPLE_COVERAGE);
-    if (a.alpha_coverage) g.Enable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-    if (a.cull) g.Enable(GL_CULL_FACE);
-    if (a.stencil) g.Enable(GL_STENCIL_TEST);
-    if (a.depth) g.Enable(GL_DEPTH_TEST);
-    if (a.scissor) g.Enable(GL_SCISSOR_TEST);
-    if (!viewport_is(a, w, h)) g.Viewport(a.viewport[0], a.viewport[1], a.viewport[2], a.viewport[3]);
-    if (a.framebuffer) g.BindFramebuffer(draw_target(c), a.framebuffer);
+// The state the overlay draws in, from the app's: over the whole window by its colours' alpha, the window's own kept.
+GlState drawing_state(const GlState& app, const Objects& o, int w, int h) {
+    GlState s = gl_state_plain(app, w, h);
+    s.blend = true;
+    s.eq_rgb = s.eq_alpha = GL_FUNC_ADD;
+    s.src_rgb = kSrcRgb;
+    s.dst_rgb = kDstRgb;
+    s.src_alpha = kSrcAlpha;
+    s.dst_alpha = kDstAlpha;
+    s.mask[3] = GL_FALSE;
+    s.program = o.program;
+    s.vao = o.vao;
+    return s;
 }
 
 // ---- what the overlay shows
@@ -464,52 +211,6 @@ float px_per_dp(int width, int height) {
     return density * surface_scale(width, height);
 }
 
-// ---- the test aid hudcheck=on: the state the overlay keeps, compared with the driver's before and after each frame
-
-bool g_check = false;
-int g_checked = 0, g_differ_before = 0, g_differ_after = 0;
-std::string g_first_difference;  // the first difference in the current count, for the log
-
-// The fields that differ between the overlay's copy and the driver's, by name; empty when none does.
-std::string differences(const State& a, const State& b) {
-    std::string out;
-    const auto field = [&](const char* name, bool same) {
-        if (!same) out += out.empty() ? name : std::string(", ") + name;
-    };
-    field("program", a.program == b.program);
-    field("array buffer", a.array_buffer == b.array_buffer);
-    field("vertex array", a.vao == b.vao);
-    field("framebuffer", a.framebuffer == b.framebuffer);
-    field("viewport", std::equal(a.viewport, a.viewport + 4, b.viewport));
-    field("scissor", a.scissor == b.scissor);
-    field("blend", a.blend == b.blend);
-    field("depth", a.depth == b.depth);
-    field("stencil", a.stencil == b.stencil);
-    field("cull", a.cull == b.cull);
-    field("alpha coverage", a.alpha_coverage == b.alpha_coverage);
-    field("coverage", a.coverage == b.coverage);
-    field("discard", a.discard == b.discard);
-    field("blend factors", a.src_rgb == b.src_rgb && a.dst_rgb == b.dst_rgb && a.src_alpha == b.src_alpha && a.dst_alpha == b.dst_alpha);
-    field("blend equations", a.eq_rgb == b.eq_rgb && a.eq_alpha == b.eq_alpha);
-    field("colour mask", std::equal(a.mask, a.mask + 4, b.mask));
-    field("transform feedback", a.feedback == b.feedback);
-    return out;
-}
-
-// Compares the copy with the driver's state; counts and keeps the first difference. Returns the time it took, which
-// the overlay's own cost leaves out.
-std::int64_t check_state(const Gl& g, const Context& c, int& differ, const char* when) {
-    const std::int64_t start = now_ns();
-    State driver;
-    read_state(g, c, driver);
-    const std::string d = differences(c.app, driver);
-    if (!d.empty()) {
-        ++differ;
-        if (g_first_difference.empty()) g_first_difference = std::string(when) + ": " + d;
-    }
-    return now_ns() - start;
-}
-
 bool same(const HudInput& a, const HudInput& b) {
     return a.surface_width == b.surface_width && a.surface_height == b.surface_height && a.px_per_dp == b.px_per_dp &&
            a.left_inset == b.left_inset && a.top_inset == b.top_inset && a.top == b.top && a.bottom == b.bottom && a.target_ms == b.target_ms;
@@ -523,155 +224,6 @@ void skipped(bool& said, const char* why) {
 }
 
 }  // namespace
-
-// ---- the app's calls, as the GL bridge reports them (after the host ran them), on the calling thread's context
-
-void watch_glUseProgram(GLuint p) {
-    if (Context* c = t_context) {
-        c->app.program = p;
-        c->program_deleted = false;
-    }
-}
-
-void watch_glDeleteProgram(GLuint p) {
-    if (!p) return;
-    // A program current in a context stays until it is no longer current anywhere: in every context that has it
-    // current (here, or one sharing this one's objects), the overlay's switch away would delete it.
-    std::lock_guard<std::mutex> l(g_contexts_lock);
-    for (auto& [handle, c] : g_contexts) {
-        if (c.app.program == p) c.program_deleted = true;
-    }
-}
-
-void watch_glBindBuffer(GLenum target, GLuint b) {
-    Context* c = t_context;
-    if (!c || target != GL_ARRAY_BUFFER) return;
-    c->app.array_buffer = b;
-    c->buffer_deleted = false;
-}
-
-void watch_glDeleteBuffers(int n, const unsigned* names) {
-    if (!names) return;
-    Context* here = t_context;
-    std::lock_guard<std::mutex> l(g_contexts_lock);
-    for (int i = 0; i < n; ++i) {
-        if (!names[i]) continue;
-        for (auto& [handle, c] : g_contexts) {
-            if (c.app.array_buffer != names[i]) continue;
-            // Here it is unbound; a context sharing it keeps it bound, and alive only while it stays so.
-            if (&c == here) c.app.array_buffer = 0;
-            else c.buffer_deleted = true;
-        }
-    }
-}
-
-void watch_glBindVertexArray(GLuint v) {
-    if (Context* c = t_context) c->app.vao = v;
-}
-void watch_glBindVertexArrayOES(GLuint v) { watch_glBindVertexArray(v); }
-
-// Vertex arrays and framebuffers are the context's own: deleting the bound one binds 0.
-void watch_glDeleteVertexArrays(GLsizei n, const GLuint* names) {
-    Context* c = t_context;
-    for (GLsizei i = 0; c && names && i < n; ++i) {
-        if (names[i] && names[i] == c->app.vao) c->app.vao = 0;
-    }
-}
-void watch_glDeleteVertexArraysOES(GLsizei n, const GLuint* names) { watch_glDeleteVertexArrays(n, names); }
-
-void watch_glBindFramebuffer(GLenum target, GLuint f) {
-    Context* c = t_context;
-    // GL_FRAMEBUFFER binds both the drawn and the read one; GL_READ_FRAMEBUFFER is not drawn to.
-    if (c && (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER)) c->app.framebuffer = f;
-}
-
-void watch_glDeleteFramebuffers(GLsizei n, const GLuint* names) {
-    Context* c = t_context;
-    for (GLsizei i = 0; c && names && i < n; ++i) {
-        if (names[i] && names[i] == c->app.framebuffer) c->app.framebuffer = 0;
-    }
-}
-
-void watch_glViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
-    Context* c = t_context;
-    // A negative size is an error that changes nothing.
-    if (!c || w < 0 || h < 0) return;
-    c->app.viewport[0] = x;
-    c->app.viewport[1] = y;
-    c->app.viewport[2] = w;
-    c->app.viewport[3] = h;
-}
-
-void watch_glEnable(GLenum cap) {
-    if (Context* c = t_context) {
-        if (bool* b = capability(c->app, cap)) *b = true;
-    }
-}
-
-void watch_glDisable(GLenum cap) {
-    if (Context* c = t_context) {
-        if (bool* b = capability(c->app, cap)) *b = false;
-    }
-}
-
-void watch_glBlendFuncSeparate(GLenum src_rgb, GLenum dst_rgb, GLenum src_alpha, GLenum dst_alpha) {
-    Context* c = t_context;
-    if (!c) return;
-    if (known_factor(src_rgb) && known_factor(dst_rgb) && known_factor(src_alpha) && known_factor(dst_alpha)) {
-        c->app.src_rgb = src_rgb;
-        c->app.dst_rgb = dst_rgb;
-        c->app.src_alpha = src_alpha;
-        c->app.dst_alpha = dst_alpha;
-    } else {
-        c->known = false;
-    }
-}
-void watch_glBlendFunc(GLenum src, GLenum dst) { watch_glBlendFuncSeparate(src, dst, src, dst); }
-
-void watch_glBlendEquation(GLenum mode) {
-    Context* c = t_context;
-    if (!c) return;
-    if (known_equation(mode) || advanced_equation(mode)) c->app.eq_rgb = c->app.eq_alpha = mode;
-    else c->known = false;
-}
-
-void watch_glBlendEquationSeparate(GLenum rgb, GLenum alpha) {
-    Context* c = t_context;
-    if (!c) return;
-    if (known_equation(rgb) && known_equation(alpha)) {
-        c->app.eq_rgb = rgb;
-        c->app.eq_alpha = alpha;
-    } else {
-        c->known = false;
-    }
-}
-
-void watch_glColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a) {
-    if (Context* c = t_context) {
-        c->app.mask[0] = r;
-        c->app.mask[1] = g;
-        c->app.mask[2] = b;
-        c->app.mask[3] = a;
-    }
-}
-
-// Transform feedback: begun until ended, paused or not. A failed begin only keeps the overlay away until the end.
-void watch_glBeginTransformFeedback(GLenum) {
-    if (Context* c = t_context) c->app.feedback = true;
-}
-void watch_glEndTransformFeedback() {
-    if (Context* c = t_context) c->app.feedback = false;
-}
-void watch_glPauseTransformFeedback() {}
-void watch_glResumeTransformFeedback() {}
-// Another transform feedback object, begun or not: read again.
-void watch_glBindTransformFeedback(GLenum, GLuint) {
-    if (Context* c = t_context) c->known = false;
-}
-
-void watch_indexed_state() {
-    if (Context* c = t_context) c->indexed = true;
-}
 
 // ---- the overlay
 
@@ -769,10 +321,8 @@ void insets(int width, int height, float& left, float& top) {
 
 void hud_init(JNIEnv* e) {
     g_on = setting_on("hud", false);
-    g_gl_watch = g_on;
-    // A test aid: costs two reads of the driver's state a frame, the round trips the overlay otherwise avoids.
-    g_check = g_on && setting_on("hudcheck", false);
     if (!g_on) return;
+    g_gl_watch = true;
     if (e) {
         read_display(e);
         read_cutout(e);
@@ -781,44 +331,23 @@ void hud_init(JNIEnv* e) {
         g_screen_short, g_status_bar, g_cutout[0], g_cutout[1], g_cutout[2], g_cutout[3]);
 }
 
-void hud_context_created(EGLContext c) {
-    if (!g_on || c == EGL_NO_CONTEXT) return;
-    std::lock_guard<std::mutex> l(g_contexts_lock);
-    // In place (its atomics cannot be copied), where a thread's pointer may still find it.
-    Context& record = g_contexts[c];
-    record.~Context();
-    new (&record) Context();
-}
-
-void hud_context_current(EGLContext c) {
-    if (!g_on) return;
-    if (c == EGL_NO_CONTEXT) {
-        t_context = nullptr;
-        return;
-    }
-    std::lock_guard<std::mutex> l(g_contexts_lock);
-    t_context = &g_contexts[c];
-}
-
 void hud_before_swap(EGLDisplay d, EGLSurface s) {
     if (!g_on || !s) return;
-    const Gl* g = gl();
-    Context* c = t_context;
+    const GlHost* g = gl_host();
+    GlContext* c = gl_state_context();
     if (!g || !c) return;
     const std::int64_t start = now_ns();
     std::lock_guard<std::mutex> l(g_lock);
     g_frames_seen.add(start);
     static bool said_indexed = false, said_program = false, said_buffer = false;
     if (c->indexed) return skipped(said_indexed, "the app blends draw buffers each their own way");
-    EGLint width = 0, height = 0;
-    if (!g->QuerySurface(d, s, EGL_WIDTH, &width) || !g->QuerySurface(d, s, EGL_HEIGHT, &height) || !prepare(*g, *c)) return;
-    if (!c->known) {
-        read_state(*g, *c, c->app);
-        c->known = true;
-    }
-    // Recording transform feedback would capture the overlay's triangles; a deleted program or buffer would go with
-    // the switch to the overlay's. Those frames go without it.
-    if (c->app.feedback) return;
+    int width = 0, height = 0;
+    if (!egl_surface_size(d, s, &width, &height)) return;
+    gl_state_ready(*g, *c);
+    Objects& o = g_objects[c];
+    if (o.serial != c->serial) o = Objects{c->serial};
+    if (!prepare(*g, *c, o)) return;
+    // A deleted program or buffer would go with the switch to the overlay's. Those frames go without it.
     if (c->program_deleted) return skipped(said_program, "the app draws with a program it deleted");
     if (c->buffer_deleted) return skipped(said_buffer, "the app has a deleted buffer bound");
     update_text(start);
@@ -840,21 +369,24 @@ void hud_before_swap(EGLDisplay d, EGLSurface s) {
     // The columns' heights, every frame (a 96th float pads the last vec4).
     float bars[kBarSlots * 4] = {};
     hud_bars(g_frames_seen.times(), start, in.target_ms, g_box, bars);
-    std::int64_t checking = g_check ? check_state(*g, *c, g_differ_before, "before drawing") : 0;
-    set_ours(*g, *c, c->app, width, height);
-    const bool send = c->generation != g_generation;
+    long long checking = gl_state_check(*g, *c, "before the overlay");
+    GlState now = c->app;
+    GlState ours = drawing_state(now, o, width, height);
+    const bool send = o.generation != g_generation;
+    // The array buffer too when the shapes are sent.
+    if (send) ours.array_buffer = o.buffers[0];
+    gl_state_change(*g, *c, now, ours);
     if (send) {
         // New shapes: the vertices (a new store, so that the driver need not wait for a frame still drawing from the
         // old one) and the uniforms that go with them. The program keeps its uniforms from frame to frame.
-        g->BindBuffer(GL_ARRAY_BUFFER, c->buffers[0]);
         g->BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(g_vertices.size() * sizeof(HudVertex)), g_vertices.data(), GL_STREAM_DRAW);
-        g->Uniform2f(c->scale, 2.0f / static_cast<float>(width), -2.0f / static_cast<float>(height));
-        g->Uniform1f(c->baseline, g_box.chart_bottom);
-        g->Uniform4f(c->late, kHudLate.r / 255.0f, kHudLate.g / 255.0f, kHudLate.b / 255.0f, kHudLate.a / 255.0f);
-        c->generation = g_generation;
+        g->Uniform2f(o.scale, 2.0f / static_cast<float>(width), -2.0f / static_cast<float>(height));
+        g->Uniform1f(o.baseline, g_box.chart_bottom);
+        g->Uniform4f(o.late, kHudLate.r / 255.0f, kHudLate.g / 255.0f, kHudLate.b / 255.0f, kHudLate.a / 255.0f);
+        o.generation = g_generation;
     }
-    g->Uniform4fv(c->bars, kBarSlots, bars);
-    if (!c->attributes) {
+    g->Uniform4fv(o.bars, kBarSlots, bars);
+    if (!o.attributes) {
         // Kept in the overlay's vertex array object, with the buffers they read from (the first frame in a context
         // sends the shapes, so its buffer is bound): whole pixels as shorts (the shader takes them as floats), colours
         // as bytes in 0..1.
@@ -871,22 +403,14 @@ void hud_before_swap(EGLDisplay d, EGLSurface s) {
             std::copy(quad, quad + 6, indices.begin() + r * 6);
         }
         // The element array binding belongs to the vertex array object bound: the overlay's.
-        g->BindBuffer(GL_ELEMENT_ARRAY_BUFFER, c->buffers[1]);
+        g->BindBuffer(GL_ELEMENT_ARRAY_BUFFER, o.buffers[1]);
         g->BufferData(GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr>(indices.size() * sizeof(GLushort)), indices.data(), GL_STATIC_DRAW);
-        c->attributes = true;
+        o.attributes = true;
     }
     const auto rects = static_cast<GLsizei>(g_vertices.size() / kHudCorners);
     g->DrawElements(GL_TRIANGLES, rects * 6, GL_UNSIGNED_SHORT, nullptr);
-    set_app(*g, *c, c->app, width, height, send);
-    if (g_check) {
-        checking += check_state(*g, *c, g_differ_after, "after drawing");
-        if (++g_checked == 600) {
-            log("arm32: hud: state check: %d frames, %d with the copy unlike the driver's state before drawing, %d after%s%s", g_checked,
-                g_differ_before, g_differ_after, g_first_difference.empty() ? "" : "; first: ", g_first_difference.c_str());
-            g_checked = g_differ_before = g_differ_after = 0;
-            g_first_difference.clear();
-        }
-    }
+    gl_state_change(*g, *c, now, c->app);
+    checking += gl_state_check(*g, *c, "after the overlay");
     // With stats on, the overlay's cost on the swapping thread every 600 frames (ten seconds at 60 Hz): what it takes
     // from the app's frame time.
     g_cost_ns += now_ns() - start - checking;

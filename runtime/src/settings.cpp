@@ -25,7 +25,7 @@ std::map<std::string, std::string> g_saved, g_file;
 // Every key the runtime reads, for the log line of the settings in effect. The first seven are the settings a user sets
 // (README.md); the rest are test aids that only measurements and bug hunts turn (README.md, "Test aids").
 constexpr const char* kKeys[] = {"framerate", "pacing", "unityfps", "hud", "accuracy", "stats", "trace",
-                                 "adpf", "slowframe", "fastmem", "fastneon", "fastatomics", "hudcheck"};
+                                 "adpf", "slowframe", "fastmem", "fastneon", "fastatomics", "glcheck"};
 
 // Spaces and tabs off both ends: a hand-written file may have them around the = or at a line's end, and a carriage
 // return too when it was written on Windows.

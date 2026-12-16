@@ -60,7 +60,7 @@ endif()
 set(ARM32_GEN_DIR "" CACHE PATH "Folder with the generated bridge sources")
 add_library(arm32 SHARED src/app.cpp src/jni_bridge.cpp ${ARM32_JNI_ENTRY} src/unity.cpp src/qt.cpp src/handles.cpp src/gl_extensions.cpp src/gl_special.cpp ${ARM32_GEN_DIR}/gl_thunks.cpp
             src/egl_bridge.cpp src/pacing.cpp src/follow.cpp src/android_bridge.cpp src/android_newer.cpp src/input_bridge.cpp src/native_activity.cpp
-            src/pixels_bridge.cpp src/hud.cpp src/hud_layout.cpp
+            src/pixels_bridge.cpp src/gl_host.cpp src/gl_state.cpp src/hud.cpp src/hud_layout.cpp
             src/opensl_bridge.cpp src/aaudio_bridge.cpp src/focus_watch.cpp
             src/window_rate.cpp)
 target_include_directories(arm32 PRIVATE src ${ARM32_GEN_DIR})

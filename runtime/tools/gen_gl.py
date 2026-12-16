@@ -49,18 +49,19 @@ WAITS = {
     "glGetQueryObjectiv", "glGetQueryObjectuiv", "glGetQueryObjecti64v", "glGetQueryObjectui64v", "glGetPerfQueryData",
 }
 EXTENSION = re.compile(r"(OES|EXT|KHR|APPLE|NV|INTEL|QCOM|AMD|ARM|IMG|ANGLE)$")
-# Calls that change GL state the performance overlay (src/hud.cpp) changes too: with the overlay on, each is reported to
-# it after it ran (watch_<name>), so that it knows the app's state without asking the driver every frame, which on some
-# drivers waits for the GPU. glDeleteBuffers, a special one, reports in gl_special.cpp.
+# Calls that change GL state which the runtime's own drawing changes too (src/gl_state.h): while something draws, each is
+# reported after it ran (watch_<name>), so that the app's state is known without asking the driver every frame, which on
+# some drivers waits for the GPU. glDeleteBuffers, a special one, reports in gl_special.cpp.
 WATCHED = {
     "glUseProgram", "glDeleteProgram", "glBindBuffer", "glBindVertexArray", "glBindVertexArrayOES",
     "glDeleteVertexArrays", "glDeleteVertexArraysOES", "glBindFramebuffer", "glDeleteFramebuffers", "glViewport",
     "glEnable", "glDisable", "glBlendFunc", "glBlendFuncSeparate", "glBlendEquation", "glBlendEquationSeparate",
     "glColorMask", "glBeginTransformFeedback", "glEndTransformFeedback", "glPauseTransformFeedback",
-    "glResumeTransformFeedback", "glBindTransformFeedback",
+    "glResumeTransformFeedback",
 }
-# Calls that give each draw buffer its own blending or colour mask, which the overlay does not keep: after one, it
-# stops drawing in that context (watch_indexed_state).
+# The same for texture units, which only what draws with textures wants to know (g_gl_watch_textures).
+WATCHED_TEXTURES = {"glActiveTexture", "glBindTexture", "glDeleteTextures", "glBindSampler", "glDeleteSamplers"}
+# Calls that give each draw buffer its own blending or colour mask, which are not kept (watch_indexed_state).
 WATCHED_INDEXED = {
     f"gl{f}{suffix}" for f in ("Enablei", "Disablei", "BlendFunci", "BlendFuncSeparatei", "BlendEquationi",
                                "BlendEquationSeparatei", "ColorMaski") for suffix in ("", "OES", "EXT")
@@ -173,8 +174,8 @@ def main():
     ]
     names, registrations = [], []
     waiting = set()
-    # The overlay's watch functions (hud.cpp), declared outside the file's anonymous namespace.
-    watches = ["extern bool g_gl_watch;", "void watch_indexed_state();"]
+    # The watch functions (gl_state.cpp), declared outside the file's anonymous namespace.
+    watches = ["extern bool g_gl_watch, g_gl_watch_textures;", "void watch_indexed_state();"]
     for index, (name, ret, args) in enumerate(funcs):
         plain_name = EXTENSION.sub("", name)
         if plain_name in WAITS:
@@ -198,10 +199,11 @@ def main():
         params = ", ".join(f"a{i}" for i in range(len(args)))
         call = "fn(" + params + ")"
         body = result(ret, call)
-        # Reported after the call, so that the overlay's copy changes only once the host's state has.
-        if name in WATCHED and ret == "void":
+        # Reported after the call, so that the copy changes only once the host's state has.
+        if name in WATCHED | WATCHED_TEXTURES and ret == "void":
             watches.append(f"void watch_{name}({sig});")
-            body = f"    {call};\n    if (g_gl_watch) watch_{name}({params});\n    return 0;\n"
+            wanted = "g_gl_watch_textures" if name in WATCHED_TEXTURES else "g_gl_watch"
+            body = f"    {call};\n    if ({wanted}) watch_{name}({params});\n    return 0;\n"
         elif name in WATCHED_INDEXED and ret == "void":
             body = f"    {call};\n    if (g_gl_watch) watch_indexed_state();\n    return 0;\n"
         if body is None or any(r is None for r in readers):

@@ -3,15 +3,11 @@
 // string pointers, debug callbacks and EGL images.
 #include "gl_bridge.h"
 #include "gl_extensions.h"
-#include "hud.h"
+#include "gl_state.h"
 
 #include <algorithm>
 #include <dlfcn.h>
 #include <set>
-
-#define GL_GLEXT_PROTOTYPES 1
-#include <GLES3/gl32.h>
-#include <GLES2/gl2ext.h>
 
 namespace arm32 {
 
@@ -409,7 +405,7 @@ std::uint64_t gl_special_glDeleteBuffers(Thread& t) {
         if (it != active.end()) forget(it);
     }
     if (fn) fn(n, names);
-    // The performance overlay keeps the array buffer binding, which a deleted buffer leaves (gen_gl.py, WATCHED).
+    // The copy of the app's state has the array buffer binding, which a deleted buffer leaves (gen_gl.py, WATCHED).
     if (fn && g_gl_watch) watch_glDeleteBuffers(n, names);
     return 0;
 }

@@ -55,8 +55,10 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   drawn just before each swap: the frame rate and mean frame time, the frame times of the last two seconds (a column
   every 21 ms, amber where a frame took more than half again the target), and the process's CPU use. It sizes itself
   by the display's density and keeps clear of the status bar and a camera cut-out. It draws with the app's context and
-  sets back every piece of GL state it changes; it knows that state from the app's own GL calls (the bridge reports
-  those that change it) rather than asking the driver each frame, since a `glGet` waits for the GPU on some drivers.
+  sets back every piece of GL state it changes.
+- **The app's GL state** (`src/gl_state.cpp`), for what the runtime draws itself: known from the app's own GL calls (the
+  bridge reports those that change it) rather than asked of the driver each frame, since a `glGet` waits for the GPU on
+  some drivers.
 - **Diagnostics** (`src/diag.cpp`, `src/log.cpp`): performance counters every five seconds, a dump of every guest
   thread when frames stop, and a session log in the app's report folder.
 
@@ -88,8 +90,8 @@ property, and properties are gone after the phone restarts, saved settings are n
 
 Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
 speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
-to try the frame rate's steps down) and `hudcheck` (`on`, with `hud`: compare the GL state the HUD keeps with the
-driver's before and after every frame, and log the count every 600 frames).
+to try the frame rate's steps down) and `glcheck` (`on`, with `hud`: compare the copy of the app's GL state with the
+driver's before and after the HUD is drawn, and log the count every 1200 checks).
 
 ## Reports
 
@@ -135,7 +137,7 @@ app's default settings and with `accuracy=exact`. Beside plain loops it times ca
 runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a line that is missing fails the
 tests. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it, and checks that it
 draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes back, and draws the
-HUD in under 0.3 ms a frame with its copy of the GL state equal to the driver's (`hudcheck`).
+HUD in under 0.3 ms a frame with the copy of the app's GL state equal to the driver's (`glcheck`).
 
 Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its emulators
 run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only), with the C

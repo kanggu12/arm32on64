@@ -3,6 +3,7 @@
 #include "egl_numbers.h"
 #include "gl_bridge.h"
 #include "gl_extensions.h"
+#include "gl_state.h"
 #include "hud.h"
 #include "pacing.h"
 #include "unity.h"
@@ -266,8 +267,8 @@ std::uint64_t egl_CreateContext(Thread& t) {
     const EGLint* asked = ptr<const EGLint>(w.u32());
     if (!fn) return 0;
     EGLContext made = fn(d, c, share, asked);
-    // The overlay starts over in it (setting hud).
-    hud_context_created(made);
+    // What is known of the app's state starts over in it.
+    gl_state_context_created(made);
     return put(HandleKind::kEglContext, made);
 }
 
@@ -288,8 +289,8 @@ std::uint64_t egl_MakeCurrent(Thread& t) {
     void* read = srf(w.u32());
     void* context = ctx(w.u32());
     EGLBoolean ok = fn ? fn(d, draw, read, context) : EGL_FALSE;
-    // The overlay follows the app's state in the thread's current context (setting hud).
-    if (ok) hud_context_current(context);
+    // The app's state is followed in the thread's current context.
+    if (ok) gl_state_context_current(context);
     if (g_trace) log("trace: eglMakeCurrent(draw %p, ctx %p) on %d -> %d", draw, context, t.tid, ok);
     return ok;
 }
@@ -364,8 +365,8 @@ std::uint64_t egl_QueryAPI(Thread&) {
 std::uint64_t egl_ReleaseThread(Thread&) {
     FN(EGLBoolean (*)(), eglReleaseThread);
     EGLBoolean ok = fn ? fn() : EGL_TRUE;
-    // No context current on the thread after it (setting hud).
-    if (ok) hud_context_current(EGL_NO_CONTEXT);
+    // No context current on the thread after it.
+    if (ok) gl_state_context_current(EGL_NO_CONTEXT);
     return ok;
 }
 
