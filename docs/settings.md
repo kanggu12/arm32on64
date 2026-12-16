@@ -61,6 +61,13 @@ The app draws its picture into a buffer, and the runtime puts that on the screen
 or in other colours. The app does not notice, and takes its touches and lays its screens out as before. With these
 settings at their defaults there is no buffer, and the app draws straight to the screen.
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/picture-dark.png">
+    <img alt="One small part of an app's picture under eight settings, with every pixel of the screen enlarged. At scale 100 slanted edges are stairs without anti-aliasing, and even with fxaa, with smaa and at scale 200. At scale 50 linear is blurred with larger stairs, fsr is sharp with stairs, nis is sharper still with bright and dark rims along the edges, and fsr with smaa has sharp, even edges." src="assets/picture-light.png" width="100%">
+  </picture>
+</p>
+
 - `scale` is the buffer's width and height in percent of the screen's. At `50` the GPU has a quarter of the pixels to
   draw, which helps a game that the GPU holds up and changes nothing where the CPU does. Above `100` the picture is
   drawn larger and averaged down, which smooths all of it, and takes more work: `200` is four times the pixels.
