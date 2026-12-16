@@ -80,15 +80,16 @@ func sealed(t *testing.T, password string, body []byte) []byte {
 	return append([]byte(head), seal(key, dataIV, body)...)
 }
 
-// given reads Android's backup into one of arm32on64, and returns the entries of that.
-func given(t *testing.T, answer []byte, obb bool) (entries []string, n int, left []string, err error) {
+// given reads Android's backup into one of arm32on64, and returns the entries of that. The app keeps something of the areas
+// in kept out of it.
+func given(t *testing.T, answer []byte, obb bool, kept ...string) (entries []string, n int, left []string, err error) {
 	t.Helper()
 	w, err := Create(filepath.Join(t.TempDir(), "a.backup.zip"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer w.Discard()
-	n, left, err = w.FromAndroid(bytes.NewReader(answer), "com.example.game", obb, func(int64) {})
+	n, left, err = w.FromAndroid(bytes.NewReader(answer), "com.example.game", obb, func(area string) bool { return !slices.Contains(kept, area) }, func(int64) {})
 	if err != nil {
 		return nil, n, left, err
 	}
@@ -140,6 +141,16 @@ func TestAndroidsBackup(t *testing.T) {
 		if got, _, _, err := given(t, answer, true); err != nil || !slices.Equal(got, withOBB) {
 			t.Errorf("%s, with expansion files: %v:\n%q, want\n%q", name, err, got, withOBB)
 		}
+	}
+}
+
+// TestNoWordOfWhatWasKeptOut holds that an area the app kept something of out of the backup is not called empty, as a
+// restore would empty it on the other phone then. One with files in the backup has them.
+func TestNoWordOfWhatWasKeptOut(t *testing.T) {
+	answer := open(plainTar(t, []tarFile{game[0], game[1]}))
+	got, _, _, err := given(t, answer, false, "f", "sp", "r")
+	if want := []string{"data/f/save", "data/db/", "data/ef/"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("%q, %v, want %q", got, err, want)
 	}
 }
 

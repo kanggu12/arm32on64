@@ -423,7 +423,11 @@ func (b *taking) fromAndroid(ctx context.Context, sealedOBBs bool) (bool, error)
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return false, err
 	}
-	entries, left, err := b.w.FromAndroid(f, pkg, sealedOBBs, func(int64) {})
+	whole := func(area string) bool {
+		folder, _ := areaFolder(pkg, area)
+		return b.rules.Whole(folder)
+	}
+	entries, left, err := b.w.FromAndroid(f, pkg, sealedOBBs, whole, func(int64) {})
 	switch {
 	case errors.Is(err, backup.ErrNoBackup):
 		return false, errors.New(notAllowed)
@@ -659,12 +663,18 @@ const unreadEarly = "early/"
 // dataPath is a file of an app's data by its area, as it is called on the phone.
 func dataPath(pkg, name string) string {
 	area, rest, _ := strings.Cut(name, "/")
-	folder, known := map[string]string{"f": "files/", "db": "databases/", "sp": "shared_prefs/", "r": "",
-		"ef": "Android/data/" + pkg + "/files/", "er": "Android/data/" + pkg + "/"}[area]
+	folder, known := areaFolder(pkg, area)
 	if !known {
 		return name
 	}
-	return folder + rest
+	return path.Join(folder, rest)
+}
+
+// areaFolder is the folder on the phone that an area of the data is, "" for what the app has beside its other folders.
+func areaFolder(pkg, area string) (folder string, known bool) {
+	folder, known = map[string]string{"f": "files", "db": "databases", "sp": "shared_prefs", "r": "",
+		"ef": "Android/data/" + pkg + "/files", "er": "Android/data/" + pkg}[area]
+	return folder, known
 }
 
 // readData reads the data a packed app hands out into a file.

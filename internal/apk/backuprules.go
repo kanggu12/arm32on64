@@ -2,6 +2,7 @@ package apk
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/kanggu12/arm32on64/internal/axml"
@@ -16,6 +17,28 @@ type BackupRules struct {
 	Only []string
 	// Not are the files and folders that are left out.
 	Not []string
+}
+
+// Whole reports whether Android backs up all of one of the app's folders: files, databases, shared_prefs, its folder in the
+// shared storage, or with "" what the app has beside the first three. Of any other folder nobody can say from a backup that
+// it is empty on the phone.
+func (r BackupRules) Whole(folder string) bool {
+	// A rule counts for the folder it is in, and for no other: the whole of "" does not have the files in it.
+	within := func(rule string) bool {
+		for _, place := range backupPlaces {
+			if place != "" && (rule == place || strings.HasPrefix(rule, place+"/")) {
+				return place == folder
+			}
+		}
+		if strings.HasPrefix(rule, "Android/data/") {
+			return rule == folder || strings.HasPrefix(rule, folder+"/")
+		}
+		return folder == ""
+	}
+	if r.None || slices.ContainsFunc(r.Not, within) {
+		return false
+	}
+	return len(r.Only) == 0 || slices.ContainsFunc(r.Only, func(rule string) bool { return rule == folder || rule == "." && folder == "" })
 }
 
 // backupPlaces are the folders the rules name, as they are called on a phone: what is inside the app is under its own

@@ -2,10 +2,38 @@ package apk
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/axml"
 )
+
+// TestWhole tells the folders that a backup has all of, which are empty on the phone when they are in it.
+func TestWhole(t *testing.T) {
+	const shared = "Android/data/org.example.sample/files"
+	all := []string{"files", "databases", "shared_prefs", "", shared}
+	for _, c := range []struct {
+		rules BackupRules
+		want  []string
+	}{
+		{BackupRules{}, all},
+		{BackupRules{None: true}, nil},
+		{BackupRules{Not: []string{"shared_prefs/account.xml", "app_textures"}}, []string{"files", "databases", shared}},
+		{BackupRules{Not: []string{shared + "/big"}}, all[:4]},
+		{BackupRules{Only: []string{shared, "files/saves", "."}}, []string{"", shared}},
+		{BackupRules{Only: []string{"files", "databases"}, Not: []string{"files/tmp"}}, []string{"databases"}},
+	} {
+		var got []string
+		for _, folder := range all {
+			if c.rules.Whole(folder) {
+				got = append(got, folder)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %q, want %q", c.rules, got, c.want)
+		}
+	}
+}
 
 // TestBackupRules reads what an app keeps out of Android's backups, as the device it is on goes by it.
 func TestBackupRules(t *testing.T) {

@@ -123,7 +123,8 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
   says `allowBackup="false"`, or one for Android 12 and later on such a phone. One that leaves out some of its data
   has a list of it in its resources (`fullBackupContent`), which Android follows without a word: `backup` reads the list
   too, and names what is on it.
-
+- **A folder the app keeps something out of** is not called empty in the backup: a restore leaves what the other phone has
+  there, unless the backup has files of it.
 - **Links**, sockets and files whose names are no text stay out of a packed app's backup, as do its caches and the folder
   `no_backup`, which is by its name for nothing that goes to another phone. `backup` names a link or a file that it left
   out, and says when the app has something in the storage for the time before the phone is unlocked.

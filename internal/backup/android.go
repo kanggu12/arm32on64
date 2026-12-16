@@ -27,8 +27,9 @@ var ErrNoBackup = errors.New("the phone gave no backup")
 var ErrSealed = errors.New("the backup is sealed with another password")
 
 // FromAndroid writes the data in Android's backup of an app, and the expansion files in it when obb is set. It returns how
-// many entries the app had, without which Android left it out, and the areas that a restore has no place for.
-func (w *Writer) FromAndroid(r io.Reader, pkg string, obb bool, done func(int64)) (entries int, left []string, err error) {
+// many entries the app had, without which Android left it out, and the areas that a restore has no place for. whole tells
+// which areas the app lets Android back up without an exception.
+func (w *Writer) FromAndroid(r io.Reader, pkg string, obb bool, whole func(area string) bool, done func(int64)) (entries int, left []string, err error) {
 	in := bufio.NewReaderSize(r, 1<<16)
 	var head [4]string
 	for i := range head {
@@ -120,8 +121,9 @@ func (w *Writer) FromAndroid(r io.Reader, pkg string, obb bool, done func(int64)
 	}
 	// Android names only what the app has. The areas themselves say that there is nothing else in them.
 	for _, area := range Areas {
-		if area == "er" {
-			// No part of Android's backup.
+		if area == "er" || !whole(area) {
+			// No part of Android's backup, or one the app kept something of out of it: with nothing here to take its place, a
+			// restore leaves what the other phone has there.
 			continue
 		}
 		if err := w.data(dataDir+area+"/", timeZero, false, nil); err != nil {
