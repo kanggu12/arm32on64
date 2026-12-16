@@ -191,6 +191,8 @@ void gl_state_ready(const GlHost& g, GlContext& c) {
         // Nothing is drawn in such a context, and most of the state is not there to be read.
         if (c.major < 2) return;
         c.has_srgb_write = gl_has_extension(g, "GL_EXT_sRGB_write_control");
+        c.srgb_as_stored = c.major >= 3 && c.has_srgb_write && gl_has_extension(g, "GL_EXT_texture_sRGB_decode");
+        c.has_discard = g.DiscardFramebufferEXT && gl_has_extension(g, "GL_EXT_discard_framebuffer");
         // Eight units at the least (OpenGL ES 2).
         GLint units = 8;
         g.GetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &units);
@@ -199,6 +201,12 @@ void gl_state_ready(const GlHost& g, GlContext& c) {
     if (c.known || c.major < 2) return;
     read_state(g, c, c.app);
     c.known = true;
+}
+
+void gl_discard(const GlHost& g, const GlContext& c, std::initializer_list<GLenum> what) {
+    const auto count = static_cast<GLsizei>(what.size());
+    if (c.major >= 3) g.InvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, count, what.begin());
+    else if (c.has_discard) g.DiscardFramebufferEXT(GL_FRAMEBUFFER, count, what.begin());
 }
 
 // ---- from one state to another
@@ -276,18 +284,17 @@ long long gl_state_check(const GlHost& g, const GlContext& c, const char* when) 
     if (!gl_state_checking()) return 0;
     static std::mutex lock;
     static int checks = 0, unlike = 0;
-    static std::string first;  // the first difference in the current count, for the log
     const auto start = std::chrono::steady_clock::now();
     GlState driver;
     read_state(g, c, driver);
     const std::string d = differences(c.app, driver);
     std::lock_guard<std::mutex> l(lock);
-    if (!d.empty() && !unlike++) first = std::string(when) + ": " + d;
+    // The first of a count at once: a short test ends before the count does.
+    if (!d.empty() && !unlike++) log("arm32: glcheck: the copy is unlike the driver's state %s: %s", when, d.c_str());
     // Every ten seconds or so at 60 fps, with a check before and one after the drawing.
     if (++checks == 1200) {
-        log("arm32: glcheck: 1200 checks, %d with the copy unlike the driver's state%s%s", unlike, first.empty() ? "" : "; first: ", first.c_str());
+        log("arm32: glcheck: 1200 checks, %d with the copy unlike the driver's state", unlike);
         checks = unlike = 0;
-        first.clear();
     }
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
 }

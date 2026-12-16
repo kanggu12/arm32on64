@@ -67,9 +67,20 @@ static int take(int w, int h) {
     (*env)->DeleteLocalRef(env, a);
     return 1;
 }
+
+// The run's brightness, contrast and saturation, in percent: the runtime changes only what the screen gets by them.
+static jint colours[3];
+
+// Whether the frame handed over has the app's colour at a pixel, changed as the run asks.
 static int shows(int w, int h, int x, int y, int r, int g, int b) {
     const jint p = shown[(h - 1 - y) * w + x];
-    return near(p >> 16 & 255, r) && near(p >> 8 & 255, g) && near(p & 255, b);
+    float v[3] = {(float)r / 255, (float)g / 255, (float)b / 255};
+    const float gain = (float)colours[0] / 100, contrast = (float)colours[1] / 100, saturation = (float)colours[2] / 100;
+    // Brighter or darker, then away from the middle grey or towards it, then away from the grey as bright or towards it.
+    for (int i = 0; i < 3; i++) v[i] = (v[i] * gain - 0.5f) * contrast + 0.5f;
+    const float grey = 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
+    for (int i = 0; i < 3; i++) v[i] = 255 * fminf(1, fmaxf(0, grey + (v[i] - grey) * saturation));
+    return near(p >> 16 & 255, (int)(v[0] + 0.5f)) && near(p >> 8 & 255, (int)(v[1] + 0.5f)) && near(p & 255, (int)(v[2] + 0.5f));
 }
 
 static GLuint quad, plain, half, dot;
@@ -439,10 +450,11 @@ static void busy(int n) {
 // The checks for an OpenGL ES 2 or 3 context, its window with `samples` a pixel. What failed, then a number for the pixels
 // of a few frames as they were handed over, for a run with other settings to compare; null when the device has no such
 // window.
-jstring picture_run(JNIEnv* e, jclass c, jobject surface, jint es, jint samples) {
+jstring picture_run(JNIEnv* e, jclass c, jobject surface, jint es, jint samples, jintArray percents) {
     env = e;
     java = c;
     wrong[0] = 0;
+    (*e)->GetIntArrayRegion(e, percents, 0, 3, colours);
     EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     eglInitialize(d, NULL, NULL);
     const EGLint attrs[] = {EGL_SURFACE_TYPE, EGL_WINDOW_BIT | EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, es == 3 ? EGL_OPENGL_ES3_BIT_KHR : EGL_OPENGL_ES2_BIT,

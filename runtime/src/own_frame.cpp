@@ -18,9 +18,27 @@ thread_local OwnContext* t_own = nullptr;
 
 namespace {
 
-// The buffer's sides in percent of the window's.
 constexpr int kScaleMin = 50, kScaleMax = 200;
-int g_percent = 100;
+Picture g_picture;  // the settings, read once at the start
+
+// The picture's settings, each the default where it is not given or not one of its values.
+Picture picture_settings() {
+    Picture p;
+    const auto percent_setting = [](const char* key, int fallback, int least, int most) {
+        const std::string text = setting(key);
+        return text.empty() ? fallback : std::clamp(static_cast<int>(std::strtol(text.c_str(), nullptr, 10)), least, most);
+    };
+    p.scale = percent_setting("scale", p.scale, kScaleMin, kScaleMax);
+    const std::string upscale = setting("upscale"), antialias = setting("antialias");
+    if (upscale == "nis") p.upscale = Upscale::kNis;
+    if (upscale == "linear") p.upscale = Upscale::kLinear;
+    if (antialias == "fxaa") p.antialias = Antialias::kFxaa;
+    if (antialias == "smaa") p.antialias = Antialias::kSmaa;
+    p.sharpness = percent_setting("sharpness", p.sharpness, 0, 100);
+    p.tint = picture_tint(percent_setting("brightness", 100, 0, 200), percent_setting("contrast", 100, 0, 200),
+                          percent_setting("saturation", 100, 0, 200));
+    return p;
+}
 
 // Objects left by a destroyed context whose shared objects live on in others.
 struct Orphans {
@@ -47,9 +65,15 @@ void leave_objects(OwnContext& o) {
         for (GLuint name : {t->colour, t->copy}) {
             if (name) left.textures.push_back(name);
         }
+        for (const PassTexture& x : t->passes.at) {
+            if (x.texture) left.textures.push_back(x.texture);
+        }
         for (GLuint name : t->renderbuffers) {
             if (name) left.renderbuffers.push_back(name);
         }
+    }
+    for (GLuint name : {o.passes.areas, o.passes.filters}) {
+        if (name) left.textures.push_back(name);
     }
     if (!left.textures.empty()) g_orphans.push_back(std::move(left));
     o = OwnContext{};
@@ -78,6 +102,11 @@ void delete_target(const GlHost& g, OwnTarget& t) {
         if (name) g.DeleteTextures(1, &name);
     }
     g.DeleteRenderbuffers(3, t.renderbuffers);
+    for (const PassTexture& x : t.passes.at) {
+        if (!x.texture) continue;
+        g.DeleteFramebuffers(1, &x.framebuffer);
+        g.DeleteTextures(1, &x.texture);
+    }
 }
 
 // The format the window's colours have, or the nearest one that can be drawn to.
@@ -105,8 +134,10 @@ bool build(const GlHost& g, const GlContext& c, OwnTarget& t, GlState& now, bool
     const OwnWindow& w = *t.window;
     const GLenum target = c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER;
     t.format = colour_format(w, exact);
-    // Of the window's size, each pixel goes to the window as it is: a linear read at its middle is off by a rounding.
-    t.colour = passes_texture(g, c, now, t.scale.w, t.scale.h, t.format, t.scale.same_size() ? GL_NEAREST : GL_LINEAR);
+    // Of the window's size and unfiltered, each pixel goes to the window as it is: a linear read at its middle is off by a rounding.
+    const bool as_it_is = t.scale.same_size() && g_picture.antialias == Antialias::kOff;
+    t.colour = passes_texture(g, c, now, t.scale.w, t.scale.h, t.format, as_it_is ? GL_NEAREST : GL_LINEAR);
+    t.encoded = w.srgb && c.srgb_as_stored;
     GLint most = 0;
     if (w.samples > 1) g.GetIntegerv(GL_MAX_SAMPLES, &most);
     const GLsizei samples = std::min(w.samples, static_cast<int>(most));
@@ -160,7 +191,7 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
     // Never larger than the driver takes.
     GLint most = 2048;
     g.GetIntegerv(GL_MAX_TEXTURE_SIZE, &most);
-    const int percent = std::clamp(std::min(g_percent, static_cast<int>(100LL * most / std::max(width, height))), kScaleMin, kScaleMax);
+    const int percent = std::clamp(std::min(g_picture.scale, static_cast<int>(100LL * most / std::max(width, height))), kScaleMin, kScaleMax);
     if (kept != o.targets.end()) {
         // Not to be taken for the one made next, which may be at the same address.
         if (o.draw == kept->get()) o.draw = o.read = nullptr;
@@ -199,30 +230,21 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
         o.usable = false;
         return nullptr;
     }
-    log("arm32: picture: a window of %d x %d drawn at %d x %d (%d %%)", width, height, t->scale.w, t->scale.h, percent);
+    log("arm32: picture: a window of %d x %d drawn at %d x %d (%d %%) in OpenGL ES %d.%d", width, height, t->scale.w, t->scale.h, percent, c.major, c.minor);
     o.targets.push_back(std::move(t));
     return o.targets.back().get();
-}
-
-// Lets the driver drop what the app's frame does not need after this, which on a GPU that draws in tiles saves writing it
-// to memory and reading it back.
-void discard(const GlHost& g, const OwnContext& o, std::initializer_list<GLenum> what) {
-    const auto count = static_cast<GLsizei>(what.size());
-    if (o.gl->major >= 3) g.InvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, count, what.begin());
-    else if (o.can_discard) g.DiscardFramebufferEXT(GL_FRAMEBUFFER, count, what.begin());
 }
 
 }  // namespace
 
 // ---- the start
 
-bool own_frame_scales() { return g_percent != 100; }
+bool own_frame_scales() { return g_picture.scale != 100; }
 
 void own_frame_init() {
-    const std::string scale = setting("scale");
-    if (!scale.empty()) g_percent = std::clamp(static_cast<int>(std::strtol(scale.c_str(), nullptr, 10)), kScaleMin, kScaleMax);
+    g_picture = picture_settings();
     // A test aid (README.md): the frames take the way through the buffer with nothing changed on it.
-    g_own_frame = own_frame_scales() || setting_on("ownframe", false);
+    g_own_frame = !g_picture.plain() || setting_on("ownframe", false);
     if (!g_own_frame) return;
     g_gl_watch = g_gl_watch_textures = true;
 }
@@ -322,7 +344,6 @@ void own_frame_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContex
         g->GetIntegerv(GL_SCISSOR_BOX, box);
         o.scissor = {box[0], box[1], box[2], box[3]};
         g->GetFloatv(GL_LINE_WIDTH, &o.line_width);
-        o.can_discard = g->DiscardFramebufferEXT && gl_has_extension(*g, "GL_EXT_discard_framebuffer");
     }
     delete_orphans(*g, o);
     // Targets of windows that are gone, but for one that is still the current surface.
@@ -362,7 +383,7 @@ void own_frame_finish(EGLDisplay d, EGLSurface s) {
     to.feedback = false;
     gl_state_change(g, c, now, to);
     // After a swap the window's own depth and stencil are gone too.
-    discard(g, *o, {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT});
+    gl_discard(g, c, {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT});
     own_resolve(g, *o, t, now);
     // Draw buffers with a blending or a mask each have the first one's read here: it is the only one drawn to.
     const bool each = c.indexed && c.major >= 3 && g.Disablei && g.ColorMaski && g.IsEnabledi && g.GetBooleani_v && (c.major > 3 || c.minor >= 2);
@@ -376,7 +397,10 @@ void own_frame_finish(EGLDisplay d, EGLSurface s) {
         now.blend = false;
         std::fill(now.mask, now.mask + 4, static_cast<GLboolean>(GL_TRUE));
     }
-    passes_to_window(g, c, o->passes, now, t.colour, t.scale, w, h);
+    // Between the passes the colours keep the precision that their storage has.
+    const bool converted = t.format.internal == GL_SRGB8_ALPHA8 && !t.encoded && c.major >= 3;
+    const TextureFormat between{converted ? static_cast<GLenum>(GL_SRGB8_ALPHA8) : static_cast<GLenum>(GL_RGBA8), GL_RGBA, GL_UNSIGNED_BYTE};
+    passes_to_window(g, c, o->passes, t.passes, now, g_picture, {t.colour, t.scale, between, t.encoded}, w, h);
     if (each) {
         if (blended) g.Enablei(GL_BLEND, 0);
         g.ColorMaski(0, mask[0], mask[1], mask[2], mask[3]);
@@ -388,7 +412,7 @@ void own_frame_finish(EGLDisplay d, EGLSurface s) {
     static auto query = reinterpret_cast<decltype(::eglQuerySurface)*>(gl_proc("eglQuerySurface"));
     EGLint after = EGL_BUFFER_PRESERVED;
     if (query && query(d, s, EGL_SWAP_BEHAVIOR, &after) && after == EGL_BUFFER_DESTROYED && own_drawn(*o) == t.framebuffer) {
-        discard(g, *o, {GL_COLOR_ATTACHMENT0});
+        gl_discard(g, c, {GL_COLOR_ATTACHMENT0});
     }
     gl_state_check(g, c, "after the picture");
     own_delete_programs(g, *o);

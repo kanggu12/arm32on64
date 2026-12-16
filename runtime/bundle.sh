@@ -65,6 +65,9 @@ done
     # Android'"'"'s own notices, the image'"'"'s file, do not name libc++.
     printf "\n\n---- libc++\n\n"
     cat /r/runtime/libc++-LICENSE.txt
+    # The filters the runtime'"'"'s shaders are written after.
+    printf "\n\n---- picture filters\n\n"
+    cat /r/runtime/filters-LICENSE.txt
     for part in $parts; do
         # The part'"'"'s name: its folder, or Dynarmic for its own license at the top.
         name=$(basename "$(dirname "$part")")

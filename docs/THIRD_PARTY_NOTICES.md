@@ -53,6 +53,10 @@ The texts of these licenses travel with the runtime: in `runtime-notices/` in a 
 | xbyak, in the runtime for x86_64 emulators | 7.33.2 | BSD-3-Clause | https://github.com/herumi/xbyak |
 | zydis, the same | 4.0.0 | MIT | https://github.com/zyantific/zydis |
 | zycore, the same | 1.5.2 | MIT | https://github.com/zyantific/zycore-c |
+| FidelityFX Super Resolution, which the runtime's shader of that name is written after | 1.0 | MIT | https://github.com/GPUOpen-Effects/FidelityFX-FSR |
+| NVIDIA Image Scaling, the same | 1.0.3 | MIT | https://github.com/NVIDIAGameWorks/NVIDIAImageScaling |
+| SMAA, the same | 2013 | MIT | https://github.com/iryoku/smaa |
+| FXAA, the same | 3.11 | BSD-3-Clause | https://github.com/CesiumGS/cesium |
 | Boost, headers only | 1.74 | BSL-1.0 | https://www.boost.org |
 | the NDK's libc++, linked into the runtime | r25c | Apache-2.0 WITH LLVM-exception | https://developer.android.com/ndk |
 | Android's 32-bit libm, libdl, libstdc++ and liblog, unchanged, and its linker and libc, changed by `add_needed.py`, `move_errno.py` and `host_strings.py` in `runtime/tools` | 6.0 (API 23, r06) | Apache-2.0, BSD, MIT, ISC | https://android.googlesource.com |

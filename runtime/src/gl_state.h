@@ -15,8 +15,8 @@
 
 namespace arm32 {
 
-// The texture units the runtime draws with: a context's last three, which an app has the least use for.
-inline constexpr int kGlUnits = 3;
+// The texture units the runtime draws with: a context's last four, which an app has the least use for.
+inline constexpr int kGlUnits = 4;
 
 // The state the runtime changes, as the driver has it.
 struct GlState {
@@ -49,6 +49,8 @@ struct GlContext {
     unsigned serial = 0;         // another one for each context made, also at the address of one that is gone
     int major = 0, minor = 0;    // the context's ES version; 0 until gl_state_ready
     bool has_srgb_write = false; // GL_EXT_sRGB_write_control
+    bool srgb_as_stored = false; // sRGB colours can be read and written without a conversion: that one, and the one to read
+    bool has_discard = false;    // GL_EXT_discard_framebuffer, on OpenGL ES 2
     GLenum first_unit = 0;       // the first of the runtime's texture units, as GL_TEXTURE0 and on
 };
 
@@ -70,6 +72,10 @@ void gl_state_ready(const GlHost& g, GlContext& c);
 GlState gl_state_plain(const GlState& app, int w, int h);
 // Takes the driver from state `now` to state `to`, calling it only for what differs, and leaves `now` the same as `to`.
 void gl_state_change(const GlHost& g, const GlContext& c, GlState& now, const GlState& to);
+
+// Lets the driver drop what the framebuffer drawn to has in `what`, its attachments: nobody reads that any more. A GPU that
+// draws in tiles then neither writes it to memory nor reads it back.
+void gl_discard(const GlHost& g, const GlContext& c, std::initializer_list<GLenum> what);
 
 // Whether the test aid glcheck is on: the copy is compared with the driver's state before and after the runtime draws.
 bool gl_state_checking();

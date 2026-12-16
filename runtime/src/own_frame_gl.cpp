@@ -79,7 +79,7 @@ bool fill_copy(const GlHost& g, OwnContext& o, OwnTarget& t, const FrameBox& box
     if (few) set_filter(GL_NEAREST);
     const double app_w = t.scale.app_w, app_h = t.scale.app_h;
     const bool done = passes_resample(g, c, o.passes, now, t.colour, part.x / app_w, part.y / app_h, part.w / app_w, part.h / app_h, t.scale.w,
-                                      t.scale.h, t.copy_framebuffer, part, !few);
+                                      t.scale.h, t.copy_framebuffer, part, !few, t.encoded);
     if (filter != GL_LINEAR) set_filter(GL_LINEAR);
     gl_state_change(g, c, now, c.app);
     return done;
@@ -239,7 +239,7 @@ void own_glBlitFramebuffer(void (*fn)(GLint, GLint, GLint, GLint, GLint, GLint, 
             if (part.w) {
                 const double w = window.w, h = window.h;
                 passes_resample(g, c, o->passes, now, t.copy, part.x / w, part.y / h, part.w / w, part.h / h, window.w, window.h, t.framebuffer,
-                                t.scale.box(part), true);
+                                t.scale.box(part), true, t.encoded);
             }
             gl_state_change(g, c, now, c.app);
         }

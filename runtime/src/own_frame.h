@@ -55,12 +55,14 @@ struct OwnTarget {
     std::shared_ptr<OwnWindow> window;
     FrameScale scale;
     TextureFormat format;     // its colours'
+    bool encoded = false;     // they are sRGB, and the passes read and write them as they are stored
     GLuint framebuffer = 0;   // what the app draws to in place of the window
     GLuint colour = 0;        // the texture its colours end up in
     GLuint resolved = 0;      // a framebuffer of `colour` alone, where the one drawn to has renderbuffers with samples; or 0
     GLuint renderbuffers[3] = {};  // colour with samples, depth (and stencil), stencil alone
     // The window's size whatever the scale is, for what the app reads, copies and blits; made when first asked for.
     GLuint copy = 0, copy_framebuffer = 0;
+    PassBuffers passes;  // what the passes draw in between
 };
 
 // One context of the app's.
@@ -69,7 +71,6 @@ struct OwnContext {
     unsigned group = 0;      // the contexts it shares its objects with have the same
     bool started = false;    // the fields below have been read from the driver
     bool usable = true;      // false where nothing can be drawn for it: it draws into its window
-    bool can_discard = false;  // GL_EXT_discard_framebuffer, on OpenGL ES 2
     bool current = false;    // on some thread
     bool gone = false;       // destroyed, perhaps while still current
     // What the app set, in its window's pixels, and the framebuffers it bound.

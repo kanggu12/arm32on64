@@ -22,4 +22,8 @@ come from the Android NDK's C library (glob, iconv, hsearch, getifaddrs, posix_s
 License 2.0 and BSD licenses. libz.so is the NDK's zlib 1.2.12, under the zlib license. The NDK's notices are in
 ndk-NOTICE.gz.
 
+The filters for an app's picture in libarm32.so are written after FidelityFX Super Resolution 1 (Advanced Micro Devices),
+NVIDIA Image Scaling and SMAA (Jorge Jimenez and others), under the MIT License each, and FXAA 3.11 (NVIDIA), under a BSD
+license. Their notices are below.
+
 Dynarmic and the libraries built into the runtime with it follow too, each with its license.

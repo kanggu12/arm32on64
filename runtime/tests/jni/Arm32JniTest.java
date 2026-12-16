@@ -88,7 +88,7 @@ public class Arm32JniTest {
     static native int aaudioPlay(int callbacks, boolean record);
     static native int aaudioWrite();
     static native int hud();
-    static native String picture(android.view.Surface s, int es, int samples);
+    static native String picture(android.view.Surface s, int es, int samples, int[] colours);
     static native int gles1();
     static native int bitmap(android.graphics.Bitmap b);
     static native int window(android.view.Surface s);
@@ -353,12 +353,20 @@ public class Arm32JniTest {
         return out;
     }
 
-    // Each kind of context with and without samples in a window of its own.
-    static void pictures() {
+    // Each kind of context with and without samples in a window of its own. The run's colours go along, which 32-bit code
+    // cannot ask for: it has only the phone's usual properties.
+    static void pictures() throws ReflectiveOperationException {
+        final String[] names = {"brightness", "contrast", "saturation"};
+        final int[] colours = new int[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class)
+                    .invoke(null, "debug.arm32on64.com.example.arm32on64test." + names[i]);
+            colours[i] = value.isEmpty() ? 100 : Integer.parseInt(value);
+        }
         for (int es = 2; es <= 3; es++) {
             for (int samples = 0; samples <= 4; samples += 4) {
                 reader = android.media.ImageReader.newInstance(320, 240, android.graphics.PixelFormat.RGBA_8888, 3);
-                final String text = picture(reader.getSurface(), es, samples);
+                final String text = picture(reader.getSurface(), es, samples, colours);
                 reader.close();
                 final String name = "OpenGL ES " + es + ", " + samples + " samples: ";
                 if (text == null) {
@@ -372,7 +380,7 @@ public class Arm32JniTest {
         }
     }
 
-    public static void main(String[] args) throws java.io.IOException {
+    public static void main(String[] args) throws java.io.IOException, ReflectiveOperationException {
         System.load(args[0] + "/libarm32.so");
         // The library exports a thousand names beside its natives: what Java allocates while they are looked up shows
         // whether a class's methods are listed once or again for every name.

@@ -24,7 +24,7 @@ if [ "${1:-}" = host ]; then
     # Each test, a colon, and the source file it checks beside its own, if what it checks is not a header alone.
     for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp \
         memory_test:src/memory.cpp thread_id_test: growing_table_test: trap_code_test: tzdata_test:src/tzdata.cpp frame_scale_test: \
-        shader_text_test:src/shader_text.cpp; do
+        shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src
@@ -230,10 +230,11 @@ if [ "$mode" = adb ]; then
     echo "$text" | grep -q "arm32: hud: drawing with" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" hud "$text"
     # What an app finds in its window and what the window shows: with its calls going to the driver, through a buffer of
-    # the runtime's at the window's size (the same frames, to the last bit), and at other render scales. The GL state is
-    # compared with the driver's along the way.
+    # the runtime's at the window's size (the same frames, to the last bit), and at other render scales with each filter.
+    # The GL state is compared with the driver's along the way.
     direct=
-    for settings in "" "ownframe=on" "scale=50" "scale=85" "scale=200"; do
+    for settings in "" "ownframe=on" "scale=50" "scale=85 upscale=linear" "scale=67 upscale=nis" "scale=200" "antialias=fxaa" \
+        "scale=67 antialias=smaa sharpness=100" "brightness=80 contrast=120 saturation=50"; do
         for s in $settings ${settings:+glcheck=on}; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ${s#*=}"; done
         text=$(jni picture)
         for s in $settings ${settings:+glcheck=on}; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ''"; done
@@ -242,6 +243,7 @@ if [ "$mode" = adb ]; then
         echo "$text" | grep -q "ALL CHECKS PASSED" && [ -n "$frames" ] && code=0 || code=1
         # Drawn through the buffer, and not, as the settings say.
         [ -z "$settings" ] || echo "$text" | grep -q "arm32: picture: a window of 320 x 240 drawn at" || code=1
+        echo "$text" | grep -q "glcheck: the copy is unlike" && code=1
         [ "$settings" != ownframe=on ] || [ "$frames" = "$direct" ] || code=1
         result "$code" "picture${settings:+, $settings}" "$text"
     done

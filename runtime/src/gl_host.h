@@ -29,7 +29,8 @@ namespace arm32 {
     X(BindSampler) X(BindVertexArray) X(BindVertexArrayOES) X(BlitFramebuffer) X(ColorMaski)                         \
     X(DiscardFramebufferEXT) X(Disablei) X(Enablei) X(FramebufferTexture2DMultisampleEXT) X(GenVertexArrays)         \
     X(GenVertexArraysOES) X(GetBooleani_v) X(InvalidateFramebuffer) X(IsEnabledi) X(PauseTransformFeedback)          \
-    X(RenderbufferStorageMultisample) X(RenderbufferStorageMultisampleEXT) X(ResumeTransformFeedback) X(TexStorage2D)
+    X(RenderbufferStorageMultisample) X(RenderbufferStorageMultisampleEXT) X(ResumeTransformFeedback) X(TexStorage2D)    \
+    X(TexSubImage2D)
 
 struct GlHost {
 #define ARM32_FIELD(name) decltype(::gl##name)* name;

@@ -59,6 +59,11 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   (`src/shader_text.cpp`). Only for windows, and in OpenGL ES 2 and 3; a context of OpenGL ES 1, and an app that swaps
   its frames from Java (`GLSurfaceView`), whose swaps do not come through the bridge, draw into the window as ever.
   With the settings at their defaults no buffer is made, and each of those calls costs one test of a flag.
+- **Filters** (`src/passes.cpp`, `src/pass_shaders.h`): on the way to the window the frame is smoothed (FXAA or SMAA),
+  enlarged (FidelityFX Super Resolution 1 with its sharpening, NVIDIA Image Scaling, or linear) or reduced (the mean of
+  the pixels each one covers), and its colours changed in the last of these passes. The app's own GL state is set back
+  after them. SMAA and Image Scaling need OpenGL ES 3: in a context of OpenGL ES 2 FXAA and Super Resolution take their
+  place, and where a filter's program does not build the next simpler one does, which the log says once.
 - **HUD** (`src/hud.cpp`, `src/hud_layout.cpp`): with `hud` on, a small box at the top left of the app's own frame,
   drawn just before each swap: the frame rate and mean frame time, the frame times of the last two seconds (a column
   every 21 ms, amber where a frame took more than half again the target), and the process's CPU use. It sizes itself
@@ -92,6 +97,10 @@ property, and properties are gone after the phone restarts, saved settings are n
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
 | `scale` | 50 to 200 | `100` | Draw the app's frames with this percentage of the window's width and height |
+| `upscale` | `fsr`, `nis`, `linear` | `fsr` | What enlarges frames with a `scale` below 100: FidelityFX Super Resolution 1, NVIDIA Image Scaling, or linear interpolation |
+| `sharpness` | 0 to 100 | `50` | How much `fsr` and `nis` sharpen |
+| `antialias` | `off`, `fxaa`, `smaa` | `off` | Smooth the stairs on slanted edges |
+| `brightness`, `contrast`, `saturation` | 0 to 200 | `100` | Change the frame's colours, in percent of what the app draws |
 | `hud` | `on`, `off` | `off` | Draw the performance HUD (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
@@ -142,7 +151,8 @@ under fast memory, the app bridge from four and from eight host threads, the JNI
 with app_process under a package name) with the settings file, the properties, the saved settings, the report
 folder, the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged) and the picture in a
 window of an ImageReader (`tests/jni/picture.c`: what the app draws, reads, copies and asks for, and the frames handed
-over, at several render scales, and through the runtime's buffer at the window's own size the same to the last bit), and
+over, at several render scales and with each filter, and through the runtime's buffer at the window's own size the same to
+the last bit), and
 the benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
 has by default, and those about memory, NEON and atomic operations without them too; the benchmark runs both with an
 app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the

@@ -23,9 +23,10 @@ namespace {
 std::map<std::string, std::string> g_saved, g_file;
 
 // Every key the runtime reads, for the log line of the settings in effect. The first seven are the settings a user sets
-// (README.md), and the render scale is read beside them; the rest are test aids that only measurements and bug hunts turn
-// (README.md, "Test aids").
-constexpr const char* kKeys[] = {"framerate", "pacing", "unityfps", "hud", "accuracy", "stats", "trace", "scale",
+// (README.md), and those of the picture are read beside them; the rest are test aids that only measurements and bug hunts
+// turn (README.md, "Test aids").
+constexpr const char* kKeys[] = {"framerate", "pacing", "unityfps", "hud", "accuracy", "stats", "trace",
+                                 "scale", "upscale", "sharpness", "antialias", "brightness", "contrast", "saturation",
                                  "adpf", "slowframe", "fastmem", "fastneon", "fastatomics", "glcheck", "ownframe"};
 
 // Spaces and tabs off both ends: a hand-written file may have them around the = or at a line's end, and a carriage
