@@ -35,6 +35,7 @@ const (
 type globals struct {
 	runtime string // --runtime: a runtime bundle folder
 	jsonOut bool   // --json: machine-readable output, on the commands that print results
+	after   func() // says that there is a new release; nil for a command that does not
 }
 
 // newService is how commands get their service; tests replace it.
@@ -81,6 +82,9 @@ func Execute() int {
 	root.SetErr(closedPipe{os.Stderr, cancel})
 	err := root.ExecuteContext(ctx)
 	status := report(err, ctx, os.Stderr)
+	if g.after != nil {
+		g.after()
+	}
 	// A program that asked for JSON gets the failure as JSON too, where it reads the result. A
 	// wrong command line may have been refused before its --json was reached.
 	if g.jsonOut && status != exitOK || status == exitUsage && asksJSON(os.Args[1:]) {
@@ -178,8 +182,10 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	// In the order a person uses them: find a device, look at an app, pack it, then manage it.
 	root.AddCommand(
 		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdScan(g), cmdMove(g), cmdBackup(g), cmdRestore(g),
-		cmdList(g), cmdSet(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdVersion(g),
+		cmdList(g), cmdSet(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdUpdate(g), cmdVersion(g),
 	)
+	// Looked for while the command runs, and said under all that it prints.
+	root.PersistentPreRun = func(cmd *cobra.Command, args []string) { g.after = lookForRelease(cmd, g) }
 	// Wrong arguments are a usage error, whatever cobra calls them.
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		// A mistyped command is what is wrong, not its flags, which are then looked up on the group.

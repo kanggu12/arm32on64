@@ -26,13 +26,17 @@ func runWith(t *testing.T, s core.Service, args ...string) (int, string, string)
 	old := newService
 	newService = func(*globals) core.Service { return s }
 	defer func() { newService = old }()
-	root := newRoot(&globals{})
+	g := &globals{}
+	root := newRoot(g)
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
 	root.SetArgs(args)
 	ctx := context.Background()
 	code := report(root.ExecuteContext(ctx), ctx, &errOut)
+	if g.after != nil {
+		g.after()
+	}
 	return code, out.String(), errOut.String()
 }
 

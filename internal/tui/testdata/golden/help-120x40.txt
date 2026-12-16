@@ -11,27 +11,27 @@
     s          Start the app                                    r          Save a report                                
     f          Refresh its runtime                              s          Start the app                                
     k          Signing key                                      f          Refresh its runtime                          
-    r          Read the devices again                           esc        Back                                         
-    q          Quit                                                                                                     
-                                                              Signing key                                               
-  Move an app                                                   e          Export the key                               
-    ⏎          Choose, next                                     i          Import a key                                 
-    ↑↓         Choose                                           esc        Back                                         
-    r          Read the phone again                                                                                     
-    ⌫          Back a page                                    Boxes and sheets                                          
-    esc        Close, or stop                                   ⏎          Do it, or set                                
-                                                                tab        Next field                                   
-  Pack an app                                                   ctrl+u     Clear the field                              
-    ⏎          Open, choose, next                               o          Open the folder                              
-    ↑↓         Choose                                           esc        Cancel                                       
-    pgup pgdn  Ten files, or scroll                                                                                     
-    ← ~        Up a folder, home                              Help                                                      
-    /          Type a path                                      ?          Open or close help                           
-    r          Read the devices again                           ↑↓         Scroll                                       
-    p          Pack, from Settings                              pgup pgdn  A page up or down                            
+    u          Update arm32on64                                 esc        Back                                         
+    r          Read the devices again                                                                                   
+    q          Quit                                           Signing key                                               
+                                                                e          Export the key                               
+  Move an app                                                   i          Import a key                                 
+    ⏎          Choose, next                                     esc        Back                                         
+    ↑↓         Choose                                                                                                   
+    r          Read the phone again                           Boxes and sheets                                          
+    ⌫          Back a page                                      ⏎          Do it, or set                                
+    esc        Close, or stop                                   tab        Next field                                   
+                                                                ctrl+u     Clear the field                              
+  Pack an app                                                   o          Open the folder                              
+    ⏎          Open, choose, next                               esc        Cancel                                       
+    ↑↓         Choose                                                                                                   
+    pgup pgdn  Ten files, or scroll                           Help                                                      
+    ← ~        Up a folder, home                                ?          Open or close help                           
+    /          Type a path                                      ↑↓         Scroll                                       
+    r          Read the devices again                           pgup pgdn  A page up or down                            
+    p          Pack, from Settings                                                                                      
     ⌫          Back a page                                                                                              
     esc        Close, or stop packing                                                                                   
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

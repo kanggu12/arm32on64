@@ -337,4 +337,6 @@ type Service interface {
 	Mover
 	// KeyKeeper shows, exports and imports the signing key (extras.go).
 	KeyKeeper
+	// Updater keeps arm32on64 itself up to date (update.go).
+	Updater
 }

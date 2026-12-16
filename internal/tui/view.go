@@ -200,8 +200,9 @@ func (m model) header(where string, right ...string) string {
 // dropOrder is which keys leave the bar first when it does not fit; help
 // lists them all. The arrows go first: everyone knows them. The keys that
 // open a feature say what there is, so they stay as long as they can, and
-// help, which names every key that left, goes last.
-var dropOrder = []string{"ctrl+u", "↑↓", "←→↑↓", "tab", "~", "/", "⌫", "u", "esc", "o", "s", "k", "r", "q", "?"}
+// help, which names every key that left, goes last. One with its words is
+// that key alone: u is another one on another screen.
+var dropOrder = []string{"ctrl+u", "↑↓", "←→↑↓", "tab", "~", "/", "⌫", "u Undo changes", "esc", "o", "s", "k", "r", "q", "?"}
 
 // keyBar joins keycaps to fit the width, dropping the least needed first.
 func (m model) keyBar(keys [][2]string) string {
@@ -218,7 +219,7 @@ func (m model) keyBar(keys [][2]string) string {
 			break
 		}
 		for i, k := range keys {
-			if k[0] == drop {
+			if k[0] == drop || k[0]+" "+k[1] == drop {
 				keys = append(keys[:i:i], keys[i+1:]...)
 				break
 			}
@@ -245,6 +246,8 @@ func (m model) status() string {
 	case m.toast != nil:
 		mark := map[category]string{catNative: "✓", catFail: "✗", catWarn: "!", catNeeds: block, catOff: block}[m.toast.cat]
 		return " " + fg(t.cat[m.toast.cat]).Render(mark+" "+clean(m.toast.text))
+	case m.screen == scrHome && m.upd != nil:
+		under = m.updateWords()
 	case m.screen == scrHome && m.loading && m.loaded && m.read > 0:
 		// The first time the rows say themselves what is not known yet.
 		under = "Reading devices again"

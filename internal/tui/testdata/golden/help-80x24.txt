@@ -11,14 +11,14 @@
     s          Start the app                r          Save a report            
     f          Refresh its runtime          s          Start the app            
     k          Signing key                  f          Refresh its runtime      
-    r          Read the devices again       esc        Back                     
-    q          Quit                                                             
-                                          Signing key                           
-  Move an app                               e          Export the key           
-    ⏎          Choose, next                 i          Import a key             
-    ↑↓         Choose                       esc        Back                     
-    r          Read the phone again                                             
-    ⌫          Back a page                Boxes and sheets                      
-  ↓ 12 more lines                                                               
+    u          Update arm32on64             esc        Back                     
+    r          Read the devices again                                           
+    q          Quit                       Signing key                           
+                                            e          Export the key           
+  Move an app                               i          Import a key             
+    ⏎          Choose, next                 esc        Back                     
+    ↑↓         Choose                                                           
+    r          Read the phone again       Boxes and sheets                      
+  ↓ 13 more lines                                                               
                                                                                 
   ↑↓  Scroll   esc  Back                                                        

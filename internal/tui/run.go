@@ -48,6 +48,15 @@ func (m model) run(opts ...tea.ProgramOption) error {
 		end.wiz.run.cancel()
 		end.wiz.run.await()
 	}
+	if end, ok := last.(model); ok && end.upd != nil {
+		// Nor off from an update, whose download it takes away again; the
+		// executable itself is only ever the old one or the new.
+		end.upd.cancel()
+		select {
+		case <-end.upd.over:
+		case <-time.After(stopWait):
+		}
+	}
 	if errors.Is(err, tea.ErrProgramKilled) && m.ctx.Err() != nil {
 		// Ended from outside, which is no failure of the interface.
 		return nil

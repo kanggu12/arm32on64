@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0                      ▪ 0.3.0 is out  ·  ▪ 2 devices ready 
+ ────────────────────────────────────────────────────────────────────────────── 
+    DEVICES                 ANDROID  32-BIT APPS                                
+  ▪ Example Phone X9        17       needs arm32on64                            
+  ▪ sdk_gphone64_arm64      13       runs natively                              
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Update arm32on64 to 0.3.0?                                │        
+        │                                                              │        
+        │    This is 0.2.1. The signing key and the packed apps stay   │        
+        │    as they are.                                              │        
+        │                                                              │        
+        │    What is new:                                              │        
+        │                                                              │        
+        │    github.com/kanggu12/arm32on64/releases/tag/v0.3.0         │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Update   esc  Cancel                                                       

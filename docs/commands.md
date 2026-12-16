@@ -3,11 +3,12 @@
 `arm32on64 COMMAND --help` prints any of this in the terminal. `arm32on64` without a command opens
 [the interface](#the-interface).
 
-- [Looking](#looking): `devices`, `inspect`, `scan`, `list`, `settings`, `version`
+- [Looking](#looking): `devices`, `inspect`, `scan`, `list`, `settings`
 - [Packing and installing](#packing-and-installing): `pack`, `install`, `refresh`, `start`
 - [To another phone](#to-another-phone): `move`, `backup`, `restore`
 - [On the phone](#on-the-phone): `set`, `report`
 - [The signing key](#the-signing-key): `key show`, `key export`, `key import`
+- [arm32on64 itself](#arm32on64-itself): `update`, `version`
 - [The interface](#the-interface)
 - [In scripts](#in-scripts)
 
@@ -166,6 +167,19 @@ in `.old`, `.old-2` and so on, and it says which.
 Both ask for the password in the terminal. In a script it comes from the first line of `--password-file FILE`, or from
 `$ARM32ON64_KEY_PASSWORD`. [Setup](setup.md#the-signing-key) says what the key is for.
 
+## arm32on64 itself
+
+**`arm32on64 update`** downloads the newest release from GitHub, checks it against the release's SHA-256 sums, runs it
+once to see that it works on this system, and puts it in place of the executable. When anything on the way fails, the
+one you have stays. `--check` only says whether there is a newer release. `arm32on64 refresh` then gives the packed apps
+on your phones the runtime of the new version.
+
+Once a day at most, a command in a terminal and the interface ask GitHub which release is the newest, and say when it is
+newer than yours. Nothing is sent with the question. Scripts and CI are not told, nor is `--json`, and
+`ARM32ON64_NO_UPDATE_CHECK=1` turns it off.
+
+**`arm32on64 version`** prints the version.
+
 ## The interface
 
 `arm32on64` in a terminal opens it: the devices, the packed apps on the selected one, and the settings each app runs
@@ -185,7 +199,7 @@ apps found there, and can end in a backup file instead of a phone; a backup is o
 
 | Where | Keys |
 |:---|:---|
-| Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
+| Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>u</kbd> update arm32on64 when there is a newer release, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
 | Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten files or scroll, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
 | Move an app | <kbd>enter</kbd> choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>r</kbd> read the phone again, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop |
 | App settings | the arrow keys choose, <kbd>enter</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>f</kbd> refresh it, <kbd>esc</kbd> back |
@@ -238,6 +252,7 @@ The others give:
 | `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the files and bytes of data, the folders, and what is `missing` |
 | `restore` | the device, what the backup had in it (`saved`), the `install`, whether data was put in place (`data`), the `folders`, whether the app was given the shared storage for them (`storage`), and `notes` |
 | `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
+| `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version`, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
 | `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) |
 | `start` | `package` and `serial` |
 | `report`, `key export` | the `path` written |

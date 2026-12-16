@@ -1947,3 +1947,37 @@ func TestAFailedInstallIsSaidOnce(t *testing.T) {
 		t.Errorf("the page after an install that failed:\n%s", page)
 	}
 }
+
+// TestUpdateGoesOnBesideEverythingElse holds that the interface stays in use
+// while arm32on64 is updated, that the update starts once, and that what came
+// of it waits for the box that is open.
+func TestUpdateGoesOnBesideEverythingElse(t *testing.T) {
+	s := newTestService()
+	// Nothing newer: the key does nothing.
+	if m := press(start(s, 80, 24), "u"); m.dlg != nil {
+		t.Errorf("a box about nothing: %+v", m.dlg)
+	}
+	withRelease(s)
+	m := press(start(s, 80, 24), "u")
+	next, work := m.Update(snapshotKey("enter"))
+	m = next.(model)
+	if m.upd == nil || !m.busy() || !strings.Contains(ansi.Strip(m.render()), "Updating arm32on64 to 0.3.0") {
+		t.Fatalf("not under way:\n%s", ansi.Strip(m.render()))
+	}
+	// Asked again, it is under way already.
+	if m = press(m, "u"); m.dlg != nil {
+		t.Error("asked to update twice at once")
+	}
+	// A question is open when it ends: it stays, and the word comes after it.
+	m = press(m, "k", "i").settle(work)
+	if m.upd != nil || m.dlg == nil || len(m.dlg.fields) == 0 {
+		t.Fatalf("the update's end took the place of a form: %+v", m.dlg)
+	}
+	if m = press(m, "esc"); m.dlg == nil || m.dlg.title != "arm32on64 0.3.0 is in place" {
+		t.Errorf("after the form: %+v", m.dlg)
+	}
+	// Nothing is offered any more.
+	if m = press(m, "enter", "esc"); strings.Contains(ansi.Strip(m.render()), "is out") || m.dlg != nil {
+		t.Errorf("still offered:\n%s", ansi.Strip(m.render()))
+	}
+}

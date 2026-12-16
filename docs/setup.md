@@ -146,6 +146,7 @@ The exported file is encrypted with the password. The [commands](commands.md#the
 | `ARM32ON64_ADB` | the adb to run |
 | `ARM32ON64_KEY` | the signing key's file, instead of the one above |
 | `ARM32ON64_KEY_PASSWORD` | the password for `key export` and `key import` |
+| `ARM32ON64_NO_UPDATE_CHECK` | any value: no looking for new releases, except when `update` is asked to |
 | `ANDROID_SERIAL` | the device to use when `-s` does not say |
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT` | where to look for adb when it is not on `PATH` |
 | `NO_COLOR` | any value: the interface without colors |
@@ -154,8 +155,14 @@ adb reads its own, such as `ANDROID_ADB_SERVER_PORT`, as usual.
 
 ## Upgrade and uninstall
 
-Running a newer release's installer replaces the executable. The signing key and the apps on the phone stay as they
-are. `arm32on64 refresh` gives the packed apps on the phone the new runtime, with their data kept.
+```sh
+arm32on64 update       # the newest release, in place of the one you have
+arm32on64 refresh      # its runtime, for the packed apps on the phone
+```
+
+`update` replaces the executable where it is, whichever way it got there; the installer of a newer release does too. The
+signing key and the apps on the phone stay as they are until `refresh`, which keeps their data. A new release is
+announced once a day at most ([how, and how to turn it off](commands.md#arm32on64-itself)).
 
 To remove arm32on64, delete the executable (`~/.local/bin/arm32on64`, or the `arm32on64` folder under
 `%LOCALAPPDATA%\Programs`, with the entry for it in your `PATH`) and the folder of the signing key. Packed apps go on

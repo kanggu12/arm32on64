@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0                       ▪ 2 devices ready  ·  3 packed apps 
+ ────────────────────────────────────────────────────────────────────────────── 
+    DEVICES                 ANDROID  32-BIT APPS                                
+  ▪ Example Phone X9        17       needs arm32on64                            
+  ▪ sdk_gphone64_arm64      13       runs natively                              
+  ▪ 0B3F2C7A19DE            —        allow debugging                            
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ✓ arm32on64 0.3.0 is in place                               │        
+        │                                                              │        
+        │    It starts the next time you open arm32on64. This window   │        
+        │    goes on as 0.2.1 until you close it.                      │        
+        │                                                              │        
+        │    After that, f on a packed app renews its runtime too.     │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Close                                                                      

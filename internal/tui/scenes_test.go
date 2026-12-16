@@ -35,6 +35,11 @@ const (
 	toBackup = "p / ctrl+u type:~/Saves/com.example.lanternquest-2026-12-08.backup.zip enter"
 )
 
+// withRelease has a newer release of arm32on64 out.
+func withRelease(s *testService) {
+	s.Newest = core.Release{Version: "0.3.0", Running: "0.2.1", Newer: true, Page: "https://github.com/kanggu12/arm32on64/releases/tag/v0.3.0"}
+}
+
 // scenes are every screen and state the interface has: the snapshot tests
 // draw each at two sizes and measure them; the screenshots come from them.
 var scenes = []scene{
@@ -135,6 +140,16 @@ var scenes = []scene{
 	{name: "key-import-confirm", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter"},
 	{name: "key-imported", keys: "k i type:~/arm32on64-signing-key.json tab type:secret-words enter enter"},
 	{name: "help", keys: "?"},
+	// A newer release of arm32on64: told, asked about, under way, in place,
+	// and one that could not be downloaded.
+	{name: "update-out", setup: withRelease},
+	{name: "update-ask", keys: "u", setup: withRelease},
+	{name: "update-download", keys: "u enter", setup: func(s *testService) { withRelease(s); s.holdAfter = 6 }},
+	{name: "update-done", keys: "u enter", setup: withRelease},
+	{name: "update-error", keys: "u enter", setup: func(s *testService) {
+		withRelease(s)
+		s.Fail["UpdateTool"] = "could not reach GitHub: no such host"
+	}},
 	// Devices whose names say the same: two phones of one model, and one
 	// phone that is there over its cable and over Wi-Fi.
 	{name: "home-twins", setup: func(s *testService) { s.devices = twins }},

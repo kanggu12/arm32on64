@@ -95,6 +95,9 @@ type model struct {
 	wiz wizard  // the pack wizard
 	ap  appPage // the open app
 	key keyPage // the signing key
+
+	newest core.Release // the newest release of arm32on64, as far as it is known
+	upd    *updating    // the update to it, while it goes on
 }
 
 // place is an app on a device, or the device alone.
@@ -223,6 +226,13 @@ type (
 		path string
 		err  error
 	}
+	// releaseMsg is the newest release, and updatedMsg what came of the
+	// update to it.
+	releaseMsg struct{ r core.Release }
+	updatedMsg struct {
+		res core.Updated
+		err error
+	}
 )
 
 // newModel is the interface before anything is read: it reads the devices
@@ -244,9 +254,9 @@ func newModel(ctx context.Context, svc core.Service, fs fileSystem, dark bool) m
 // the animation that runs while they are read.
 func (m model) Init() tea.Cmd {
 	if m.still {
-		return m.loadDevices()
+		return tea.Batch(m.loadDevices(), m.lookForRelease())
 	}
-	return tea.Batch(m.loadDevices(), tea.RequestBackgroundColor, m.tickCmd())
+	return tea.Batch(m.loadDevices(), m.lookForRelease(), tea.RequestBackgroundColor, m.tickCmd())
 }
 
 // busy reports whether something runs, which the logo's tile moves for. An
@@ -254,7 +264,7 @@ func (m model) Init() tea.Cmd {
 // have answered.
 func (m model) busy() bool {
 	return m.loading || m.wiz.inspecting || m.wiz.planning || m.finding() || (m.wiz.run != nil && !m.wiz.run.ended && !m.asked()) ||
-		m.ap.working || m.key.working || m.key.loading
+		m.ap.working || m.key.working || m.key.loading || m.upd != nil
 }
 
 // asked reports whether the work waits for the person to answer something
@@ -363,6 +373,11 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.gotReport(msg), nil
 	case startMsg:
 		return m.gotStart(msg), nil
+	case releaseMsg:
+		m.newest = msg.r
+		return m, nil
+	case updatedMsg:
+		return m.gotUpdated(msg), nil
 	case keyInfoMsg:
 		return m.gotKeyInfo(msg), nil
 	case keyDoneMsg:

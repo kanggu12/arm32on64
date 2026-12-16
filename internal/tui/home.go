@@ -124,6 +124,9 @@ func changedCount(s core.Settings) int {
 func (m model) homeView() string {
 	t := m.th
 	var right []string
+	if m.newest.Newer {
+		right = append(right, t.dot(catNeeds)+" "+fg(t.ink).Render(m.newest.Version+" is out"))
+	}
 	// The state on the right: how many devices are ready and how many apps
 	// are packed on them; none when there is no device, which the screen
 	// says itself.
@@ -609,7 +612,7 @@ func plural(n int, one, many string) string {
 func (m model) homeKeys() [][2]string {
 	if !m.loaded {
 		// What needs no device works already.
-		return [][2]string{{"p", "Pack an app"}, {"m", "Move an app"}, {"k", "Signing key"}, {"?", "Help"}, {"q", "Quit"}}
+		return append([][2]string{{"p", "Pack an app"}, {"m", "Move an app"}}, append(m.updateKey(), [][2]string{{"k", "Signing key"}, {"?", "Help"}, {"q", "Quit"}}...)...)
 	}
 	keys := [][2]string{}
 	if m.focus == 1 && len(m.appsOn()) > 0 {
@@ -618,7 +621,7 @@ func (m model) homeKeys() [][2]string {
 			keys = append(keys, [2]string{"f", "Refresh"})
 		}
 	}
-	keys = append(keys, [2]string{"p", "Pack an app"}, [2]string{"m", "Move an app"})
+	keys = append(append(keys, [2]string{"p", "Pack an app"}, [2]string{"m", "Move an app"}), m.updateKey()...)
 	if len(m.devices) > 0 {
 		keys = append(keys, [2]string{"↑↓", "Select"})
 	}
@@ -630,6 +633,14 @@ func (m model) homeKeys() [][2]string {
 		keys = append(keys, [2]string{"tab", to})
 	}
 	return append(keys, [2]string{"k", "Signing key"}, [2]string{"r", "Reload"}, [2]string{"?", "Help"}, [2]string{"q", "Quit"})
+}
+
+// updateKey is the key that updates arm32on64, while there is a newer one.
+func (m model) updateKey() [][2]string {
+	if !m.newest.Newer || m.upd != nil {
+		return nil
+	}
+	return [][2]string{{"u", "Update"}}
 }
 
 // homeKey takes a key on the home screen.
@@ -647,6 +658,8 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openMove()
 	case "k":
 		return m.openKey()
+	case "u":
+		return m.askUpdate()
 	}
 	if !m.loaded || len(m.devices) == 0 {
 		return m, nil

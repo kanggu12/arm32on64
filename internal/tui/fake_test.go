@@ -381,3 +381,20 @@ func (f *memFS) paths() pathRules { return slashPaths }
 
 // slashPaths are the path rules of the made-up folders.
 var slashPaths = pathRules{sep: "/", join: path.Join, dir: path.Dir, base: path.Base, clean: path.Clean, isAbs: path.IsAbs}
+
+// updateBytes is the made-up release's size: the real service counts the
+// download in bytes.
+const updateBytes = 38_200_000
+
+// UpdateTool updates, or stops part way for a frame of the download.
+func (s *testService) UpdateTool(ctx context.Context, progress func(core.Step)) (core.Updated, error) {
+	p, held := s.hold(progress)
+	res, err := s.Service.UpdateTool(ctx, func(st core.Step) {
+		st.Done, st.Total, st.Bytes = st.Done*updateBytes/st.Total, updateBytes, true
+		p(st)
+	})
+	if held() {
+		return core.Updated{}, errStillRunning
+	}
+	return res, err
+}

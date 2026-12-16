@@ -33,8 +33,10 @@ type Service struct {
 	StepDelay time.Duration
 	// Fail makes the named method return its error, for the interface's error states:
 	// "Devices", "Inspect", "Pack", "Install", "List", "Set", "Report", "Start",
-	// "KeyInfo", "ExportKey", "ImportKey", "Scan", "Backup", "Restore" or "Refresh".
+	// "KeyInfo", "ExportKey", "ImportKey", "Scan", "Backup", "Restore", "Refresh", "LatestRelease" or "UpdateTool".
 	Fail map[string]string
+	// Newest is the newest release of arm32on64; the zero one for none that is known.
+	Newest core.Release
 
 	// mu guards the apps, which Install and Set change, and the key, which ImportKey changes.
 	mu sync.Mutex

@@ -18,6 +18,9 @@ Apps move from an old phone to a new one with their saves.
   there is replaced only when you say so, and stays when anything fails on the way.
 - `scan` lists the apps on a phone that a 64-bit-only phone cannot run without packing, and how much of their data comes
   along.
+- `update` brings arm32on64 itself to the newest release: it downloads it, checks it against the release's checksums and
+  puts it in place of the one that runs. A command in a terminal and the interface, where it is <kbd>u</kbd>, say once a
+  day at most that there is a newer one; `ARM32ON64_NO_UPDATE_CHECK=1` turns that off.
 - `refresh` gives the packed apps on a phone the runtime of this version, without the app files and with their data and
   settings kept. Apps packed by 0.1 and 0.2 need it once before `backup` can take their data out.
 

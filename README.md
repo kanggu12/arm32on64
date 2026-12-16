@@ -117,7 +117,8 @@ debugging and other ways to install.
 - **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
   `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
 
-Everything the interface does is also a command, with `--json` for scripts.
+Everything the interface does is also a command, with `--json` for scripts. `arm32on64 update` brings arm32on64 itself
+to the newest release.
 
 ## How it works
 

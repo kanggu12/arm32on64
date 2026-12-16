@@ -35,6 +35,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 | `internal/zipx`, `sign` | writing the zip, signing it, and the signing key's file |
 | `internal/adb` | running adb: devices, installs, files, the provider's calls |
 | `internal/backup` | the file an app and its data are saved in, and Android's own backups, which it is made from |
+| `internal/update` | the newest release on GitHub, and putting it in place of the executable |
 | `internal/runtime` | the runtime bundle, built in from `embedded/` or read from `--runtime` |
 | `internal/bootstrap`, `bootstrap/src` | the bootstrap's dex, and its Java source |
 | `internal/release`, `scripts` | the installers, the archives and the checks of both |
