@@ -122,6 +122,10 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
   has a list of it in its resources (`fullBackupContent`), which Android follows without a word: `backup` reads the list
   too, and names what is on it.
 
+- **Links**, sockets and files whose names are no text stay out of a packed app's backup, as do its caches and the folder
+  `no_backup`, which is by its name for nothing that goes to another phone. `backup` names a link or a file that it left
+  out, and says when the app has something in the storage for the time before the phone is unlocked.
+
 `refresh` reads a packed app's APKs back from the device and packs them again.
 
 ## The bootstrap

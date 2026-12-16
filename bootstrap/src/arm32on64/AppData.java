@@ -63,6 +63,8 @@ final class AppData {
     private static final String SHARED = "shared";
     /** Begins what the computer is told when some of the old data is not back in its place yet. */
     private static final String UNFINISHED = "unfinished: ";
+    /** Stands for all of the storage for the time before the phone is unlocked, among the names of what is left out. */
+    private static final String EARLY = "early/";
     /** Follows the name of a mark that was made while there was room for it, and that a rename puts up (prepare). */
     private static final String SPARE = ".spare";
     /** What arm32on64 itself keeps in an area, its folder and its preferences: a phone's own, in no backup. */
@@ -71,6 +73,8 @@ final class AppData {
     private static final List<String> NOT_REST = Arrays.asList(
             "files", "databases", "shared_prefs", "cache", "code_cache", "no_backup", "lib", STAGE);
     private static final List<String> NOT_SHARED_REST = Arrays.asList("files", "cache", STAGE);
+    /** What the storage for the time before the phone is unlocked has beside the app's data. */
+    private static final List<String> NOT_EARLY = Arrays.asList("cache", "code_cache", "no_backup", "lib");
     /**
      * The number of a zip entry's extra field with what a zip has no place for that reads the same everywhere: one byte,
      * 1 for a program, and the time of the last change in milliseconds.
@@ -219,6 +223,17 @@ final class AppData {
                             }
                         }
                     }
+                    // No area of a backup: only that there is something is told, as of Android's own backup.
+                    long[] early = new long[2];
+                    File dir = context.createDeviceProtectedStorageContext().getDataDir();
+                    for (String name : names(dir)) {
+                        if (!NOT_EARLY.contains(name)) {
+                            measure(new File(dir, name), early);
+                        }
+                    }
+                    if (early[0] > 0) {
+                        unread.append(EARLY).append('\n');
+                    }
                     // The files that could not be read, for the computer to tell.
                     zip.putNextEntry(new ZipEntry(END));
                     zip.write(unread.toString().getBytes(StandardCharsets.UTF_8));
@@ -244,6 +259,10 @@ final class AppData {
             }
         } else if (OsConstants.S_ISREG(mode)) {
             add(zip, f, name, mode, buffer, unread);
+        } else if (f.exists() || mode == -1 && Arrays.asList(names(f.getParentFile())).contains(f.getName())) {
+            // A link to something, which may be a save by its other name, or a file whose name is no text to Java. One that
+            // is gone by now, and a link that leads nowhere, are missed by nobody.
+            unread.append(name).append('\n');
         }
     }
 

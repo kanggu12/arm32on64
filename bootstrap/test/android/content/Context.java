@@ -17,6 +17,11 @@ public class Context {
         return data;
     }
 
+    /** The storage for the time before the phone is unlocked. */
+    public Context createDeviceProtectedStorageContext() {
+        return new Context(new File(data.getParentFile(), "early"));
+    }
+
     public File getFilesDir() {
         return new File(data, "files");
     }

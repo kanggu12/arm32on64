@@ -144,10 +144,14 @@ func dataAccess(d core.Device, p adb.Package, user int) core.DataAccess {
 	return core.DataAll
 }
 
-// topFolders lists the folders at the top of the device's shared storage.
+// mediaDir is where Android has a folder for each app in the shared storage, for what others may see of it. Unlike the ones
+// in Android/data, adb reads and writes it on every version, and no backup of Android's has it.
+const mediaDir = "Android/media/"
+
+// topFolders lists the folders at the top of the device's shared storage, and the ones in mediaDir.
 func topFolders(ctx context.Context, c *adb.Client, serial string) ([]string, error) {
 	// A slash follows each folder's name, and one more in front tells them from what the shell says of a failure.
-	out, err := c.Shell(ctx, serial, "cd "+c.Storage(ctx, serial)+"/ && for f in * .*; do [ -d \"$f\" ] && echo \"/$f/\"; done; true")
+	out, err := c.Shell(ctx, serial, "cd "+c.Storage(ctx, serial)+"/ && for f in * .* "+mediaDir+"*; do [ -d \"$f\" ] && echo \"/$f/\"; done; true")
 	if err != nil {
 		if ctx.Err() != nil || adb.Lost(err) {
 			return nil, err
@@ -165,11 +169,11 @@ func topFolders(ctx context.Context, c *adb.Client, serial string) ([]string, er
 	return tops, nil
 }
 
-// ownFolders are the folders at the top of the shared storage that are an app's by their name: its package name.
+// ownFolders are the ones of these folders of the shared storage that are an app's by their name: its package name.
 func ownFolders(pkg string, tops []string) []string {
 	var out []string
 	for _, t := range tops {
-		if strings.EqualFold(strings.TrimPrefix(t, "."), pkg) {
+		if strings.EqualFold(strings.TrimPrefix(strings.TrimPrefix(t, mediaDir), "."), pkg) {
 			out = append(out, t)
 		}
 	}
@@ -187,7 +191,7 @@ func sharedFolder(name string) (string, error) {
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || clean == "sdcard" {
 		return "", fmt.Errorf("%q is not a folder of the phone's shared storage: give its name there, such as games/example", name)
 	}
-	if first, _, _ := strings.Cut(clean, "/"); strings.EqualFold(first, "Android") {
+	if first, _, _ := strings.Cut(clean, "/"); strings.EqualFold(first, "Android") && !strings.HasPrefix(clean, mediaDir) {
 		return "", fmt.Errorf("%s comes along by itself, as far as Android lets it be read: leave it out", clean)
 	}
 	return clean, nil

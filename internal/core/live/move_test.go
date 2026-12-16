@@ -124,7 +124,7 @@ func rules(own []adbtest.Rule, phones ...phone) []adbtest.Rule {
 			adbtest.Rule{Match: p.on(`dumpsys package `), Out: dumped},
 			adbtest.Rule{Match: p.on(`pm path `), Out: paths},
 			adbtest.Rule{Match: p.on(`ls -l `), Out: sizes},
-			adbtest.Rule{Match: p.on(`cd /sdcard/ && for f in`), Out: p.tops},
+			adbtest.Rule{Match: p.on(`cd /sdcard/ && for f in \* \.\* Android/media/\*;`), Out: p.tops},
 			adbtest.Rule{Match: p.on(`cd '/sdcard/' && for f in`), Out: p.used},
 			adbtest.Rule{Match: p.on(`cd '/sdcard/Android/data/org\.example\.sample/'`), Out: p.beside},
 			adbtest.Rule{Match: p.on(`ls -d '/sdcard/`), Out: "ls: /sdcard/x: No such file or directory\n//\nls: /sdcard/x/: No such file or directory\n//\n"},
@@ -311,7 +311,7 @@ func TestScan(t *testing.T) {
 		{Match: `pm path org\.example\.broken$`, Out: "package:/data/app/b/base.apk\n"},
 		{Match: `ls -l '/data/app/b/base\.apk'$`, Out: "ls: /data/app/b/base.apk: Permission denied\n"},
 	}
-	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}, tops: "/Android/\n/.ORG.example.sample/\n/org.example.sample/\n/Music/\nsh: x\n"}
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}, tops: "/Android/\n/.ORG.example.sample/\n/org.example.sample/\n/Music/\n/Android/media/org.example.sample/\n/Android/media/org.example.other/\n/Android/media/*/\nsh: x\n"}
 	adbtest.New(t, rules(own, old)...)
 	apps, err := s.Scan(context.Background(), oldPhone, nil)
 	if err != nil || len(apps) != 2 {
@@ -322,7 +322,7 @@ func TestScan(t *testing.T) {
 	if broken.App.Package != "org.example.broken" || broken.Data != core.DataAll || broken.App.VersionName != "0.3" {
 		t.Errorf("the unreadable one: %+v", broken)
 	}
-	if sample.App.Package != movedApp || sample.Data != core.DataShared || sample.App.Path != "" || !slices.Equal(sample.Folders, []string{".ORG.example.sample", movedApp}) {
+	if sample.App.Package != movedApp || sample.Data != core.DataShared || sample.App.Path != "" || !slices.Equal(sample.Folders, []string{".ORG.example.sample", movedApp, "Android/media/" + movedApp}) {
 		t.Errorf("the sample: %+v", sample)
 	}
 	// On Android 4, which says no ABI.
@@ -594,7 +594,6 @@ func TestBackupOfAnAppThatKeepsItsData(t *testing.T) {
 	}
 }
 
-// TestBackupRefuses holds what no backup is made of, and names that cannot be taken.
 // TestTwoBackupsAtOnce holds that a backup replaces none that was made while it was: both are there.
 func TestTwoBackupsAtOnce(t *testing.T) {
 	s, dir := mover(t)
@@ -617,6 +616,7 @@ func TestTwoBackupsAtOnce(t *testing.T) {
 	}
 }
 
+// TestBackupRefuses holds what no backup is made of, and names that cannot be taken.
 func TestBackupRefuses(t *testing.T) {
 	s, dir := mover(t)
 	app := sampleFile(dir)
@@ -655,7 +655,7 @@ func TestBackupRefuses(t *testing.T) {
 func TestBackupOfAPackedApp(t *testing.T) {
 	s, dir := mover(t)
 	old := phone{serial: oldPhone, sdk: 35, there: true, packed: true, apks: []string{packedFile(t, s, dir)}, data: "Result: Bundle[{files=2, bytes=10, room=5000}]\n"}
-	own := []adbtest.Rule{{Match: ` exec-out content read .*arm32on64/data$`, File: handedOut(t, dir, "f/a\nf/b\n", "f/save", "level 3", "sp/a.xml", "<a>")}}
+	own := []adbtest.Rule{{Match: ` exec-out content read .*arm32on64/data$`, File: handedOut(t, dir, "f/a\nf/b\nearly/\n", "f/save", "level 3", "sp/a.xml", "<a>")}}
 	f := adbtest.New(t, rules(own, old)...)
 	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, nil)
 	if err != nil {
@@ -665,7 +665,7 @@ func TestBackupOfAPackedApp(t *testing.T) {
 		t.Errorf("in it: %q, want %q", got, want)
 	}
 	// The settings set on the phone: the packed ones are in the app.
-	if sv := res.Saved; len(sv.Settings) != 1 || sv.Settings[core.KeyFrameRate] != "30" || !slices.Equal(sv.Missing, []string{"f/a and 1 more files, which the app itself may not read"}) {
+	if sv := res.Saved; len(sv.Settings) != 1 || sv.Settings[core.KeyFrameRate] != "30" || !slices.Equal(sv.Missing, []string{missEarly, "files/a and 1 more, which the app could not hand out"}) {
 		t.Errorf("says %+v", sv)
 	}
 	if !f.Called(`am force-stop`) || f.Called(` bu `) {

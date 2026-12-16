@@ -123,8 +123,9 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   `1234`. A packed app gives its data by itself.
 - **Open the app once** on the old phone if it was never opened, or was stopped in the phone's settings: Android leaves
   such an app out, and `backup` waits for it.
-- **What comes along**: the app's own data, its files under `Android/data` and expansion files, and folders in the
-  shared storage that have its package name. An app that keeps a folder by another name there needs `--folder NAME`.
+- **What comes along**: the app's own data, its files under `Android/data` and `Android/media`, its expansion files, and
+  folders in the shared storage that have its package name. An app that keeps a folder by another name there needs
+  `--folder NAME`.
 - **What may not**: an app can keep its own data, or some of it, out of Android's backups. `scan` says so beforehand,
   and `backup` at its end names what is missing. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the
   folder `files` from adb, and `backup` says that too. Keys an app keeps in the phone's hardware never leave it, so an

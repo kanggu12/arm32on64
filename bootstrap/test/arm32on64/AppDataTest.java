@@ -11,9 +11,12 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.Permission;
+import java.util.Arrays;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -227,6 +230,44 @@ public final class AppDataTest {
         return has;
     }
 
+    /** Takes the data out as the computer does: what is in it, and at the end the names of what is not. */
+    private static TreeSet<String> read(Context app) throws IOException {
+        TreeSet<String> out = new TreeSet<String>();
+        ZipInputStream zip = new ZipInputStream(new ParcelFileDescriptor.AutoCloseInputStream(AppData.read(app)));
+        for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
+            if (!e.getName().equals("end")) {
+                out.add(e.getName());
+                continue;
+            }
+            for (String name : new String(zip.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
+                if (!name.isEmpty()) {
+                    out.add("not " + name);
+                }
+            }
+        }
+        zip.close();
+        return out;
+    }
+
+    /** What is left out of the data is told, each by its name. */
+    private static void testLeftOut() throws Exception {
+        Context app = app();
+        TreeSet<String> all = read(app);
+        check(all.contains("f/save") && !all.toString().contains("not ") && !all.toString().contains("arm32on64"), "an app like any other gives " + all);
+        // A link to a save, one that leads nowhere, one to a folder, and a file in the storage for the time before the unlock.
+        Files.createSymbolicLink(new File(app.data, "files/last").toPath(), new File("save").toPath());
+        Files.createSymbolicLink(new File(app.data, "files/lock").toPath(), new File("nothing").toPath());
+        Files.createSymbolicLink(new File(app.data, "app_x/dir").toPath(), app.data.toPath());
+        put(new File(app.createDeviceProtectedStorageContext().getDataDir(), "shared_prefs/a.xml"), "early");
+        TreeSet<String> want = new TreeSet<String>(all);
+        want.addAll(Arrays.asList("not f/last", "not r/app_x/dir", "not early/"));
+        check(read(app).equals(want), "with links it gives " + read(app) + ", not " + want);
+        // Caches there are nobody's data.
+        app = app();
+        put(new File(app.createDeviceProtectedStorageContext().getDataDir(), "cache/c"), "early");
+        check(read(app).equals(all), "an early cache is told as " + read(app));
+    }
+
     private static void check(boolean ok, String otherwise) {
         checks++;
         if (!ok) {
@@ -240,6 +281,7 @@ public final class AppDataTest {
         AppData.sync = "sync";
         System.setSecurityManager(trouble);
 
+        testLeftOut();
         Context app = app();
         send(app, 0);
         int steps = start(app, "", 0);

@@ -445,7 +445,7 @@ func (b *taking) fromAndroid(ctx context.Context, sealedOBBs bool) (bool, error)
 		b.miss("%s, which the app keeps out of Android's backups", strings.Join(b.rules.Not, ", "))
 	}
 	if len(left) > 0 {
-		b.miss("what the app keeps for the time before the phone is unlocked")
+		b.miss(missEarly)
 	}
 	// The expansion files came with it.
 	return false, b.beside(ctx)
@@ -637,13 +637,34 @@ func (b *taking) fromApp(ctx context.Context) error {
 			return fmt.Errorf("taking the data of %s: %w", pkg, apk.TempRoom(err))
 		}
 	}
+	if i := slices.Index(unread, unreadEarly); i >= 0 {
+		b.miss(missEarly)
+		unread = slices.Delete(unread, i, i+1)
+	}
 	switch n := len(unread); {
 	case n == 1:
-		b.miss("%s, which the app itself may not read", unread[0])
+		b.miss("%s, which the app could not hand out", dataPath(pkg, unread[0]))
 	case n > 1:
-		b.miss("%s and %d more files, which the app itself may not read", unread[0], n-1)
+		b.miss("%s and %d more, which the app could not hand out", dataPath(pkg, unread[0]), n-1)
 	}
 	return nil
+}
+
+// missEarly is what no backup has of an app, packed or not: a phone has a storage of its own for it.
+const missEarly = "what the app keeps for the time before the phone is unlocked"
+
+// unreadEarly is how a packed app says that it has something there (AppData.java).
+const unreadEarly = "early/"
+
+// dataPath is a file of an app's data by its area, as it is called on the phone.
+func dataPath(pkg, name string) string {
+	area, rest, _ := strings.Cut(name, "/")
+	folder, known := map[string]string{"f": "files/", "db": "databases/", "sp": "shared_prefs/", "r": "",
+		"ef": "Android/data/" + pkg + "/files/", "er": "Android/data/" + pkg + "/"}[area]
+	if !known {
+		return name
+	}
+	return folder + rest
 }
 
 // readData reads the data a packed app hands out into a file.
