@@ -344,7 +344,8 @@ std::uint64_t egl_SwapBuffers(Thread& t) {
     own_frame_finish(d, s);
     hud_before_swap(d, s);
     EGLBoolean ok = paced_swap(d, s);
-    own_frame_swapped(d, s);
+    // Only after one that went well: its calls to EGL would leave the app no error to read.
+    if (ok) own_frame_swapped(d, s);
     note_frame();
     unsigned n = static_cast<unsigned>(g_frames.load());
     if (g_trace && (n <= 3 || n % 120 == 0 || !ok)) {
