@@ -27,7 +27,15 @@ Picture picture_settings() {
     Picture p;
     const auto percent_setting = [](const char* key, int fallback, int least, int most) {
         const std::string text = setting(key);
-        return text.empty() ? fallback : std::clamp(static_cast<int>(std::strtol(text.c_str(), nullptr, 10)), least, most);
+        if (text.empty()) return fallback;
+        char* end = nullptr;
+        const long value = std::strtol(text.c_str(), &end, 10);
+        // A property can hold anything, and a word is no 0: brightness=on would leave a black screen.
+        if (*end) {
+            log("arm32: settings: %s=%s is not a number; taken as unset", key, text.c_str());
+            return fallback;
+        }
+        return static_cast<int>(std::clamp(value, static_cast<long>(least), static_cast<long>(most)));
     };
     p.follows = setting("scale") == "auto";
     if (!p.follows) p.scale = percent_setting("scale", p.scale, kScaleMin, kScaleMax);
