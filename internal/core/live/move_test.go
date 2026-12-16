@@ -284,12 +284,13 @@ func made(t *testing.T, dir string, version int64, withApp bool, folders map[str
 	}
 	w.Data("f", "save", day, false, strings.NewReader("level 3"))
 	w.Data("sp", "a.xml", day, false, strings.NewReader("<a>"))
-	for name, text := range folders {
+	// In one order each time, which is the order a restore copies them in.
+	for _, name := range slices.Sorted(maps.Keys(folders)) {
 		folder, _, _ := strings.Cut(name, "/")
 		if !slices.Contains(saved.Folders, folder) {
 			saved.Folders = append(saved.Folders, folder)
 		}
-		w.Storage(name, day, strings.NewReader(text))
+		w.Storage(name, day, strings.NewReader(folders[name]))
 	}
 	if err := w.Finish(saved); err != nil {
 		t.Fatal(err)
@@ -728,13 +729,13 @@ func TestRestore(t *testing.T) {
 	at := 0
 	for _, want := range []string{
 		` install .*\.apk$`,
-		` push .* /sdcard/\.arm32on64-new-org\.example\.sample/$`,
 		` push .* /sdcard/\.arm32on64-new-games/$`,
+		` push .* /sdcard/\.arm32on64-new-org\.example\.sample/$`,
 		` shell -T content write `,
 		`--method data-done --extra id:s:[0-9a-f]{16} --extra files:l:2 --extra bytes:l:10$`,
-		// Its own folder takes the place of the one there, and the other one's files go beside what is in it.
-		` shell \{ \[ ! -e '/sdcard/org\.example\.sample' \] \|\| mv `,
+		// The files of the folder with another name go beside what is in it, and the app's own takes the place of the one there.
 		` shell m\(\) .*mkdir -p '/sdcard/games' && m '/sdcard/\.arm32on64-new-games' '/sdcard/games' && rm -rf '/sdcard/\.arm32on64-new-games' && echo done$`,
+		` shell \{ \[ ! -e '/sdcard/org\.example\.sample' \] \|\| mv `,
 		`content insert .*framerate.*30`,
 	} {
 		i := slices.IndexFunc(f.Calls()[at:], regexp.MustCompile(want).MatchString)
