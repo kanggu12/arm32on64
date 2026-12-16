@@ -204,6 +204,14 @@ func (e *RefreshError) Error() string {
 	return e.Why + ": run `arm32on64 refresh " + e.Package + "` first, which keeps its data"
 }
 
+// UnfinishedError is a restore that ended with some of the new data in place and the rest not, or without a word of which.
+// That is news also for a person who stopped it.
+type UnfinishedError struct{ Err error }
+
+func (e *UnfinishedError) Error() string { return e.Err.Error() }
+
+func (e *UnfinishedError) Unwrap() error { return e.Err }
+
 // KeptError is a move that ended after its first half: the backup is there, and a restore of it goes on.
 type KeptError struct {
 	Err  error  // what ended it

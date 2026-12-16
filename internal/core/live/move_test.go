@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -711,7 +712,7 @@ func TestRestore(t *testing.T) {
 	own := append(takes(newPhone, "ok"),
 		// What it was set to is what it says afterwards.
 		adbtest.Rule{Match: `content query .*/settings$`, Out: "Row: 0 name=framerate, value=30, source=device\nRow: 1 name=hud, value=on, source=device\n"},
-		adbtest.Rule{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, adbtest.Rule{Match: ` shell \{ \[ -e `}, adbtest.Rule{Match: ` shell m\(\) `, Out: "done\n"}, adbtest.Rule{Match: ` push `})
+		adbtest.Rule{Match: ` shell if \[ -e `, Out: "done\n"}, adbtest.Rule{Match: ` shell \{ \[ -e `}, adbtest.Rule{Match: ` shell m\(\) `, Out: "done\n"}, adbtest.Rule{Match: ` push `})
 	f := adbtest.New(t, rules(append(own, before), after)...)
 	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}}, nil)
 	if err != nil {
@@ -734,8 +735,8 @@ func TestRestore(t *testing.T) {
 		` shell -T content write `,
 		`--method data-done --extra id:s:[0-9a-f]{16} --extra files:l:2 --extra bytes:l:10$`,
 		// The files of the folder with another name go beside what is in it, and the app's own takes the place of the one there.
-		` shell m\(\) .*mkdir -p '/sdcard/games' && m '/sdcard/\.arm32on64-new-games' '/sdcard/games' && rm -rf '/sdcard/\.arm32on64-new-games' && echo done$`,
-		` shell \{ \[ ! -e '/sdcard/org\.example\.sample' \] \|\| mv `,
+		` shell m\(\) .*mkdir -p '/sdcard/games' && .* m '/sdcard/\.arm32on64-new-games' '/sdcard/games' && .* rm -rf '/sdcard/\.arm32on64-new-games'; .* && echo done$`,
+		` shell if \[ -e '/sdcard/\.arm32on64-new-org\.example\.sample' \]; .* mv '/sdcard/\.arm32on64-new-org\.example\.sample' '/sdcard/org\.example\.sample' .* && echo done$`,
 		`content insert .*framerate.*30`,
 	} {
 		i := slices.IndexFunc(f.Calls()[at:], regexp.MustCompile(want).MatchString)
@@ -861,7 +862,7 @@ func TestRestoreStopped(t *testing.T) {
 	s, dir := mover(t)
 	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
 	there := phone{serial: newPhone, sdk: 35, there: true, packed: true}
-	folder := []adbtest.Rule{{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf '/sdcard/\.arm32on64-new-org\.example\.sample'$`}, {Match: ` push `},
+	folder := []adbtest.Rule{{Match: ` shell if \[ -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf '/sdcard/\.arm32on64-new-org\.example\.sample'; `}, {Match: ` push `},
 		{Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`}}
 	for name, c := range map[string]struct {
 		at   string // the call it is stopped at
@@ -889,12 +890,12 @@ func TestRestoreStopped(t *testing.T) {
 		res, err := s.Restore(ctx, newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
 		stop()
 		if c.goes {
-			if err != nil || !res.Data || len(res.Folders) != 1 || !f.Called(` shell \{ \[ ! -e `) || !f.Called(`content insert .*framerate`) {
+			if err != nil || !res.Data || len(res.Folders) != 1 || !f.Called(` shell if \[ -e `) || !f.Called(`content insert .*framerate`) {
 				t.Errorf("%s: %+v, %v", name, res, err)
 			}
 			continue
 		}
-		if !errors.Is(err, context.Canceled) || f.Called(`data-done| shell \{ \[ ! -e `) || !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-`) {
+		if !errors.Is(err, context.Canceled) || f.Called(`data-done| shell if \[ -e `) || !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-`) {
 			t.Errorf("%s: %v\n%s", name, err, strings.Join(f.Calls(), "\n"))
 		}
 	}
@@ -949,6 +950,121 @@ func TestPlaceFolders(t *testing.T) {
 	}
 }
 
+// TestPlaceFoldersGoesOn cuts the commands off at each of their moves, as a shared storage that goes away does, and runs
+// them once more: everything is in its place then, and a person's old files were never gone without the new ones.
+func TestPlaceFoldersGoesOn(t *testing.T) {
+	mv, err := exec.LookPath("mv")
+	if _, no := exec.LookPath("sh"); err != nil || no != nil || runtime.GOOS == "windows" {
+		t.Skip("no sh on this computer")
+	}
+	// An mv that fails from the one whose number is in FROM on, as all of them do while the storage is away, or that one alone.
+	bin := t.TempDir()
+	script := "#!/bin/sh\nn=$(($(cat \"$COUNT\") + 1)); echo $n > \"$COUNT\"\n" +
+		"if [ $n = $FROM ] || { [ $n -gt $FROM ] && [ $ALL = 1 ]; }; then echo 'mv: Permission denied' >&2; exit 1; fi\nexec " + mv + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "mv"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, own := range []bool{true, false} {
+		for _, all := range []string{"0", "1"} {
+			for from := 1; ; from++ {
+				top := t.TempDir()
+				when := fmt.Sprintf("own %t, from move %d, all %s", own, from, all)
+				f := staged{name: "game", own: own, live: top + "/game", fresh: top + "/.arm32on64-new-game", old: top + "/.arm32on64-old-game"}
+				writeFile(t, filepath.Join(f.live, "save"), []byte("old"))
+				writeFile(t, filepath.Join(f.live, "d", "save"), []byte("old"))
+				for i := range 250 {
+					writeFile(t, filepath.Join(f.fresh, "d", fmt.Sprint(i)), []byte("new"))
+				}
+				writeFile(t, filepath.Join(f.fresh, "save"), []byte("new"))
+				writeFile(t, filepath.Join(f.fresh, "d", "save"), []byte("new"))
+				count := filepath.Join(t.TempDir(), "count")
+				writeFile(t, count, []byte("0"))
+				cmd := exec.Command("sh", "-c", f.place()+" && echo done")
+				cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "COUNT="+count, fmt.Sprint("FROM=", from), "ALL="+all)
+				out, _ := cmd.CombinedOutput()
+				if cut := strings.Contains(string(out), "denied"); cut == strings.Contains(string(out), "done") {
+					t.Errorf("%s: it says %s", when, out)
+				} else if !cut {
+					// More moves than there are.
+					if from < 3 {
+						t.Errorf("only %d moves", from-1)
+					}
+					break
+				}
+				if own {
+					// One of the two is whole, in its place or beside it.
+					if a, b := fileText(filepath.Join(f.live, "save")), fileText(filepath.Join(f.old, "save")); a != "old" && a != "new" && b != "old" {
+						t.Errorf("%s: the save is %q, and the one set aside %q", when, a, b)
+					}
+				}
+				if out, err := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput(); err != nil || string(out) != "done\n" {
+					t.Errorf("%s: once more: %v, %s", when, err, out)
+				}
+				files, _ := os.ReadDir(filepath.Join(f.live, "d"))
+				if left, _ := os.ReadDir(top); len(left) != 1 || len(files) != 251 || fileText(filepath.Join(f.live, "save")) != "new" || fileText(filepath.Join(f.live, "d", "save")) != "new" {
+					t.Errorf("%s: %d files, and beside it %v", when, len(files), left)
+				}
+			}
+		}
+	}
+	// A storage that is not there is no folder that is done, and neither is a file that was not seen: a link to nothing is one.
+	// Nothing can be below a file.
+	away := filepath.Join(t.TempDir(), "file")
+	writeFile(t, away, nil)
+	for _, own := range []bool{true, false} {
+		f := staged{own: own, live: away + "/game", fresh: away + "/new", old: away + "/old"}
+		if out, _ := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput(); strings.Contains(string(out), "done") {
+			t.Errorf("own %t, nowhere: %s", own, out)
+		}
+	}
+	top := t.TempDir()
+	f := staged{live: top + "/game", fresh: top + "/new"}
+	writeFile(t, filepath.Join(f.fresh, "save"), []byte("new"))
+	if err := os.Symlink("nothing", filepath.Join(f.fresh, "unseen")); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput()
+	if _, err := os.Lstat(filepath.Join(f.fresh, "unseen")); err != nil || strings.Contains(string(out), "done") {
+		t.Errorf("with a file that was passed over: %v, %s", err, out)
+	}
+}
+
+// fileText is what is in a file, "" for none.
+func fileText(name string) string {
+	text, _ := os.ReadFile(name)
+	return string(text)
+}
+
+// TestAFolderThatIsCutOff has the shared storage go away while a folder goes in its place: it goes on when the storage is
+// back, and one that stays away is told also to a person who pressed ctrl+c, as the app has its new data by then.
+func TestAFolderThatIsCutOff(t *testing.T) {
+	s, dir := mover(t)
+	was := placeTime
+	placeTime = time.Millisecond
+	t.Cleanup(func() { placeTime = was })
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	for _, times := range []int{placeTries - 1, placeTries} {
+		own := append([]adbtest.Rule{
+			{Match: ` shell if \[ -e `, Err: "mv: bad '/sdcard/x': Permission denied\n", Code: 1, Times: times}, {Match: ` shell if \[ -e `, Out: "done\n"},
+			{Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf `}, {Match: ` push `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
+		}, takes(newPhone, "ok")...)
+		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		if times < placeTries {
+			if err != nil || len(res.Folders) != 1 {
+				t.Errorf("back after %d times: %+v, %v", times, res, err)
+			}
+			continue
+		}
+		if !errors.As(err, new(*core.UnfinishedError)) || !strings.Contains(err.Error(), "the data inside the app is in place, and not all of its folders are, so run this again: copying the folder "+movedApp) {
+			t.Errorf("away for good: %v", err)
+		}
+		if !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-org\.example\.sample'; \{ \[ -e `) {
+			t.Errorf("the copy stays there:\n%s", strings.Join(f.Calls(), "\n"))
+		}
+	}
+}
+
 // TestRestoreGivesTheStorageItsFoldersNeed has an app that is there without the shared storage get it, before the data
 // starts it anew, and one that has it, or never asks for it, left as it is.
 func TestRestoreGivesTheStorageItsFoldersNeed(t *testing.T) {
@@ -959,7 +1075,7 @@ func TestRestoreGivesTheStorageItsFoldersNeed(t *testing.T) {
 	for has, want := range map[string]bool{fmt.Sprintf(asks, "false"): true, fmt.Sprintf(asks, "true"): false, "": false} {
 		own := append([]adbtest.Rule{
 			{Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`, Out: has}, {Match: ` shell pm grant --user .* android\.permission\.(READ|WRITE)_EXTERNAL_STORAGE$`},
-			{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` push `},
+			{Match: ` shell if \[ -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` push `},
 		}, takes(newPhone, "ok")...)
 		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
 		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
@@ -980,7 +1096,7 @@ func TestAFolderThatFindsNoRoom(t *testing.T) {
 	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
 	const fresh = `'/sdcard/\.arm32on64-new-org\.example\.sample'`
 	own := append([]adbtest.Rule{
-		{Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf ` + fresh + `$`},
+		{Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf ` + fresh + `; `},
 		{Match: ` push `, Err: "adb: error: failed to copy 'scores' to '/sdcard/scores': remote write failed: No space left on device\n", Code: 1},
 	}, takes(newPhone, "ok")...)
 	f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
@@ -990,7 +1106,7 @@ func TestAFolderThatFindsNoRoom(t *testing.T) {
 	}
 	calls := f.Calls()
 	// The data inside the app was not touched yet either.
-	if last := calls[len(calls)-1]; !strings.Contains(last, "rm -rf") || f.Called(` shell \{ \[ ! -e |shell -T`) {
+	if last := calls[len(calls)-1]; !strings.Contains(last, "rm -rf") || f.Called(` shell if \[ -e |shell -T`) {
 		t.Errorf("the last call is %s in\n%s", last, strings.Join(calls, "\n"))
 	}
 }

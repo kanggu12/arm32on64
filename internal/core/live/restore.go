@@ -232,10 +232,11 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	defer done()
 	if err := placeFolders(ctx, c, serial, folders); err != nil {
 		dropFolders(ctx, c, serial, folders)
+		say := "not all of the app's folders are in place, so run this again: %w"
 		if out.Data {
-			err = fmt.Errorf("the data inside the app is in place, and not all of its folders are: %w", err)
+			say = "the data inside the app is in place, and not all of its folders are, so run this again: %w"
 		}
-		return out, err
+		return out, &core.UnfinishedError{Err: fmt.Errorf(say, err)}
 	}
 	out.Folders = b.Folders
 	// Only the settings this version knows: a newer one may have made the backup.
@@ -252,7 +253,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		if st.native() {
 			out.Notes = append(out.Notes, serial+" runs the app's 32-bit code itself, without the runtime: the settings change nothing there")
 		} else if _, err := s.Set(ctx, serial, pkg, set); err != nil {
-			return out, fmt.Errorf("the app and its data are in place, and its settings are not: %w", err)
+			return out, &core.UnfinishedError{Err: fmt.Errorf("the app and its data are in place, and its settings are not: %w", err)}
 		}
 	}
 	return out, nil
@@ -388,7 +389,10 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 	// The app puts the data in place at its next start, whenever that is: it may as well be now.
 	ctx, done := finishing(ctx)
 	defer done()
-	return s.placeData(ctx, c, serial, pkg, id)
+	if err := s.placeData(ctx, c, serial, pkg, id); err != nil {
+		return &core.UnfinishedError{Err: err}
+	}
+	return nil
 }
 
 // wholeData waits until the app has written all of the data beside its own, as the copy ends before the app is done, and
@@ -405,11 +409,12 @@ func (s *Service) wholeData(ctx context.Context, c *adb.Client, serial, uri, id 
 		if err == nil {
 			return nil
 		}
+		// Before ctrl+c counts: nobody knows which data the app has now.
+		if slow || adb.Lost(err) {
+			return &core.UnfinishedError{Err: lostData(serial)}
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
-		}
-		if slow || adb.Lost(err) {
-			return lostData(serial)
 		}
 		if full(err) {
 			return fmt.Errorf("%s has no room left for the app's data, and the app has the data it had: free some, then run this again", serial)
@@ -513,8 +518,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		out = append(out, f)
 		// What a copy that was cut off left goes before it, and an old folder that it had set aside comes back.
 		q := f.quoted()
-		_, err := c.Shell(ctx, serial, "{ [ -e "+q.live+" ] || [ ! -e "+q.old+" ] || mv "+q.old+" "+q.live+"; } && "+
-			"rm -rf "+q.fresh+" "+q.old+" && mkdir -p "+q.fresh)
+		_, err := c.Shell(ctx, serial, q.back()+" && rm -rf "+q.fresh+" "+q.old+" && mkdir -p "+q.fresh)
 		if err == nil {
 			// With the dot adb copies what is in the folder, not the folder into the one that is there.
 			err = c.Push(ctx, serial, local+string(filepath.Separator)+".", f.fresh+"/")
@@ -534,18 +538,20 @@ func (f staged) quoted() staged {
 	return f
 }
 
-// dropFolders removes copies that get nowhere: they take room, which may be why. Also after ctrl+c.
+// dropFolders removes copies that get nowhere: they take room, which may be why. An old folder that was set aside for one
+// comes back. Also after ctrl+c.
 func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []staged) {
 	if len(folders) == 0 {
 		return
 	}
 	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), dropTime)
 	defer done()
-	drop := "rm -rf"
+	var drop strings.Builder
 	for _, f := range folders {
-		drop += " " + f.quoted().fresh
+		q := f.quoted()
+		drop.WriteString("rm -rf " + q.fresh + "; " + q.back() + "; ")
 	}
-	c.Shell(ctx, serial, drop)
+	c.Shell(ctx, serial, drop.String()+"true")
 }
 
 // merge is a function for the device's shell that moves what is in the folder $1 into the folder $2, over files of the same
@@ -555,28 +561,59 @@ const merge = `m() { s=$1; d=$2; set --; for p in "$s"/* "$s"/.[!.]* "$s"/..?*; 
 	`if [ -d "$p" ] && [ -d "$n" ]; then (m "$p" "$n") || return 1; elif [ -d "$p" ] || [ -d "$n" ]; then mv -f "$p" "$n" || return 1; ` +
 	`else set -- "$@" "$p"; [ $# -lt 100 ] || { mv -f "$@" "$d/" || return 1; set --; }; fi; done; [ $# = 0 ] || mv -f "$@" "$d/"; }; `
 
+// back is the command that brings an old folder back that was set aside, for paths that are quoted.
+func (q staged) back() string {
+	return "{ [ -e " + q.live + " ] || [ ! -e " + q.old + " ] || mv " + q.old + " " + q.live + "; }"
+}
+
 // place is the command that puts a copy in its place, which takes renames alone. One of the app's own takes the place of
 // the one that is there. The files of any other, which may have those of other apps, go beside what is there.
+//
+// The shared storage can go away for some seconds in the middle, as the part of Android behind it ends at times when many
+// files move. So the command goes on from wherever an earlier one was cut off, and takes nothing for done because it is
+// not seen: that also holds for a storage that is not there.
 func (f staged) place() string {
 	q := f.quoted()
+	// In place is what is there, and has no copy waiting any more.
+	placed := " && [ -d " + q.live + " ] && [ ! -e " + q.fresh + " ] && [ -d " + q.live + " ]"
 	if !f.own {
-		return merge + "mkdir -p " + q.live + " && m " + q.fresh + " " + q.live + " && rm -rf " + q.fresh
+		return merge + "mkdir -p " + q.live + " && if [ -d " + q.fresh + " ]; then m " + q.fresh + " " + q.live + " && " +
+			// Folders alone are left of it: a file that was passed over while the storage was away is still to come.
+			"left=$(find " + q.fresh + " ! -type d) && [ -z \"$left\" ] && rm -rf " + q.fresh + "; fi" + placed
 	}
-	// The old one goes last, and comes back when the new one does not get there.
-	return "{ [ ! -e " + q.live + " ] || mv " + q.live + " " + q.old + "; } && " +
-		"{ mv " + q.fresh + " " + q.live + " || { mv " + q.old + " " + q.live + "; false; }; } && rm -rf " + q.old
+	// The old one goes last, and comes back when the new one does not get there. Where the old one is set aside already and
+	// the new one still waits, what is in the place was made since.
+	return "if [ -e " + q.fresh + " ]; then if [ -e " + q.old + " ]; then rm -rf " + q.live + "; elif [ -e " + q.live + " ]; then " +
+		"mv " + q.live + " " + q.old + "; fi && { mv " + q.fresh + " " + q.live + " || { mv " + q.old + " " + q.live + "; false; }; }; fi" +
+		placed + " && rm -rf " + q.old
 }
+
+// placeTries is how often a folder is put in its place, and placeTime how long the first wait between two tries is, which
+// doubles. Android has its storage back after a few seconds. The time is a variable, for the tests.
+const placeTries = 5
+
+var placeTime = 2 * time.Second
 
 // placeFolders puts the copies in their places.
 func placeFolders(ctx context.Context, c *adb.Client, serial string, folders []staged) error {
 	for _, f := range folders {
-		// Said by the last command: old adb gives no status.
-		out, err := c.Shell(ctx, serial, f.place()+" && echo done")
-		if err == nil && !strings.Contains(out, "done") {
-			err = errors.New(strings.TrimSpace(out))
-		}
-		if err != nil {
-			return copyingFolder(f.name, err)
+		for try := 0; ; try++ {
+			// Said by the last command: old adb gives no status.
+			out, err := c.Shell(ctx, serial, f.place()+" && echo done")
+			if err == nil && !strings.Contains(out, "done") {
+				err = errors.New(strings.TrimSpace(out))
+			}
+			if err == nil {
+				break
+			}
+			if try+1 == placeTries || ctx.Err() != nil || adb.Lost(err) {
+				return copyingFolder(f.name, err)
+			}
+			select {
+			case <-ctx.Done():
+				return copyingFolder(f.name, err)
+			case <-time.After(placeTime << try):
+			}
 		}
 	}
 	return nil

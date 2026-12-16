@@ -118,7 +118,9 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
   stops with a word about the first. The lock is a byte of a file in the temporary folder, and ends with its process.
 - **Folders of the shared storage** are copied by adb beside the ones there, before the app is told to take its data.
   Then they take their places by renames too. A folder that is not the app's by its name may have files of others, so
-  what comes is moved into it, over files of the same names.
+  what comes is moved into it, over files of the same names. The part of Android behind that storage ends at times when
+  many files move, and the storage is away for some seconds: each folder goes on from where it was cut off, and counts as
+  done only when it is seen in its place with nothing left beside it.
 - **An app that Android's backups leave out** is told from its manifest before anybody is asked to do anything: one that
   says `allowBackup="false"`, or one for Android 12 and later on such a phone. One that leaves out some of its data
   has a list of it in its resources (`fullBackupContent`), which Android follows without a word: `backup` reads the list

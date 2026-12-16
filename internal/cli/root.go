@@ -127,9 +127,12 @@ func report(err error, ctx context.Context, w io.Writer) int {
 	if err == nil {
 		return exitOK
 	}
-	// Stopped by the person: whatever failed after that is a consequence, not news.
+	// Stopped by the person: whatever failed after that is a consequence, not news, but for data that is half in place.
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		say := "arm32on64: stopped"
+		if half := (*core.UnfinishedError)(nil); errors.As(err, &half) {
+			say += ": " + half.Error()
+		}
 		// The half that is done is worth keeping.
 		if kept := (*core.KeptError)(nil); errors.As(err, &kept) {
 			say += ". " + kept.Where()

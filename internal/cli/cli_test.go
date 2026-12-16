@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -200,6 +201,26 @@ func (s stepsService) Pack(ctx context.Context, o core.PackOptions, p func(core.
 		}
 	}
 	return s.Service.Pack(ctx, o, func(core.Step) {})
+}
+
+// TestStoppedHalfWay holds that ctrl+c hides no news of data that is half in place, and hides what failed because of it.
+func TestStoppedHalfWay(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	half := &core.UnfinishedError{Err: errors.New("not all folders are in place")}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{errors.New("adb: killed"), "arm32on64: stopped\n"},
+		{half, "arm32on64: stopped: not all folders are in place\n"},
+		{&core.KeptError{Err: half, Path: "a.zip"}, "arm32on64: stopped: not all folders are in place. The backup is in a.zip: `arm32on64 restore \"a.zip\"` goes on from there\n"},
+	} {
+		var out bytes.Buffer
+		if status := report(c.err, ctx, &out); status != exitInterrupted || out.String() != c.want {
+			t.Errorf("%d, %q, want %q", status, out.String(), c.want)
+		}
+	}
 }
 
 // wordsTo hands on what is written to it.
