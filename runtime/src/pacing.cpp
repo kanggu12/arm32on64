@@ -181,6 +181,7 @@ struct Swapped {
     Nanos gap;       // since the swap before it (0: the first one)
     Nanos slowed;    // what the test aid slowgpu added to it
     GpuFence drawn;  // the end of the app's part of it, where that went into the runtime's buffer
+    GpuFence done;   // the end of all of it
 };
 
 // The error a call of ours left, read so the app never sees it in its own eglGetError (EGL keeps
@@ -297,7 +298,7 @@ void collect_shown(Pacer& p, EGLDisplay d, EGLSurface s, const Egl& e) {
     static const EGLint kWhat[] = {EGL_RENDERING_COMPLETE_TIME_ANDROID, EGL_DISPLAY_PRESENT_TIME_ANDROID};
     while (p.swapped.size() > 3) {
         EGLnsecsANDROID times[2] = {EGL_TIMESTAMP_INVALID_ANDROID, EGL_TIMESTAMP_INVALID_ANDROID};
-        const EGLnsecsANDROID &complete = times[0], &shown = times[1];
+        EGLnsecsANDROID &complete = times[0], &shown = times[1];
         bool known = e.frame_timestamps(d, s, p.swapped.front().id, p.no_present ? 1 : 2, kWhat, times) == EGL_TRUE;
         // Not on screen yet: ask again after the next frame, while the window keeps its times (it
         // holds the last 8 frames).
@@ -331,6 +332,8 @@ void collect_shown(Pacer& p, EGLDisplay d, EGLSurface s, const Egl& e) {
             p.last_shown = p.last_complete = 0;
             continue;
         }
+        // The window's own time may be when the compositor looked at the frame, where nobody looked before.
+        if (const Nanos done = f.done.reached(); done > 0) complete = done;
         if (p.no_present) {
             // The gaps between the swaps then say which frames stayed for too long.
             if (complete > 0) note_gpu_time(p, f, complete, f.gap);
@@ -572,6 +575,8 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
         take_error(e);
         tracked = false;
     }
+    GpuFence done;
+    if (tracked && (g_stats || p.scaled)) done = GpuFence(d);
     // The swap itself without the lock: it may block, and another thread may want to report a
     // destroyed surface meanwhile.
     lock.unlock();
@@ -586,7 +591,7 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
         // Not paced, a frame's time is what the rate says; the app's limiter holds it there.
         const float pace_rate = app_frame_rate();
         const Nanos unpaced = pace_rate > 0 ? static_cast<Nanos>(1e9f / pace_rate) : interval;
-        p.swapped.push_back(Swapped{id, target, interval, n ? interval * n : std::max(interval, unpaced), now, gap, slow_gpu(), own_frame_drawn()});
+        p.swapped.push_back(Swapped{id, target, interval, n ? interval * n : std::max(interval, unpaced), now, gap, slow_gpu(), own_frame_drawn(), std::move(done)});
         collect_shown(p, d, s, e);
     }
     if (!n) {
