@@ -121,11 +121,15 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 - **What comes along**: the app's own data, its files under `Android/data` and expansion files, and folders in the
   shared storage that have its package name. An app that keeps a folder by another name there needs `--folder NAME`.
 - **What may not**: an app can keep its own data out of Android's backups. `scan` says so beforehand and `backup` at its
-  end. Keys an app keeps in the phone's hardware never leave it, so an app may ask you to sign in again.
+  end. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the folder `files` from adb, and `backup` says
+  that too. Keys an app keeps in the phone's hardware never leave it, so an app may ask you to sign in again.
 - **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
-  Where anything fails on the way, the app has the data it had.
-- **A move that stops** halfway keeps its backup in the folder it was started in, and names the `restore` that goes on
-  from there.
+  That goes for files in the folders that come along too, also where the app itself is not there any more.
+- **Nothing is half done.** All of the data and the folders are copied beside the old ones first. Where that fails, or
+  you stop it, the app has the data it had, and the copy is cleared away. Once everything is there it goes in place, in
+  a few seconds that nothing interrupts.
+- **A move that stops** after the backup keeps it in the folder the move was started in, and names the `restore` that
+  goes on from there.
 
 | Flag | For | What it does |
 |:---|:---|:---|
@@ -133,7 +137,7 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 | `--keep FILE` | `move` | also keep the backup |
 | `-o`, `--output FILE` | `backup` | the file to write, or a folder for it; without it, `com.example.game-2026-12-17.backup.zip` in this folder |
 | `--folder NAME` | `move`, `backup` | also take this folder of the shared storage; repeat it for several |
-| `--replace` | `move`, `restore` | replace the data the app has on the new phone |
+| `--replace` | `move`, `restore` | replace the data the app has on the new phone, its own folder there, and files of the same names in the other folders |
 | `--set KEY=VALUE` | `move`, `restore` | a [setting](settings.md) for the app there; repeat it for several |
 | `--no-app` | `backup`, `restore` | the data alone: leave the app out of the file, or put the data into the app that is there |
 

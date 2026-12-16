@@ -99,6 +99,9 @@ func TestWhichPhoneIsWhich(t *testing.T) {
 		{[]core.Device{a}, "", "", "", "", "adb sees one: connect the other", false},
 		{nil, "", "", "", "", "plug in both phones", false},
 		{[]core.Device{a, locked}, "", "", "", "", "L waits for USB debugging to be allowed", false},
+		// The new one may be the one that is not ready: another old one is not taken for it.
+		{[]core.Device{a, b, locked}, "A", "", "", "", "L waits for USB debugging to be allowed", false},
+		{[]core.Device{a, x, locked}, "A", "", "A", "X", "", false},
 	} {
 		old, next, err := pickPair(context.Background(), devicesOnly{fake.New(), c.devices}, c.from, c.to)
 		var usage usageError
@@ -154,16 +157,35 @@ func TestReplaceIsAsked(t *testing.T) {
 	}
 }
 
+// TestStoppedMove says where the half that is done is, for whoever ends a move in the middle.
+func TestStoppedMove(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	var out strings.Builder
+	if code := report(&core.KeptError{Err: context.Canceled, Path: "/home/user/a b.zip"}, ctx, &out); code != 130 ||
+		out.String() != "arm32on64: stopped. The backup is in /home/user/a b.zip: `arm32on64 restore \"/home/user/a b.zip\"` goes on from there\n" {
+		t.Errorf("%d %q", code, out.String())
+	}
+	out.Reset()
+	if code := report(errors.New("device gone"), ctx, &out); code != 130 || out.String() != "arm32on64: stopped\n" {
+		t.Errorf("without a backup: %d %q", code, out.String())
+	}
+}
+
 // outdated is the made-up service with a device where some of the apps were packed by an older version.
 type outdated struct {
 	*fake.Service
 	fails string // the app whose refresh fails
+	mute  bool   // the one app that is not outdated says nothing of itself
 }
 
 func (s outdated) List(ctx context.Context, serial string) ([]core.InstalledApp, error) {
 	apps, err := s.Service.List(ctx, serial)
 	for i := range apps {
 		apps[i].Outdated = i != 1
+		if i == 1 && s.mute {
+			apps[i].Problem = "it stops when it starts"
+		}
 	}
 	return apps, err
 }
@@ -183,7 +205,12 @@ func TestRefreshCommand(t *testing.T) {
 	if code != 0 || strings.Count(out, "refreshed ") != len(apps)-1 || strings.Contains(out, "refreshed "+apps[1].Label) || !strings.Contains(out, "(its data kept)") {
 		t.Errorf("%d %q %q", code, out, errOut)
 	}
-	s.fails = apps[0].Package
+	// One that does not get as far as saying who packed it may be the one that needs this most.
+	s.mute = true
+	if code, out, _ := runWith(t, s, "refresh", "-s", newer); code != 0 || strings.Count(out, "refreshed ") != len(apps) {
+		t.Errorf("one that says nothing: %d %q", code, out)
+	}
+	s.mute, s.fails = false, apps[0].Package
 	code, out, errOut = runWith(t, s, "refresh", "-s", newer)
 	if code != 1 || !strings.Contains(errOut, apps[0].Package+": no room on the device") || strings.Count(out, "refreshed ") != len(apps)-2 {
 		t.Errorf("one that fails: %d %q %q", code, out, errOut)

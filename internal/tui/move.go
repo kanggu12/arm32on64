@@ -80,11 +80,6 @@ func (m model) withData() bool { return m.wiz.job == jobMove || m.restoring() }
 // packed again, which replaces its runtime.
 func renews(info core.ApkInfo) bool { return info.Packed && version.Newer(Version, info.PackedBy) }
 
-// refreshable reports whether a packed app on a device has something to gain
-// from this version's runtime: it has an older one, or it does not get as far
-// as saying which.
-func refreshable(a core.InstalledApp) bool { return a.Outdated || a.Problem != "" }
-
 // openMove opens the wizard on the phones to take an app from.
 func (m model) openMove() (tea.Model, tea.Cmd) {
 	m.wiz = wizard{job: jobMove, step: wFrom, dir: m.wiz.dir, settings: defaults()}
@@ -487,16 +482,31 @@ func (m model) dataWork(ctx context.Context, r *runState) func() runDoneMsg {
 // askReplace asks whether the data the app has on the device may go, and goes
 // on with the work when it may.
 func (m model) askReplace(has *core.HasDataError) model {
-	what := "files in a folder of its own"
+	// What is there, in one sentence.
+	var what []string
 	if has.Files > 0 {
-		what = fmt.Sprintf("%s, %s", plural(int(has.Files), "file", "files"), humanSize(has.Bytes))
+		what = append(what, fmt.Sprintf("%s, %s", plural(int(has.Files), "file", "files"), humanSize(has.Bytes)))
+	}
+	if n := len(has.Folders); n > 0 {
+		word := "the folder "
+		if n > 1 {
+			word = "the folders "
+		}
+		what = append(what, word+clean(strings.Join(has.Folders, ", ")))
+	}
+	there := "The app has data on " + m.nameOf(m.wiz.to.dev) + " already: " + strings.Join(what, ", and ") + "."
+	if has.Unknown {
+		there = "The app is on " + m.nameOf(m.wiz.to.dev) + " already, and cannot say whether it has data there."
+		if len(what) > 0 {
+			there = capital(strings.Join(what, ", and ")) + " on " + m.nameOf(m.wiz.to.dev) + ": the app has files there already, and cannot say whether it has more data."
+		}
 	}
 	from := "The backup's data"
 	if m.wiz.job == jobMove {
 		from = "The data from " + m.nameOf(m.wiz.from)
 	}
 	return m.tell(&dialog{cat: catWarn, mark: "?", title: "Replace the data of " + m.wiz.info.Label + "?",
-		text: []string{"The app has data on " + m.nameOf(m.wiz.to.dev) + " already: " + what + ".", from + " takes its place."},
+		text: []string{there, from + " takes its place."},
 		yes:  "Replace", ok: func(m model) (model, tea.Cmd) {
 			m.dlg, m.wiz.replace = nil, true
 			return m.startRun()
@@ -505,7 +515,7 @@ func (m model) askReplace(has *core.HasDataError) model {
 
 // askRefresh asks whether to give a packed app this version's runtime.
 func (m model) askRefresh(d core.Device, a core.InstalledApp) (model, tea.Cmd) {
-	if !refreshable(a) {
+	if !a.Refreshable() {
 		m.toast = &toast{cat: catNative, text: a.Label + " has this version's runtime already"}
 		return m, nil
 	}
@@ -567,12 +577,24 @@ func (m model) dataStopWords() string {
 	case deedRefresh:
 		return "The app stays as it was."
 	case deedMove, deedRestore:
-		if m.onDevice() {
+		switch {
+		case m.onDevice() && m.keepsData():
 			return "The app stays, with the data it had there."
+		case m.onDevice():
+			return "The app stays, without its data."
 		}
 		return "Nothing is installed."
 	}
 	return ""
+}
+
+// keepsData reports whether the app was on the phone before, and has the data
+// it had: while the new data is copied, and where that did not get there.
+func (m model) keepsData() bool {
+	if s := m.lastStep(); aboutData(s) {
+		return s.Keeps
+	}
+	return m.wiz.res.Updated
 }
 
 // savedOf is what came of the app's data: of the backup written, or of the
@@ -660,8 +682,10 @@ func (m model) backupFacts(w int) []string {
 // moveFailure is why a move failed, without the command that goes on from its
 // backup: the page says where that is, and trying again here does it.
 func moveFailure(err error) error {
-	why, _, _ := strings.Cut(err.Error(), ". The backup is in ")
-	return errors.New(why)
+	if kept := (*core.KeptError)(nil); errors.As(err, &kept) {
+		return kept.Err
+	}
+	return err
 }
 
 // isBackup reports whether a file is named as backups are.

@@ -315,3 +315,47 @@ func TestClicksInTheMovePages(t *testing.T) {
 		t.Errorf("step %d, %q", m.wiz.step, m.wiz.info.Label)
 	}
 }
+
+// TestTheQuestionSaysWhatIsThere holds the words of the question whether data
+// on the new phone may go: files of the app's, folders, and an app from before
+// that cannot tell.
+func TestTheQuestionSaysWhatIsThere(t *testing.T) {
+	m := press(start(newTestService(), 100, 30), strings.Fields("m enter enter")...)
+	for want, has := range map[string]core.HasDataError{
+		"The app has data on Example Phone X9 already: 1 file, 5 B.":                                                  {Files: 1, Bytes: 5},
+		"The app has data on Example Phone X9 already: the folder org.example.slopes.":                                {Folders: []string{"org.example.slopes"}},
+		"The app has data on Example Phone X9 already: 2 files, 5 B, and the folders a, b.":                           {Files: 2, Bytes: 5, Folders: []string{"a", "b"}},
+		"The app is on Example Phone X9 already, and cannot say whether it has data there.":                           {Unknown: true},
+		"The folder a on Example Phone X9: the app has files there already, and cannot say whether it has more data.": {Unknown: true, Folders: []string{"a"}},
+	} {
+		if got := m.askReplace(&has).next[0].text[0]; got != want {
+			t.Errorf("%+v: %q, want %q", has, got, want)
+		}
+	}
+}
+
+// TestStoppingSaysWhatStays holds that the page and the question whether to
+// stop tell the truth about the data on the new phone at each step.
+func TestStoppingSaysWhatStays(t *testing.T) {
+	m := press(start(newTestService(), 100, 30), strings.Fields("m enter enter")...)
+	m.wiz.run = newRun(func() {})
+	for _, c := range []struct {
+		step core.Step
+		want string
+	}{
+		{core.Step{Name: "Installing"}, "Nothing is installed."},
+		{core.Step{Name: "Copying folders"}, "The app stays, without its data."},
+		{core.Step{Name: "Copying folders", Keeps: true}, "The app stays, with the data it had there."},
+		{core.Step{Name: "Putting the data in", Keeps: true}, "The app stays, with the data it had there."},
+	} {
+		m.wiz.run.steps = []core.Step{c.step}
+		if got := m.stopWords(); got != c.want || m.stoppedWords() != c.want {
+			t.Errorf("%+v: %q and %q, want %q", c.step, got, m.stoppedWords(), c.want)
+		}
+	}
+	for want, after := range map[string]core.RestoreResult{"Updated, with the data it had": {}, "Its data is there, but not all the rest": {Data: true}} {
+		if m.wiz.back = after; m.failed() != want {
+			t.Errorf("%+v: %q, want %q", after, m.failed(), want)
+		}
+	}
+}

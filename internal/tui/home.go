@@ -617,7 +617,7 @@ func (m model) homeKeys() [][2]string {
 	keys := [][2]string{}
 	if m.focus == 1 && len(m.appsOn()) > 0 {
 		keys = append(keys, [2]string{"⏎", "Settings"}, [2]string{"s", "Start"})
-		if refreshable(m.appsOn()[min(m.app, len(m.appsOn())-1)]) {
+		if m.appsOn()[min(m.app, len(m.appsOn())-1)].Refreshable() {
 			keys = append(keys, [2]string{"f", "Refresh"})
 		}
 	}

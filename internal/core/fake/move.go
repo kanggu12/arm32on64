@@ -170,7 +170,7 @@ func (s *Service) Move(ctx context.Context, from, to, pkg string, opts core.Move
 	out.RestoreResult, err = s.restore(ctx, to, made.Saved, app, core.RestoreOptions{Settings: opts.Settings, Replace: opts.Replace}, progress)
 	if err != nil {
 		out.Kept = made.Path
-		return out, fmt.Errorf("%w. The backup is in %s: `arm32on64 restore %q` goes on from there", err, made.Path, made.Path)
+		return out, &core.KeptError{Err: err, Path: made.Path}
 	}
 	out.Kept = opts.Keep
 	return out, nil

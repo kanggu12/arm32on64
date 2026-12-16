@@ -150,12 +150,30 @@ func (s *Service) backup(ctx context.Context, c *adb.Client, src source, opts co
 	if err := w.Finish(b.saved); err != nil {
 		return core.BackupResult{}, roomHere(fmt.Errorf("writing %s: %w", file, err), filepath.Dir(file))
 	}
+	// Read once as a restore reads it, while the app is still where it came from: nobody finds out on the new phone.
+	if err := s.readable(ctx, file, b.saved.App); err != nil {
+		os.Remove(file)
+		return core.BackupResult{}, fmt.Errorf("the backup cannot be read again, and is gone: %w", err)
+	}
 	b.saved.Files, b.saved.Bytes = w.Files, w.Bytes
 	out := core.BackupResult{Path: file, Serial: src.device.Serial, Saved: b.saved}
 	if st, err := os.Stat(file); err == nil {
 		out.Size = st.Size()
 	}
 	return out, nil
+}
+
+// readable is nil for a backup that a restore can read.
+func (s *Service) readable(ctx context.Context, file string, withApp bool) error {
+	b, err := backup.Open(file)
+	if err != nil {
+		return err
+	}
+	if err := b.Close(); err != nil || !withApp {
+		return err
+	}
+	_, err = s.Inspect(ctx, file)
+	return err
 }
 
 // roomHere says what to do about a full disk on this computer, and returns other errors as they are.
@@ -225,17 +243,24 @@ func (b *taking) all(ctx context.Context) error {
 			dir = backup.OBBDir
 		}
 		before := sent
-		read := func(r io.Reader) error {
-			return b.w.App(dir, path.Base(f.Path), b.saved.Created, &counter{r: r, report: func(n int64) { b.tell("Copying the app", before+n, total) }})
+		name := path.Base(f.Path)
+		// Through the app, which alone may read them: the path is an address then, which writes a space in its own way.
+		fromApp := strings.HasPrefix(f.Path, "content:")
+		if fromApp {
+			if name, err = url.PathUnescape(name); err != nil {
+				return err
+			}
 		}
-		if i >= len(apks) && b.packed && strings.HasPrefix(f.Path, "content:") {
-			// Through the app, which alone may read them.
-			err = b.c.ReadOut(ctx, b.device.Serial, adb.ContentCommand("read --uri "+adb.Quote(f.Path)), read)
+		read := func(r io.Reader) error {
+			return b.w.App(dir, name, b.saved.Created, &counter{r: r, report: func(n int64) { b.tell("Copying the app", before+n, total) }})
+		}
+		if fromApp {
+			err = b.c.ReadOut(ctx, b.device.Serial, adb.ContentCommand("read --uri "+adb.Quote(f.Path)), name, f.Size, read)
 		} else {
 			err = b.c.ReadFile(ctx, b.device.Serial, b.device.SDK, f, b.work, read)
 		}
 		if err != nil {
-			return fmt.Errorf("copying %s: %w", path.Base(f.Path), err)
+			return fmt.Errorf("copying %s: %w", name, err)
 		}
 		sent += f.Size
 		b.tell("Copying the app", sent, total)
@@ -287,6 +312,21 @@ func (b *taking) folder(ctx context.Context, remote string, add func(name string
 	if err := os.MkdirAll(local, 0o700); err != nil {
 		return err
 	}
+	return addAll(ctx, local, add)
+}
+
+// file pulls a file of the device, and gives it to add under no name.
+func (b *taking) file(ctx context.Context, remote string, add func(name string, changed time.Time, r io.Reader) error) error {
+	local := filepath.Join(b.work, "folder")
+	defer os.RemoveAll(local)
+	if err := b.c.PullAll(ctx, b.device.Serial, remote, local); err != nil {
+		return err
+	}
+	return addAll(ctx, local, add)
+}
+
+// addAll gives each folder and file under a path of this computer to add, by its path there.
+func addAll(ctx context.Context, local string, add func(name string, changed time.Time, r io.Reader) error) error {
 	return filepath.WalkDir(local, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -394,7 +434,43 @@ func (b *taking) fromAndroid(ctx context.Context, sealedOBBs bool) (bool, error)
 		b.miss("what the app keeps for the time before the phone is unlocked")
 	}
 	// The expansion files came with it.
-	return false, nil
+	return false, b.beside(ctx)
+}
+
+// beside takes what the app has in its folder in the shared storage beside the folder files, which is all of it that
+// Android's backup takes.
+func (b *taking) beside(ctx context.Context) error {
+	dir := b.storage + "/Android/data/" + b.pkg.Name
+	// A slash follows each folder's name, and one more in front tells the names from what the shell says of a failure.
+	out, err := b.c.Shell(ctx, b.device.Serial, "cd "+adb.Quote(dir+"/")+` 2>&1 && for f in * .*; do if [ -d "$f" ]; then echo "/$f/"; elif [ -e "$f" ]; then echo "/$f"; fi; done; true`)
+	if err != nil {
+		return err
+	}
+	out = strings.ReplaceAll(out, "\r", "")
+	if strings.Contains(out, "ermission denied") {
+		b.miss("what the app may have in Android/data/%s beside the folder files, which Android %s keeps from adb", b.pkg.Name, b.device.Android)
+		return nil
+	}
+	for _, line := range strings.Split(out, "\n") {
+		name, ok := strings.CutPrefix(line, "/")
+		folder := strings.HasSuffix(name, "/")
+		if name = strings.TrimSuffix(name, "/"); !ok || name == "" || name == "." || name == ".." || name == "files" || name == "cache" {
+			continue
+		}
+		step(b.progress, "Copying its files", 0, 0)
+		add := func(inner string, changed time.Time, r io.Reader) error {
+			return b.w.Data("er", path.Join(name, inner), changed, false, r)
+		}
+		if folder {
+			err = b.folder(ctx, dir+"/"+name, add)
+		} else {
+			err = b.file(ctx, dir+"/"+name, add)
+		}
+		if err != nil {
+			return fmt.Errorf("copying %s from Android/data/%s: %w", name, b.pkg.Name, err)
+		}
+	}
+	return nil
 }
 
 // notAllowed is a backup that did not begin.

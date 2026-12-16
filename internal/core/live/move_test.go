@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -44,6 +46,8 @@ type phone struct {
 	apks     []string // its APKs, as files on this computer
 	tops     string   // the folders at the top of the shared storage, a line each as topFolders asks for them
 	data     string   // what a packed app says of its data; none for one from before there was such a question
+	used     string   // the folders of the shared storage that have something in them, a line each as usedFolders asks for them
+	beside   string   // what is in the app's folder in Android/data, a line each as beside asks for it
 }
 
 // describe is the line adb devices has for it, and the answer about what it is.
@@ -120,6 +124,8 @@ func rules(own []adbtest.Rule, phones ...phone) []adbtest.Rule {
 			adbtest.Rule{Match: p.on(`pm path `), Out: paths},
 			adbtest.Rule{Match: p.on(`ls -l `), Out: sizes},
 			adbtest.Rule{Match: p.on(`cd /sdcard/ && for f in`), Out: p.tops},
+			adbtest.Rule{Match: p.on(`cd '/sdcard/' && for f in`), Out: p.used},
+			adbtest.Rule{Match: p.on(`cd '/sdcard/Android/data/org\.example\.sample/'`), Out: p.beside},
 			adbtest.Rule{Match: p.on(`ls -d '/sdcard/`), Out: "ls: /sdcard/x: No such file or directory\n//\nls: /sdcard/x/: No such file or directory\n//\n"},
 			adbtest.Rule{Match: p.on(`getprop$`), Out: "[ro.product.model]: [Example Phone]\n"},
 			adbtest.Rule{Match: p.on(`content query .*/settings$`), Out: "Row: 0 name=label, value=Sample, source=about\nRow: 1 name=packer, value=0.2.1, source=about\n" +
@@ -339,12 +345,16 @@ func TestBackupThroughAndroid(t *testing.T) {
 	s, dir := mover(t)
 	folder := filepath.Join(dir, "folder")
 	writeFile(t, filepath.Join(folder, "scores", "best"), []byte("1000"))
+	writeFile(t, filepath.Join(dir, "saves", "slot1"), []byte("gold"))
 	own := []adbtest.Rule{
+		{Match: ` pull -a /sdcard/Android/data/org\.example\.sample/saves `, Gives: filepath.Join(dir, "saves")},
+		{Match: ` pull -a /sdcard/Android/data/org\.example\.sample/name `, Gives: writeFile(t, filepath.Join(dir, "name"), []byte("A"))},
 		{Match: ` exec-out bu backup -obb -noapk ` + regexp.QuoteMeta(movedApp) + ` 2>/dev/null$`, File: androidBackup(t, dir, "f/save", "level 3", "obb/main.7.org.example.sample.obb", "expansion")},
 		{Match: ` pull -a /sdcard/org\.example\.sample `, Gives: folder},
 		{Match: `ls -d '/sdcard/Android/obb/`, Out: "/sdcard/Android/obb/" + movedApp + "\n//\nls: /sdcard/Android/obb/" + movedApp + "/: Permission denied\n//\n"},
 	}
-	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}, tops: "/" + movedApp + "/\n"}
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}, tops: "/" + movedApp + "/\n",
+		beside: "/files/\n/saves/\n/name\n/./\n/../\n/cache/\n"}
 	f := adbtest.New(t, rules(own, old)...)
 	var asks []string
 	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, func(st core.Step) {
@@ -362,17 +372,24 @@ func TestBackupThroughAndroid(t *testing.T) {
 		t.Errorf("asks: %q", asks)
 	}
 	// Each area by its name too, so that a restore empties the ones the app had nothing in.
-	want := []string{"app/0.apk", "data/db/", "data/ef/", "data/f/", "data/f/save", "data/r/", "data/sp/", "obb/main.7.org.example.sample.obb", "storage/org.example.sample/", "storage/org.example.sample/scores/",
+	want := []string{"app/0.apk", "data/db/", "data/ef/", "data/er/name", "data/er/saves/", "data/er/saves/slot1", "data/f/", "data/f/save", "data/r/", "data/sp/", "obb/main.7.org.example.sample.obb", "storage/org.example.sample/", "storage/org.example.sample/scores/",
 		"storage/org.example.sample/scores/best"}
 	if got := inside(t, res.Path); !slices.Equal(got, want) {
 		t.Errorf("in it: %q, want %q", got, want)
 	}
-	if sv := res.Saved; len(sv.Missing) != 0 || sv.Files != 2 || sv.Bytes != 11 || !slices.Equal(sv.Folders, []string{movedApp}) || sv.VersionCode != 7 || !sv.App || res.Size == 0 {
+	if sv := res.Saved; len(sv.Missing) != 0 || sv.Files != 4 || sv.Bytes != 16 || !slices.Equal(sv.Folders, []string{movedApp}) || sv.VersionCode != 7 || !sv.App || res.Size == 0 {
 		t.Errorf("says %+v", res)
 	}
 	// Nothing but the screen is changed there: an older question goes, and the app goes to the background.
 	if got := changes(f); len(got) != 3 || !strings.Contains(got[1], "force-stop com.android.backupconfirm") {
 		t.Errorf("changed: %q", got)
+	}
+	// Where Android keeps that folder from adb, the backup says what it may lack.
+	old.beside = "sh: cd: /sdcard/Android/data/" + movedApp + ": Permission denied\n"
+	adbtest.New(t, rules(own, old)...)
+	if res, err = s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, nil); err != nil || len(res.Saved.Missing) != 1 ||
+		!strings.Contains(res.Saved.Missing[0], "beside the folder files") {
+		t.Errorf("kept from adb: %+v, %v", res.Saved.Missing, err)
 	}
 }
 
@@ -513,6 +530,25 @@ func TestBackupOfAPackedApp(t *testing.T) {
 	if !f.Called(`am force-stop`) || f.Called(` bu `) {
 		t.Errorf("calls: %q", f.Calls())
 	}
+	// Its expansion files come through the app where adb cannot read them: whole, or not at all, and under their own names.
+	text := writeFile(t, filepath.Join(dir, "obb"), []byte("expansion"))
+	for name, size := range map[string]int{"whole": 9, "cut off": 900} {
+		adbtest.New(t, rules(append([]adbtest.Rule{
+			{Match: `ls -d '/sdcard/Android/obb/`, Out: "/sdcard/Android/obb/x\n//\nls: /sdcard/Android/obb/x/: Permission denied\n//\n"},
+			{Match: `content query .*/obb$`, Out: fmt.Sprintf("Row: 0 name=main 7 file.obb, size=%d\n", size)},
+			{Match: ` exec-out content read .*/obb/main%207%20file\.obb'$`, File: text},
+		}, own...), old)...)
+		res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{Output: name + ".zip"}, nil)
+		if name == "cut off" {
+			if _, gone := os.Stat(name + ".zip"); err == nil || !strings.Contains(err.Error(), "gave 9 of the 900 bytes of main 7 file.obb") || gone == nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if err != nil || !slices.Contains(inside(t, res.Path), "obb/main 7 file.obb") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	old.data = ""
 	adbtest.New(t, rules(nil, old)...)
 	if _, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{Output: "y.zip"}, nil); err == nil || !strings.Contains(err.Error(), "packed by arm32on64 0.2.1") ||
@@ -534,7 +570,7 @@ func TestRestore(t *testing.T) {
 	own := append(takes(newPhone, "ok"),
 		// What it was set to is what it says afterwards.
 		adbtest.Rule{Match: `content query .*/settings$`, Out: "Row: 0 name=framerate, value=30, source=device\nRow: 1 name=hud, value=on, source=device\n"},
-		adbtest.Rule{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, adbtest.Rule{Match: ` shell \{ \[ -e `}, adbtest.Rule{Match: ` shell mkdir -p '/sdcard/games'$`}, adbtest.Rule{Match: ` push `})
+		adbtest.Rule{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, adbtest.Rule{Match: ` shell \{ \[ -e `}, adbtest.Rule{Match: ` shell m\(\) `, Out: "done\n"}, adbtest.Rule{Match: ` push `})
 	f := adbtest.New(t, rules(append(own, before), after)...)
 	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}}, nil)
 	if err != nil {
@@ -548,17 +584,27 @@ func TestRestore(t *testing.T) {
 	if err != nil || len(z.File) != 3 || z.File[0].Name != "f/save" || z.File[2].Name != "end" {
 		t.Errorf("fed %d bytes: %v", len(f.Stdin()), err)
 	}
+	// In this order: everything is beside its place before the app takes the data, and the folders follow.
+	at := 0
 	for _, want := range []string{
 		` install .*\.apk$`,
+		` push .* /sdcard/\.arm32on64-new-org\.example\.sample/$`,
+		` push .* /sdcard/\.arm32on64-new-games/$`,
+		` shell -T content write `,
 		`--method data-done --extra id:s:[0-9a-f]{16} --extra files:l:2 --extra bytes:l:10$`,
 		// Its own folder takes the place of the one there, and the other one's files go beside what is in it.
-		` push .* /sdcard/\.arm32on64-new-org\.example\.sample/$`,
-		` push .* /sdcard/games/$`,
-		`content insert .*hud`, `content insert .*framerate.*30`,
+		` shell \{ \[ ! -e '/sdcard/org\.example\.sample' \] \|\| mv `,
+		` shell m\(\) .*mkdir -p '/sdcard/games' && m '/sdcard/\.arm32on64-new-games' '/sdcard/games' && rm -rf '/sdcard/\.arm32on64-new-games' && echo done$`,
+		`content insert .*framerate.*30`,
 	} {
-		if !f.Called(want) {
-			t.Errorf("no call %s in\n%s", want, strings.Join(f.Calls(), "\n"))
+		i := slices.IndexFunc(f.Calls()[at:], regexp.MustCompile(want).MatchString)
+		if i < 0 {
+			t.Fatalf("no call %s after the one before in\n%s", want, strings.Join(f.Calls(), "\n"))
 		}
+		at += i + 1
+	}
+	if !f.Called(`content insert .*hud`) {
+		t.Errorf("hud was not set")
 	}
 }
 
@@ -567,6 +613,20 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 	s, dir := mover(t)
 	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
 	dataOnly := made(t, dir, 9, false, nil)
+	other := made(t, dir, 11, true, map[string]string{"MyGame/slot": "gold"})
+	foreign := filepath.Join(dir, "foreign.backup.zip")
+	w, err := backup.Create(foreign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := os.Open(sampleFile(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if err := errors.Join(w.App(backup.AppDir, "base.apk", time.Now(), app), w.Finish(core.Saved{Package: "org.example.harmless", App: true})); err != nil {
+		t.Fatal(err)
+	}
 	const full, empty = "Result: Bundle[{files=12, bytes=3400, room=900000000}]\n", "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"
 	for name, c := range map[string]struct {
 		p    phone
@@ -578,7 +638,13 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 		"Android 5":                  {phone{sdk: 21, supports: true}, file, core.RestoreOptions{}, "before Android 7"},
 		"the original app":           {phone{sdk: 35, there: true}, file, core.RestoreOptions{}, "as the original app"},
 		"data there":                 {phone{sdk: 35, there: true, packed: true, data: full}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files)"},
-		"a folder there":             {phone{sdk: 35, there: true, packed: true, data: empty, tops: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own"},
+		"a folder there":             {phone{sdk: 35, there: true, packed: true, data: empty, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
+		"a folder without the app":   {phone{sdk: 35, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
+		"a folder of another name":   {phone{sdk: 35, there: true, packed: true, data: full, used: "/MyGame/\n"}, other, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files, the folder MyGame)"},
+		"packed by 0.2":              {phone{sdk: 35, there: true, packed: true}, file, core.RestoreOptions{}, "is on " + newPhone + " already, and cannot say whether it has data there"},
+		"a newer one by 0.2":         {phone{sdk: 35, there: true, packed: true, version: 8}, file, core.RestoreOptions{Replace: true}, "run `arm32on64 refresh " + movedApp + "` first"},
+		"its data alone, by 0.2":     {phone{sdk: 35, there: true, packed: true}, file, core.RestoreOptions{NoApp: true, Replace: true}, "run `arm32on64 refresh " + movedApp + "` first"},
+		"another app in it":          {phone{sdk: 35}, foreign, core.RestoreOptions{}, "says that it is a backup of org.example.harmless, and the app in it is " + movedApp},
 		"the data alone, no app":     {phone{sdk: 35}, file, core.RestoreOptions{NoApp: true}, "install it there first"},
 		"the data of a newer app":    {phone{sdk: 35, there: true, packed: true, data: empty}, dataOnly, core.RestoreOptions{}, "the data is of version 1.9"},
 		"a setting that there isn't": {phone{sdk: 35}, file, core.RestoreOptions{Settings: core.Settings{"speed": "9"}}, "speed"},
@@ -594,14 +660,13 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 		}
 		// An interface asks the person with these.
 		var has *core.HasDataError
-		if errors.As(err, &has) != strings.Contains(c.want, "data of its own") {
+		if errors.As(err, &has) != (strings.Contains(c.want, "data of its own") || strings.Contains(c.want, "cannot say")) {
 			t.Errorf("%s: %#v", name, err)
 		}
 	}
 }
 
-// TestRestoreIntoAnAppThatIsThere replaces its data with leave to, keeps a newer version of the app, and finds data that an
-// app from before could not tell of.
+// TestRestoreIntoAnAppThatIsThere replaces its data with leave to, and keeps a newer version of the app.
 func TestRestoreIntoAnAppThatIsThere(t *testing.T) {
 	s, dir := mover(t)
 	file := made(t, dir, 7, true, nil)
@@ -610,15 +675,6 @@ func TestRestoreIntoAnAppThatIsThere(t *testing.T) {
 	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Replace: true}, nil)
 	if err != nil || res.Install != nil || !res.Data || len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "version 1.8 of the app stays") || f.Called(` install`) {
 		t.Errorf("newer: %+v, %v", res, err)
-	}
-	// Packed by 0.2: it says nothing of its data until it is packed again, which changes none of it.
-	older := phone{serial: newPhone, sdk: 35, there: true, packed: true, data: "Result: Bundle[{files=4, bytes=99, room=900000000}]\n"}
-	own := []adbtest.Rule{{Match: `content call .*arm32on64 --method data$`, Out: "Result: null\n", Times: 1}}
-	f = adbtest.New(t, rules(own, older)...)
-	res, err = s.Restore(context.Background(), newPhone, file, core.RestoreOptions{}, nil)
-	var has *core.HasDataError
-	if !errors.As(err, &has) || has.Files != 4 || has.Bytes != 99 || f.Called(`shell -T|force-stop`) || res.Install == nil {
-		t.Errorf("older: %+v, %v", res, err)
 	}
 }
 
@@ -639,15 +695,115 @@ func TestRestoreThatFails(t *testing.T) {
 		"a part of it":          {done("1 files of 2 came"), "the app did not take the data, and has the data it had: 1 files of 2 came"},
 		"another answer":        {done("the zip is broken"), "the app did not take the data, and has the data it had: the zip is broken"},
 		"not put in place":      {takes(newPhone, "f could not be renamed"), "the app could not put the data in place, and has the data it had: f could not be renamed"},
+		"half way back":         {takes(newPhone, "unfinished: no room"), "some of the data it had is not back yet: make room on " + newPhone + " and open the app"},
 		"nothing said of it": {append([]adbtest.Rule{{Match: `--method data$`, Out: "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"}}, takes(newPhone, "")...),
 			"does not say whether the data is in place"},
 		"the cable": {append([]adbtest.Rule{{Match: ` shell -T `, Err: "adb: device '" + newPhone + "' not found\n", Code: 1}}, takes(newPhone, "")...),
 			"the connection to the device was lost while the data was copied, and the app has the data it had"},
 	} {
-		adbtest.New(t, rules(c.own, there)...)
+		f := adbtest.New(t, rules(c.own, there)...)
 		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
 		if err == nil || !strings.Contains(err.Error(), c.want) || res.Data {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+		// What was copied is cleared away again: the app does that as it starts, and it is asked once more for that.
+		if calls := f.Calls(); slices.Contains([]string{"no room on the way", "a part of it", "another answer"}, name) &&
+			(!strings.Contains(calls[len(calls)-2], "force-stop") || !strings.HasSuffix(calls[len(calls)-1], "--method data")) {
+			t.Errorf("%s: the copy stays there: %s", name, strings.Join(calls, "\n"))
+		}
+	}
+}
+
+// TestRestoreStopped ends the work while the data is copied, when nothing of it stays, and once the app has been told to
+// take it, when the rest has to follow.
+func TestRestoreStopped(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	there := phone{serial: newPhone, sdk: 35, there: true, packed: true}
+	folder := []adbtest.Rule{{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf '/sdcard/\.arm32on64-new-org\.example\.sample'$`}, {Match: ` push `},
+		{Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`}}
+	for name, c := range map[string]struct {
+		at   string // the call it is stopped at
+		goes bool   // whether the new data is in place in the end
+	}{
+		"while a folder is copied":   {` push `, false},
+		"while the data is copied":   {` shell -T content write `, false},
+		"when the app has all of it": {`--method data-done `, true},
+	} {
+		own := append(slices.Clone(folder), takes(newPhone, "ok")...)
+		for i := range own {
+			if own[i].Match == c.at || strings.Contains(own[i].Match, c.at) {
+				own[i].Wait = 400
+			}
+		}
+		f := adbtest.New(t, rules(own, there)...)
+		ctx, stop := context.WithCancel(context.Background())
+		go func() {
+			for end := time.Now().Add(5 * time.Second); !f.Called(c.at) && time.Now().Before(end); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			time.Sleep(100 * time.Millisecond)
+			stop()
+		}()
+		res, err := s.Restore(ctx, newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		stop()
+		if c.goes {
+			if err != nil || !res.Data || len(res.Folders) != 1 || !f.Called(` shell \{ \[ ! -e `) || !f.Called(`content insert .*framerate`) {
+				t.Errorf("%s: %+v, %v", name, res, err)
+			}
+			continue
+		}
+		if !errors.Is(err, context.Canceled) || f.Called(`data-done| shell \{ \[ ! -e `) || !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-`) {
+			t.Errorf("%s: %v\n%s", name, err, strings.Join(f.Calls(), "\n"))
+		}
+	}
+}
+
+// TestPlaceFolders runs the commands that a phone's shell gets, with this computer's: an app's own folder replaces the one
+// that is there, and another's files go into it, also where neither has one yet.
+func TestPlaceFolders(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh on this computer")
+	}
+	for name, c := range map[string]struct {
+		own   bool
+		there map[string]string // the files in the folder before; nil for no folder
+		want  string
+	}{
+		"its own, over one":    {true, map[string]string{"old": "o", "a b": "old"}, "a b=new,d/e/f=new,d/g=new,.h=new"},
+		"its own, the first":   {true, nil, "a b=new,d/e/f=new,d/g=new,.h=new"},
+		"another's, over one":  {false, map[string]string{"old": "o", "a b": "old", "d/e/f": "old", "d/z": "old"}, "a b=new,d/e/f=new,d/g=new,d/z=old,old=o,.h=new"},
+		"another's, the first": {false, nil, "a b=new,d/e/f=new,d/g=new,.h=new"},
+	} {
+		top := t.TempDir()
+		f := staged{name: "it's a game", own: c.own, live: top + "/it's a game", fresh: top + "/.arm32on64-new-it's a game", old: top + "/.arm32on64-old-it's a game"}
+		for file, text := range c.there {
+			writeFile(t, filepath.Join(f.live, file), []byte(text))
+		}
+		for _, file := range []string{"a b", "d/e/f", "d/g", ".h"} {
+			writeFile(t, filepath.Join(f.fresh, file), []byte("new"))
+		}
+		out, err := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput()
+		if err != nil || string(out) != "done\n" {
+			t.Errorf("%s: %v, %s", name, err, out)
+		}
+		var got []string
+		filepath.WalkDir(f.live, func(p string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				rel, _ := filepath.Rel(f.live, p)
+				text, _ := os.ReadFile(p)
+				got = append(got, filepath.ToSlash(rel)+"="+string(text))
+			}
+			return err
+		})
+		want := strings.Split(c.want, ",")
+		slices.Sort(want)
+		if slices.Sort(got); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+		// Nothing is left beside it.
+		if left, _ := os.ReadDir(top); len(left) != 1 {
+			t.Errorf("%s: left %v", name, left)
 		}
 	}
 }
@@ -692,7 +848,8 @@ func TestAFolderThatFindsNoRoom(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	calls := f.Calls()
-	if last := calls[len(calls)-1]; !strings.Contains(last, "rm -rf") || f.Called(` shell \{ \[ ! -e `) {
+	// The data inside the app was not touched yet either.
+	if last := calls[len(calls)-1]; !strings.Contains(last, "rm -rf") || f.Called(` shell \{ \[ ! -e |shell -T`) {
 		t.Errorf("the last call is %s in\n%s", last, strings.Join(calls, "\n"))
 	}
 }

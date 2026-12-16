@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -17,7 +19,8 @@ type Mover interface {
 	// may have to allow it: a Step with Asks says so.
 	Backup(ctx context.Context, serial, pkg string, opts BackupOptions, progress func(Step)) (BackupResult, error)
 	// Restore installs an app from a backup, packed for the device, and puts its data in place. It replaces no data
-	// unless RestoreOptions.Replace says so: the error is a *HasDataError then. Where it fails the app has the data it had.
+	// unless RestoreOptions.Replace says so: the error is a *HasDataError then. All of the data is copied beside the old
+	// first: where that fails, or ctx ends, the app has the data it had. From then on it goes on to its end.
 	Restore(ctx context.Context, serial, file string, opts RestoreOptions, progress func(Step)) (RestoreResult, error)
 	// Move is a Backup on one device and its Restore on another. The app stays on the first as it is. Where the second
 	// half fails the backup is kept: MoveResult.Kept says where.
@@ -98,8 +101,8 @@ type RestoreOptions struct {
 	NoApp bool `json:"no_app,omitempty"`
 	// Settings go over the ones in the backup.
 	Settings Settings `json:"settings,omitempty"`
-	// Replace lets the backup replace data the app has on the device. Without it, Restore stops with a HasDataError
-	// before anything is changed.
+	// Replace lets the backup replace data the app has on the device, and files of the same names in the folders of the
+	// shared storage that it has. Without it, Restore stops with a HasDataError before anything is changed.
 	Replace bool `json:"replace,omitempty"`
 }
 
@@ -140,14 +143,45 @@ type MoveResult struct {
 type HasDataError struct {
 	Package string // the app
 	Serial  string // the device
-	Files   int64  // how many files of data it has there; none when only its folder in the shared storage is there
+	Files   int64  // how many files of data it has there
 	Bytes   int64  // their size together
+	// Folders are the backup's folders of the shared storage that have files on the device.
+	Folders []string
+	// Unknown says that the app there cannot tell whether it has data: an older version packed it, or it does not answer.
+	Unknown bool
 }
 
 func (e *HasDataError) Error() string {
-	what := fmt.Sprintf("%d files", e.Files)
-	if e.Files == 0 {
-		what = "a folder in the shared storage"
+	var has []string
+	if e.Files == 1 {
+		has = append(has, "1 file")
+	} else if e.Files > 0 {
+		has = append(has, fmt.Sprintf("%d files", e.Files))
 	}
-	return fmt.Sprintf("%s has data of its own on %s (%s), which the backup would replace", e.Package, e.Serial, what)
+	for _, f := range e.Folders {
+		has = append(has, "the folder "+f)
+	}
+	if e.Unknown {
+		also := ""
+		if len(has) > 0 {
+			also = ", with " + strings.Join(has, " and ")
+		}
+		return fmt.Sprintf("%s is on %s already%s, and cannot say whether it has data there, which the backup would replace", e.Package, e.Serial, also)
+	}
+	return fmt.Sprintf("%s has data of its own on %s (%s), which the backup would replace", e.Package, e.Serial, strings.Join(has, ", "))
+}
+
+// KeptError is a move that ended after its first half: the backup is there, and a restore of it goes on.
+type KeptError struct {
+	Err  error  // what ended it
+	Path string // the backup
+}
+
+func (e *KeptError) Error() string { return e.Err.Error() + ". " + e.Where() }
+
+func (e *KeptError) Unwrap() error { return e.Err }
+
+// Where says where the backup is, and what goes on from there.
+func (e *KeptError) Where() string {
+	return fmt.Sprintf("The backup is in %s: `arm32on64 restore %s` goes on from there", e.Path, strconv.Quote(e.Path))
 }

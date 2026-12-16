@@ -129,7 +129,12 @@ func report(err error, ctx context.Context, w io.Writer) int {
 	}
 	// Stopped by the person: whatever failed after that is a consequence, not news.
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		fmt.Fprintln(w, "arm32on64: stopped")
+		say := "arm32on64: stopped"
+		// The half that is done is worth keeping.
+		if kept := (*core.KeptError)(nil); errors.As(err, &kept) {
+			say += ". " + kept.Where()
+		}
+		fmt.Fprintln(w, say)
 		return exitInterrupted
 	}
 	// The tool's name first, as other command-line tools put theirs.

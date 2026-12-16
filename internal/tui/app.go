@@ -326,7 +326,7 @@ func (m model) appKeys() [][2]string {
 	if len(p.pending()) > 0 {
 		keys = append(keys, [2]string{"a", "Apply"}, [2]string{"u", "Undo changes"})
 	}
-	if refreshable(p.app) {
+	if p.app.Refreshable() {
 		keys = append(keys, [2]string{"f", "Refresh"})
 	}
 	keys = append(keys, [2]string{"r", "Report"}, [2]string{"s", "Start"})

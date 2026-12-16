@@ -91,8 +91,10 @@ Messages say what happened and what to do next; this page has the longer story, 
   sign-in or an export of their own for this.
 - **"had no way to take data out"**: an older arm32on64 packed the app on this phone. `arm32on64 refresh PACKAGE` gives
   it the way, and keeps its data.
-- **"has data of its own on"** the new phone: the app was used there already. `--replace` puts the old phone's data in
-  its place.
+- **"has data of its own on"** the new phone: the app was used there already, or its folder is still there from before.
+  `--replace` puts the old phone's data in its place.
+- **"cannot say whether it has data there"**: an older arm32on64 packed the app on the new phone. Open it there and look;
+  `--replace` goes on.
 - **"an app's data goes in from Android 9 on"**: the new phone has an older Android, and runs the original app.
 - **"has no room for the app's data"**, **"the device has no room left"**: free some room on the new phone, then run it
   again. The app has the data it had.

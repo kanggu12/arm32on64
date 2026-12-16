@@ -286,7 +286,7 @@ func TestSetRefused(t *testing.T) {
 		// Where the device runs the app's own code, nothing would read the setting.
 		{"org.example.native", core.Settings{core.KeyHUD: "on"}, appSettingsOut, "without the runtime"},
 		// An app packed before set kept settings in its data takes the insert and keeps nothing.
-		{"org.example.app", core.Settings{core.KeyHUD: "off"}, appSettingsOut, "pack and install it again"},
+		{"org.example.app", core.Settings{core.KeyHUD: "off"}, appSettingsOut, "run `arm32on64 refresh org.example.app` first"},
 	} {
 		adbtest.New(t, deviceRules(c.device)...)
 		if _, err := New(Options{}).Set(ctx, "emulator-5554", c.pkg, c.settings); err == nil || !strings.Contains(err.Error(), c.want) {

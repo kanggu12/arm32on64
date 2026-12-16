@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -576,7 +577,7 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	w, end := &m.wiz, msg.then
 	if has := replaceable(end.err); has != nil {
 		// Nothing was done yet: the person says whether it may be.
-		w.step = wDevice
+		w.step, w.left = wDevice, cmp.Or(end.left, w.left)
 		return m.askReplace(has), nil
 	}
 	w.step, w.res, w.runErr, w.action, w.at = wDone, end.res, end.err, 0, 0
@@ -1881,10 +1882,7 @@ func (m model) doneText(w, h int) []string {
 	case wz.runErr != nil:
 		head = []string{bold(t.cat[catFail]).Render(fit("✗ "+m.failed(), w))}
 		// The heading says that the install failed, so this says only why.
-		why := errors.New(strings.TrimPrefix(wz.runErr.Error(), "install failed: "))
-		if wz.left != "" {
-			why = moveFailure(why)
-		}
+		why := errors.New(strings.TrimPrefix(moveFailure(wz.runErr).Error(), "install failed: "))
 		for _, l := range wrap(sentence(why, m.fileName()), w) {
 			head = append(head, fg(t.ink).Render(l))
 		}
@@ -2078,6 +2076,10 @@ const partlyInstalled = "Installed, without all its expansion files"
 // failed says which part of the work failed, by the step it had reached.
 func (m model) failed() string {
 	switch {
+	case m.withData() && m.wiz.back.Data:
+		return "Its data is there, but not all the rest"
+	case m.withData() && m.onDevice() && m.keepsData():
+		return "Updated, with the data it had"
 	case m.withData() && m.onDevice():
 		return "Installed, but without its data"
 	case m.withData() || m.wiz.job == jobRefresh:

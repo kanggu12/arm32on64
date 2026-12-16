@@ -106,14 +106,14 @@ func pickPair(ctx context.Context, s core.Service, from, to string) (string, str
 			news = append(news, d.Serial)
 		}
 	}
-	// With one of the two given, any other device is the other one.
+	// With one of the two given, any other device is the other one, unless one that is not ready yet may be meant.
 	pick := func(given string, likely, others []string) string {
 		switch {
 		case given != "":
 			return given
 		case len(likely) == 1:
 			return likely[0]
-		case len(likely) == 0 && len(others) == 1 && (from != "" || to != ""):
+		case len(likely) == 0 && len(others) == 1 && len(why) == 0 && (from != "" || to != ""):
 			return others[0]
 		}
 		return ""
@@ -142,9 +142,21 @@ var askReplace = func(cmd *cobra.Command, e *core.HasDataError) bool {
 		return false
 	}
 	fmt.Fprintf(cmd.ErrOrStderr(), "%s. Replace it? [y/N] ", e.Error())
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "y" || answer == "yes"
+	// Beside it: ctrl+c ends the context, and the read itself knows nothing of that.
+	said := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		said <- line
+	}()
+	select {
+	case line := <-said:
+		answer := strings.ToLower(strings.TrimSpace(line))
+		return answer == "y" || answer == "yes"
+	case <-cmd.Context().Done():
+		// The line that enter did not end.
+		fmt.Fprintln(cmd.ErrOrStderr())
+		return false
+	}
 }
 
 // replacing runs a restore, and once more with leave to replace data when the person gives it.
@@ -378,7 +390,8 @@ func cmdRefresh(g *globals) *cobra.Command {
 		Short: "Give packed apps on a device the runtime of this version",
 		Long: `refresh packs an app that is on a device again with the runtime of this version
 and updates it there. It needs no app file, and the app keeps its data and its
-settings. Without a package it takes every app that an older version packed.`,
+settings. Without a package it takes every app that an older version packed, or
+that does not get as far as saying which version did.`,
 		Example: `  arm32on64 refresh
   arm32on64 refresh com.example.game --set hud=on`,
 		Args: func(cmd *cobra.Command, args []string) error { return nil },
@@ -403,7 +416,7 @@ settings. Without a package it takes every app that an older version packed.`,
 					return err
 				}
 				for _, a := range apps {
-					if a.Outdated {
+					if a.Refreshable() {
 						args = append(args, a.Package)
 					}
 				}

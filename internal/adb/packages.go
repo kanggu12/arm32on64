@@ -286,17 +286,7 @@ func (c *Client) ReadFile(ctx context.Context, serial string, sdk int, file Stat
 		defer f.Close()
 		return read(f)
 	}
-	return c.ReadOut(ctx, serial, "cat "+Quote(file.Path), func(r io.Reader) error {
-		n := &count{r: r}
-		if err := read(n); err != nil {
-			return err
-		}
-		// What the device says of a failure comes as the file's bytes.
-		if n.n != file.Size {
-			return fmt.Errorf("%s gave %d of the %d bytes of %s", serial, n.n, file.Size, path.Base(file.Path))
-		}
-		return nil
-	})
+	return c.ReadOut(ctx, serial, "cat "+Quote(file.Path), path.Base(file.Path), file.Size, read)
 }
 
 // count counts what is read through it.
@@ -311,8 +301,8 @@ func (c *count) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// ReadOut gives the raw output of a command on the device to read.
-func (c *Client) ReadOut(ctx context.Context, serial, command string, read func(io.Reader) error) error {
+// ReadOut gives the raw output of a command on the device to read, which is a file of that name and size.
+func (c *Client) ReadOut(ctx context.Context, serial, command, name string, size int64, read func(io.Reader) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	out, in := io.Pipe()
@@ -322,7 +312,12 @@ func (c *Client) ReadOut(ctx context.Context, serial, command string, read func(
 		in.CloseWithError(err)
 		ran <- err
 	}()
-	err := read(out)
+	n := &count{r: out}
+	err := read(n)
+	// What the device says of a failure comes as the file's bytes.
+	if err == nil && n.n != size {
+		err = fmt.Errorf("%s gave %d of the %d bytes of %s", serial, n.n, size, name)
+	}
 	// A reader that stopped early ends the command: nothing takes the rest.
 	if err != nil {
 		cancel()
