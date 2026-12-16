@@ -74,6 +74,12 @@ import java.util.zip.ZipFile;
  *   content query  --uri content://PACKAGE.arm32on64/settings        lists the settings, packed and set
  *   content insert --uri content://PACKAGE.arm32on64/settings --bind KEY:s:VALUE ...   sets some
  *   content delete --uri content://PACKAGE.arm32on64/settings/KEY    puts one back to the packed value
+ *   content call   --uri content://PACKAGE.arm32on64 --method data   says how much data the app has, how much room there
+ *                                                                    is, and how the last restore ended
+ *   content read   --uri content://PACKAGE.arm32on64/data            reads the app's data, as a zip
+ *   content write  --uri content://PACKAGE.arm32on64/data            takes such a zip in, beside the app's data
+ *   content call   --uri content://PACKAGE.arm32on64 --method data-done --extra id:s:ID --extra files:l:COUNT
+ *                  --extra bytes:l:BYTES                             has it replace the data at the app's next start
  *
  * Whatever goes wrong here is logged and ignored: this must never stop its app.
  *
@@ -152,6 +158,8 @@ public final class Bootstrap extends ContentProvider {
             if (context == null) {
                 return true;
             }
+            // Before anything else looks at the app's data.
+            AppData.finish(context);
             makeReportFolder(context);
             nameArm32();
             drawWithOpenGL(context);
@@ -523,7 +531,7 @@ public final class Bootstrap extends ContentProvider {
         }
     }
 
-    /** Opens a report to read, or an expansion file of this app to write. */
+    /** Opens a report to read, an expansion file of this app to write, or the app's data for either. */
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         List<String> seg = uri.getPathSegments();
@@ -533,6 +541,18 @@ public final class Bootstrap extends ContentProvider {
                 File f = under(reportFolder(), seg);
                 if (f != null && f.isFile()) {
                     return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+                }
+            }
+            if ("data".equals(seg.get(0)) && seg.size() == 1) {
+                try {
+                    if ("r".equals(mode)) {
+                        return AppData.read(context);
+                    }
+                    if (mode.startsWith("w")) {
+                        return AppData.write(context);
+                    }
+                } catch (IOException e) {
+                    throw new FileNotFoundException(e.getMessage());
                 }
             }
             // NAME.part, a copy on its way beside the file that is there, or NAME itself.
@@ -573,12 +593,21 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /**
-     * Copies an expansion file in two steps around its write, for the shell: "obb" says what is here under its name,
-     * and "obb-done" puts the copy in its place. The name comes as in a URI, its letters outside ASCII escaped.
+     * What goes around a write, for the shell. An expansion file: "obb" says what is here under its name, and "obb-done"
+     * puts the copy in its place; the name comes as in a URI, its letters outside ASCII escaped. The app's data: "data"
+     * says how much there is, and "data-done" has the copy replace it.
      */
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         Context context = getContext();
+        if (context != null && ("data".equals(method) || "data-done".equals(method))) {
+            context.enforceCallingPermission(Manifest.permission.DUMP, "arm32on64");
+            try {
+                return "data".equals(method) ? AppData.about(context) : AppData.done(context, extras);
+            } catch (IOException e) {
+                throw new IllegalStateException(e.getMessage());
+            }
+        }
         boolean done = "obb-done".equals(method);
         if (context == null || arg == null || !done && !"obb".equals(method)) {
             return super.call(method, arg, extras);
@@ -791,7 +820,7 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /** A file of the bootstrap's own, in the app's own files folder. */
-    private static File ownFile(Context context, String name) {
+    static File ownFile(Context context, String name) {
         return new File(new File(context.getFilesDir(), SETTINGS_DIR), name);
     }
 
@@ -864,7 +893,7 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /** Writes a file of the bootstrap's own whole, through a new file renamed over it: never half written. */
-    private static void replace(File file, String text) throws IOException {
+    static void replace(File file, String text) throws IOException {
         File dir = file.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("cannot make " + dir);
