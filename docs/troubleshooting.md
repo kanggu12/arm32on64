@@ -106,7 +106,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 
 ## The app does not start, or stops
 
-1. Run it with exact CPU maths. If that helps, say so in an [issue](#opening-an-issue):
+1. Run it with exact CPU math. If that helps, say so in an [issue](#opening-an-issue):
 
    ```sh
    arm32on64 set com.example.game accuracy=exact

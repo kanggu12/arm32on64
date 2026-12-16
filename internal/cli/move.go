@@ -52,7 +52,7 @@ an app that keeps the rest out of Android's backups.`,
 			return tw.Flush()
 		},
 	}
-	addSerial(c, &serial)
+	addOldSerial(c, &serial)
 	addJSON(c, g)
 	return c
 }
@@ -210,7 +210,7 @@ come along; --folder adds others.`,
 	c.Flags().StringVarP(&opts.Output, "output", "o", "", "the file to write, or a folder for it; default: named after the app and the day")
 	c.Flags().BoolVar(&opts.NoApp, "no-app", false, "leave the app out, and save its data alone")
 	addFolders(c, &opts.Folders)
-	addSerial(c, &serial)
+	addOldSerial(c, &serial)
 	addJSON(c, g)
 	return c
 }
@@ -333,7 +333,7 @@ was: backup on the one and restore on the other, in one go. The app on the old
 phone stays as it is. With both phones connected, the old one is the one that runs
 32-bit code; --from and --to name them otherwise.`,
 		Example: `  arm32on64 move com.example.game
-  arm32on64 move com.example.game --from 0123456789 --to R5CX10ABCDE --keep game.backup.zip`,
+  arm32on64 move com.example.game --from 0123456789 --keep game.backup.zip`,
 		Args: exactArgs(1, "one package name"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkPackage(args[0]); err != nil {
@@ -423,7 +423,11 @@ that does not get as far as saying which version did.`,
 			out := []core.InstallResult{}
 			// One app that fails keeps no other from its update.
 			var failed []error
-			for _, pkg := range args {
+			for i, pkg := range args {
+				if len(args) > 1 && !g.jsonOut {
+					// The steps under it are the same for each.
+					fmt.Fprintf(cmd.ErrOrStderr(), "%s (%d of %d)\n", pkg, i+1, len(args))
+				}
 				res, err := svc.Refresh(cmd.Context(), dev, pkg, s, progress(cmd, g))
 				if cmd.Context().Err() != nil {
 					return err

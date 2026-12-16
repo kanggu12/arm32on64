@@ -95,6 +95,11 @@ func addSerial(c *cobra.Command, serial *string) {
 	c.Flags().StringVarP(serial, "serial", "s", "", "the device, as devices lists it; default: $ANDROID_SERIAL, or the only device")
 }
 
+// addOldSerial is addSerial for a command that takes apps from a phone, where pickOld finds it.
+func addOldSerial(c *cobra.Command, serial *string) {
+	c.Flags().StringVarP(serial, "serial", "s", "", "the device; default: $ANDROID_SERIAL, the only one, or the only one that runs 32-bit code")
+}
+
 // pickDevice returns the serial to use: the one given, $ANDROID_SERIAL, or the only
 // device that is ready.
 func pickDevice(ctx context.Context, s core.Service, serial string) (string, error) {

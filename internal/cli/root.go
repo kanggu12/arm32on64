@@ -184,7 +184,8 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	root.SetVersionTemplate("arm32on64 {{.Version}}\n")
 	// Global: pack, install and the interface all pack with it.
 	root.PersistentFlags().StringVar(&g.runtime, "runtime", "", "runtime bundle folder to pack with, instead of the built-in one")
-	// In the order a person uses them: find a device, look at an app, pack it, then manage it.
+	// In the order a person uses them, which cobra would sort by letter: find a device, look at an app, pack it, then manage it.
+	cobra.EnableCommandSorting = false
 	root.AddCommand(
 		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdScan(g), cmdMove(g), cmdBackup(g), cmdRestore(g),
 		cmdList(g), cmdSet(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdUpdate(g), cmdVersion(g),

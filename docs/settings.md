@@ -9,7 +9,7 @@ the phone, and the interface offers them by their names.
 | [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
 | [Latency](#latency)<br>`latency` | `low` shows touches sooner | `normal`, `low` | `normal` |
 | [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
-| [Render scale](#picture)<br>`scale` | how large the app draws its picture, in percent of the screen's width and height | `50` to `200` | `100` |
+| [Render scale](#picture)<br>`scale` | how large the app draws its picture, in percent of the screen's width and height | `auto`, `50` to `200` | `100` |
 | [Upscaling](#picture)<br>`upscale` | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
 | [Sharpness](#picture)<br>`sharpness` | how much `fsr` and `nis` sharpen | `0` to `100` | `50` |
 | [Anti-aliasing](#picture)<br>`antialias` | smooths the stairs on slanted edges | `off`, `fxaa`, `smaa` | `off` |
@@ -115,7 +115,7 @@ and what took another's place.
 
 ## CPU accuracy
 
-`fast` takes four shortcuts: the app's memory is read and written directly, NEON maths runs with the arm64 default
+`fast` takes four shortcuts: the app's memory is read and written directly, NEON math runs with the arm64 default
 floating-point mode, atomic instructions count the writes to each address in place of a lock that all threads share, and
 the floating-point exception flags, which few programs read, are not kept. `exact` does all four as a 32-bit CPU would,
 and is slower. It is the first thing to try when an app computes something wrong or crashes in its own code.
