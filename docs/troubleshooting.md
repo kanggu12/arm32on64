@@ -151,6 +151,8 @@ Turn the performance HUD on and watch where it goes wrong: `arm32on64 set com.ex
 - The app reads its settings when it starts. Close it, swiping it off the recent apps too, and open it again.
 - `arm32on64 list` shows what it runs with. A value set with `adb shell setprop` goes over the others
   ([which value wins](settings.md#which-value-wins)): `arm32on64 set` removes it.
+- **"has no setting"** and its name: an older arm32on64 packed the app, before there was that setting.
+  `arm32on64 refresh PACKAGE` gives it this version's runtime, with its data kept.
 - **"settings change nothing there"**: the phone runs the app's 32-bit code itself,
   [without the runtime](compatibility.md#phones).
 

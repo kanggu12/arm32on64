@@ -120,6 +120,8 @@ debugging and other ways to install.
 
 - **Even frames.** Each frame stays on screen for the same number of display refreshes, and the window asks the display
   for the app's rate. A Unity game's own frame cap can be raised to follow the display.
+- **A picture of your choosing.** Draw the app at 50 to 200% of the screen's size, or let the size follow the GPU; enlarge
+  it with FSR 1 or NVIDIA Image Scaling, smooth its edges with SMAA or FXAA, and set its colors.
 - **Settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start and lasts
   through updates.
 - **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
