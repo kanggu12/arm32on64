@@ -210,6 +210,7 @@ struct Pacer {
     Nanos frame_start = 0;    // when the current frame's work began: the end of the last wait
     // With latency at "low":
     Nanos stays = 0;          // how long a frame is to stay on the screen
+    Nanos refresh = 0;        // and how long a refresh takes
     Nanos began = 0;          // when the app got the thread back and began the current frame
     Nanos due = 0;            // the deadline that its start was held back for (0: it was not)
     Nanos turn = 0;           // how much later than their turn the frames from now on are to be shown
@@ -627,9 +628,11 @@ EGLBoolean paced_swap(EGLDisplay d, EGLSurface s) {
             }
             if (low && stays) {
                 made_for = n ? target - latency : deadline;
-                // Another rate, or a new window: what a frame needs, and has room for, is learned anew.
-                if (std::llabs(stays - p.stays) > interval / 20) {
+                // Another rate of the app's or the display's, or a new window: what a frame needs, and has room for, is
+                // learned anew.
+                if (std::llabs(stays - p.stays) > interval / 20 || std::llabs(interval - p.refresh) > interval / 20) {
                     p.stays = stays;
+                    p.refresh = interval;
                     p.due = 0;
                     g_start.restart(stays, interval);
                 }
