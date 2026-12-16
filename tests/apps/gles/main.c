@@ -1,12 +1,14 @@
 // A GLES2 scene for testing: arm32on64's mark as two solid blocks under a lamp, turning, with the
 // small one rising from its seat in the large one and settling again, drawn as fast as the display
 // takes frames. Every 120 frames it logs the frame count, the mean and the longest frame time,
-// under the tag "a32test", so that a test reads from the log that the app runs and how smoothly.
+// under the tag "a32test", so that a test reads from the log that the app runs and how smoothly,
+// and whether the window has the pixels it drew and the state it set was still there after the swap.
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/log.h>
 #include <android_native_app_glue.h>
 #include <math.h>
+#include <stdlib.h>
 #include <time.h>
 
 // The CPU the library was built for, as the first log line says it.
@@ -45,6 +47,8 @@ struct scene {
     double sum, worst; // frame time sum and longest frame since the last log line
     long frames;      // frames since the last log line
     long total;       // frames in all
+    long sized;       // frames since the window had its size
+    EGLint w, h;      // that size
 };
 
 // Monotonic time in seconds.
@@ -233,6 +237,7 @@ static int start(struct scene* sc, ANativeWindow* window) {
     glBufferData(GL_ARRAY_BUFFER, sizeof square, square, GL_STATIC_DRAW);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     sc->start = sc->last = now();
+    sc->sized = 0;
     LOG("started: %s, %s", (const char*)glGetString(GL_RENDERER), (const char*)glGetString(GL_VERSION));
     return 0;
 }
@@ -292,12 +297,45 @@ static void draw_block(struct scene* sc, const struct block* b, const GLfloat* t
     glDisableVertexAttribArray(1);
 }
 
+// Says when a corner of the window has not the colour that the ground has there.
+static const char* wrong_pixels(int w, int h) {
+    const int corners[4][2] = {{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}};
+    for (int i = 0; i < 4; i++) {
+        unsigned char p[4] = {0};
+        glReadPixels(corners[i][0], corners[i][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, p);
+        // What kFlatFragment makes of a corner, in 255ths.
+        if (abs(p[0] - 20) > 4 || abs(p[1] - 22) > 4 || abs(p[2] - 25) > 4) return "pixels";
+    }
+    return NULL;
+}
+
+// Says which part of the state that the app set has changed over the swap.
+static const char* wrong_state(const struct scene* sc, int w, int h) {
+    GLint v[4] = {0};
+    glGetIntegerv(GL_VIEWPORT, v);
+    if (v[0] || v[1] || v[2] != w || v[3] != h) return "viewport";
+    glGetIntegerv(GL_CURRENT_PROGRAM, v);
+    if ((GLuint)v[0] != sc->solid) return "program";
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, v);
+    if ((GLuint)v[0] != sc->tile.buffer) return "buffer";
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, v);
+    if (v[0]) return "framebuffer";
+    glGetVertexAttribiv(0, GL_VERTEX_ATTRIB_ARRAY_STRIDE, v);
+    if (v[0] != FLOATS * (int)sizeof(GLfloat)) return "attribute";
+    glGetIntegerv(GL_BLEND_SRC_RGB, v);
+    if (v[0] != GL_SRC_ALPHA || glIsEnabled(GL_BLEND) || !glIsEnabled(GL_DEPTH_TEST)) return "blending or depth test";
+    return glGetError() ? "with a GL error" : NULL;
+}
+
 // Draws one frame and keeps the frame time numbers.
 static void frame(struct scene* sc) {
     float t = (float)(now() - sc->start);
     EGLint w = 1, h = 1;
     eglQuerySurface(sc->display, sc->surface, EGL_WIDTH, &w);
     eglQuerySurface(sc->display, sc->surface, EGL_HEIGHT, &h);
+    if (w != sc->w || h != sc->h) sc->sized = 0;
+    sc->w = w;
+    sc->h = h;
     glViewport(0, 0, w, h);
     float wide = (float)w / (float)h;
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -319,7 +357,13 @@ static void frame(struct scene* sc) {
     rise = rise > 0 ? rise * rise * (3 - 2 * rise) : 0;
     draw_block(sc, &sc->slab, turn, 0, wide, 0.90f, 0.91f, 0.93f);
     draw_block(sc, &sc->tile, turn, 1.3f * rise, wide, 0.30f, 0.64f, 1.0f);
+    // Looked at soon after the window got its size, and once in a while: asking the GPU makes it finish first, which costs
+    // time.
+    const int look = sc->sized++ % 120 == 5;
+    const char* wrong = look ? wrong_pixels(w, h) : NULL;
     eglSwapBuffers(sc->display, sc->surface);
+    if (look && !wrong) wrong = wrong_state(sc, w, h);
+    if (look) LOG("window %d x %d: %s%s", w, h, wrong ? "WRONG " : "as drawn", wrong ? wrong : "");
     double end = now(), ms = (end - sc->last) * 1000.0;
     sc->last = end;
     sc->sum += ms;

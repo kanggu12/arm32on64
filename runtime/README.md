@@ -158,8 +158,9 @@ has by default, and those about memory, NEON and atomic operations without them 
 app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the
 runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a line that is missing fails the
 tests. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it, and checks that it
-draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes back, and draws the
-HUD in under 0.3 ms a frame with the copy of the app's GL state equal to the driver's (`glcheck`).
+draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes back, draws the HUD in
+under 0.3 ms a frame with the copy of the app's GL state equal to the driver's (`glcheck`), and finds its pixels and its
+state as it left them at several render scales and with the filters, also when the screen turns and after a pause.
 
 Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its emulators
 run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only), with the C

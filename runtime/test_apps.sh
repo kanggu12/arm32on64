@@ -1,8 +1,8 @@
 #!/bin/sh
 # Packs the repository's GLES test app (tests/apps/gles: a NativeActivity with the NDK's native app glue) with this
 # runtime and runs it on the device adb sees: it has to start, draw frames, take touches, stop drawing in the
-# background and draw again when it comes back, and draw the performance overlay (hud) cheaply and without changing
-# the app's GL state.
+# background and draw again when it comes back, draw the performance overlay (hud) cheaply and without changing the
+# app's GL state, and go through the picture settings (scale and the like) with its pixels and its state as it left them.
 #
 #   runtime/test_apps.sh     (build first: runtime/bundle.sh and tests/apps/build.sh; needs Go for the packer)
 #
@@ -47,6 +47,14 @@ $adb install -r "$packed" >/dev/null 2>&1 || { $adb uninstall $package >/dev/nul
 log_since() { $adb logcat -d -T "$1" -s a32test:I threaded_app:V arm32:I | tr -d '\r'; }
 # Lines that came since `since` matching `pattern`, counted.
 count() { log_since "$1" | grep -c -E "$2" || true; }
+# Waits until `count` is $3 or more, for at most 20 seconds.
+await() {
+    tries=0
+    while [ "$(count "$1" "$2")" -lt "$3" ] && [ $tries -lt 20 ]; do
+        sleep 1
+        tries=$((tries + 1))
+    done
+}
 now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
 
 # Start: the scene's first line, then a frame line every 120 frames (two seconds at 60 Hz).
@@ -124,6 +132,56 @@ clear_props
 [ -n "$renderer" ] && [ "$checks" -ge 2 ] && [ "$unlike" = 0 ] && awk -v c="$cost" 'BEGIN { exit !(c != "" && c < 0.3) }' && code=0 || code=1
 result "$code" hud "$(log_since "$t4" | grep -E "hud|glcheck" | tail -n 6)"
 echo "    $cost ms a frame, $checks times 1200 checks of the state matched, on $renderer"
+
+# The picture settings on a real window, with the samples the app asks for: the window is drawn at the scale asked, the app
+# finds its own pixels and state (its lines "window ... as drawn"), the copy of its GL state is the driver's, and the
+# same after the screen has turned and after a pause. The screen is turned while the app shows: the home screen has a turn
+# of its own. How it turns ("free", or "lock" and a turn) is put back at the end.
+rotation="wm user-rotation"
+turns=$($adb shell $rotation | tr -d '\r' | grep -E '^(free|lock [0-3])$' || true)
+# Android 11 has another name for it, and does not tell how it is.
+[ -n "$turns" ] || { rotation="wm set-user-rotation" && turns=free; }
+clear_picture() {
+    for k in scale upscale antialias saturation glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
+    $adb shell "$rotation $turns" >/dev/null 2>&1 || true
+}
+trap 'clear_props; clear_picture' EXIT
+for settings in "scale=50" "scale=67 upscale=nis antialias=smaa" "scale=150 antialias=fxaa saturation=50"; do
+    for s in $settings glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
+    t5=$(now)
+    looked="a32test.*window .*: (as drawn|WRONG)"
+    $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
+    await "$t5" "$looked" 1
+    # Upright, on its side, and back.
+    for turn in 0 1 0; do
+        # The log is read from a whole second on: the lines before it are not of this part.
+        sleep 1
+        t6=$(now)
+        $adb shell "$rotation lock $turn"
+        await "$t6" "$looked" 1
+    done
+    sleep 1
+    t6=$(now)
+    $adb shell input keyevent KEYCODE_HOME
+    await "$t6" "threaded_app.*NativeWindowDestroyed" 1
+    sleep 1
+    t6=$(now)
+    $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
+    await "$t6" "$looked" 1
+    $adb shell am force-stop $package
+    for s in $settings glcheck=on; do $adb shell "setprop $props.${s%%=*} ''"; done
+    percent=${settings%% *}
+    percent=${percent#scale=}
+    # The window upright, on its side, upright, and made again: four buffers at least, of both shapes.
+    drawn=$(log_since "$t5" | grep "arm32: picture: a window of .*($percent %)" || true)
+    shapes=$(echo "$drawn" | sed -n 's/.*a window of \([0-9]*\) x \([0-9]*\) drawn.*/\1 \2/p' | awk '{ print ($1 > $2) }' | sort -u | wc -l)
+    right=$(count "$t5" "a32test.*window .*: as drawn")
+    wrong=$(count "$t5" "a32test.*window .*: WRONG|glcheck: the copy is unlike|picture: the .* does not build")
+    [ "$(echo "$drawn" | grep -c .)" -ge 4 ] && [ "$shapes" = 2 ] && [ "$right" -ge 4 ] && [ "$wrong" = 0 ] && code=0 || code=1
+    result "$code" "picture, $settings" "$(log_since "$t5" | grep -E "picture|glcheck|a32test.*window" | tail -n 12)"
+    echo "    $right looks at the window, each as drawn"
+done
+clear_picture
 
 echo "$passed passed"
 [ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
