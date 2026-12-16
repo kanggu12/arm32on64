@@ -72,7 +72,8 @@ settings at their defaults there is no buffer, and the app draws straight to the
 - `upscale` says what enlarges a picture drawn under `100`: `fsr` is AMD's FidelityFX Super Resolution 1, `nis` NVIDIA
   Image Scaling, and `linear` mixes neighbouring pixels, as a screen does by itself. The first two find edges and keep
   them sharp.
-- `sharpness` is how much `fsr` and `nis` sharpen what they enlarge. High values draw bright rims around text.
+- `sharpness` is how much `fsr` and `nis` sharpen what they enlarge. High values draw bright rims around text, with
+  `nis` sooner than with `fsr`: the same value sharpens more there.
 - `antialias` smooths edges that look like stairs. `fxaa` is the quicker one and softens fine detail a little; `smaa`
   leaves text as it is and takes longer.
 - `brightness`, `contrast` and `saturation` change the colours. `saturation=0` leaves greys.
