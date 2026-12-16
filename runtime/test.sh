@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the runtime's tests: the guest test programs through the runner, the app bridge, the JNI test in ART with the
-# settings and the report folder, and the benchmark against native code.
+# settings, the overlay, the picture and the report folder, and the benchmark against native code.
 #
 #   runtime/test.sh          on a device or emulator over adb (build first: runtime/build.sh <its ABI>)
 #   runtime/test.sh linux    on this machine, in the build's container (build first: runtime/build.sh linux); no JNI test
@@ -229,6 +229,22 @@ if [ "$mode" = adb ]; then
     $adb shell "setprop debug.arm32on64.$package.hud ''"
     echo "$text" | grep -q "arm32: hud: drawing with" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" hud "$text"
+    # What an app finds in its window and what the window shows: with its calls going to the driver, through a buffer of
+    # the runtime's at the window's size (the same frames, to the last bit), and at other render scales. The GL state is
+    # compared with the driver's along the way.
+    direct=
+    for settings in "" "ownframe=on" "scale=50" "scale=85" "scale=200"; do
+        for s in $settings ${settings:+glcheck=on}; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ${s#*=}"; done
+        text=$(jni picture)
+        for s in $settings ${settings:+glcheck=on}; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ''"; done
+        frames=$(echo "$text" | sed -n 's/^ *frames //p' | sort -u)
+        [ -n "$settings" ] || direct=$frames
+        echo "$text" | grep -q "ALL CHECKS PASSED" && [ -n "$frames" ] && code=0 || code=1
+        # Drawn through the buffer, and not, as the settings say.
+        [ -z "$settings" ] || echo "$text" | grep -q "arm32: picture: a window of 320 x 240 drawn at" || code=1
+        [ "$settings" != ownframe=on ] || [ "$frames" = "$direct" ] || code=1
+        result "$code" "picture${settings:+, $settings}" "$text"
+    done
     if [ "$can_report" = 1 ]; then
         # Two more sessions: four in all, of which the report folder keeps the last three, each starting with the header.
         jni >/dev/null

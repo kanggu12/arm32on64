@@ -51,6 +51,14 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
   short or the phone runs hot. Only window surfaces are paced.
+- **Picture** (`src/own_frame.cpp`, `src/own_frame_gl.cpp`, `src/passes.cpp`): with a picture setting on, the app draws
+  its window's frames in a framebuffer object of the runtime's, which goes to the window at the swap, so it can have
+  more or fewer pixels than the window. The app keeps the window's own size in all it sets and asks for: the bridge
+  converts the viewport, the scissor box, line widths and the rectangles of reads, copies and blits on framebuffer 0,
+  and the shaders that use `gl_FragCoord` or `gl_PointSize` are changed to count the window's pixels
+  (`src/shader_text.cpp`). Only for windows, and in OpenGL ES 2 and 3; a context of OpenGL ES 1, and an app that swaps
+  its frames from Java (`GLSurfaceView`), whose swaps do not come through the bridge, draw into the window as ever.
+  With the settings at their defaults no buffer is made, and each of those calls costs one test of a flag.
 - **HUD** (`src/hud.cpp`, `src/hud_layout.cpp`): with `hud` on, a small box at the top left of the app's own frame,
   drawn just before each swap: the frame rate and mean frame time, the frame times of the last two seconds (a column
   every 21 ms, amber where a frame took more than half again the target), and the process's CPU use. It sizes itself
@@ -83,6 +91,7 @@ property, and properties are gone after the phone restarts, saved settings are n
 | `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
+| `scale` | 50 to 200 | `100` | Draw the app's frames with this percentage of the window's width and height |
 | `hud` | `on`, `off` | `off` | Draw the performance HUD (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
@@ -90,8 +99,9 @@ property, and properties are gone after the phone restarts, saved settings are n
 
 Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
 speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
-to try the frame rate's steps down) and `glcheck` (`on`, with `hud`: compare the copy of the app's GL state with the
-driver's before and after the HUD is drawn, and log the count every 1200 checks).
+to try the frame rate's steps down), `ownframe` (`on`: the frames go through the runtime's buffer with no other setting
+asking for it, which must not change a pixel) and `glcheck` (`on`, with `hud` or a picture setting: compare the copy of
+the app's GL state with the driver's before and after the runtime draws, and log the count every 1200 checks).
 
 ## Reports
 
@@ -130,8 +140,10 @@ runtime/test_apps.sh            # the packed GLES test app on that device (tests
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page
 under fast memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
 with app_process under a package name) with the settings file, the properties, the saved settings, the report
-folder and the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged), and the
-benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
+folder, the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged) and the picture in a
+window of an ImageReader (`tests/jni/picture.c`: what the app draws, reads, copies and asks for, and the frames handed
+over, at several render scales, and through the runtime's buffer at the window's own size the same to the last bit), and
+the benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
 has by default, and those about memory, NEON and atomic operations without them too; the benchmark runs both with an
 app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the
 runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a line that is missing fails the

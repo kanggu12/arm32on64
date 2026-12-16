@@ -20,7 +20,7 @@ namespace arm32 {
     X(DeleteFramebuffers) X(DeleteProgram) X(DeleteRenderbuffers) X(DeleteShader) X(DeleteTextures) X(Disable)       \
     X(DrawArrays) X(DrawElements) X(Enable) X(EnableVertexAttribArray) X(FramebufferRenderbuffer)                    \
     X(FramebufferTexture2D) X(GenBuffers) X(GenFramebuffers) X(GenRenderbuffers) X(GenTextures) X(GetBooleanv)       \
-    X(GetFloatv) X(GetIntegerv) X(GetProgramiv) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(IsEnabled)       \
+    X(GetError) X(GetFloatv) X(GetIntegerv) X(GetProgramiv) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(IsEnabled)       \
     X(LineWidth) X(LinkProgram) X(PixelStorei) X(RenderbufferStorage) X(Scissor) X(ShaderSource) X(TexImage2D)       \
     X(TexParameteri) X(Uniform1f) X(Uniform1i) X(Uniform2f) X(Uniform4f) X(Uniform4fv) X(UseProgram)                 \
     X(VertexAttribPointer) X(Viewport)

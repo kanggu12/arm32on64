@@ -80,6 +80,7 @@ long long gl_state_check(const GlHost& g, const GlContext& c, const char* when);
 // Reported from gl_special.cpp, and by own_frame_gl.cpp for the calls it makes in the app's place.
 void watch_glDeleteBuffers(GLsizei n, const GLuint* names);
 void watch_glBindFramebuffer(GLenum target, GLuint framebuffer);
+void watch_glDeleteFramebuffers(GLsizei n, const GLuint* names);
 void watch_glViewport(GLint x, GLint y, GLsizei w, GLsizei h);
 void watch_glUseProgram(GLuint program);
 void watch_glDeleteProgram(GLuint program);

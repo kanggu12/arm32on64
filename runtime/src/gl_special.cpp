@@ -4,6 +4,7 @@
 #include "gl_bridge.h"
 #include "gl_extensions.h"
 #include "gl_state.h"
+#include "own_frame_gl.h"
 
 #include <algorithm>
 #include <dlfcn.h>
@@ -109,6 +110,15 @@ unsigned offered_extension_count(unsigned count) {
     return gl_offered_count(count, [](unsigned i) { return driver_extension(i); });
 }
 
+// What the app sees otherwise than the driver while its frames are drawn in a buffer of the runtime's (own_frame_gl.h).
+template <class T>
+bool answered(GLenum name, T* out) {
+    double values[4];
+    const int n = g_own_frame && out ? own_get(name, values) : 0;
+    std::transform(values, values + n, out, [](double v) { return static_cast<T>(v); });
+    return n > 0;
+}
+
 }  // namespace
 
 std::uint64_t gl_special_glGetString(Thread& t) {
@@ -142,6 +152,7 @@ std::uint64_t gl_special_glGetIntegerv(Thread& t) {
     Words w{t};
     auto name = static_cast<GLenum>(w.u32());
     auto* value = static_cast<GLint*>(gl_ptr(w.u32()));
+    if (answered(name, value)) return 0;
     fn(name, value);
     // The count of the guest's list, which glGetStringi numbers (gl_special_glGetStringi). Asked of the driver again rather
     // than read from the app's memory: a context without the number leaves there whatever the app had.
@@ -157,6 +168,7 @@ std::uint64_t gl_special_glGetInteger64v(Thread& t) {
     Words w{t};
     auto name = static_cast<GLenum>(w.u32());
     auto* value = static_cast<GLint64*>(gl_ptr(w.u32()));
+    if (answered(name, value)) return 0;
     fn(name, value);
     // As glGetIntegerv: the same count whichever way it is asked for.
     if (name == GL_NUM_EXTENSIONS && value) {
@@ -547,7 +559,20 @@ std::uint64_t gl_special_glShaderSource(Thread& t) {
     auto count = static_cast<GLsizei>(w.u32());
     auto strings = string_array(w.u32(), count);
     auto lengths = static_cast<const GLint*>(gl_ptr(w.u32()));
-    if (fn) fn(shader, count, strings.data(), lengths);
+    if (!fn) return 0;
+    if (!g_own_frame) {
+        fn(shader, count, strings.data(), lengths);
+        return 0;
+    }
+    // In one piece, for what the runtime changes in it: a string without a length, or with a negative one, ends at its zero.
+    std::string source;
+    for (std::size_t i = 0; i < strings.size(); ++i) {
+        if (!strings[i]) continue;
+        lengths && lengths[i] >= 0 ? source.append(strings[i], static_cast<std::size_t>(lengths[i])) : source.append(strings[i]);
+    }
+    own_shader_source(shader, source);
+    const GLchar* text = source.c_str();
+    fn(shader, 1, &text, nullptr);
     return 0;
 }
 

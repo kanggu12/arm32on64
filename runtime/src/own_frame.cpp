@@ -1,0 +1,483 @@
+// The buffer between the app and the screen (own_frame.h): the app's windows, its contexts, and what each context draws
+// a window's frames in.
+#include "own_frame.h"
+
+#include "host.h"
+#include "settings.h"
+
+#include <EGL/eglext.h>
+#include <algorithm>
+#include <cstdlib>
+#include <mutex>
+#include <unordered_map>
+
+namespace arm32 {
+
+bool g_own_frame = false;
+thread_local OwnContext* t_own = nullptr;
+
+namespace {
+
+// The buffer's sides in percent of the window's.
+constexpr int kScaleMin = 50, kScaleMax = 200;
+int g_percent = 100;
+
+// Objects left by a destroyed context whose shared objects live on in others.
+struct Orphans {
+    unsigned group;
+    std::vector<GLuint> textures, renderbuffers;
+};
+
+std::mutex g_lock;  // the three below; what a context holds is its own thread's
+// The app's windows by their surfaces. A target keeps its own hold on one, for as long as it has to know that it is gone.
+std::unordered_map<EGLSurface, std::shared_ptr<OwnWindow>> g_windows;
+// Node-based: a record stays where it is for the threads that point to it. One of a destroyed context starts over when a
+// new context takes its address.
+std::unordered_map<EGLContext, OwnContext> g_contexts;
+std::vector<Orphans> g_orphans;
+unsigned g_groups = 0;
+// The calling thread's context's record, also where the context draws into its window (t_own is null then).
+thread_local OwnContext* t_current = nullptr;
+
+// Under g_lock: a destroyed context's objects, for another context that shares them to delete. Framebuffers are never
+// shared and went with the context.
+void leave_objects(OwnContext& o) {
+    Orphans left{o.group, {}, {}};
+    for (const auto& t : o.targets) {
+        for (GLuint name : {t->colour, t->copy}) {
+            if (name) left.textures.push_back(name);
+        }
+        for (GLuint name : t->renderbuffers) {
+            if (name) left.renderbuffers.push_back(name);
+        }
+    }
+    if (!left.textures.empty()) g_orphans.push_back(std::move(left));
+    o = OwnContext{};
+}
+
+// Deletes what contexts that are gone left to this one's group.
+void delete_orphans(const GlHost& g, const OwnContext& o) {
+    std::vector<Orphans> mine;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        const auto others = std::stable_partition(g_orphans.begin(), g_orphans.end(), [&](const Orphans& x) { return x.group != o.group; });
+        mine.assign(std::make_move_iterator(others), std::make_move_iterator(g_orphans.end()));
+        g_orphans.erase(others, g_orphans.end());
+    }
+    for (const Orphans& x : mine) {
+        g.DeleteTextures(static_cast<GLsizei>(x.textures.size()), x.textures.data());
+        g.DeleteRenderbuffers(static_cast<GLsizei>(x.renderbuffers.size()), x.renderbuffers.data());
+    }
+}
+
+void delete_target(const GlHost& g, OwnTarget& t) {
+    for (GLuint name : {t.framebuffer, t.resolved, t.copy_framebuffer}) {
+        if (name) g.DeleteFramebuffers(1, &name);
+    }
+    for (GLuint name : {t.colour, t.copy}) {
+        if (name) g.DeleteTextures(1, &name);
+    }
+    g.DeleteRenderbuffers(3, t.renderbuffers);
+}
+
+// The format the window's colours have, or the nearest one that can be drawn to.
+TextureFormat colour_format(const OwnWindow& w, bool exact) {
+    if (w.srgb) return {GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE};
+    if (exact && !w.alpha && w.green <= 6) return {GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5};
+    // Without alpha where the window has none: blending by the window's own alpha then finds 1 there.
+    if (exact && !w.alpha) return {GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE};
+    return {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE};
+}
+
+// A framebuffer with the texture `colour` alone.
+GLuint framebuffer_of(const GlHost& g, const GlContext& c, GlState& now, GLuint colour) {
+    GLuint name = 0;
+    g.GenFramebuffers(1, &name);
+    GlState to = now;
+    to.framebuffer = name;
+    gl_state_change(g, c, now, to);
+    g.FramebufferTexture2D(c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colour, 0);
+    return name;
+}
+
+// Fills in the target's objects; false when the driver cannot draw to them.
+bool build(const GlHost& g, const GlContext& c, OwnTarget& t, GlState& now, bool exact) {
+    const OwnWindow& w = *t.window;
+    const GLenum target = c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER;
+    t.format = colour_format(w, exact);
+    // Of the window's size, each pixel goes to the window as it is: a linear read at its middle is off by a rounding.
+    t.colour = passes_texture(g, c, now, t.scale.w, t.scale.h, t.format, t.scale.same_size() ? GL_NEAREST : GL_LINEAR);
+    GLint most = 0;
+    if (w.samples > 1) g.GetIntegerv(GL_MAX_SAMPLES, &most);
+    const GLsizei samples = std::min(w.samples, static_cast<int>(most));
+    // Samples that the GPU keeps in its tiles and that never reach memory: as a window's are.
+    const bool in_tiles = samples > 1 && g.FramebufferTexture2DMultisampleEXT && g.RenderbufferStorageMultisampleEXT &&
+                          gl_has_extension(g, "GL_EXT_multisampled_render_to_texture");
+    const bool in_memory = samples > 1 && !in_tiles && c.major >= 3;
+    t.framebuffer = framebuffer_of(g, c, now, t.colour);
+    GLint bound = 0;
+    g.GetIntegerv(GL_RENDERBUFFER_BINDING, &bound);
+    const auto attach = [&](GLuint& name, GLenum storage, std::initializer_list<GLenum> points) {
+        g.GenRenderbuffers(1, &name);
+        g.BindRenderbuffer(GL_RENDERBUFFER, name);
+        if (in_tiles) g.RenderbufferStorageMultisampleEXT(GL_RENDERBUFFER, samples, storage, t.scale.w, t.scale.h);
+        else if (in_memory) g.RenderbufferStorageMultisample(GL_RENDERBUFFER, samples, storage, t.scale.w, t.scale.h);
+        else g.RenderbufferStorage(GL_RENDERBUFFER, storage, t.scale.w, t.scale.h);
+        for (GLenum point : points) g.FramebufferRenderbuffer(target, point, GL_RENDERBUFFER, name);
+    };
+    if (in_tiles) {
+        g.FramebufferTexture2DMultisampleEXT(target, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.colour, 0, samples);
+    } else if (in_memory) {
+        // The texture gets the samples' mean from a framebuffer of its own.
+        t.resolved = t.framebuffer;
+        g.GenFramebuffers(1, &t.framebuffer);
+        GlState to = now;
+        to.framebuffer = t.framebuffer;
+        gl_state_change(g, c, now, to);
+        attach(t.renderbuffers[0], t.format.internal, {GL_COLOR_ATTACHMENT0});
+    }
+    // As deep as the window's, and none where it has none: a depth test without a depth buffer passes.
+    if (w.depth && w.stencil && (c.major >= 3 || gl_has_extension(g, "GL_OES_packed_depth_stencil"))) {
+        attach(t.renderbuffers[1], GL_DEPTH24_STENCIL8, {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT});
+    } else {
+        const bool deep = w.depth > 16 && (c.major >= 3 || gl_has_extension(g, "GL_OES_depth24"));
+        if (w.depth) attach(t.renderbuffers[1], deep ? GL_DEPTH_COMPONENT24 : GL_DEPTH_COMPONENT16, {GL_DEPTH_ATTACHMENT});
+        if (w.stencil) attach(t.renderbuffers[2], GL_STENCIL_INDEX8, {GL_STENCIL_ATTACHMENT});
+    }
+    const bool complete = g.CheckFramebufferStatus(target) == GL_FRAMEBUFFER_COMPLETE;
+    g.BindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(bound));
+    return complete;
+}
+
+// The target the context draws `window`'s frames in, made or made again where the window's size asks for it; null when
+// that cannot be.
+OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnWindow>& window, EGLDisplay d) {
+    int width = 0, height = 0;
+    if (!egl_surface_size(d, window->surface, &width, &height) || width < 1 || height < 1) return nullptr;
+    const GlContext& c = *o.gl;
+    const auto kept = std::find_if(o.targets.begin(), o.targets.end(), [&](const auto& t) { return t->window == window; });
+    if (kept != o.targets.end() && (*kept)->scale.app_w == width && (*kept)->scale.app_h == height) return kept->get();
+    // Never larger than the driver takes.
+    GLint most = 2048;
+    g.GetIntegerv(GL_MAX_TEXTURE_SIZE, &most);
+    const int percent = std::clamp(std::min(g_percent, static_cast<int>(100LL * most / std::max(width, height))), kScaleMin, kScaleMax);
+    if (kept != o.targets.end()) {
+        // Not to be taken for the one made next, which may be at the same address.
+        if (o.draw == kept->get()) o.draw = o.read = nullptr;
+        delete_target(g, **kept);
+        o.targets.erase(kept);
+    }
+    GlState now = o.gl->app;
+    // The framebuffer that was bound may be the one just deleted.
+    now.framebuffer = now.read_framebuffer = 0;
+    g.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    const GlState before = now;
+    auto t = std::make_unique<OwnTarget>();
+    t->window = window;
+    t->scale = {width, height, frame_side(width, percent), frame_side(height, percent)};
+    bool built = passes_prepare(g, c, o.passes, now) && build(g, c, *t, now, true);
+    if (!built && t->colour) {
+        // An OpenGL ES 2 driver need not draw to every kind of texture; it does to this one.
+        delete_target(g, *t);
+        const FrameScale scale = t->scale;
+        *t = OwnTarget{};
+        t->window = window;
+        t->scale = scale;
+        // The deleted framebuffer was bound.
+        now.framebuffer = 0;
+        built = build(g, c, *t, now, false);
+    }
+    gl_state_change(g, c, now, before);
+    // The copy of the app's state says what is bound now; own_bind brings back what should be.
+    watch_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    // An error of these calls is not one for the app to find.
+    for (int i = 0; i < 8 && g.GetError() != GL_NO_ERROR; ++i) {
+    }
+    if (!built) {
+        delete_target(g, *t);
+        log("arm32: picture: this OpenGL ES %d context cannot draw to a buffer of the runtime's: its frames stay as they are", c.major);
+        o.usable = false;
+        return nullptr;
+    }
+    log("arm32: picture: a window of %d x %d drawn at %d x %d (%d %%)", width, height, t->scale.w, t->scale.h, percent);
+    o.targets.push_back(std::move(t));
+    return o.targets.back().get();
+}
+
+// Lets the driver drop what the app's frame does not need after this, which on a GPU that draws in tiles saves writing it
+// to memory and reading it back.
+void discard(const GlHost& g, const OwnContext& o, std::initializer_list<GLenum> what) {
+    const auto count = static_cast<GLsizei>(what.size());
+    if (o.gl->major >= 3) g.InvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, count, what.begin());
+    else if (o.can_discard) g.DiscardFramebufferEXT(GL_FRAMEBUFFER, count, what.begin());
+}
+
+}  // namespace
+
+// ---- the start
+
+bool own_frame_scales() { return g_percent != 100; }
+
+void own_frame_init() {
+    const std::string scale = setting("scale");
+    if (!scale.empty()) g_percent = std::clamp(static_cast<int>(std::strtol(scale.c_str(), nullptr, 10)), kScaleMin, kScaleMax);
+    // A test aid (README.md): the frames take the way through the buffer with nothing changed on it.
+    g_own_frame = own_frame_scales() || setting_on("ownframe", false);
+    if (!g_own_frame) return;
+    g_gl_watch = g_gl_watch_textures = true;
+}
+
+// ---- windows and contexts, from the EGL bridge
+
+void own_frame_window_surface(EGLDisplay d, EGLConfig config, EGLSurface s, const EGLint* asked) {
+    if (!g_own_frame || !s) return;
+    static auto get = reinterpret_cast<decltype(::eglGetConfigAttrib)*>(gl_proc("eglGetConfigAttrib"));
+    auto w = std::make_shared<OwnWindow>();
+    w->surface = s;
+    const auto read = [&](EGLint what, int& into) {
+        EGLint v = 0;
+        if (get && get(d, config, what, &v)) into = v;
+    };
+    read(EGL_RED_SIZE, w->red);
+    read(EGL_GREEN_SIZE, w->green);
+    read(EGL_BLUE_SIZE, w->blue);
+    read(EGL_ALPHA_SIZE, w->alpha);
+    read(EGL_DEPTH_SIZE, w->depth);
+    read(EGL_STENCIL_SIZE, w->stencil);
+    read(EGL_SAMPLES, w->samples);
+    for (; asked && asked[0] != EGL_NONE; asked += 2) {
+        if (asked[0] == EGL_GL_COLORSPACE_KHR) w->srgb = asked[1] == EGL_GL_COLORSPACE_SRGB_KHR;
+    }
+    std::lock_guard<std::mutex> l(g_lock);
+    g_windows.erase(s);
+    if (w->red > 8 || w->green > 8 || w->blue > 8) {
+        log("arm32: picture: a window with more than 8 bits a colour: its frames stay as they are");
+        return;
+    }
+    g_windows[s] = std::move(w);
+}
+
+void own_frame_surface_destroyed(EGLSurface s) {
+    if (!g_own_frame) return;
+    std::lock_guard<std::mutex> l(g_lock);
+    const auto at = g_windows.find(s);
+    if (at == g_windows.end()) return;
+    // The contexts that drew to it delete their targets when they are next made current.
+    at->second->gone = true;
+    g_windows.erase(at);
+}
+
+void own_frame_context_created(EGLContext c, EGLContext share) {
+    if (!g_own_frame || c == EGL_NO_CONTEXT) return;
+    std::lock_guard<std::mutex> l(g_lock);
+    const auto with = g_contexts.find(share);
+    const unsigned group = share != EGL_NO_CONTEXT && with != g_contexts.end() ? with->second.group : ++g_groups;
+    OwnContext& o = g_contexts[c];
+    o = OwnContext{};
+    o.group = group;
+}
+
+void own_frame_context_destroyed(EGLContext c) {
+    if (!g_own_frame) return;
+    std::lock_guard<std::mutex> l(g_lock);
+    const auto at = g_contexts.find(c);
+    if (at == g_contexts.end()) return;
+    // Still current somewhere, it lives on until it no longer is.
+    at->second.gone = true;
+    if (!at->second.current) leave_objects(at->second);
+}
+
+void own_frame_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContext c) {
+    if (!g_own_frame) return;
+    std::shared_ptr<OwnWindow> window;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        OwnContext* const before = t_current;
+        t_current = c == EGL_NO_CONTEXT ? nullptr : &g_contexts[c];
+        if (before && before != t_current) {
+            before->current = false;
+            if (before->gone) leave_objects(*before);
+        }
+        t_own = nullptr;
+        if (!t_current) return;
+        t_current->current = true;
+        if (const auto at = g_windows.find(draw); at != g_windows.end()) window = at->second;
+    }
+    const GlHost* g = gl_host();
+    OwnContext& o = *t_current;
+    o.gl = gl_state_context();
+    if (!g || !o.gl || !o.usable) return;
+    gl_state_ready(*g, *o.gl);
+    if (o.gl->major < 2 || !gl_has_vertex_arrays(*g, o.gl->major)) {
+        o.usable = false;
+        log("arm32: picture: an OpenGL ES %d context%s: its frames stay as they are", o.gl->major, o.gl->major < 2 ? "" : " without vertex array objects");
+        return;
+    }
+    if (!o.started) {
+        o.started = true;
+        // What the context began with: the first surface's size.
+        const GlState& s = o.gl->app;
+        o.viewport = {s.viewport[0], s.viewport[1], s.viewport[2], s.viewport[3]};
+        GLint box[4] = {};
+        g->GetIntegerv(GL_SCISSOR_BOX, box);
+        o.scissor = {box[0], box[1], box[2], box[3]};
+        g->GetFloatv(GL_LINE_WIDTH, &o.line_width);
+        o.can_discard = g->DiscardFramebufferEXT && gl_has_extension(*g, "GL_EXT_discard_framebuffer");
+    }
+    delete_orphans(*g, o);
+    // Targets of windows that are gone, but for one that is still the current surface.
+    o.draw = o.read = nullptr;
+    for (auto at = o.targets.begin(); at != o.targets.end();) {
+        if (!(*at)->window->gone) {
+            ++at;
+            continue;
+        }
+        delete_target(*g, **at);
+        at = o.targets.erase(at);
+    }
+    if (window) o.draw = target_for(*g, o, window, d);
+    // Reading from another surface than the one drawn to stays with the driver.
+    o.read = read == draw ? o.draw : nullptr;
+    own_bind(*g, o, GL_FRAMEBUFFER);
+    own_apply(*g, o, true);
+    if (o.usable) t_own = &o;
+}
+
+// ---- a frame's end
+
+void own_frame_finish(EGLDisplay d, EGLSurface s) {
+    OwnContext* const o = t_own;
+    if (!o || !o->draw || o->draw->window->surface != s) return;
+    const GlHost& g = *gl_host();
+    GlContext& c = *o->gl;
+    OwnTarget& t = *o->draw;
+    gl_state_ready(g, c);
+    gl_state_check(g, c, "before the picture");
+    // The window may have turned since its frame was begun; the frame goes over all of it.
+    int w = t.scale.app_w, h = t.scale.app_h;
+    egl_surface_size(d, s, &w, &h);
+    GlState now = c.app;
+    GlState to = now;
+    to.framebuffer = t.framebuffer;
+    to.feedback = false;
+    gl_state_change(g, c, now, to);
+    // After a swap the window's own depth and stencil are gone too.
+    discard(g, *o, {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT});
+    own_resolve(g, *o, t, now);
+    // Draw buffers with a blending or a mask each have the first one's read here: it is the only one drawn to.
+    const bool each = c.indexed && c.major >= 3 && g.Disablei && g.ColorMaski && g.IsEnabledi && g.GetBooleani_v && (c.major > 3 || c.minor >= 2);
+    GLboolean blended = GL_FALSE, mask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+    if (each) {
+        blended = g.IsEnabledi(GL_BLEND, 0);
+        g.GetBooleani_v(GL_COLOR_WRITEMASK, 0, mask);
+        if (blended) g.Disablei(GL_BLEND, 0);
+        g.ColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        // Set for all of them at once, the app's own for the others would be lost.
+        now.blend = false;
+        std::fill(now.mask, now.mask + 4, static_cast<GLboolean>(GL_TRUE));
+    }
+    passes_to_window(g, c, o->passes, now, t.colour, t.scale, w, h);
+    if (each) {
+        if (blended) g.Enablei(GL_BLEND, 0);
+        g.ColorMaski(0, mask[0], mask[1], mask[2], mask[3]);
+        now.blend = c.app.blend;
+        std::copy(c.app.mask, c.app.mask + 4, now.mask);
+    }
+    gl_state_change(g, c, now, c.app);
+    // The colours as well, unless the app asked to find them again after the swap.
+    static auto query = reinterpret_cast<decltype(::eglQuerySurface)*>(gl_proc("eglQuerySurface"));
+    EGLint after = EGL_BUFFER_PRESERVED;
+    if (query && query(d, s, EGL_SWAP_BEHAVIOR, &after) && after == EGL_BUFFER_DESTROYED && own_drawn(*o) == t.framebuffer) {
+        discard(g, *o, {GL_COLOR_ATTACHMENT0});
+    }
+    gl_state_check(g, c, "after the picture");
+    own_delete_programs(g, *o);
+}
+
+void own_frame_swapped(EGLDisplay d, EGLSurface s) {
+    OwnContext* const o = t_own;
+    if (!o || !o->draw || o->draw->window->surface != s) return;
+    const std::shared_ptr<OwnWindow> window = o->draw->window;
+    const bool reads = o->read != nullptr;
+    OwnTarget* const t = target_for(*gl_host(), *o, window, d);
+    if (t && t == o->draw) return;
+    // Another size, another buffer, and what was set for the old one again.
+    o->draw = t;
+    o->read = reads ? t : nullptr;
+    own_bind(*gl_host(), *o, GL_FRAMEBUFFER);
+    own_apply(*gl_host(), *o, true);
+    if (!o->usable) t_own = nullptr;
+}
+
+// ---- for the app's calls
+
+void own_bind(const GlHost& g, OwnContext& o, GLenum target) {
+    const GLuint drawn = own_drawn(o), read = own_read(o);
+    const auto bind = [&](GLenum which, GLuint name) {
+        g.BindFramebuffer(which, name);
+        watch_glBindFramebuffer(which, name);
+    };
+    if (target == GL_FRAMEBUFFER && drawn != read && o.gl->major >= 3) {
+        bind(GL_DRAW_FRAMEBUFFER, drawn);
+        bind(GL_READ_FRAMEBUFFER, read);
+    } else {
+        bind(target, target == GL_READ_FRAMEBUFFER ? read : drawn);
+    }
+}
+
+void own_apply(const GlHost& g, OwnContext& o, bool always) {
+    const bool scaled = !o.draw_framebuffer && o.draw && !o.draw->scale.same_size();
+    const FrameScale to = scaled ? o.draw->scale : FrameScale{};
+    if (!always && to == o.applied) return;
+    o.applied = to;
+    const FrameBox v = to.box(o.viewport), s = to.box(o.scissor);
+    g.Viewport(v.x, v.y, v.w, v.h);
+    watch_glViewport(v.x, v.y, v.w, v.h);
+    g.Scissor(s.x, s.y, s.w, s.h);
+    g.LineWidth(o.line_width * static_cast<float>(to.across()));
+    own_program_pixels(g, o);
+}
+
+void own_resolve(const GlHost& g, OwnContext& o, OwnTarget& t, GlState& now) {
+    if (!t.resolved) return;
+    const GlState before = now;
+    GlState to = now;
+    to.read_framebuffer = t.framebuffer;
+    to.framebuffer = t.resolved;
+    // A blit keeps to the scissor box.
+    to.scissor = false;
+    gl_state_change(g, *o.gl, now, to);
+    g.BlitFramebuffer(0, 0, t.scale.w, t.scale.h, 0, 0, t.scale.w, t.scale.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    gl_state_change(g, *o.gl, now, before);
+}
+
+bool own_copy(const GlHost& g, OwnContext& o, OwnTarget& t) {
+    if (t.copy_framebuffer) return true;
+    const GlContext& c = *o.gl;
+    GlState now = c.app;
+    // Of the format the target itself came to have.
+    t.copy = passes_texture(g, c, now, t.scale.app_w, t.scale.app_h, t.format, GL_LINEAR);
+    t.copy_framebuffer = framebuffer_of(g, c, now, t.copy);
+    const bool complete = g.CheckFramebufferStatus(c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    gl_state_change(g, c, now, c.app);
+    return complete;
+}
+
+bool own_program_in_use(const OwnContext& o, GLuint p) {
+    std::lock_guard<std::mutex> l(g_lock);
+    return std::any_of(g_contexts.begin(), g_contexts.end(), [&](const auto& entry) {
+        const OwnContext& x = entry.second;
+        return x.group == o.group && x.gl && (x.current || !x.gone) && x.gl->app.program == p;
+    });
+}
+
+void own_delete_programs(const GlHost& g, OwnContext& o) {
+    auto& waiting = o.deleted_programs;
+    waiting.erase(std::remove_if(waiting.begin(), waiting.end(), [&](GLuint p) {
+        if (own_program_in_use(o, p)) return false;
+        g.DeleteProgram(p);
+        return true;
+    }), waiting.end());
+}
+
+}  // namespace arm32

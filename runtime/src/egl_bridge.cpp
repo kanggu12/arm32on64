@@ -5,6 +5,7 @@
 #include "gl_extensions.h"
 #include "gl_state.h"
 #include "hud.h"
+#include "own_frame.h"
 #include "pacing.h"
 #include "unity.h"
 
@@ -171,6 +172,7 @@ std::uint64_t egl_CreateWindowSurface(Thread& t) {
     if (s) {
         app_window_surface(static_cast<ANativeWindow*>(win));
         pacing_window_surface(s);
+        own_frame_window_surface(d, c, s, asked);
     }
     return put(HandleKind::kEglSurface, s);
 }
@@ -206,6 +208,7 @@ std::uint64_t egl_DestroySurface(Thread& t) {
     void* surface = handles().part(HandleKind::kEglSurface, s);
     // A new surface at the same address starts its pacing over, and there may be one as soon as this one is gone.
     pacing_surface_destroyed(surface);
+    own_frame_surface_destroyed(surface);
     return freed(HandleKind::kEglSurface, s, fn ? fn(d, surface) : EGL_FALSE);
 }
 
@@ -269,6 +272,7 @@ std::uint64_t egl_CreateContext(Thread& t) {
     EGLContext made = fn(d, c, share, asked);
     // What is known of the app's state starts over in it.
     gl_state_context_created(made);
+    own_frame_context_created(made, share);
     return put(HandleKind::kEglContext, made);
 }
 
@@ -278,6 +282,8 @@ std::uint64_t egl_DestroyContext(Thread& t) {
     void* d = dpy(w.u32());
     std::uint32_t c = w.u32();
     void* context = handles().part(HandleKind::kEglContext, c);
+    // Before its address can be another context's.
+    own_frame_context_destroyed(context);
     return freed(HandleKind::kEglContext, c, fn ? fn(d, context) : EGL_FALSE);
 }
 
@@ -289,8 +295,11 @@ std::uint64_t egl_MakeCurrent(Thread& t) {
     void* read = srf(w.u32());
     void* context = ctx(w.u32());
     EGLBoolean ok = fn ? fn(d, draw, read, context) : EGL_FALSE;
-    // The app's state is followed in the thread's current context.
-    if (ok) gl_state_context_current(context);
+    // The app's state is followed in the thread's current context, which may draw in a buffer of the runtime's.
+    if (ok) {
+        gl_state_context_current(context);
+        own_frame_current(d, draw, read, context);
+    }
     if (g_trace) log("trace: eglMakeCurrent(draw %p, ctx %p) on %d -> %d", draw, context, t.tid, ok);
     return ok;
 }
@@ -326,9 +335,12 @@ std::uint64_t egl_SwapBuffers(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     void* s = srf(w.u32());
-    // The overlay goes into the frame before it is handed over (setting hud).
+    // The frame goes to the window from the runtime's buffer, if it was drawn there (own_frame.h), and the overlay goes over
+    // it (setting hud) before it is handed over.
+    own_frame_finish(d, s);
     hud_before_swap(d, s);
     EGLBoolean ok = paced_swap(d, s);
+    own_frame_swapped(d, s);
     note_frame();
     unsigned n = static_cast<unsigned>(g_frames.load());
     if (g_trace && (n <= 3 || n % 120 == 0 || !ok)) {
@@ -366,7 +378,10 @@ std::uint64_t egl_ReleaseThread(Thread&) {
     FN(EGLBoolean (*)(), eglReleaseThread);
     EGLBoolean ok = fn ? fn() : EGL_TRUE;
     // No context current on the thread after it.
-    if (ok) gl_state_context_current(EGL_NO_CONTEXT);
+    if (ok) {
+        gl_state_context_current(EGL_NO_CONTEXT);
+        own_frame_current(EGL_NO_DISPLAY, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
     return ok;
 }
 

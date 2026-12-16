@@ -1,9 +1,10 @@
 // Exercises the arm32 JNI bridge from ART: native methods implemented in a 32-bit library,
 // called from Java with every kind of argument, calling back into Java.
 //
-//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud]
+//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture]
 //
-// With "hud", only the performance overlay's check, for a run with the setting hud on.
+// With "hud", only the performance overlay's check, for a run with the setting hud on. With "picture", only what an app
+// finds in a window, for runs with the picture's settings (scale and the like) as their properties have them.
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -87,6 +88,7 @@ public class Arm32JniTest {
     static native int aaudioPlay(int callbacks, boolean record);
     static native int aaudioWrite();
     static native int hud();
+    static native String picture(android.view.Surface s, int es, int samples);
     static native int gles1();
     static native int bitmap(android.graphics.Bitmap b);
     static native int window(android.view.Surface s);
@@ -328,6 +330,48 @@ public class Arm32JniTest {
         return wrong;
     }
 
+    static android.media.ImageReader reader;
+
+    // The newest frame handed over to the reader's window, a pixel an int, or null when none came.
+    static int[] frame() {
+        android.media.Image image = null;
+        // The swap returns before the frame is in the reader's queue on some devices.
+        for (int i = 0; i < 100 && image == null; i++) {
+            image = reader.acquireLatestImage();
+            if (image == null) android.os.SystemClock.sleep(10);
+        }
+        if (image == null) return null;
+        final int w = image.getWidth(), h = image.getHeight();
+        final android.media.Image.Plane plane = image.getPlanes()[0];
+        final ByteBuffer bytes = plane.getBuffer();
+        final int[] out = new int[w * h];
+        for (int i = 0; i < out.length; i++) {
+            final int at = i / w * plane.getRowStride() + i % w * plane.getPixelStride();
+            out[i] = (bytes.get(at) & 255) << 16 | (bytes.get(at + 1) & 255) << 8 | (bytes.get(at + 2) & 255) | bytes.get(at + 3) << 24;
+        }
+        image.close();
+        return out;
+    }
+
+    // Each kind of context with and without samples in a window of its own.
+    static void pictures() {
+        for (int es = 2; es <= 3; es++) {
+            for (int samples = 0; samples <= 4; samples += 4) {
+                reader = android.media.ImageReader.newInstance(320, 240, android.graphics.PixelFormat.RGBA_8888, 3);
+                final String text = picture(reader.getSurface(), es, samples);
+                reader.close();
+                final String name = "OpenGL ES " + es + ", " + samples + " samples: ";
+                if (text == null) {
+                    System.out.println("skip " + name + "no such window here");
+                    continue;
+                }
+                final String[] said = text.split("\\|", -1);
+                check(name + (said[0].isEmpty() ? "all of the window" : said[0]), said.length == 2 && said[0].isEmpty());
+                if (said.length == 2) System.out.println("     frames " + said[1]);
+            }
+        }
+    }
+
     public static void main(String[] args) throws java.io.IOException {
         System.load(args[0] + "/libarm32.so");
         // The library exports a thousand names beside its natives: what Java allocates while they are looked up shows
@@ -341,6 +385,11 @@ public class Arm32JniTest {
             check("GL state as set before the swap, the overlay drawn in between", (h & 2) != 0);
             check("the same after other calls for that state", (h & 4) != 0);
             check("no GL error from the overlay", (h & 8) != 0);
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
+        if (args.length > 1 && args[1].equals("picture")) {
+            pictures();
             System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
             System.exit(failures == 0 ? 0 : 1);
         }

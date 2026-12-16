@@ -14,6 +14,7 @@
 #include "hud.h"
 #include "jni_bridge.h"
 #include "native_activity.h"
+#include "own_frame.h"
 #include "settings.h"
 #include "unity.h"
 
@@ -160,6 +161,8 @@ bool start(JavaVM* vm) {
             // The overlay's display density, read here on a Java thread before the app's first frame.
             hud_init(env);
         }
+        // Whether the app's frames go through a buffer of the runtime's, before its first EGL call.
+        own_frame_init();
     });
     return g_started;
 }
