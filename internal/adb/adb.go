@@ -151,6 +151,7 @@ func (c *Client) runSplit(ctx context.Context, serial string, args ...string) (s
 		full = append([]string{"-s", serial}, args...)
 	}
 	cmd := exec.CommandContext(ctx, c.Path, full...)
+	apart(cmd)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err := cmd.Run()
@@ -675,6 +676,7 @@ func (c *Client) ExecOut(ctx context.Context, serial, command string, w io.Write
 func (c *Client) runIO(ctx context.Context, serial string, r io.Reader, w io.Writer, args ...string) (string, error) {
 	full := append([]string{"-s", serial}, args...)
 	cmd := exec.CommandContext(ctx, c.Path, full...)
+	apart(cmd)
 	var out, errOut bytes.Buffer
 	cmd.Stdin = r
 	cmd.Stdout = &out
