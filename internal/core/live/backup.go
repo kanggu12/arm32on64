@@ -148,7 +148,13 @@ func (s *Service) backup(ctx context.Context, c *adb.Client, src source, opts co
 	if err := b.all(ctx); err != nil {
 		return core.BackupResult{}, roomHere(err, filepath.Dir(file))
 	}
-	if err := w.Finish(b.saved); err != nil {
+	err = w.Finish(b.saved)
+	for wanted := file; errors.Is(err, fs.ErrExist); {
+		// Another one of the same app got there first. This one is whole, and gets a name beside it.
+		file = freeName(wanted)
+		err = w.FinishAs(file)
+	}
+	if err != nil {
 		return core.BackupResult{}, roomHere(fmt.Errorf("writing %s: %w", file, err), filepath.Dir(file))
 	}
 	// Read once as a restore reads it, while the app is still where it came from: nobody finds out on the new phone.

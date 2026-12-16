@@ -594,6 +594,28 @@ func TestBackupOfAnAppThatKeepsItsData(t *testing.T) {
 }
 
 // TestBackupRefuses holds what no backup is made of, and names that cannot be taken.
+// TestTwoBackupsAtOnce holds that a backup replaces none that was made while it was: both are there.
+func TestTwoBackupsAtOnce(t *testing.T) {
+	s, dir := mover(t)
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}}
+	adbtest.New(t, rules([]adbtest.Rule{{Match: ` bu backup `, File: androidBackup(t, dir, "f/save", "level 3")}}, old)...)
+	other := filepath.Join(dir, "game.zip")
+	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{Output: other, NoApp: true}, func(core.Step) {
+		writeFile(t, other, []byte("the other one"))
+	})
+	if err != nil || res.Path != filepath.Join(dir, "game-2.zip") || res.Size == 0 {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if data, _ := os.ReadFile(other); string(data) != "the other one" {
+		t.Errorf("the other one has %q", data)
+	}
+	if b, err := backup.Open(res.Path); err != nil || b.Files != 1 {
+		t.Errorf("this one: %+v, %v", b, err)
+	} else {
+		b.Close()
+	}
+}
+
 func TestBackupRefuses(t *testing.T) {
 	s, dir := mover(t)
 	app := sampleFile(dir)

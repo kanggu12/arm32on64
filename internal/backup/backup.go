@@ -135,7 +135,8 @@ func (w *Writer) Discard() {
 	w.file = nil
 }
 
-// Finish writes what the backup is, and gives the file its name.
+// Finish writes what the backup is, and gives the file its name. Another backup may have got that name meanwhile: the
+// error is fs.ErrExist then, and FinishAs gives it another.
 func (w *Writer) Finish(s core.Saved) error {
 	s.Files, s.Bytes = w.Files, w.Bytes
 	data, err := json.MarshalIndent(meta{Format, s}, "", "  ")
@@ -156,15 +157,37 @@ func (w *Writer) Finish(s core.Saved) error {
 	if err := w.file.Sync(); err != nil {
 		return err
 	}
-	name := w.file.Name()
 	if err := w.file.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(name, w.path); err != nil {
+	return w.FinishAs(w.path)
+}
+
+// FinishAs gives a backup that is whole a name that nothing has.
+func (w *Writer) FinishAs(path string) error {
+	if err := nameIt(w.file.Name(), path); err != nil {
 		return err
 	}
 	w.file = nil
 	return nil
+}
+
+// nameIt gives a file a name that nothing has: a rename would replace what is there.
+func nameIt(file, path string) error {
+	err := os.Link(file, path)
+	if err == nil {
+		// Two names for one file now.
+		os.Remove(file)
+		return nil
+	}
+	if errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// A disk that gives a file one name only, such as a memory card.
+	if _, err := os.Lstat(path); err == nil {
+		return &fs.PathError{Op: "write", Path: path, Err: fs.ErrExist}
+	}
+	return os.Rename(file, path)
 }
 
 // add writes one entry from r, and returns its size.
