@@ -142,7 +142,7 @@ turns=$($adb shell $rotation | tr -d '\r' | grep -E '^(free|lock [0-3])$' || tru
 # Android 11 has another name for it, and does not tell how it is.
 [ -n "$turns" ] || { rotation="wm set-user-rotation" && turns=free; }
 clear_picture() {
-    for k in scale upscale antialias saturation glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
+    for k in scale upscale antialias saturation slowgpu slowframe glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
     $adb shell "$rotation $turns" >/dev/null 2>&1 || true
 }
 trap 'clear_props; clear_picture' EXIT
@@ -180,6 +180,29 @@ for settings in "scale=50" "scale=67 upscale=nis antialias=smaa" "scale=150 anti
     [ "$(echo "$drawn" | grep -c .)" -ge 4 ] && [ "$shapes" = 2 ] && [ "$right" -ge 4 ] && [ "$wrong" = 0 ] && code=0 || code=1
     result "$code" "picture, $settings" "$(log_since "$t5" | grep -E "picture|glcheck|a32test.*window" | tail -n 12)"
     echo "    $right looks at the window, each as drawn"
+done
+# The scale that goes by the GPU: with a GPU made slow (slowgpu) it goes down step by step, the app's pixels and state as
+# it left them, and with a slow CPU (slowframe) it stays. A device that does not tell when its GPU is done says so.
+for slow in slowgpu slowframe; do
+    for s in scale=auto upscale=linear $slow=40 glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
+    t7=$(now)
+    $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
+    await "$t7" "$looked" 1
+    [ $slow = slowframe ] || await "$t7" "render scale (goes to 75 %|stays)" 1
+    sleep 4
+    $adb shell am force-stop $package
+    for s in scale=auto upscale=linear $slow=40 glcheck=on; do $adb shell "setprop $props.${s%%=*} ''"; done
+    steps=$(count "$t7" "frames come late; the render scale goes to")
+    untold=$(count "$t7" "does not tell when the GPU is done")
+    right=$(count "$t7" "a32test.*window .*: as drawn")
+    wrong=$(count "$t7" "a32test.*window .*: WRONG|glcheck: the copy is unlike|picture: the .* does not build")
+    [ "$right" -ge 1 ] && [ "$wrong" = 0 ] && code=0 || code=1
+    case "$slow $untold" in
+        "slowgpu 0") [ "$steps" -ge 2 ] || code=1 ;;
+        *) [ "$steps" = 0 ] || code=1 ;;
+    esac
+    result "$code" "picture, scale=auto, $slow" "$(log_since "$t7" | grep -E "picture|glcheck|a32test.*window" | tail -n 12)"
+    [ "$untold" = 0 ] && echo "    $steps steps down" || echo "    this device does not tell when its GPU is done"
 done
 clear_picture
 

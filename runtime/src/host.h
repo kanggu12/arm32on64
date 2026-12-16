@@ -37,6 +37,9 @@ void note_frame();
 // With stats on, called when a frame is known to have reached the screen: the time since the frame
 // before it got there, and whether it came later than the pacing asked for.
 void note_shown(float interval_ms, bool late);
+// With stats on, what the GPU took for a frame: the app's part, and the way from there to the window, where the frame goes
+// through the runtime's buffer (own_frame.h); else all of it, and 0.
+void note_gpu(float drawn_ms, float to_window_ms);
 
 // How long the calling guest thread has slept in nanosleep and clock_nanosleep, in all. Between two
 // swaps that is the app's own frame limiter (pacing.cpp).

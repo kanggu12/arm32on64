@@ -22,7 +22,7 @@ if [ "${1:-}" = host ]; then
     mkdir -p "$out/host"
     status=0
     # Each test, a colon, and the source file it checks beside its own, if what it checks is not a header alone.
-    for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp \
+    for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp scale_follow_test:src/scale_follow.cpp \
         memory_test:src/memory.cpp thread_id_test: growing_table_test: trap_code_test: tzdata_test:src/tzdata.cpp frame_scale_test: \
         shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp; do
         name=${t%%:*}

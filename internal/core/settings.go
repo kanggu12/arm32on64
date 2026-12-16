@@ -28,7 +28,7 @@ var settingInfo = map[string]SettingInfo{
 	KeyFrameRate:   {Default: "auto", Values: []string{"auto", "0", "off"}, Rate: true, Help: "frame rate: auto is 60, or what unityfps asks for"},
 	KeyPacing:      {Default: "on", Values: []string{"on", "off"}, Help: "hold frames to whole refreshes"},
 	KeyUnityFPS:    {Default: "off", Values: []string{"off", "auto"}, Rate: true, Help: "raise a Unity game's own frame cap"},
-	KeyScale:       {Default: "100", Min: 50, Max: 200, Help: "draw at this percent of the screen's size"},
+	KeyScale:       {Default: "100", Values: []string{"auto"}, Min: 50, Max: 200, Help: "frame size in %; auto goes by the GPU"},
 	KeyUpscale:     {Default: "fsr", Values: []string{"fsr", "nis", "linear"}, Help: "what enlarges a scale under 100"},
 	KeySharpness:   {Default: "50", Max: 100, Help: "how much fsr and nis sharpen"},
 	KeyAntialias:   {Default: "off", Values: []string{"off", "fxaa", "smaa"}, Help: "smooth the stairs on slanted edges"},

@@ -27,7 +27,7 @@ std::map<std::string, std::string> g_saved, g_file;
 constexpr const char* kKeys[] = {"framerate", "pacing", "unityfps", "scale", "upscale", "sharpness", "antialias", "brightness",
                                  "contrast", "saturation", "hud", "accuracy", "stats", "trace",
                                  // test aids
-                                 "adpf", "slowframe", "fastmem", "fastneon", "fastatomics", "glcheck", "ownframe"};
+                                 "adpf", "slowframe", "slowgpu", "fastmem", "fastneon", "fastatomics", "glcheck", "ownframe"};
 
 // Spaces and tabs off both ends: a hand-written file may have them around the = or at a line's end, and a carriage
 // return too when it was written on Windows.

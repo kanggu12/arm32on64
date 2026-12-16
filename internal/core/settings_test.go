@@ -29,6 +29,7 @@ func TestValidate(t *testing.T) {
 		{"scale": "49"},
 		{"scale": "201"},
 		{"scale": "half"},
+		{"sharpness": "auto"},
 		{"upscale": "50"},
 		{"sharpness": "101"},
 		{"brightness": "-1"},

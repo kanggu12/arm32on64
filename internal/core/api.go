@@ -179,7 +179,7 @@ const (
 	KeyFrameRate   = "framerate"   // "auto" (follow the display), "0" (leave the app's cap), or a rate such as "60"
 	KeyPacing      = "pacing"      // "on" or "off": hold each frame to whole display refreshes
 	KeyUnityFPS    = "unityfps"    // "off", "auto" or a rate: raise a Unity app's own frame cap
-	KeyScale       = "scale"       // percent of the window's width and height the app draws its frames with
+	KeyScale       = "scale"       // percent of the window's width and height the app draws its frames with, or "auto"
 	KeyUpscale     = "upscale"     // "fsr", "nis" or "linear": what enlarges frames drawn with a scale under 100
 	KeySharpness   = "sharpness"   // 0 to 100: how much fsr and nis sharpen
 	KeyAntialias   = "antialias"   // "off", "fxaa" or "smaa": smooth the stairs on slanted edges

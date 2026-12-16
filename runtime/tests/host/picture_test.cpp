@@ -34,19 +34,18 @@ bool makes(const PictureTint& t, float r, float g, float b, float to_r, float to
 int main() {
     // As the app draws means exactly that: no pass is added for it.
     check(picture_tint(100, 100, 100) == PictureTint{}, "100 percent of each is no change, to the last bit");
-    check(Picture{}.plain(), "the defaults leave the picture as it is");
+    check(Picture{}.plain(100), "the defaults leave the picture as it is");
     Picture p;
     p.sharpness = 0;
     p.upscale = arm32::Upscale::kNis;
-    check(p.plain(), "how a frame is enlarged changes nothing at the window's size");
-    p.scale = 99;
-    check(!p.plain(), "another size does");
+    check(p.plain(100), "how a frame is enlarged changes nothing at the window's size");
+    check(!p.plain(99), "another size does");
     Picture tinted;
     tinted.tint = picture_tint(100, 101, 100);
-    check(tinted.tinted() && !tinted.plain(), "so does a change of the colours");
+    check(tinted.tinted() && !tinted.plain(100), "so does a change of the colours");
     Picture smooth;
     smooth.antialias = arm32::Antialias::kFxaa;
-    check(!smooth.plain() && !smooth.tinted(), "so does anti-aliasing");
+    check(!smooth.plain(100) && !smooth.tinted(), "so does anti-aliasing");
     check(makes(picture_tint(50, 100, 100), 1, 0.5f, 0, 0.5f, 0.25f, 0), "half as bright");
     check(makes(picture_tint(0, 100, 100), 1, 0.5f, 0.2f, 0, 0, 0), "no brightness is black");
     check(makes(picture_tint(100, 0, 100), 1, 0, 0.3f, 0.5f, 0.5f, 0.5f), "no contrast is the middle grey");

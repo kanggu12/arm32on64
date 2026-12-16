@@ -36,13 +36,14 @@ inline PictureTint picture_tint(int brightness, int contrast, int saturation) {
 
 struct Picture {
     int scale = 100;  // the frame's sides in percent of the window's
+    bool follows = false;  // the scale starts at 100 and goes by what the GPU manages (scale_follow.h)
     Upscale upscale = Upscale::kFsr;
     int sharpness = 50;  // 0 to 100
     Antialias antialias = Antialias::kOff;
     PictureTint tint;
     bool tinted() const { return !(tint == PictureTint{}); }
-    // The frames come out as the app draws them: nothing to do.
-    bool plain() const { return scale == 100 && antialias == Antialias::kOff && !tinted(); }
+    // A frame drawn at `percent` comes out as the app draws it: nothing to do.
+    bool plain(int percent) const { return percent == 100 && antialias == Antialias::kOff && !tinted(); }
 };
 
 }  // namespace arm32

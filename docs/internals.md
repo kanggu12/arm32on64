@@ -138,6 +138,7 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `opensl_bridge.cpp`, `aaudio_bridge.cpp` | the phone's sound |
 | `native_activity.cpp` | apps built around `NativeActivity` |
 | `pacing.cpp`, `follow.cpp`, `window_rate.cpp`, `unity.cpp` | frame pacing, following the display, the Unity cap |
+| `scale_follow.cpp`, `gpu_fence.cpp` | the render scale that goes by the GPU, and what the GPU takes for a frame |
 | `own_frame.cpp`, `own_frame_gl.cpp`, `shader_text.cpp` | the buffer between an app and its window at a render scale of its own, and the app's calls converted to it |
 | `passes.cpp`, `pass_shaders.h` | the upscaling, anti-aliasing and colour filters on the way to the window |
 | `gl_state.cpp` | the app's OpenGL ES state, set back after the runtime draws |

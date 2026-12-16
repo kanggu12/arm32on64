@@ -140,6 +140,8 @@ bool pace_check(const FollowHooks& h, Nanos now, Nanos gap, double hz) {
             static_cast<double>(rate), target, fps, late, shown, static_cast<double>(longest), fell_short ? ", short" : "");
     }
     if (floor || f.short_windows < kShortWindows) return false;
+    // Fewer pixels come first, where those are what takes the time.
+    if (h.scale_first(false)) return false;
     log("arm32: frame rate: %.0f fps not kept (last 2 s: %.1f fps, %d of %d frames shown late); a step down",
         static_cast<double>(rate), fps, late, shown);
     return step_down(h, hz);
@@ -200,7 +202,7 @@ bool follow_display(const FollowHooks& h, Nanos now, Nanos interval, Nanos gap) 
         return false;
     }
     // Hot, as the phone itself says: a step down now and every half minute while that lasts.
-    if (rate > 60 && g_thermal_status.load(std::memory_order_relaxed) >= kThermalSevere && now - g_thermal_step_at >= 30 * kSecond) {
+    if (rate > 60 && follow_hot() && now - g_thermal_step_at >= 30 * kSecond && !h.scale_first(true)) {
         g_thermal_step_at = now;
         log("arm32: frame rate: the phone reports it is hot; a step down from %.0f fps", static_cast<double>(rate));
         return step_down(h, hz);
@@ -216,6 +218,13 @@ void follow_note_shown(Nanos at, bool late) {
 }
 
 void follow_thermal(int status) { g_thermal_status.store(status, std::memory_order_relaxed); }
+
+bool follow_hot() { return g_thermal_status.load(std::memory_order_relaxed) >= kThermalSevere; }
+
+void follow_scaled() {
+    follow_restart();
+    g_follow.short_windows = 0;
+}
 
 void follow_reset() {
     g_follow = Follow{};

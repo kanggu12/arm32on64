@@ -9,13 +9,19 @@
 // Windows only: a pbuffer is not shown. Off, with every picture setting at its default, nothing here runs and the calls
 // go straight to the driver after one test of g_own_frame. An OpenGL ES 1 context draws into the window as ever.
 //
+// With scale at "auto" the percent changes while the app runs (scale_follow.h): the buffer is made anew between two frames.
+// It is there at 100 percent too, because what the GPU takes for the app can be told apart there: in the window's own
+// buffer that time would have the wait for the screen to be done with it.
+//
 // own_frame.cpp has the surfaces, the contexts and their buffers; own_frame_gl.cpp the app's GL calls.
 #pragma once
 
 #include "frame_scale.h"
 #include "gl_state.h"
+#include "gpu_fence.h"
 #include "passes.h"
 
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -33,12 +39,19 @@ void own_frame_context_destroyed(EGLContext c);
 // `asked` is the list of attributes the surface was made with.
 void own_frame_window_surface(EGLDisplay d, EGLConfig config, EGLSurface s, const EGLint* asked);
 void own_frame_surface_destroyed(EGLSurface s);
+// The app said whether it wants to find its colours on `s` again after a swap (EGL_SWAP_BEHAVIOR).
+void own_frame_preserve(EGLSurface s, bool preserve);
 // The calling thread's context and surfaces are these now. After gl_state_context_current.
 void own_frame_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContext c);
 // Before the swap of `s`, and before the overlay: the frame goes to the window.
 void own_frame_finish(EGLDisplay d, EGLSurface s);
-// After it: the window may have another size from here on.
+// After it: the window may have another size from here on, and the frames another scale.
 void own_frame_swapped(EGLDisplay d, EGLSurface s);
+// The end of the app's own part of the frame just finished, for what the GPU took for it: where scale is "auto", and with
+// stats on. Empty where there was none.
+GpuFence own_frame_drawn();
+// Whether the calling thread's frames on `s` take the scale that pacing_render_scale gives (pacing.h).
+bool own_frame_follows(EGLSurface s);
 
 // ---- shared by the two source files
 
@@ -47,6 +60,7 @@ struct OwnWindow {
     EGLSurface surface = nullptr;
     int red = 8, green = 8, blue = 8, alpha = 8, depth = 0, stencil = 0, samples = 0;  // its configuration's
     bool srgb = false;  // its colours are stored in sRGB
+    std::atomic<bool> preserved{false};  // the app asked to find them again after a swap
     bool gone = false;  // destroyed
 };
 
@@ -54,6 +68,7 @@ struct OwnWindow {
 struct OwnTarget {
     std::shared_ptr<OwnWindow> window;
     FrameScale scale;
+    int percent = 100;        // asked for; the driver may not have buffers so large
     TextureFormat format;     // its colours'
     bool encoded = false;     // they are sRGB, and the passes read and write them as they are stored
     GLuint framebuffer = 0;   // what the app draws to in place of the window
@@ -70,6 +85,7 @@ struct OwnContext {
     GlContext* gl = nullptr;
     unsigned group = 0;      // the contexts it shares its objects with have the same
     bool started = false;    // the fields below have been read from the driver
+    bool tried = false;      // the passes have run once (a scale that follows)
     bool usable = true;      // false where nothing can be drawn for it: it draws into its window
     bool current = false;    // on some thread
     bool gone = false;       // destroyed, perhaps while still current
@@ -78,7 +94,9 @@ struct OwnContext {
     float line_width = 1;
     GLuint draw_framebuffer = 0, read_framebuffer = 0;
     std::vector<std::unique_ptr<OwnTarget>> targets;
-    OwnTarget* draw = nullptr;  // the current surface's; null where that is no window, or not drawn this way
+    std::shared_ptr<OwnWindow> window;  // the current surface; null where that is no window
+    bool reads = false;         // it is the one read from as well
+    OwnTarget* draw = nullptr;  // what its frames are drawn in; null where there is no window or no such buffer
     OwnTarget* read = nullptr;  // the same for reading: the same target, or null
     FrameScale applied;         // the scale the driver's viewport and scissor box are set for
     std::vector<GLuint> deleted_programs;  // deleted by the app while still in use: deleted once they are not

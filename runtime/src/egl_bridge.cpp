@@ -228,7 +228,10 @@ std::uint64_t egl_SurfaceAttrib(Thread& t) {
     void* d = dpy(w.u32());
     void* s = srf(w.u32());
     auto attr = static_cast<EGLint>(w.u32());
-    return fn ? fn(d, s, attr, static_cast<EGLint>(w.u32())) : 0;
+    auto value = static_cast<EGLint>(w.u32());
+    const EGLBoolean ok = fn ? fn(d, s, attr, value) : 0;
+    if (ok && attr == EGL_SWAP_BEHAVIOR) own_frame_preserve(s, value == EGL_BUFFER_PRESERVED);
+    return ok;
 }
 
 std::uint64_t egl_BindTexImage(Thread& t) {
@@ -335,6 +338,7 @@ std::uint64_t egl_SwapBuffers(Thread& t) {
     Words w{t};
     void* d = dpy(w.u32());
     void* s = srf(w.u32());
+    pacing_slow_frame();
     // The frame goes to the window from the runtime's buffer, if it was drawn there (own_frame.h), and the overlay goes over
     // it (setting hud) before it is handed over.
     own_frame_finish(d, s);

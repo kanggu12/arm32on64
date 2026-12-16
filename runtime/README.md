@@ -96,7 +96,7 @@ property, and properties are gone after the phone restarts, saved settings are n
 | `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `unityfps` | `off`, `auto`, a rate | `off` | Set a Unity (IL2CPP) app's `Application.targetFrameRate`: to the runtime's frame rate (`auto`) or to the rate given, twice that while paced, and again whenever the app changes it |
-| `scale` | 50 to 200 | `100` | Draw the app's frames with this percentage of the window's width and height |
+| `scale` | 50 to 200, `auto` | `100` | Draw the app's frames with this percentage of the window's width and height; `auto` lowers it from 100 while the GPU holds the frames up or the phone is hot |
 | `upscale` | `fsr`, `nis`, `linear` | `fsr` | What enlarges frames with a `scale` below 100: FidelityFX Super Resolution 1, NVIDIA Image Scaling, or linear interpolation |
 | `sharpness` | 0 to 100 | `50` | How much `fsr` and `nis` sharpen |
 | `antialias` | `off`, `fxaa`, `smaa` | `off` | Smooth the stairs on slanted edges |
@@ -108,9 +108,10 @@ property, and properties are gone after the phone restarts, saved settings are n
 
 Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
 speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
-to try the frame rate's steps down), `ownframe` (`on`: the frames go through the runtime's buffer with no other setting
-asking for it, which must not change a pixel) and `glcheck` (`on`, with `hud` or a picture setting: compare the copy of
-the app's GL state with the driver's before and after the runtime draws, and log the count every 1200 checks).
+to try the frame rate's steps down), `slowgpu` (the same, counted as the GPU's work and less with fewer pixels, to try
+`scale=auto`), `ownframe` (`on`: the frames go through the runtime's buffer with no other setting asking for it, which
+must not change a pixel) and `glcheck` (`on`, with `hud` or a picture setting: compare the copy of the app's GL state
+with the driver's before and after the runtime draws, and log the count every 1200 checks).
 
 ## Reports
 

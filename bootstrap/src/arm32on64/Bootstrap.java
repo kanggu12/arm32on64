@@ -145,7 +145,7 @@ public final class Bootstrap extends ContentProvider {
         {"framerate", "auto|0|off|[1-9][0-9]{0,2}|1000"},
         {"pacing", "on|off"},
         {"unityfps", "off|auto|[1-9][0-9]{0,2}|1000"},
-        {"scale", "[5-9][0-9]|1[0-9]{2}|200"},
+        {"scale", "auto|[5-9][0-9]|1[0-9]{2}|200"},
         {"upscale", "fsr|nis|linear"},
         {"sharpness", "[0-9]|[1-9][0-9]|100"},
         {"antialias", "off|fxaa|smaa"},

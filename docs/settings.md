@@ -64,6 +64,11 @@ settings at their defaults there is no buffer, and the app draws straight to the
 - `scale` is the buffer's width and height in percent of the screen's. At `50` the GPU has a quarter of the pixels to
   draw, which helps a game that the GPU holds up and changes nothing where the CPU does. Above `100` the picture is
   drawn larger and averaged down, which smooths all of it, and takes more work: `200` is four times the pixels.
+- `scale=auto` starts at `100` and goes by the GPU. Where frames come late because the GPU takes too long for them, or
+  the phone reports that it is hot, it goes down a step at a time, to `85`, `75`, `67` and `50`, and up again once the
+  GPU has had room for ten seconds. Where the CPU holds the game up it stays as it is. With `unityfps=auto` the scale
+  goes down before the frame rate does. It takes a phone that tells when its GPU is done with a frame; the
+  [session log](#logs) has every step, or says that the phone does not.
 - `upscale` says what enlarges a picture drawn under `100`: `fsr` is AMD's FidelityFX Super Resolution 1, `nis` NVIDIA
   Image Scaling, and `linear` mixes neighbouring pixels, as a screen does by itself. The first two find edges and keep
   them sharp.

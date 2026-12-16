@@ -20,6 +20,7 @@ inline constexpr std::int64_t kFollowPause = 100000000;
 struct FollowHooks {
     int (*app_target)();    // the app's own frame target now (framerate.h's app_target_frame_rate)
     void (*rate_changed)(); // a new frame rate: pacing that ran stops, and the app's cap goes back to the new rate
+    bool (*scale_first)(bool hot);  // the render scale goes lower before the rate does (scale_follow.h), for heat or late frames
 };
 
 // One swap of the window while following the display, at `now` (the monotonic clock, nanoseconds): `interval` is the
@@ -33,6 +34,10 @@ void follow_note_shown(std::int64_t at, bool late);
 void follow_restart();
 // The phone's own word on its temperature (AThermal's status; SEVERE is 3), from the thread that asks the system.
 void follow_thermal(int status);
+// Whether that says it will slow down (SEVERE or worse).
+bool follow_hot();
+// The frames have fewer pixels from here on: whether they keep the rate now is judged anew.
+void follow_scaled();
 // Back to how a start finds it: for the tests, each from the same place.
 void follow_reset();
 

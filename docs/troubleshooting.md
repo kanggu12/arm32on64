@@ -140,9 +140,9 @@ Turn the performance HUD on and watch where it goes wrong: `arm32on64 set com.ex
 - **60, in an app that could do more**: frames are paced to 60 unless you say otherwise. Set `framerate=120`, or the
   display's rate.
 - **The rate drops after a few minutes**: the phone is hot, and its CPU slows down. A lower `framerate` keeps it
-  cooler and even.
+  cooler and even, and `scale=auto` gives the GPU less to draw while it lasts.
 - **Slow in scenes with much to draw, with the CPU use well under 100%**: the GPU may hold the app up. `scale=67` gives it
-  less than half the pixels to draw ([render scale](settings.md#picture)).
+  less than half the pixels to draw, and `scale=auto` fewer only while it is late ([render scale](settings.md#picture)).
 - **Slow right after the start, or in a new scene**: code is translated the first time it runs.
 - **Wrong speed or timing**: try `pacing=off`, which leaves the app's own timing alone.
 

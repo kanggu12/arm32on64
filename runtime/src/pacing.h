@@ -21,6 +21,8 @@ EGLint pacing_swap_interval(EGLint asked);
 float followed_frame_rate();
 // The rate the app's window asks the display for while following: 144, lower after each step down.
 float followed_window_rate();
+// The render scale while it goes by what the GPU manages (the setting scale at "auto", scale_follow.h): 100 at the start.
+int pacing_render_scale();
 // Reads the phone's thermal status for the frame rate's next check. A call into the system: from a
 // thread of its own, every few seconds.
 void pacing_thermal_tick();
@@ -28,6 +30,8 @@ void pacing_thermal_tick();
 void pacing_window_surface(EGLSurface surface);
 // Called when the app destroys a surface: a new one at the same address starts over.
 void pacing_surface_destroyed(EGLSurface surface);
+// Holds a frame up as the test aids slowframe and slowgpu ask. Before the frame is finished.
+void pacing_slow_frame();
 // eglSwapBuffers with pacing: the frame is shown a whole number of refreshes after the one before,
 // and the call returns when the next frame should start.
 EGLBoolean paced_swap(EGLDisplay display, EGLSurface surface);

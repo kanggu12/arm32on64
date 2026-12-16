@@ -3,6 +3,7 @@
 #include "own_frame.h"
 
 #include "host.h"
+#include "pacing.h"
 #include "settings.h"
 
 #include <EGL/eglext.h>
@@ -28,7 +29,8 @@ Picture picture_settings() {
         const std::string text = setting(key);
         return text.empty() ? fallback : std::clamp(static_cast<int>(std::strtol(text.c_str(), nullptr, 10)), least, most);
     };
-    p.scale = percent_setting("scale", p.scale, kScaleMin, kScaleMax);
+    p.follows = setting("scale") == "auto";
+    if (!p.follows) p.scale = percent_setting("scale", p.scale, kScaleMin, kScaleMax);
     const std::string upscale = setting("upscale"), antialias = setting("antialias");
     if (upscale == "nis") p.upscale = Upscale::kNis;
     if (upscale == "linear") p.upscale = Upscale::kLinear;
@@ -56,6 +58,7 @@ std::vector<Orphans> g_orphans;
 unsigned g_groups = 0;
 // The calling thread's context's record, also where the context draws into its window (t_own is null then).
 thread_local OwnContext* t_current = nullptr;
+thread_local GpuFence t_drawn;  // own_frame_drawn's
 
 // Under g_lock: a destroyed context's objects, for another context that shares them to delete. Framebuffers are never
 // shared and went with the context.
@@ -180,18 +183,21 @@ bool build(const GlHost& g, const GlContext& c, OwnTarget& t, GlState& now, bool
     return complete;
 }
 
-// The target the context draws `window`'s frames in, made or made again where the window's size asks for it; null when
-// that cannot be.
-OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnWindow>& window, EGLDisplay d) {
+// The scale the next frame is to have, in percent.
+int wanted_percent() { return g_picture.follows ? pacing_render_scale() : g_picture.scale; }
+
+// The target the context draws `window`'s frames in at a scale of `wanted` percent, made or made again where that or the
+// window's size asks for it; null when that cannot be.
+OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnWindow>& window, EGLDisplay d, int wanted) {
     int width = 0, height = 0;
     if (!egl_surface_size(d, window->surface, &width, &height) || width < 1 || height < 1) return nullptr;
     const GlContext& c = *o.gl;
     const auto kept = std::find_if(o.targets.begin(), o.targets.end(), [&](const auto& t) { return t->window == window; });
-    if (kept != o.targets.end() && (*kept)->scale.app_w == width && (*kept)->scale.app_h == height) return kept->get();
+    if (kept != o.targets.end() && (*kept)->percent == wanted && (*kept)->scale.app_w == width && (*kept)->scale.app_h == height) return kept->get();
     // Never larger than the driver takes.
     GLint most = 2048;
     g.GetIntegerv(GL_MAX_TEXTURE_SIZE, &most);
-    const int percent = std::clamp(std::min(g_picture.scale, static_cast<int>(100LL * most / std::max(width, height))), kScaleMin, kScaleMax);
+    const int percent = std::clamp(std::min(wanted, static_cast<int>(100LL * most / std::max(width, height))), kScaleMin, kScaleMax);
     if (kept != o.targets.end()) {
         // Not to be taken for the one made next, which may be at the same address.
         if (o.draw == kept->get()) o.draw = o.read = nullptr;
@@ -205,6 +211,7 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
     const GlState before = now;
     auto t = std::make_unique<OwnTarget>();
     t->window = window;
+    t->percent = wanted;
     t->scale = {width, height, frame_side(width, percent), frame_side(height, percent)};
     bool built = passes_prepare(g, c, o.passes, now) && build(g, c, *t, now, true);
     if (!built && t->colour) {
@@ -213,6 +220,7 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
         const FrameScale scale = t->scale;
         *t = OwnTarget{};
         t->window = window;
+        t->percent = wanted;
         t->scale = scale;
         // The deleted framebuffer was bound.
         now.framebuffer = 0;
@@ -230,7 +238,8 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
         o.usable = false;
         return nullptr;
     }
-    log("arm32: picture: a window of %d x %d drawn at %d x %d (%d %%) in OpenGL ES %d.%d", width, height, t->scale.w, t->scale.h, percent, c.major, c.minor);
+    // Not for the one that the passes are tried with.
+    if (wanted == wanted_percent()) log("arm32: picture: a window of %d x %d drawn at %d x %d (%d %%) in OpenGL ES %d.%d", width, height, t->scale.w, t->scale.h, percent, c.major, c.minor);
     o.targets.push_back(std::move(t));
     return o.targets.back().get();
 }
@@ -239,12 +248,12 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
 
 // ---- the start
 
-bool own_frame_scales() { return g_picture.scale != 100; }
+bool own_frame_scales() { return g_picture.follows || g_picture.scale != 100; }
 
 void own_frame_init() {
     g_picture = picture_settings();
     // A test aid (README.md): the frames take the way through the buffer with nothing changed on it.
-    g_own_frame = !g_picture.plain() || setting_on("ownframe", false);
+    g_own_frame = g_picture.follows || !g_picture.plain(g_picture.scale) || setting_on("ownframe", false);
     if (!g_own_frame) return;
     g_gl_watch = g_gl_watch_textures = true;
 }
@@ -287,6 +296,12 @@ void own_frame_surface_destroyed(EGLSurface s) {
     // The contexts that drew to it delete their targets when they are next made current.
     at->second->gone = true;
     g_windows.erase(at);
+}
+
+void own_frame_preserve(EGLSurface s, bool preserve) {
+    if (!g_own_frame) return;
+    std::lock_guard<std::mutex> l(g_lock);
+    if (const auto at = g_windows.find(s); at != g_windows.end()) at->second->preserved = preserve;
 }
 
 void own_frame_context_created(EGLContext c, EGLContext share) {
@@ -347,6 +362,7 @@ void own_frame_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContex
     }
     delete_orphans(*g, o);
     // Targets of windows that are gone, but for one that is still the current surface.
+    o.window = window;
     o.draw = o.read = nullptr;
     for (auto at = o.targets.begin(); at != o.targets.end();) {
         if (!(*at)->window->gone) {
@@ -356,9 +372,19 @@ void own_frame_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContex
         delete_target(*g, **at);
         at = o.targets.erase(at);
     }
-    if (window) o.draw = target_for(*g, o, window, d);
+    if (window && g_picture.follows && !o.tried) {
+        // A frame with fewer pixels goes through the passes once, while the app loads and nothing has been drawn: the
+        // driver builds their shaders now, and not in the scene that first needs them.
+        o.tried = true;
+        o.draw = target_for(*g, o, window, d, kScaleMin);
+        t_own = &o;
+        own_frame_finish(d, draw);
+        t_own = nullptr;
+    }
+    if (window && o.usable) o.draw = target_for(*g, o, window, d, wanted_percent());
     // Reading from another surface than the one drawn to stays with the driver.
-    o.read = read == draw ? o.draw : nullptr;
+    o.reads = read == draw;
+    o.read = o.reads ? o.draw : nullptr;
     own_bind(*g, o, GL_FRAMEBUFFER);
     own_apply(*g, o, true);
     if (o.usable) t_own = &o;
@@ -385,6 +411,7 @@ void own_frame_finish(EGLDisplay d, EGLSurface s) {
     // After a swap the window's own depth and stencil are gone too.
     gl_discard(g, c, {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT});
     own_resolve(g, *o, t, now);
+    if (g_picture.follows || g_stats) t_drawn = GpuFence(d);
     // Draw buffers with a blending or a mask each have the first one's read here: it is the only one drawn to.
     const bool each = c.indexed && c.major >= 3 && g.Disablei && g.ColorMaski && g.IsEnabledi && g.GetBooleani_v && (c.major > 3 || c.minor >= 2);
     GLboolean blended = GL_FALSE, mask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
@@ -409,28 +436,32 @@ void own_frame_finish(EGLDisplay d, EGLSurface s) {
     }
     gl_state_change(g, c, now, c.app);
     // The colours as well, unless the app asked to find them again after the swap.
-    static auto query = reinterpret_cast<decltype(::eglQuerySurface)*>(gl_proc("eglQuerySurface"));
-    EGLint after = EGL_BUFFER_PRESERVED;
-    if (query && query(d, s, EGL_SWAP_BEHAVIOR, &after) && after == EGL_BUFFER_DESTROYED && own_drawn(*o) == t.framebuffer) {
+    if (!t.window->preserved && own_drawn(*o) == t.framebuffer) {
         gl_discard(g, c, {GL_COLOR_ATTACHMENT0});
     }
     gl_state_check(g, c, "after the picture");
-    own_delete_programs(g, *o);
 }
 
 void own_frame_swapped(EGLDisplay d, EGLSurface s) {
     OwnContext* const o = t_own;
-    if (!o || !o->draw || o->draw->window->surface != s) return;
-    const std::shared_ptr<OwnWindow> window = o->draw->window;
-    const bool reads = o->read != nullptr;
-    OwnTarget* const t = target_for(*gl_host(), *o, window, d);
+    if (!o || !o->window || o->window->surface != s) return;
+    own_delete_programs(*gl_host(), *o);
+    OwnTarget* const t = target_for(*gl_host(), *o, o->window, d, wanted_percent());
     if (t && t == o->draw) return;
     // Another size, another buffer, and what was set for the old one again.
     o->draw = t;
-    o->read = reads ? t : nullptr;
+    o->read = o->reads ? t : nullptr;
     own_bind(*gl_host(), *o, GL_FRAMEBUFFER);
     own_apply(*gl_host(), *o, true);
     if (!o->usable) t_own = nullptr;
+}
+
+GpuFence own_frame_drawn() { return std::move(t_drawn); }
+
+bool own_frame_follows(EGLSurface s) {
+    const OwnContext* const o = t_own;
+    // An app that asked to find its colours again after a swap would not find them in a new buffer.
+    return g_picture.follows && o && o->window && o->window->surface == s && !o->window->preserved;
 }
 
 // ---- for the app's calls

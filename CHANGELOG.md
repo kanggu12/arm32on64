@@ -24,6 +24,9 @@ Apps move from an old phone to a new one with their saves, and get a picture of 
   FidelityFX Super Resolution 1 or NVIDIA Image Scaling and a sharpness for both, FXAA or SMAA anti-aliasing, and
   brightness, contrast and saturation ([what each does](docs/settings.md#picture)). The interface has them behind one
   tile, Picture. With none of them set an app draws as before.
+- `scale=auto`: the render scale goes down by itself while the GPU holds the frames up or the phone is hot, before the
+  frame rate does, and up again when there is room.
+- `stats` logs what the GPU takes for a frame.
 - `update` brings arm32on64 itself to the newest release: it downloads it, checks it against the release's checksums and
   puts it in place of the one that runs. A command in a terminal and the interface, where it is <kbd>u</kbd>, say once a
   day at most that there is a newer one; `ARM32ON64_NO_UPDATE_CHECK=1` turns that off.

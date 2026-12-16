@@ -3,18 +3,18 @@
   com.example.fieldnotes · 2.4 · Native code ·                                  
                                                  Render scale  scale            
   Settings                                       How large the app draws,       
-                                                 against the screen. Less is    
-    Frame rate                Frame pacing       less work for the GPU.         
-    Automatic                 On                                                
-                                                   ○ 50 %                       
-    CPU accuracy              Performance HUD      ○ 67 %                       
-    Exact •                   Off                  ○ 75 %                       
-                                                   ○ 85 %                       
-    Trace log                                    ▌ ● 100 %                      
-    Off                                            ○ 150 %                      
-                                                   ○ 200 %                      
-  Its size, sharpness, edges and colours.                                       
+                                                 against the screen.            
+    Frame rate                Frame pacing       Automatic lowers it where      
+    Automatic                 On                 the GPU is late.               
                                                                                 
+    CPU accuracy              Performance HUD      ○ Automatic                  
+    Exact •                   Off                  ○ 50 %                       
+                                                   ○ 67 %                       
+    Trace log                                      ○ 75 %                       
+    Off                                            ○ 85 %                       
+                                                 ▌ ● 100 %                      
+  Its size, sharpness, edges and colours.          ○ 150 %                      
+                                                   ○ 200 %                      
   Device  Example Phone X9 · Android 17                                         
   Report  None saved yet                                                        
                                                                                 

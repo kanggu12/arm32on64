@@ -51,9 +51,11 @@ void check(bool ok, const std::string& what, const std::string& seen = "") {
 // What the runtime around it answers, as the test sets it: the app aims high; changes of rate counted.
 int g_target = 1000;
 int g_rate_changes = 0;
+bool g_scale_first = false;
 const FollowHooks kHooks{
     [] { return g_target; },
     [] { ++g_rate_changes; },
+    [](bool) { return g_scale_first; },
 };
 
 // A display and an app: frames at the followed rate on the display's refreshes, a share of them shown a refresh late.
@@ -96,6 +98,7 @@ Play fresh(double hz) {
     arm32::g_log.clear();
     g_target = 1000;
     g_rate_changes = 0;
+    g_scale_first = false;
     Play p;
     p.hz = hz;
     return p;
@@ -170,6 +173,27 @@ void step_timing() {
     }
 }
 
+// Frames with fewer pixels come before a lower rate, for late frames and for heat.
+void scale_goes_first() {
+    Play p = fresh(120);
+    p.panel_follows = true;
+    p.run(2);
+    g_scale_first = true;
+    p.late_per_100 = 5;
+    p.run(20);
+    check(p.asks.empty(), "the rate stays while the scale can go lower");
+    arm32::follow_thermal(3);
+    p.run(40);
+    check(p.asks.empty(), "hot too");
+    arm32::follow_thermal(0);
+    // The scale has gone as low as it goes: what came late before that does not count.
+    arm32::follow_scaled();
+    g_scale_first = false;
+    const std::int64_t from = p.now;
+    p.run(10);
+    check(!p.asks.empty() && seconds(from, p.asks[0].first) > 5.9, "then the rate, after three windows of its own");
+}
+
 // The phone hot (thermal status SEVERE): a step down at once and every half minute while it lasts, down to 60.
 void hot() {
     Play p = fresh(120);
@@ -233,6 +257,7 @@ int main() {
     panel_follows();
     panel_stays();
     step_timing();
+    scale_goes_first();
     hot();
     app_aims_lower();
     no_timing();
