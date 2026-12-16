@@ -12,10 +12,11 @@ import (
 type going int
 
 const (
-	goesNowhere going = iota // it does not: the device is not ready, or cannot run it
-	goesPacked               // packed, with the settings chosen for it
-	goesPlain                // packed, and no setting asked: the device runs its 32-bit code itself, where none applies
-	goesAsIs                 // the original, unchanged
+	goesNowhere  going = iota // it does not: the device is not ready, or cannot run it
+	goesPacked                // packed, with the settings chosen for it
+	goesPlain                 // packed, and no setting asked: the device runs its 32-bit code itself, where none applies
+	goesAsIs                  // the original, unchanged
+	goesWithData              // packed, and its data put in place
 )
 
 // verdict is how the app gets on a device and how the device's row says it:
@@ -28,11 +29,14 @@ type verdict struct {
 
 // fileKnown reports whether the app file is chosen and read: until then
 // every device that is ready may be where it goes.
-func (m model) fileKnown() bool { return m.wiz.step != wFile && !m.wiz.inspecting }
+func (m model) fileKnown() bool { return m.wiz.step > wFile && !m.wiz.inspecting }
 
 // goingTo is how the chosen app gets on a device, as far as can be told
 // before anything is packed or installed.
 func (m model) goingTo(d core.Device) verdict {
+	if m.withData() {
+		return m.takenTo(d)
+	}
 	cat, word, _ := deviceVerdict(d)
 	is := func(g going, cat category, word, short string) verdict { return verdict{g, cat, word, short} }
 	if !ready(d) {
@@ -43,11 +47,15 @@ func (m model) goingTo(d core.Device) verdict {
 	}
 	info := m.wiz.info
 	v, _ := info.Verdict()
-	packable := v == core.NeedsPacking
+	packable := needsPacking(info)
 	// Whether the device runs some of the app's own code. An app without any
 	// runs everywhere; an x86_64 emulator's own 32-bit mode is not what a
-	// test build is for.
-	runs := len(info.ABIs) == 0 || slices.ContainsFunc(info.ABIs, func(abi string) bool { return slices.Contains(d.ABIs, abi) })
+	// test build is for. A packed app's 64-bit folder has the runtime alone.
+	own := info.ABIs
+	if renews(info) {
+		own = slices.DeleteFunc(slices.Clone(own), func(abi string) bool { return abiBits(abi) == "64-bit" })
+	}
+	runs := len(info.ABIs) == 0 || slices.ContainsFunc(own, func(abi string) bool { return slices.Contains(d.ABIs, abi) })
 	if packable && testBuild(d) {
 		runs = false
 	}
@@ -63,6 +71,9 @@ func (m model) goingTo(d core.Device) verdict {
 	case !packable:
 		// The same on every device: nothing to say beside its Android.
 		return is(goesAsIs, catNative, "", "")
+	case runs && renews(info):
+		// It is no original, and gets this version's runtime with the rest.
+		return is(goesPlain, catNative, "runs natively: packed again", "packed again")
 	case runs && info.TargetSDK < lowestTarget(d.SDK):
 		// Android refuses the original there for the old Android it was made
 		// for, which packing raises.
@@ -128,6 +139,8 @@ func (m model) going() going {
 	switch {
 	case m.wiz.step >= wPacking && m.wiz.run != nil:
 		return m.wiz.run.going
+	case m.withData():
+		return goesWithData
 	case !m.fileKnown():
 		return goesPacked
 	case runsAsIs(m.wiz.info):

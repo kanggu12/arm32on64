@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Restore an app                  step 2 of 5 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Lantern Quest                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   com.example.lanternquest                                   
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   Version 2.3.1 (231)                                        
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀   A backup, which goes on a phone with its data              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                              
+                                                                                
+  Made   8 December 2026, 19:05                                                 
+  Holds  the app and its data                                                   
+  Data   3.3 MB · 214 files                                                     
+  From   ~/Saves/com.example.lanternquest-2026-12-08.backup.zip                 
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Next   ⌫  Back   esc  Close                                                

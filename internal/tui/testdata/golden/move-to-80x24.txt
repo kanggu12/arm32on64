@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                      step 3 of 5 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Move Lantern Quest to                                                         
+                                                                                
+  ▌ ● Example Phone X9  Android 17  needs arm32on64                             
+    ○ 0B3F2C7A19DE                  allow debugging                             
+                                                                                
+    ○ Only back it up   a file to restore later                                 
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Move   ↑↓  Choose   r  Reload   ⌫  Back   esc  Close                       

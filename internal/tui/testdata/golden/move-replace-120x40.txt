@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                                                              step 3 of 5 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ From                                                                                                                
+  ✓ The app       Move Lantern Quest to                                                                                 
+  ▪ Device                                                                                                              
+  ▪ Moving        ▌ ● Example Phone X9  Android 17  has the app already                                                 
+  ▪ Done            ○ 0B3F2C7A19DE                  allow debugging                                                     
+                                                                                                                        
+                    ○ Only back it up   a file to restore later                                                         
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                            ┌──────────────────────────────────────────────────────────────┐                            
+                            │                                                              │                            
+                            │  ? Replace the data of Lantern Quest?                        │                            
+                            │                                                              │                            
+                            │    The app has data on Example Phone X9 already: 87 files,   │                            
+                            │    1.1 MB.                                                   │                            
+                            │                                                              │                            
+                            │    The data from sdk_gphone64_arm64 takes its place.         │                            
+                            │                                                              │                            
+                            └──────────────────────────────────────────────────────────────┘                            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Replace   esc  Cancel                                                                                              

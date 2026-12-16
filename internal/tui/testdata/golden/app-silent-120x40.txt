@@ -37,4 +37,4 @@
                                                                │                                                        
                                                                │                                                        
                                                                                                                         
-  r  Report   s  Start   esc  Back   ?  Help                                                                            
+  f  Refresh   r  Report   s  Start   esc  Back   ?  Help                                                               

@@ -5,6 +5,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 - [The phone is not listed](#the-phone-is-not-listed)
 - [The app is not packed](#the-app-is-not-packed)
 - [The app is not installed](#the-app-is-not-installed)
+- [The app does not move to the new phone](#the-app-does-not-move-to-the-new-phone)
 - [The app does not start, or stops](#the-app-does-not-start-or-stops)
 - [Motion is uneven, or the frame rate is low](#motion-is-uneven-or-the-frame-rate-is-low)
 - [A setting does not apply](#a-setting-does-not-apply)
@@ -75,6 +76,28 @@ Messages say what happened and what to do next; this page has the longer story, 
   `TMPDIR` (`TMP` on Windows) can name another. `pack` writes beside the input, or where `-o` says.
 - **"the connection to the device was lost"**: the cable came loose, or the phone left the network. Connect it and
   install again: an app that was already on the phone keeps its data.
+
+## The app does not move to the new phone
+
+- **"the phone gave no backup"**: nobody tapped <kbd>Back up my data</kbd> on the old phone within a minute, or the
+  other button was tapped. Unlock the phone, keep its screen on, and run the command again.
+- **"the backup came with another password"**: the page on the old phone takes a password of its own. Leave it empty, or
+  type `1234` where the phone wants one. The field above it is for the **desktop backup password** from the developer
+  options, when you set one.
+- **"Waiting for the app to be opened"**: Android leaves an app out of backups until it has been opened. Open it on the
+  old phone, up to its first screen.
+- **"not in it: the data inside the app, which it keeps out of Android's backups"**: the app was made so that Android
+  does not back it up, and nothing but the app itself reads its data there. The app comes along without it. Some have a
+  sign-in or an export of their own for this.
+- **"had no way to take data out"**: an older arm32on64 packed the app on this phone. `arm32on64 refresh PACKAGE` gives
+  it the way, and keeps its data.
+- **"has data of its own on"** the new phone: the app was used there already. `--replace` puts the old phone's data in
+  its place.
+- **"an app's data goes in from Android 9 on"**: the new phone has an older Android, and runs the original app.
+- **"has no room for the app's data"**, **"the device has no room left"**: free some room on the new phone, then run it
+  again. The app has the data it had.
+- **The app starts like new** although its data came along: it keeps its saves in a folder of another name in the shared
+  storage. Look for it on the old phone with a file manager, and name it: `--folder NAME`.
 
 ## The app does not start, or stops
 

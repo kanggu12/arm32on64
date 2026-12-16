@@ -21,4 +21,4 @@
   Engine   Unity (IL2CPP)                                                       
   Device   sdk_gphone64_arm64                                                   
                                                                                 
-  ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 
+  ⏎  Settings   p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit 

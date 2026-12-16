@@ -1,0 +1,818 @@
+package live
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"compress/zlib"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
+	"github.com/kanggu12/arm32on64/internal/backup"
+	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
+)
+
+// The app these tests take from phone to phone, the old phone, which runs 32-bit code, and the new one, which does not.
+const (
+	movedApp = "org.example.sample"
+	oldPhone = "emulator-5554"
+	newPhone = "emulator-5556"
+)
+
+// phone is a made-up device and what it has of the app.
+type phone struct {
+	serial   string
+	sdk      int
+	supports bool     // it runs 32-bit code
+	there    bool     // the app is on it
+	packed   bool     // by arm32on64
+	version  int      // the app's version there, 7 as the sample has when not given
+	target   int      // the app's target, 22 when not given
+	stopped  bool     // never opened
+	noBackup bool     // it keeps its data out of Android's backups
+	apks     []string // its APKs, as files on this computer
+	tops     string   // the folders at the top of the shared storage, a line each as topFolders asks for them
+	data     string   // what a packed app says of its data; none for one from before there was such a question
+}
+
+// describe is the line adb devices has for it, and the answer about what it is.
+func (p phone) describe() (line, about string) {
+	abis, abis32 := "arm64-v8a", ""
+	if p.supports {
+		abis, abis32 = "arm64-v8a,armeabi-v7a,armeabi", "armeabi-v7a,armeabi"
+	}
+	android := map[int]string{19: "4.4.2", 21: "5.0", 24: "7.0", 26: "8.0.0", 30: "11", 35: "15"}[p.sdk]
+	old := ""
+	if p.sdk < 21 {
+		// Android 4 has other properties for these.
+		abis, abis32, old = "", "", "armeabi-v7a\narmeabi\n"
+	}
+	return p.serial + "\tdevice\n", fmt.Sprintf("Example Phone\n%s\n%d\n%s\n%s\n%s", android, p.sdk, abis, abis32, old)
+}
+
+// on begins a rule's pattern for the phone's shell.
+func (p phone) on(command string) string { return `^-s ` + p.serial + ` shell ` + command }
+
+// rules are the phones' answers to every question about the app, after the test's own rules.
+func rules(own []adbtest.Rule, phones ...phone) []adbtest.Rule {
+	list := "List of devices attached\n"
+	out := slices.Clone(own)
+	for _, p := range phones {
+		line, about := p.describe()
+		list += line
+		installed, providers, dumped := "", "", ""
+		if p.there {
+			installed = "package:" + movedApp + "\n"
+			version, target := p.version, p.target
+			if version == 0 {
+				version = 7
+			}
+			if target == 0 {
+				target = 22
+			}
+			flags, abi := " ALLOW_BACKUP", "arm64-v8a"
+			if p.supports {
+				abi = "armeabi-v7a"
+			}
+			if p.noBackup {
+				flags = ""
+			}
+			dumped = fmt.Sprintf("Packages:\n  Package [%s] (1624be0):\n    codePath=/data/app/a\n    primaryCpuAbi=%s\n    versionCode=%d minSdk=9 targetSdk=%d\n"+
+				"    versionName=1.%d\n    flags=[ HAS_CODE%s ]\n    User 0: installed=true stopped=%t notLaunched=%t\n", movedApp, abi, version, target, version, flags, p.stopped, p.stopped)
+		}
+		if p.packed {
+			providers = "  " + movedApp + "/arm32on64.Bootstrap:\n"
+		}
+		var paths, sizes string
+		for i, file := range p.apks {
+			remote := fmt.Sprintf("/data/app/a/%d.apk", i)
+			st, err := os.Stat(file)
+			if err != nil {
+				panic(err)
+			}
+			paths += "package:" + remote + "\n"
+			sizes += fmt.Sprintf("-rw-r--r-- 1 system system %d 2026-12-17 00:25 %s\n", st.Size(), remote)
+			out = append(out, adbtest.Rule{Match: `^-s ` + p.serial + ` (exec-out|shell) (cat|dd) .*` + regexp.QuoteMeta(remote), File: file},
+				adbtest.Rule{Match: `^-s ` + p.serial + ` pull ` + regexp.QuoteMeta(remote), Gives: file})
+		}
+		ask := adbtest.Rule{Match: p.on(`content call .*arm32on64 --method data$`), Out: p.data}
+		if p.data == "" {
+			// As the provider of 0.1 and 0.2 answers a method it does not know.
+			ask.Out = "Result: null\n"
+		}
+		out = append(out,
+			adbtest.Rule{Match: p.on(`echo "\$\(getprop ro\.product\.model\)"`), Out: about},
+			adbtest.Rule{Match: p.on(`am get-current-user$`), Out: "0\n"},
+			adbtest.Rule{Match: p.on(`.*pm list packages`), Out: installed},
+			adbtest.Rule{Match: p.on(`dumpsys package providers$`), Out: providers},
+			adbtest.Rule{Match: p.on(`dumpsys package `), Out: dumped},
+			adbtest.Rule{Match: p.on(`pm path `), Out: paths},
+			adbtest.Rule{Match: p.on(`ls -l `), Out: sizes},
+			adbtest.Rule{Match: p.on(`cd /sdcard/ && for f in`), Out: p.tops},
+			adbtest.Rule{Match: p.on(`ls -d '/sdcard/`), Out: "ls: /sdcard/x: No such file or directory\n//\nls: /sdcard/x/: No such file or directory\n//\n"},
+			adbtest.Rule{Match: p.on(`getprop$`), Out: "[ro.product.model]: [Example Phone]\n"},
+			adbtest.Rule{Match: p.on(`content query .*/settings$`), Out: "Row: 0 name=label, value=Sample, source=about\nRow: 1 name=packer, value=0.2.1, source=about\n" +
+				"Row: 2 name=runtime, value=0.2.1, source=about\nRow: 3 name=hud, value=on, source=packed\nRow: 4 name=framerate, value=30, source=device\n"},
+			adbtest.Rule{Match: p.on(`content insert `)},
+			adbtest.Rule{Match: p.on(`input keyevent 3$`)},
+			adbtest.Rule{Match: p.on(`am force-stop --user current ` + regexp.QuoteMeta(movedApp) + `$`)},
+			adbtest.Rule{Match: p.on(`am force-stop com\.android\.backupconfirm$`)},
+			ask,
+			adbtest.Rule{Match: `^-s ` + p.serial + ` install`, Out: "Success\n"},
+			adbtest.Rule{Match: p.on(`pm grant `)},
+		)
+	}
+	return append(out, adbtest.Rule{Match: `^devices$`, Out: list})
+}
+
+// takes are the answers of a packed app that the data of a backup goes into, up to how that ended.
+func takes(serial, ended string) []adbtest.Rule {
+	on := `^-s ` + serial
+	return []adbtest.Rule{
+		{Match: on + ` shell -T content write .*arm32on64/data$`},
+		{Match: on + ` shell content call .*--method data-done `, Out: "Result: Bundle[mParcelledData=null]\n"},
+		// Only after the data went in does it say how that ended, by the name the data was given.
+		{Match: on + ` shell content call .*arm32on64 --method data$`, Out: "Result: Bundle[{files=0, bytes=0, room=900000000}]\n", Times: 1},
+		{Match: on + ` shell content call .*arm32on64 --method data$`, Caught: `--extra id:s:([0-9a-f]+)`,
+			Out: "Result: Bundle[{files=2, bytes=10, restore=CAUGHT " + ended + ", room=900000000}]\n"},
+	}
+}
+
+// mover is a service with a runtime and a key of its own, the current folder set to an empty one, and the waits cut short.
+func mover(t *testing.T) (*Service, string) {
+	t.Helper()
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	for _, v := range []*time.Duration{&openTime, &settleTime, &doneTime} {
+		was := *v
+		t.Cleanup(func() { *v = was })
+	}
+	openTime, settleTime, doneTime = 900*time.Millisecond, time.Millisecond, 600*time.Millisecond
+	here := filepath.Join(dir, "here")
+	if err := os.Mkdir(here, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Before the folder changes: the sample's parts are named from this package's.
+	sampleAPK(t, sampleFile(dir))
+	t.Chdir(here)
+	return New(Options{Version: "0.3.0", RuntimeDir: rt, KeyPath: filepath.Join(dir, "signing-key.pem")}), dir
+}
+
+// sampleFile is the app as its maker made it, and packedFile the same one packed by this version.
+func sampleFile(dir string) string { return filepath.Join(dir, "sample.apk") }
+
+func packedFile(t *testing.T, s *Service, dir string) string {
+	t.Helper()
+	res, err := s.Pack(context.Background(), core.PackOptions{Input: sampleFile(dir), HostABI: "arm64-v8a", Output: filepath.Join(dir, "packed.apk"),
+		Settings: core.Settings{core.KeyHUD: "on"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.Output
+}
+
+// androidBackup is a file as adb backup writes it, with these files of the app.
+func androidBackup(t *testing.T, dir string, files ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	out.WriteString("ANDROID BACKUP\n5\n1\nnone\n")
+	z := zlib.NewWriter(&out)
+	w := tar.NewWriter(z)
+	for i := 0; i < len(files); i += 2 {
+		w.WriteHeader(&tar.Header{Name: "apps/" + movedApp + "/" + files[i], Mode: 0o600, Size: int64(len(files[i+1])), Typeflag: tar.TypeReg})
+		io.WriteString(w, files[i+1])
+	}
+	w.Close()
+	z.Close()
+	return writeFile(t, filepath.Join(dir, "android.ab"), out.Bytes())
+}
+
+// handedOut is the data a packed app hands out, with the names of what it could not read.
+func handedOut(t *testing.T, dir, unread string, files ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	z := zip.NewWriter(&out)
+	for i := 0; i < len(files); i += 2 {
+		w, _ := z.Create(files[i])
+		io.WriteString(w, files[i+1])
+	}
+	w, _ := z.Create("end")
+	io.WriteString(w, unread)
+	z.Close()
+	return writeFile(t, filepath.Join(dir, "data.zip"), out.Bytes())
+}
+
+func writeFile(t *testing.T, file string, data []byte) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// inside lists the entries of a backup but for the one that describes it.
+func inside(t *testing.T, file string) (names []string) {
+	t.Helper()
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name != backup.MetaName {
+			names = append(names, f.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// changes are the calls that change something on a phone.
+func changes(f *adbtest.Fake) (out []string) {
+	re := regexp.MustCompile(`^-s \S+ (install|push|shell -T)|force-stop|data-done|rm -rf|mkdir|insert|keyevent| bu `)
+	for _, c := range f.Calls() {
+		if re.MatchString(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// made makes a backup file of the sample app with this data.
+func made(t *testing.T, dir string, version int64, withApp bool, folders map[string]string) string {
+	t.Helper()
+	file := filepath.Join(dir, fmt.Sprintf("made-%d.backup.zip", version))
+	w, err := backup.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Discard()
+	day := time.Date(2015, 6, 1, 12, 30, 0, 0, time.UTC)
+	saved := core.Saved{Package: movedApp, Label: "Sample", VersionName: fmt.Sprintf("1.%d", version), VersionCode: version, Created: day, App: withApp,
+		Settings: core.Settings{core.KeyFrameRate: "30"}}
+	if withApp {
+		f, err := os.Open(sampleFile(dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := w.App(backup.AppDir, "base.apk", day, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.Data("f", "save", day, false, strings.NewReader("level 3"))
+	w.Data("sp", "a.xml", day, false, strings.NewReader("<a>"))
+	for name, text := range folders {
+		folder, _, _ := strings.Cut(name, "/")
+		if !slices.Contains(saved.Folders, folder) {
+			saved.Folders = append(saved.Folders, folder)
+		}
+		w.Storage(name, day, strings.NewReader(text))
+	}
+	if err := w.Finish(saved); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// TestScan finds the apps that need packing and the packed ones among what is installed, and says what comes along.
+func TestScan(t *testing.T) {
+	s, dir := mover(t)
+	app := func(name, abi, flags string) string {
+		return fmt.Sprintf("  Package [%s] (1):\n    primaryCpuAbi=%s\n    versionCode=3 targetSdk=19\n    versionName=0.3\n    flags=[ %s ]\n    User 0: installed=true stopped=false\n", name, abi, flags)
+	}
+	own := []adbtest.Rule{
+		{Match: `pm list packages`, Out: "package:" + movedApp + "\npackage:org.example.modern\npackage:org.example.broken\npackage:com.android.chrome\n"},
+		{Match: `dumpsys package packages$`, Out: "Packages:\n" + app(movedApp, "armeabi-v7a", "HAS_CODE") + app("org.example.modern", "arm64-v8a", "ALLOW_BACKUP") +
+			app("org.example.broken", "armeabi-v7a", "ALLOW_BACKUP") + app("com.android.chrome", "armeabi-v7a", "SYSTEM ALLOW_BACKUP")},
+		{Match: `pm path org\.example\.broken$`, Out: "package:/data/app/b/base.apk\n"},
+		{Match: `ls -l '/data/app/b/base\.apk'$`, Out: "ls: /data/app/b/base.apk: Permission denied\n"},
+	}
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}, tops: "/Android/\n/.ORG.example.sample/\n/org.example.sample/\n/Music/\nsh: x\n"}
+	adbtest.New(t, rules(own, old)...)
+	apps, err := s.Scan(context.Background(), oldPhone, nil)
+	if err != nil || len(apps) != 2 {
+		t.Fatalf("%+v, %v", apps, err)
+	}
+	// By name, and the one that cannot be read by what the package manager says.
+	broken, sample := apps[0], apps[1]
+	if broken.App.Package != "org.example.broken" || broken.Data != core.DataAll || broken.App.VersionName != "0.3" {
+		t.Errorf("the unreadable one: %+v", broken)
+	}
+	if sample.App.Package != movedApp || sample.Data != core.DataShared || sample.App.Path != "" || !slices.Equal(sample.Folders, []string{".ORG.example.sample", movedApp}) {
+		t.Errorf("the sample: %+v", sample)
+	}
+	// On Android 4, which says no ABI.
+	old.sdk = 19
+	adbtest.New(t, rules([]adbtest.Rule{{Match: `for d in '/data/app-lib/org\.example\.sample-1'; `, Out: "/data/app-lib/org.example.sample-1\r\n"},
+		{Match: `dumpsys package packages$`, Out: "Packages:\n" + strings.Replace(app(movedApp, "", "ALLOW_BACKUP"), "primaryCpuAbi=", "nativeLibraryPath=/data/app-lib/org.example.sample-1", 1)}}, old)...)
+	if apps, err = s.Scan(context.Background(), oldPhone, nil); err != nil || len(apps) != 1 || apps[0].App.Label != sample.App.Label || apps[0].Data != core.DataAll {
+		t.Errorf("Android 4: %+v, %v", apps, err)
+	}
+	// Packed, where all of the data comes along.
+	old.sdk, old.packed, old.apks = 30, true, []string{packedFile(t, s, dir)}
+	adbtest.New(t, rules(own[2:], old)...)
+	apps, err = s.Scan(context.Background(), oldPhone, nil)
+	if err != nil || len(apps) != 1 || apps[0].App.PackedBy != "0.3.0" || apps[0].Data != core.DataAll {
+		t.Errorf("packed: %+v, %v", apps, err)
+	}
+}
+
+// TestBackupThroughAndroid takes an app that is not packed: its data once the person allows it, the folder it has in the
+// shared storage, and the app.
+func TestBackupThroughAndroid(t *testing.T) {
+	s, dir := mover(t)
+	folder := filepath.Join(dir, "folder")
+	writeFile(t, filepath.Join(folder, "scores", "best"), []byte("1000"))
+	own := []adbtest.Rule{
+		{Match: ` exec-out bu backup -obb -noapk ` + regexp.QuoteMeta(movedApp) + ` 2>/dev/null$`, File: androidBackup(t, dir, "f/save", "level 3", "obb/main.7.org.example.sample.obb", "expansion")},
+		{Match: ` pull -a /sdcard/org\.example\.sample `, Gives: folder},
+		{Match: `ls -d '/sdcard/Android/obb/`, Out: "/sdcard/Android/obb/" + movedApp + "\n//\nls: /sdcard/Android/obb/" + movedApp + "/: Permission denied\n//\n"},
+	}
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}, tops: "/" + movedApp + "/\n"}
+	f := adbtest.New(t, rules(own, old)...)
+	var asks []string
+	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, func(st core.Step) {
+		if st.Asks != "" {
+			asks = append(asks, st.Asks)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := movedApp + "-" + time.Now().Format("2006-01-02") + ".backup.zip"; res.Path != want {
+		t.Errorf("written to %s, want %s", res.Path, want)
+	}
+	if len(asks) != 1 || asks[0] != askBackup {
+		t.Errorf("asks: %q", asks)
+	}
+	// Each area by its name too, so that a restore empties the ones the app had nothing in.
+	want := []string{"app/0.apk", "data/db/", "data/ef/", "data/f/", "data/f/save", "data/r/", "data/sp/", "obb/main.7.org.example.sample.obb", "storage/org.example.sample/", "storage/org.example.sample/scores/",
+		"storage/org.example.sample/scores/best"}
+	if got := inside(t, res.Path); !slices.Equal(got, want) {
+		t.Errorf("in it: %q, want %q", got, want)
+	}
+	if sv := res.Saved; len(sv.Missing) != 0 || sv.Files != 2 || sv.Bytes != 11 || !slices.Equal(sv.Folders, []string{movedApp}) || sv.VersionCode != 7 || !sv.App || res.Size == 0 {
+		t.Errorf("says %+v", res)
+	}
+	// Nothing but the screen is changed there: an older question goes, and the app goes to the background.
+	if got := changes(f); len(got) != 3 || !strings.Contains(got[1], "force-stop com.android.backupconfirm") {
+		t.Errorf("changed: %q", got)
+	}
+}
+
+// TestBackupNotAllowed leaves no file when the person does not allow the backup, and says so.
+func TestBackupNotAllowed(t *testing.T) {
+	s, dir := mover(t)
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}}
+	empty := writeFile(t, filepath.Join(dir, "empty.ab"), nil)
+	for name, r := range map[string]adbtest.Rule{"nothing": {Match: ` bu backup `}, "an empty file": {Match: ` bu backup `, File: empty}} {
+		adbtest.New(t, rules([]adbtest.Rule{r}, old)...)
+		if _, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{Output: "x.backup.zip"}, nil); err == nil || err.Error() != notAllowed {
+			t.Errorf("%s: %v", name, err)
+		}
+		if left, _ := os.ReadDir("."); len(left) != 0 {
+			t.Errorf("%s: left %v", name, left)
+		}
+	}
+}
+
+// TestBackupOfAnAppNeverOpened has the person open it first, as Android leaves it out until then, and gives up in time.
+func TestBackupOfAnAppNeverOpened(t *testing.T) {
+	s, dir := mover(t)
+	closed := phone{serial: oldPhone, sdk: 30, supports: true, there: true, stopped: true, apks: []string{sampleFile(dir)}}
+	start := adbtest.Rule{Match: `resolve-activity`, Out: "No activity found\n"}
+	give := adbtest.Rule{Match: ` bu backup `, File: androidBackup(t, dir, "f/save", "level 3")}
+	// Opened after the third look.
+	first := rules(nil, closed)
+	for i := range first {
+		if strings.HasSuffix(first[i].Match, "dumpsys package ") {
+			first[i].Times = 3
+		}
+	}
+	opened := closed
+	opened.stopped = false
+	adbtest.New(t, append([]adbtest.Rule{start, give}, append(first, rules(nil, opened)...)...)...)
+	var asks []string
+	tell := func(st core.Step) {
+		if st.Asks != "" {
+			asks = append(asks, st.Asks)
+		}
+	}
+	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{NoApp: true}, tell)
+	if err != nil || res.Saved.Files != 1 || res.Saved.App {
+		t.Errorf("%+v, %v", res, err)
+	}
+	if len(asks) != 2 || !strings.Contains(asks[0], "open ") || asks[1] != askBackup {
+		t.Errorf("asks: %q", asks)
+	}
+	adbtest.New(t, rules([]adbtest.Rule{start, give}, closed)...)
+	if _, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, nil); err == nil || !strings.Contains(err.Error(), "until it has been opened; then run this again") {
+		t.Errorf("never opened: %v", err)
+	}
+}
+
+// TestBackupOfAnAppThatKeepsItsData takes what there is to take, and names what is missing.
+func TestBackupOfAnAppThatKeepsItsData(t *testing.T) {
+	s, dir := mover(t)
+	files := filepath.Join(dir, "files")
+	writeFile(t, filepath.Join(files, "files", "level"), []byte("3"))
+	writeFile(t, filepath.Join(files, "cache", "x"), []byte("x"))
+	writeFile(t, filepath.Join(files, "own", "y"), []byte("y"))
+	own := []adbtest.Rule{
+		{Match: `ls -d '/sdcard/Android/data/`, Out: "/sdcard/Android/data/" + movedApp + "\n//\ntotal 4\n//\n"},
+		{Match: ` pull -a /sdcard/Android/data/org\.example\.sample `, Gives: files},
+	}
+	old := phone{serial: oldPhone, sdk: 26, supports: true, there: true, noBackup: true, apks: []string{sampleFile(dir)}}
+	f := adbtest.New(t, rules(own, old)...)
+	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{NoApp: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := inside(t, res.Path), []string{"data/ef/", "data/ef/level", "data/er/", "data/er/own/", "data/er/own/y"}; !slices.Equal(got, want) {
+		t.Errorf("in it: %q, want %q", got, want)
+	}
+	if len(res.Saved.Missing) != 1 || !strings.Contains(res.Saved.Missing[0], "keeps out of Android's backups") || f.Called(` bu `) {
+		t.Errorf("missing: %q", res.Saved.Missing)
+	}
+	// Where Android keeps that folder from adb too.
+	own[0].Out = "/sdcard/Android/data/" + movedApp + "\n//\nls: /sdcard/Android/data/x/: Permission denied\n//\n"
+	adbtest.New(t, rules(own, old)...)
+	if res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{NoApp: true}, nil); err != nil || len(res.Saved.Missing) != 2 || res.Saved.Files != 0 {
+		t.Errorf("kept from adb: %+v, %v", res.Saved, err)
+	}
+}
+
+// TestBackupRefuses holds what no backup is made of, and names that cannot be taken.
+func TestBackupRefuses(t *testing.T) {
+	s, dir := mover(t)
+	app := sampleFile(dir)
+	modern := filepath.Join(dir, "modern.apk")
+	addEntry(t, app, modern, "lib/arm64-v8a/libmain.so")
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{app}}
+	none, both := old, old
+	none.there = false
+	both.apks = []string{modern}
+	there := writeFile(t, filepath.Join(dir, "there.zip"), []byte("mine"))
+	for name, c := range map[string]struct {
+		p    phone
+		o    core.BackupOptions
+		want string
+	}{
+		"not installed":   {none, core.BackupOptions{}, "is not installed on"},
+		"64-bit code":     {both, core.BackupOptions{}, "is not an app for arm32on64"},
+		"no such folder":  {old, core.BackupOptions{Folders: []string{"/sdcard/games/mine/"}}, "has no folder games/mine in its shared storage"},
+		"a folder above":  {old, core.BackupOptions{Folders: []string{"../x"}}, "is not a folder of the phone's shared storage"},
+		"a file is there": {old, core.BackupOptions{Output: there}, "a backup replaces no file"},
+	} {
+		f := adbtest.New(t, rules(nil, c.p)...)
+		if _, err := s.Backup(context.Background(), oldPhone, movedApp, c.o, nil); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+		if got := changes(f); len(got) != 0 {
+			t.Errorf("%s: changed %q", name, got)
+		}
+	}
+	if data, _ := os.ReadFile(there); string(data) != "mine" {
+		t.Errorf("the file that was there has %q", data)
+	}
+}
+
+// TestBackupOfAPackedApp asks the app itself for its data and settings, and sends one that cannot answer to refresh.
+func TestBackupOfAPackedApp(t *testing.T) {
+	s, dir := mover(t)
+	old := phone{serial: oldPhone, sdk: 35, there: true, packed: true, apks: []string{packedFile(t, s, dir)}, data: "Result: Bundle[{files=2, bytes=10, room=5000}]\n"}
+	own := []adbtest.Rule{{Match: ` exec-out content read .*arm32on64/data$`, File: handedOut(t, dir, "f/a\nf/b\n", "f/save", "level 3", "sp/a.xml", "<a>")}}
+	f := adbtest.New(t, rules(own, old)...)
+	res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := inside(t, res.Path), []string{"app/0.apk", "data/f/save", "data/sp/a.xml"}; !slices.Equal(got, want) {
+		t.Errorf("in it: %q, want %q", got, want)
+	}
+	// The settings set on the phone: the packed ones are in the app.
+	if sv := res.Saved; len(sv.Settings) != 1 || sv.Settings[core.KeyFrameRate] != "30" || !slices.Equal(sv.Missing, []string{"f/a and 1 more files, which the app itself may not read"}) {
+		t.Errorf("says %+v", sv)
+	}
+	if !f.Called(`am force-stop`) || f.Called(` bu `) {
+		t.Errorf("calls: %q", f.Calls())
+	}
+	old.data = ""
+	adbtest.New(t, rules(nil, old)...)
+	if _, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{Output: "y.zip"}, nil); err == nil || !strings.Contains(err.Error(), "packed by arm32on64 0.2.1") ||
+		!strings.Contains(err.Error(), "arm32on64 refresh "+movedApp) {
+		t.Errorf("from before: %v", err)
+	}
+}
+
+// TestRestore puts the app on a phone that does not have it, then its data, its folder and its settings.
+func TestRestore(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000", "games/shared/x": "x"})
+	next := phone{serial: newPhone, sdk: 35}
+	// On the phone once it is installed.
+	after := next
+	after.there, after.packed = true, true
+	// Asked for twice before the install.
+	before := adbtest.Rule{Match: next.on(`.*pm list packages`), Times: 2}
+	own := append(takes(newPhone, "ok"),
+		// What it was set to is what it says afterwards.
+		adbtest.Rule{Match: `content query .*/settings$`, Out: "Row: 0 name=framerate, value=30, source=device\nRow: 1 name=hud, value=on, source=device\n"},
+		adbtest.Rule{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, adbtest.Rule{Match: ` shell \{ \[ -e `}, adbtest.Rule{Match: ` shell mkdir -p '/sdcard/games'$`}, adbtest.Rule{Match: ` push `})
+	f := adbtest.New(t, rules(append(own, before), after)...)
+	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}}, nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, strings.Join(f.Calls(), "\n"))
+	}
+	if res.Install == nil || !res.Data || len(res.Folders) != 2 || len(res.Notes) != 0 {
+		t.Errorf("%+v", res)
+	}
+	// What the app was fed is the data, whole.
+	z, err := zip.NewReader(bytes.NewReader(f.Stdin()), int64(len(f.Stdin())))
+	if err != nil || len(z.File) != 3 || z.File[0].Name != "f/save" || z.File[2].Name != "end" {
+		t.Errorf("fed %d bytes: %v", len(f.Stdin()), err)
+	}
+	for _, want := range []string{
+		` install .*\.apk$`,
+		`--method data-done --extra id:s:[0-9a-f]{16} --extra files:l:2 --extra bytes:l:10$`,
+		// Its own folder takes the place of the one there, and the other one's files go beside what is in it.
+		` push .* /sdcard/\.arm32on64-new-org\.example\.sample/$`,
+		` push .* /sdcard/games/$`,
+		`content insert .*hud`, `content insert .*framerate.*30`,
+	} {
+		if !f.Called(want) {
+			t.Errorf("no call %s in\n%s", want, strings.Join(f.Calls(), "\n"))
+		}
+	}
+}
+
+// TestRestoreStopsBeforeItChangesAnything holds every end that can be told before the phone is touched.
+func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	dataOnly := made(t, dir, 9, false, nil)
+	const full, empty = "Result: Bundle[{files=12, bytes=3400, room=900000000}]\n", "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"
+	for name, c := range map[string]struct {
+		p    phone
+		file string
+		o    core.RestoreOptions
+		want string
+	}{
+		"Android 8":                  {phone{sdk: 26}, file, core.RestoreOptions{}, "data goes in from Android 9 on"},
+		"Android 5":                  {phone{sdk: 21, supports: true}, file, core.RestoreOptions{}, "before Android 7"},
+		"the original app":           {phone{sdk: 35, there: true}, file, core.RestoreOptions{}, "as the original app"},
+		"data there":                 {phone{sdk: 35, there: true, packed: true, data: full}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files)"},
+		"a folder there":             {phone{sdk: 35, there: true, packed: true, data: empty, tops: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own"},
+		"the data alone, no app":     {phone{sdk: 35}, file, core.RestoreOptions{NoApp: true}, "install it there first"},
+		"the data of a newer app":    {phone{sdk: 35, there: true, packed: true, data: empty}, dataOnly, core.RestoreOptions{}, "the data is of version 1.9"},
+		"a setting that there isn't": {phone{sdk: 35}, file, core.RestoreOptions{Settings: core.Settings{"speed": "9"}}, "speed"},
+	} {
+		c.p.serial = newPhone
+		f := adbtest.New(t, rules(nil, c.p)...)
+		_, err := s.Restore(context.Background(), newPhone, c.file, c.o, nil)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+		if got := changes(f); len(got) != 0 {
+			t.Errorf("%s: changed %q", name, got)
+		}
+		// An interface asks the person with these.
+		var has *core.HasDataError
+		if errors.As(err, &has) != strings.Contains(c.want, "data of its own") {
+			t.Errorf("%s: %#v", name, err)
+		}
+	}
+}
+
+// TestRestoreIntoAnAppThatIsThere replaces its data with leave to, keeps a newer version of the app, and finds data that an
+// app from before could not tell of.
+func TestRestoreIntoAnAppThatIsThere(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, nil)
+	newer := phone{serial: newPhone, sdk: 35, there: true, packed: true, version: 8}
+	f := adbtest.New(t, rules(takes(newPhone, "ok"), newer)...)
+	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Replace: true}, nil)
+	if err != nil || res.Install != nil || !res.Data || len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "version 1.8 of the app stays") || f.Called(` install`) {
+		t.Errorf("newer: %+v, %v", res, err)
+	}
+	// Packed by 0.2: it says nothing of its data until it is packed again, which changes none of it.
+	older := phone{serial: newPhone, sdk: 35, there: true, packed: true, data: "Result: Bundle[{files=4, bytes=99, room=900000000}]\n"}
+	own := []adbtest.Rule{{Match: `content call .*arm32on64 --method data$`, Out: "Result: null\n", Times: 1}}
+	f = adbtest.New(t, rules(own, older)...)
+	res, err = s.Restore(context.Background(), newPhone, file, core.RestoreOptions{}, nil)
+	var has *core.HasDataError
+	if !errors.As(err, &has) || has.Files != 4 || has.Bytes != 99 || f.Called(`shell -T|force-stop`) || res.Install == nil {
+		t.Errorf("older: %+v, %v", res, err)
+	}
+}
+
+// TestRestoreThatFails says what the app has when its data does not arrive, or cannot be put in place.
+func TestRestoreThatFails(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, nil)
+	there := phone{serial: newPhone, sdk: 35, there: true, packed: true}
+	done := func(says string) []adbtest.Rule {
+		return append([]adbtest.Rule{{Match: `--method data-done `, Err: "Error while accessing provider:x\njava.lang.IllegalArgumentException: " + says + "\n"}}, takes(newPhone, "ok")...)
+	}
+	for name, c := range map[string]struct {
+		own  []adbtest.Rule
+		want string
+	}{
+		"no room to begin with": {[]adbtest.Rule{{Match: `--method data$`, Out: "Result: Bundle[{files=0, bytes=0, room=9}]\n"}}, "has no room for the app's data: free 1 MB more"},
+		"no room on the way":    {done("write failed: No space left on device"), "has no room left for the app's data, and the app has the data it had"},
+		"a part of it":          {done("1 files of 2 came"), "the app did not take the data, and has the data it had: 1 files of 2 came"},
+		"another answer":        {done("the zip is broken"), "the app did not take the data, and has the data it had: the zip is broken"},
+		"not put in place":      {takes(newPhone, "f could not be renamed"), "the app could not put the data in place, and has the data it had: f could not be renamed"},
+		"nothing said of it": {append([]adbtest.Rule{{Match: `--method data$`, Out: "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"}}, takes(newPhone, "")...),
+			"does not say whether the data is in place"},
+		"the cable": {append([]adbtest.Rule{{Match: ` shell -T `, Err: "adb: device '" + newPhone + "' not found\n", Code: 1}}, takes(newPhone, "")...),
+			"the connection to the device was lost while the data was copied, and the app has the data it had"},
+	} {
+		adbtest.New(t, rules(c.own, there)...)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		if err == nil || !strings.Contains(err.Error(), c.want) || res.Data {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}
+
+// TestRestoreGivesTheStorageItsFoldersNeed has an app that is there without the shared storage get it, before the data
+// starts it anew, and one that has it, or never asks for it, left as it is.
+func TestRestoreGivesTheStorageItsFoldersNeed(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	const asks = "        android.permission.READ_EXTERNAL_STORAGE: granted=%[1]s, flags=[ USER_SENSITIVE_WHEN_GRANTED]\n" +
+		"        android.permission.WRITE_EXTERNAL_STORAGE: granted=%[1]s, flags=[ USER_SENSITIVE_WHEN_GRANTED]\n"
+	for has, want := range map[string]bool{fmt.Sprintf(asks, "false"): true, fmt.Sprintf(asks, "true"): false, "": false} {
+		own := append([]adbtest.Rule{
+			{Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`, Out: has}, {Match: ` shell pm grant --user .* android\.permission\.(READ|WRITE)_EXTERNAL_STORAGE$`},
+			{Match: ` shell \{ \[ ! -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` push `},
+		}, takes(newPhone, "ok")...)
+		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		if err != nil || res.Storage != want || f.Called(`pm grant .*READ_E`) != want || f.Called(`pm grant .*WRITE_E`) != want {
+			t.Errorf("%q: %+v, %v", has, res.Storage, err)
+		}
+		grant, starts := slices.IndexFunc(f.Calls(), func(c string) bool { return strings.Contains(c, "pm grant") }),
+			slices.IndexFunc(f.Calls(), func(c string) bool { return strings.Contains(c, "force-stop") })
+		if want && grant > starts {
+			t.Errorf("the access came after the app was started anew:\n%s", strings.Join(f.Calls(), "\n"))
+		}
+	}
+}
+
+// TestAFolderThatFindsNoRoom has the copy that was begun gone from the phone again, and the app's own folder left alone.
+func TestAFolderThatFindsNoRoom(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	const fresh = `'/sdcard/\.arm32on64-new-org\.example\.sample'`
+	own := append([]adbtest.Rule{
+		{Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf ` + fresh + `$`},
+		{Match: ` push `, Err: "adb: error: failed to copy 'scores' to '/sdcard/scores': remote write failed: No space left on device\n", Code: 1},
+	}, takes(newPhone, "ok")...)
+	f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+	_, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+	if err == nil || !strings.Contains(err.Error(), "copying the folder "+movedApp+": the device has no room left") {
+		t.Errorf("%v", err)
+	}
+	calls := f.Calls()
+	if last := calls[len(calls)-1]; !strings.Contains(last, "rm -rf") || f.Called(` shell \{ \[ ! -e `) {
+		t.Errorf("the last call is %s in\n%s", last, strings.Join(calls, "\n"))
+	}
+}
+
+// TestRestoreBeginsACopyThatStandsStillAgain feeds the data a second time when the first copy takes nothing.
+func TestRestoreBeginsACopyThatStandsStillAgain(t *testing.T) {
+	s, dir := mover(t)
+	was := stallTime
+	stallTime = 300 * time.Millisecond
+	t.Cleanup(func() { stallTime = was })
+	own := takes(newPhone, "ok")
+	own[0].Stall = 1
+	f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+	res, err := s.Restore(context.Background(), newPhone, made(t, dir, 7, true, nil), core.RestoreOptions{NoApp: true, Replace: true}, nil)
+	if err != nil || !res.Data || len(f.Stdin()) == 0 {
+		t.Errorf("%+v, %v", res, err)
+	}
+}
+
+// TestRestoreOfAForeignFolder refuses a backup whose folder leads out of the shared storage, whoever wrote it.
+func TestRestoreOfAForeignFolder(t *testing.T) {
+	s, dir := mover(t)
+	file := filepath.Join(dir, "odd.backup.zip")
+	w, err := backup.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Finish(core.Saved{Package: movedApp, VersionCode: 7, Folders: []string{"../../data/local/tmp"}}); err != nil {
+		t.Fatal(err)
+	}
+	f := adbtest.New(t, rules(nil, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+	if _, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Replace: true}, nil); err == nil || !strings.Contains(err.Error(), "no folder of the shared storage") {
+		t.Errorf("%v", err)
+	}
+	if f.Called(`push|mkdir|rm -rf`) {
+		t.Errorf("calls: %q", f.Calls())
+	}
+}
+
+// TestMove takes the app over in one go, and leaves no backup behind when that went well and nobody asked for one.
+func TestMove(t *testing.T) {
+	s, dir := mover(t)
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}}
+	// A newer version there already: the install is the restore's, which has a test of its own.
+	next := phone{serial: newPhone, sdk: 35, there: true, packed: true, version: 8}
+	give := adbtest.Rule{Match: ` bu backup `, File: androidBackup(t, dir, "f/save", "level 3")}
+	f := adbtest.New(t, rules(append(takes(newPhone, "ok"), give), old, next)...)
+	res, err := s.Move(context.Background(), oldPhone, newPhone, movedApp, core.MoveOptions{Replace: true}, nil)
+	if err != nil || res.From != oldPhone || res.Serial != newPhone || !res.Data || res.Kept != "" || res.Saved.Files != 1 {
+		t.Errorf("%+v, %v", res, err)
+	}
+	if left, _ := os.ReadDir("."); len(left) != 0 {
+		t.Errorf("left: %v", left)
+	}
+	// The app stays on the old phone as it is.
+	if f.Called(`^-s ` + oldPhone + ` (install|shell -T|shell .*(force-stop --user|pm clear))`) {
+		t.Errorf("calls: %q", f.Calls())
+	}
+	adbtest.New(t, rules(append(takes(newPhone, "ok"), give), old, next)...)
+	if res, err := s.Move(context.Background(), oldPhone, newPhone, movedApp, core.MoveOptions{Replace: true, Keep: "kept.backup.zip"}, nil); err != nil || res.Kept != "kept.backup.zip" {
+		t.Errorf("kept as asked: %+v, %v", res, err)
+	} else if _, err := os.Stat("kept.backup.zip"); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestMoveThatFailsHalfway keeps the backup, which the old phone's person has allowed already, and says where it is.
+func TestMoveThatFailsHalfway(t *testing.T) {
+	s, dir := mover(t)
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}}
+	next := phone{serial: newPhone, sdk: 35}
+	own := []adbtest.Rule{{Match: ` bu backup `, File: androidBackup(t, dir, "f/save", "level 3")},
+		{Match: ` install`, Err: "adb: failed to install x.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n", Code: 1}}
+	adbtest.New(t, rules(own, old, next)...)
+	res, err := s.Move(context.Background(), oldPhone, newPhone, movedApp, core.MoveOptions{}, nil)
+	if err == nil || res.Kept == "" || !strings.Contains(err.Error(), "goes on from there") || !strings.Contains(err.Error(), res.Kept) {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	b, err := backup.Open(res.Kept)
+	if err != nil || !b.HasData() || !b.App {
+		t.Fatalf("the backup: %v", err)
+	}
+	b.Close()
+}
+
+// TestMoveAsksBeforeAnythingElse stops for data on the new phone before the person has to do anything on the old one.
+func TestMoveAsksBeforeAnythingElse(t *testing.T) {
+	s, dir := mover(t)
+	old := phone{serial: oldPhone, sdk: 30, supports: true, there: true, apks: []string{sampleFile(dir)}}
+	next := phone{serial: newPhone, sdk: 35, there: true, packed: true, data: "Result: Bundle[{files=12, bytes=3400, room=900000000}]\n"}
+	f := adbtest.New(t, rules(nil, old, next)...)
+	_, err := s.Move(context.Background(), oldPhone, newPhone, movedApp, core.MoveOptions{}, nil)
+	var has *core.HasDataError
+	if !errors.As(err, &has) || has.Serial != newPhone || len(changes(f)) != 0 {
+		t.Errorf("%v, changed %q", err, changes(f))
+	}
+	if _, err := s.Move(context.Background(), oldPhone, oldPhone, movedApp, core.MoveOptions{}, nil); err == nil || !strings.Contains(err.Error(), "both the old and the new device") {
+		t.Errorf("one phone: %v", err)
+	}
+}
+
+// TestRefresh packs an app anew from what is on the phone, over itself, and touches none of its data.
+func TestRefresh(t *testing.T) {
+	s, dir := mover(t)
+	packed := packedFile(t, s, dir)
+	there := phone{serial: newPhone, sdk: 35, there: true, packed: true, apks: []string{packed}}
+	f := adbtest.New(t, rules(nil, there)...)
+	res, err := s.Refresh(context.Background(), newPhone, movedApp, core.Settings{core.KeyStats: "on"}, nil)
+	if err != nil || !res.Updated || res.Serial != newPhone || res.Pack.NewKey != "" {
+		t.Fatalf("%+v, %v", res, err)
+	}
+	if got := changes(f); len(got) != 1 || !strings.Contains(got[0], " install ") {
+		t.Errorf("changed: %q", got)
+	}
+	plain, none := there, there
+	plain.packed, none.there = false, false
+	for want, p := range map[string]phone{"was not packed by arm32on64": plain, "is not installed on": none} {
+		f := adbtest.New(t, rules(nil, p)...)
+		if _, err := s.Refresh(context.Background(), newPhone, movedApp, nil, nil); err == nil || !strings.Contains(err.Error(), want) || len(changes(f)) != 0 {
+			t.Errorf("%v, want %q; changed %q", err, want, changes(f))
+		}
+	}
+}

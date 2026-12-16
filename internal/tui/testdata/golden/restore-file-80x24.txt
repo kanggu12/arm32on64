@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 1 of 6 · File 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Choose an app file or a backup                                                
+  ~/Saves                                                                       
+                                                                                
+    NAME                                         KIND         SIZE  CHANGED     
+  ↑ ..                                                                          
+  ▪ com.example.lanternquest-2026-12-08.backup…  BACKUP    65.1 MB  Dec 8       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Choose   ←  Up a folder   /  Type a path   ~  Home   esc  Close            

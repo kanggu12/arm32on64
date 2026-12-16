@@ -1,0 +1,528 @@
+package live
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kanggu12/arm32on64/internal/adb"
+	"github.com/kanggu12/arm32on64/internal/apk"
+	"github.com/kanggu12/arm32on64/internal/backup"
+	"github.com/kanggu12/arm32on64/internal/bootstrap"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// restoreStep is what putting the data in is called while it goes on.
+const restoreStep = "Putting the data in"
+
+// Restore puts an app from a backup on a device, with its data.
+func (s *Service) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, progress func(core.Step)) (core.RestoreResult, error) {
+	settings, err := opts.Settings.Validate()
+	if err != nil {
+		return core.RestoreResult{}, err
+	}
+	opts.Settings = settings
+	b, err := backup.Open(file)
+	if err != nil {
+		return core.RestoreResult{}, err
+	}
+	defer b.Close()
+	if !b.App {
+		// The data alone, for the app that is there.
+		opts.NoApp = true
+	}
+	c, d, err := s.ready(ctx, serial)
+	if err != nil {
+		return core.RestoreResult{}, err
+	}
+	to, err := s.target(ctx, c, d, b.Saved, opts)
+	if err != nil {
+		return core.RestoreResult{}, err
+	}
+	// A backup without data replaces none.
+	if err := to.keeps(opts, b.HasData()); err != nil {
+		return core.RestoreResult{}, err
+	}
+	return s.restore(ctx, c, to, file, b, opts, progress)
+}
+
+// target is a device that an app is to go on, with what is there of it.
+type target struct {
+	device  core.Device
+	saved   core.Saved
+	there   bool        // the app is on the device, packed
+	pkg     adb.Package // the app there
+	data    *appData    // its data there; nil where nobody can tell
+	storage string      // the folder of the shared storage
+	folders []string    // the folders of the app's own there
+}
+
+// target looks at what a device has of an app, and refuses what cannot end well before anything is changed.
+func (s *Service) target(ctx context.Context, c *adb.Client, d core.Device, saved core.Saved, opts core.RestoreOptions) (target, error) {
+	serial, pkg := d.Serial, saved.Package
+	if err := adb.CheckPackage(pkg); err != nil {
+		return target{}, err
+	}
+	if _, err := hostABI(d); err != nil {
+		return target{}, err
+	}
+	if d.SDK < core.RestoreSDK {
+		return target{}, fmt.Errorf("%s has Android %s, and an app's data goes in from Android 9 on", serial, d.Android)
+	}
+	to := target{device: d, saved: saved, storage: c.Storage(ctx, serial)}
+	p, there, err := c.PackageInfo(ctx, serial, pkg)
+	if err != nil {
+		return target{}, err
+	}
+	if there {
+		packed, err := packedPackages(ctx, c, serial)
+		if err != nil {
+			return target{}, err
+		}
+		if !slices.Contains(packed, pkg) {
+			return target{}, fmt.Errorf("%s is on %s as the original app, which takes no data from outside: uninstall it first (the data it has there goes with it)", pkg, serial)
+		}
+		to.there, to.pkg = true, p
+		switch data, err := askData(ctx, c, serial, pkg); {
+		case err == nil:
+			to.data = &data
+		case ctx.Err() != nil || adb.Lost(err):
+			return target{}, err
+		}
+	}
+	if opts.NoApp {
+		if !there {
+			return target{}, fmt.Errorf("%s is not on %s: install it there first", pkg, serial)
+		}
+		if saved.VersionCode > p.VersionCode {
+			return target{}, fmt.Errorf("the data is of version %s, and %s has %s, which may not read it: install version %s or a newer one first",
+				saved.VersionName, serial, p.VersionName, saved.VersionName)
+		}
+	}
+	tops, err := topFolders(ctx, c, serial)
+	if err != nil {
+		return target{}, err
+	}
+	to.folders = ownFolders(pkg, tops)
+	return to, nil
+}
+
+// keeps is the error that keeps data on the device from being replaced when nobody said that it may be.
+func (t target) keeps(opts core.RestoreOptions, hasData bool) error {
+	if opts.Replace || !t.there {
+		return nil
+	}
+	e := core.HasDataError{Package: t.saved.Package, Serial: t.device.Serial}
+	if t.data != nil && hasData {
+		e.Files, e.Bytes = t.data.files, t.data.bytes
+	}
+	// A folder of its own in the shared storage is data too, whatever is in it.
+	own := slices.ContainsFunc(t.folders, func(f string) bool { return slices.Contains(t.saved.Folders, f) })
+	if e.Files == 0 && !own {
+		return nil
+	}
+	return &e
+}
+
+// restore does what Restore does, for a device that target has looked at.
+func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file string, b *backup.File, opts core.RestoreOptions, progress func(core.Step)) (core.RestoreResult, error) {
+	serial, pkg := to.device.Serial, b.Package
+	out := core.RestoreResult{Serial: serial, Saved: b.Saved}
+	// Some settings change the packed file, and the others are kept by the app on the device.
+	baked, set := core.Settings{}, core.Settings{}
+	maps.Copy(set, b.Settings)
+	for k, v := range opts.Settings {
+		if info, _ := core.Setting(k); info.Packing {
+			baked[k] = v
+		} else {
+			set[k] = v
+		}
+	}
+	switch {
+	case opts.NoApp:
+	case to.there && to.pkg.VersionCode > b.VersionCode:
+		out.Notes = append(out.Notes, fmt.Sprintf("version %s of the app stays on %s, which is newer than the backup's (%s)",
+			to.pkg.VersionName, serial, b.VersionName))
+	default:
+		res, err := s.Install(ctx, serial, core.PackOptions{Input: file, Settings: baked}, progress)
+		// A key made on the way is told with a failure too.
+		out.Install = &res
+		if err != nil {
+			return out, err
+		}
+	}
+	if to.there && len(b.Folders) > 0 {
+		// Before the data: the app starts anew for that, and has the storage from then on.
+		out.Storage = giveStorage(ctx, c, serial, pkg)
+	}
+	if b.HasData() {
+		// An app packed by an older version has a way to its data only now.
+		if to.there && to.data == nil && !opts.Replace {
+			data, err := askData(ctx, c, serial, pkg)
+			if err != nil {
+				return out, noData(pkg, err)
+			}
+			if data.files > 0 {
+				return out, &core.HasDataError{Package: pkg, Serial: serial, Files: data.files, Bytes: data.bytes}
+			}
+		}
+		if err := s.putData(ctx, c, to.device, b, progress); err != nil {
+			return out, err
+		}
+		out.Data = true
+	}
+	if len(b.Folders) > 0 {
+		if err := s.putFolders(ctx, c, to, b, progress); err != nil {
+			return out, err
+		}
+		out.Folders = b.Folders
+	}
+	// Only the settings this version knows: a newer one may have made the backup.
+	for k := range set {
+		if info, ok := core.Setting(k); !ok || info.Packing {
+			delete(set, k)
+		}
+	}
+	if len(set) > 0 {
+		var st appState
+		if err := st.readPackage(ctx, c, serial, pkg); err != nil {
+			return out, err
+		}
+		if st.native() {
+			out.Notes = append(out.Notes, serial+" runs the app's 32-bit code itself, without the runtime: the settings change nothing there")
+		} else if _, err := s.Set(ctx, serial, pkg, set); err != nil {
+			return out, fmt.Errorf("the app and its data are in place, and its settings are not: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// giveStorage gives an app that asks for the shared storage, and does not have it on this device, the access it had to its
+// folders on the old one, and reports whether it did. An install leaves the permissions of an app that is there as they
+// are, and without this one an old app ends at its first look into its folder.
+func giveStorage(ctx context.Context, c *adb.Client, serial, pkg string) bool {
+	// "android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ ... ]", for each permission that it asks for.
+	has, err := c.Shell(ctx, serial, "dumpsys package "+adb.Quote(pkg)+" | grep _EXTERNAL_STORAGE:")
+	given := false
+	for _, permission := range []string{readStorage, writeStorage} {
+		if err == nil && strings.Contains(has, permission+": granted=false") {
+			given = c.Grant(ctx, serial, pkg, permission) || given
+		}
+	}
+	return given
+}
+
+// noData says why an app takes no data.
+func noData(pkg string, err error) error {
+	switch {
+	case errors.Is(err, errNoData):
+		return fmt.Errorf("%s was packed by an arm32on64 that had no way to put data in: run `arm32on64 refresh %s` first", pkg, pkg)
+	case errors.Is(err, adb.ErrNoProvider):
+		return silentApp(pkg)
+	}
+	return fmt.Errorf("putting the data of %s in: %w", pkg, err)
+}
+
+// doneTime is how long the app may take to write down what has come, without any of it getting more. A variable, so that
+// a test need not wait that long.
+var doneTime = 60 * time.Second
+
+// dropTime is how long clearing away a copy that did not get there may take: a device that went away answers nothing.
+const dropTime = 20 * time.Second
+
+// putData sends the data of a backup to the app on the device, and has the app put it in place.
+func (s *Service) putData(ctx context.Context, c *adb.Client, d core.Device, b *backup.File, progress func(core.Step)) error {
+	serial, pkg := d.Serial, b.Package
+	tell := func(done, total int64) {
+		if progress != nil {
+			progress(core.Step{Name: restoreStep, Done: done, Total: total, Bytes: true, Keeps: true})
+		}
+	}
+	// Ended: the app must not write into data that is on its way out.
+	if err := c.Stop(ctx, serial, pkg); err != nil {
+		return err
+	}
+	about, err := askData(ctx, c, serial, pkg)
+	if err != nil {
+		return noData(pkg, err)
+	}
+	files, size, sent := b.DataSize()
+	// The new data comes beside the old. A little more than its bytes, for what the file system notes down about them.
+	if need := size + size>>8 + files<<12; about.room >= 0 && about.room < need {
+		return fmt.Errorf("%s has no room for the app's data: free %d MB more, then run this again", serial, (need-about.room+1<<20-1)>>20)
+	}
+	uri := "content://" + pkg + bootstrap.AuthoritySuffix
+	feed := func(patience time.Duration) error {
+		out, in := io.Pipe()
+		wrote := make(chan error, 1)
+		go func() {
+			err := b.WriteData(in)
+			in.CloseWithError(err)
+			wrote <- err
+		}()
+		r := &counter{r: out, report: func(n int64) { tell(min(n, sent), sent) }}
+		moving, done := r.watch(ctx, patience)
+		defer done()
+		_, err := c.ExecIn(moving, serial, adb.ContentCommand("write --uri "+uri+"/data"), r)
+		stalled := context.Cause(moving) == errStalled
+		out.CloseWithError(errors.New("the copy ended"))
+		// Reading the backup failed, and what came of it on the device says less.
+		if werr := <-wrote; werr != nil && r.err != nil && err == nil {
+			return fmt.Errorf("reading the backup: %w", werr)
+		}
+		if err != nil && stalled {
+			return errStalled
+		}
+		return err
+	}
+	tell(0, sent)
+	err = feed(stallTime)
+	for try := 1; errors.Is(err, errStalled) && try < stallTries; try++ {
+		err = feed(stallTime << try)
+	}
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, errStalled):
+		return fmt.Errorf("the copy of the data stands still: connect the device again, then run this again")
+	case adb.Lost(err):
+		return errors.New("the connection to the device was lost while the data was copied, and the app has the data it had: connect it again, then run this again")
+	case err != nil:
+		return fmt.Errorf("copying the data of %s: %w", pkg, err)
+	}
+	// A name of its own, by which the app tells of this restore and no other.
+	var random [8]byte
+	rand.Read(random[:])
+	id := hex.EncodeToString(random[:])
+	if err := s.wholeData(ctx, c, serial, uri, id, files, size); err != nil {
+		return err
+	}
+	return s.placeData(ctx, c, serial, pkg, id)
+}
+
+// wholeData waits until the app has written all of the data beside its own: the copy ends before the app is done.
+func (s *Service) wholeData(ctx context.Context, c *adb.Client, serial, uri, id string, files, size int64) error {
+	last, since := "", time.Now()
+	for {
+		_, err := c.Content(ctx, serial, "call --uri "+uri+" --method data-done --extra id:s:"+id+
+			fmt.Sprintf(" --extra files:l:%d --extra bytes:l:%d", files, size))
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if adb.Lost(err) {
+			return errors.New("the connection to the device was lost while the data was copied: connect it again, then run this again")
+		}
+		if full(err) {
+			return fmt.Errorf("%s has no room left for the app's data, and the app has the data it had: free some, then run this again", serial)
+		}
+		// How much is there is in the answer: one that stays the same is the app's last word.
+		if said := err.Error(); said != last {
+			last, since = said, time.Now()
+		}
+		if !strings.Contains(last, "files of") || time.Since(since) > doneTime {
+			return fmt.Errorf("the app did not take the data, and has the data it had: %s", last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// placeData starts the app anew, which puts the data in place before any of its code runs, and asks it how that went.
+func (s *Service) placeData(ctx context.Context, c *adb.Client, serial, pkg, id string) error {
+	if err := c.Stop(ctx, serial, pkg); err != nil {
+		return err
+	}
+	var last error
+	for since := time.Now(); time.Since(since) < doneTime; {
+		// The first answer may be none, as the app ends itself once the data is in place.
+		about, err := askData(ctx, c, serial, pkg)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if adb.Lost(err) {
+			return errors.New("the connection to the device was lost; the app puts the data in place when it starts next")
+		}
+		last = err
+		if rest, ok := strings.CutPrefix(about.restore, id+" "); ok && err == nil {
+			if rest == "ok" {
+				return nil
+			}
+			return fmt.Errorf("the app could not put the data in place, and has the data it had: %s", rest)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	if last != nil {
+		return noData(pkg, last)
+	}
+	return fmt.Errorf("%s does not say whether the data is in place: open it and look", pkg)
+}
+
+// putFolders copies the folders of the shared storage. One of the app's own takes the place of the one that is there. Into
+// any other, which may have files of other apps, the files go beside what is there, over the ones of the same name.
+func (s *Service) putFolders(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) error {
+	serial := to.device.Serial
+	work, err := tempFolder()
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	const name = "Copying folders"
+	step(progress, name, 0, 0)
+	if err := b.ExtractStorage(work, func(int64) {}); err != nil {
+		return apk.TempRoom(err)
+	}
+	for _, folder := range b.Folders {
+		// The names are a file's, which anybody may have written.
+		if clean, err := sharedFolder(folder); err != nil || clean != folder {
+			return fmt.Errorf("the backup has a folder named %q, which is no folder of the shared storage", folder)
+		}
+		local := filepath.Join(work, filepath.FromSlash(folder))
+		if err := os.MkdirAll(local, 0o700); err != nil {
+			return apk.TempRoom(err)
+		}
+		live := to.storage + "/" + folder
+		if !slices.Contains(ownFolders(b.Package, []string{folder}), folder) {
+			if _, err := c.Shell(ctx, serial, "mkdir -p "+adb.Quote(live)); err != nil {
+				return copyingFolder(folder, err)
+			}
+			// With the dot adb copies what is in the folder, not the folder into the one that is there.
+			if err := c.Push(ctx, serial, local+string(filepath.Separator)+".", live+"/"); err != nil {
+				return copyingFolder(folder, err)
+			}
+			continue
+		}
+		// Whole beside the old one first. What a copy that was cut off left goes before it, and an old folder that it
+		// had set aside comes back.
+		fresh, old := path.Dir(live)+"/.arm32on64-new-"+path.Base(live), path.Dir(live)+"/.arm32on64-old-"+path.Base(live)
+		if _, err := c.Shell(ctx, serial, "{ [ -e "+adb.Quote(live)+" ] || [ ! -e "+adb.Quote(old)+" ] || mv "+adb.Quote(old)+" "+adb.Quote(live)+"; } && "+
+			"rm -rf "+adb.Quote(fresh)+" "+adb.Quote(old)+" && mkdir -p "+adb.Quote(fresh)); err != nil {
+			return copyingFolder(folder, err)
+		}
+		// A copy that does not get there takes no room: there may be none left, and that may be why. Also after ctrl+c.
+		drop := func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropTime)
+			defer cancel()
+			c.Shell(ctx, serial, "rm -rf "+adb.Quote(fresh))
+		}
+		if err := c.Push(ctx, serial, local+string(filepath.Separator)+".", fresh+"/"); err != nil {
+			drop()
+			return copyingFolder(folder, err)
+		}
+		q := map[string]string{"live": adb.Quote(live), "new": adb.Quote(fresh), "old": adb.Quote(old)}
+		out, err := c.Shell(ctx, serial, "{ [ ! -e "+q["live"]+" ] || mv "+q["live"]+" "+q["old"]+"; } && "+
+			"{ mv "+q["new"]+" "+q["live"]+" || { mv "+q["old"]+" "+q["live"]+"; false; }; } && rm -rf "+q["old"]+" && echo done")
+		if err == nil && !strings.Contains(out, "done") {
+			err = errors.New(strings.TrimSpace(out))
+		}
+		if err != nil {
+			drop()
+			return copyingFolder(folder, err)
+		}
+	}
+	step(progress, name, 1, 1)
+	return nil
+}
+
+// copyingFolder says which folder did not go over.
+func copyingFolder(folder string, err error) error {
+	if full(err) {
+		return fmt.Errorf("copying the folder %s: the device has no room left: free some, then run this again", folder)
+	}
+	return fmt.Errorf("copying the folder %s: %w", folder, err)
+}
+
+// Move takes an app from one device to another: a backup, and its restore.
+func (s *Service) Move(ctx context.Context, from, to, pkg string, opts core.MoveOptions, progress func(core.Step)) (core.MoveResult, error) {
+	out := core.MoveResult{From: from}
+	settings, err := opts.Settings.Validate()
+	if err != nil {
+		return out, err
+	}
+	if from == to {
+		return out, fmt.Errorf("%s is both the old and the new device: with one of them at a time, `arm32on64 backup` and then `arm32on64 restore` do the same", from)
+	}
+	c, old, err := s.ready(ctx, from)
+	if err != nil {
+		return out, err
+	}
+	next, err := s.device(ctx, c, to)
+	if err != nil {
+		return out, err
+	}
+	src, err := s.source(ctx, c, old, pkg, opts.Folders)
+	if err != nil {
+		return out, err
+	}
+	// Asked before the person does anything at the old device.
+	restore := core.RestoreOptions{Settings: settings, Replace: opts.Replace}
+	saved := core.Saved{Package: pkg, VersionName: src.info.VersionName, VersionCode: src.info.VersionCode, Folders: src.folders}
+	there, err := s.target(ctx, c, next, saved, restore)
+	if err != nil {
+		return out, err
+	}
+	if err := there.keeps(restore, true); err != nil {
+		return out, err
+	}
+	keep := opts.Keep
+	if keep == "" {
+		// Where it is found when the new device goes away in the middle.
+		if keep, err = movingFile(pkg); err != nil {
+			return out, err
+		}
+	}
+	made, err := s.backup(ctx, c, src, core.BackupOptions{Output: keep}, progress)
+	if err != nil {
+		return out, err
+	}
+	b, err := backup.Open(made.Path)
+	if err == nil {
+		out.RestoreResult, err = s.restore(ctx, c, there, made.Path, b, restore, progress)
+		b.Close()
+	}
+	if err != nil {
+		out.Kept = made.Path
+		return out, fmt.Errorf("%w. The backup is in %s: `arm32on64 restore %s` goes on from there", err, made.Path, strconv.Quote(made.Path))
+	}
+	if opts.Keep == "" {
+		os.Remove(made.Path)
+	} else {
+		out.Kept = made.Path
+	}
+	return out, nil
+}
+
+// movingFile is where the backup of a move is while it goes on: the current folder, or the temporary one where nothing can
+// be written here.
+func movingFile(pkg string) (string, error) {
+	file, err := backupPath("", pkg)
+	if err != nil {
+		return "", err
+	}
+	w, err := backup.Create(file)
+	if err == nil {
+		w.Discard()
+		return filepath.Abs(file)
+	}
+	return backupPath(os.TempDir(), pkg)
+}

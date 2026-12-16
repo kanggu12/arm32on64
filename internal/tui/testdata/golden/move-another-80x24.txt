@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                     step 2 of 5 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Choose an app                                                                 
+  On sdk_gphone64_arm64                                                         
+                                                                                
+    NAME               VERSION       SIZE  DATA                                 
+  ▪ Lantern Quest      2.3.1      61.8 MB  all                                  
+  ▪ Slopes             1.0.9       6.7 MB  all                                  
+  ▪ Word Garden        4.0        21.4 MB  shared files                         
+                                                                                
+  com.example.lanternquest                                                      
+  Comes with all its data                                                       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Choose   ↑↓  Select   r  Read again   ⌫  Back   esc  Close                 

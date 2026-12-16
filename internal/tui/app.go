@@ -70,6 +70,9 @@ func packedBy(a core.InstalledApp) string {
 	return strings.TrimSpace("Packed by arm32on64 " + a.RuntimeVersion)
 }
 
+// olderWords say that an app's runtime is an older version's, and what to do.
+const olderWords = "An older runtime: f refreshes it"
+
 // openApp opens the selected app's page.
 func (m model) openApp() (tea.Model, tea.Cmd) {
 	d, _ := m.device()
@@ -127,7 +130,7 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		p.at = 0
 	}
 	// Without settings to change, only the keys that are not about them.
-	if why, _ := m.noSettings(p.app); why != "" && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s"}, keyName(k)) {
+	if why, _ := m.noSettings(p.app); why != "" && !slices.Contains([]string{"q", "?", "esc", "backspace", "r", "s", "f"}, keyName(k)) {
 		return m, nil
 	}
 	switch keyName(k) {
@@ -170,6 +173,16 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "s":
 		return m.startApp(p.serial, p.app)
+	case "f":
+		if p.working {
+			return m, nil
+		}
+		if n := p.unsent(); n > 0 {
+			// They are on this page alone, which is left for it.
+			m.toast = &toast{cat: catWarn, text: "Apply or undo the changes first"}
+			return m, nil
+		}
+		return m.askRefresh(p.dev, p.app)
 	}
 	return m, nil
 }
@@ -314,6 +327,9 @@ func (m model) appKeys() [][2]string {
 	if len(p.pending()) > 0 {
 		keys = append(keys, [2]string{"a", "Apply"}, [2]string{"u", "Undo changes"})
 	}
+	if refreshable(p.app) {
+		keys = append(keys, [2]string{"f", "Refresh"})
+	}
 	keys = append(keys, [2]string{"r", "Report"}, [2]string{"s", "Start"})
 	if why == "" {
 		keys = append(keys, [2]string{"←→↑↓", "Choose"})
@@ -412,6 +428,9 @@ func (m model) appAbout(w int) (over, under []string) {
 		report = fg(t.faint).Render(m.reportWords())
 	}
 	over = []string{bold(t.ink).Render(trunc(p.app.Label, w)), bold(t.brand).Render(trunc(packedBy(p.app), w))}
+	if p.app.Outdated {
+		over = append(over, fg(t.cat[catWarn]).Render(trunc(olderWords, w)))
+	}
 	for _, s := range [][]string{
 		append([]string{bold(t.ink).Render("App")}, m.facts(w, appFacts(p.app)...)...),
 		append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),

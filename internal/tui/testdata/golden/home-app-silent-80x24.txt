@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 
+  ⏎  Settings   f  Refresh   p  Pack an app   m  Move an app   ?  Help          

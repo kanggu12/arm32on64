@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/kanggu12/arm32on64/internal/axml"
+	"github.com/kanggu12/arm32on64/internal/backup"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/zipx"
@@ -67,9 +68,11 @@ type Input struct {
 	OBBs   []OBB  // its expansion files
 	// NotCarried are a bundle's other files for the phone's storage (Android/data/...), by their names in it.
 	NotCarried []string
-	closers    []io.Closer
-	tmp        string        // a folder for inner APKs that had to be unpacked, removed by Close
-	info       *core.ApkInfo // what Info gives, once it was asked for
+	// Backup is what the file says of itself when it is a backup with the app in it.
+	Backup  *core.Saved
+	closers []io.Closer
+	tmp     string        // a folder for inner APKs that had to be unpacked, removed by Close
+	info    *core.ApkInfo // what Info gives, once it was asked for
 }
 
 // Base returns the base APK, the one without a split name.
@@ -287,6 +290,18 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 	if name := twice(z); name != "" {
 		return fmt.Errorf("%s has %s twice: make the bundle again", filepath.Base(in.Path), name)
 	}
+	// A backup has the app in a folder of its own: an APK among the app's data is data.
+	inBackup := backup.Is(z)
+	if inBackup {
+		b, err := backup.Read(z)
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(in.Path), err)
+		}
+		if !b.App {
+			return &DataOnlyError{filepath.Base(in.Path), b.Saved}
+		}
+		in.Backup = &b.Saved
+	}
 	var names []*zip.File
 	hasSplits := false
 	for _, e := range z.File {
@@ -298,7 +313,7 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		name := entryPath(e.Name)
 		lower := strings.ToLower(name)
 		switch {
-		case leftover(name):
+		case leftover(name) || inBackup && !strings.HasPrefix(name, backup.AppDir) && !strings.HasPrefix(name, backup.OBBDir):
 			continue
 		case strings.HasSuffix(lower, ".obb"):
 			e := e
@@ -352,6 +367,21 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 	if hasSplits {
 		in.APKs = oneEach(in.APKs)
 	}
+	return in.assemble()
+}
+
+// DataOnlyError is a backup without the app in it, which no install takes.
+type DataOnlyError struct {
+	name  string
+	Saved core.Saved
+}
+
+func (e *DataOnlyError) Error() string {
+	return fmt.Sprintf("%s holds the data of %s, and not the app: `arm32on64 restore --no-app` puts it into the app on a device", e.name, e.Saved.Label)
+}
+
+// assemble puts the APKs of an app in order and checks that they are one app.
+func (in *Input) assemble() error {
 	in.nameApart()
 	// The base first, then the splits by name, as an install lists them.
 	sort.SliceStable(in.APKs, func(i, j int) bool {
@@ -375,6 +405,66 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		}
 	}
 	return nil
+}
+
+// Part is one APK of an app that is not in a file here, such as one on a device.
+type Part struct {
+	Name string      // its file name
+	R    io.ReaderAt // its bytes
+	Size int64       // how many there are
+}
+
+// OpenParts reads an app from its APKs. name is what the app is called in errors.
+func OpenParts(name string, parts []Part) (*Input, error) {
+	in := &Input{Path: name, Bundle: len(parts) > 1}
+	for _, p := range parts {
+		z, err := zip.NewReader(p.R, p.Size)
+		if err != nil {
+			return nil, fmt.Errorf("%s of %s is not an APK: %w", p.Name, name, err)
+		}
+		a, err := readAPK(p.Name, z, p.Size)
+		if err != nil {
+			return nil, err
+		}
+		a.src = p.R
+		in.APKs = append(in.APKs, a)
+	}
+	if len(in.APKs) == 0 {
+		return nil, fmt.Errorf("%s has no APKs", name)
+	}
+	if err := in.assemble(); err != nil {
+		return nil, err
+	}
+	return in, nil
+}
+
+// OpenAPKs is OpenParts for files on this computer.
+func OpenAPKs(name string, files []string) (*Input, error) {
+	var parts []Part
+	var closers []io.Closer
+	in, err := func() (*Input, error) {
+		for _, file := range files {
+			f, err := os.Open(file)
+			if err != nil {
+				return nil, err
+			}
+			closers = append(closers, f)
+			st, err := f.Stat()
+			if err != nil {
+				return nil, err
+			}
+			parts = append(parts, Part{filepath.Base(file), f, st.Size()})
+		}
+		return OpenParts(name, parts)
+	}()
+	if err != nil {
+		for _, c := range closers {
+			c.Close()
+		}
+		return nil, err
+	}
+	in.closers = closers
+	return in, nil
 }
 
 // oneEach keeps one APK for each split name, the one with the shortest file name.

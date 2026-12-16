@@ -155,7 +155,7 @@ adb reads its own, such as `ANDROID_ADB_SERVER_PORT`, as usual.
 ## Upgrade and uninstall
 
 Running a newer release's installer replaces the executable. The signing key and the apps on the phone stay as they
-are; packing an app again gives it the new runtime, and installs over the old one with its data kept.
+are. `arm32on64 refresh` gives the packed apps on the phone the new runtime, with their data kept.
 
 To remove arm32on64, delete the executable (`~/.local/bin/arm32on64`, or the `arm32on64` folder under
 `%LOCALAPPDATA%\Programs`, with the entry for it in your `PATH`) and the folder of the signing key. Packed apps go on

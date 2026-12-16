@@ -15,7 +15,7 @@ import (
 type hit struct {
 	y      int    // the screen row
 	x0, x1 int    // the cells it spans, x1 not in it
-	kind   string // "device", "app", "file", "pick", "tile", "action"
+	kind   string // "device", "app", "file", "from", "phoneapp", "pick", "tile", "action"
 	i      int    // which one
 }
 
@@ -367,8 +367,13 @@ func (m model) homeTables(w, h int) ([]string, []hit) {
 		if a.Problem != "" {
 			set, setStyle = "not read", fg(t.cat[catFail])
 		}
+		by := t.muted
+		if a.Outdated {
+			// An older runtime than this version's, which f replaces.
+			by = t.cat[catWarn]
+		}
 		row := t.dot(catNeeds) + " " + fg(t.ink).Render(fit(a.Label, appW)) + "  " + fg(t.muted).Render(fit(a.VersionName, verW)) +
-			"  " + fg(t.muted).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fitPieces(set, setW))
+			"  " + fg(by).Render(fit(a.RuntimeVersion, rtW)) + "  " + setStyle.Render(fitPieces(set, setW))
 		hits = append(hits, hit{y: len(lines), x0: 1, x1: w - 1, kind: "app", i: i})
 		lines = append(lines, m.row(row, i == m.app && m.focus == 1, true, w))
 	}
@@ -556,6 +561,9 @@ func (m model) appDetails(w int) (title []string, sections [][]string, tight []s
 	a := apps[min(m.app, len(apps)-1)]
 	d, _ := m.device()
 	title = []string{bold(t.ink).Render(trunc(a.Label, w)), bold(t.brand).Render(trunc(packedBy(a), w))}
+	if a.Outdated {
+		title = append(title, fg(t.cat[catWarn]).Render(trunc(olderWords, w)))
+	}
 	about := m.facts(w, append(appFacts(a), [2]string{"Device", m.nameIn(d, w-9)})...)
 	app := append([]string{bold(t.ink).Render("App")}, about...)
 	head := bold(t.ink).Render("Settings")
@@ -601,13 +609,16 @@ func plural(n int, one, many string) string {
 func (m model) homeKeys() [][2]string {
 	if !m.loaded {
 		// What needs no device works already.
-		return [][2]string{{"p", "Pack an app"}, {"k", "Signing key"}, {"?", "Help"}, {"q", "Quit"}}
+		return [][2]string{{"p", "Pack an app"}, {"m", "Move an app"}, {"k", "Signing key"}, {"?", "Help"}, {"q", "Quit"}}
 	}
 	keys := [][2]string{}
 	if m.focus == 1 && len(m.appsOn()) > 0 {
 		keys = append(keys, [2]string{"⏎", "Settings"}, [2]string{"s", "Start"})
+		if refreshable(m.appsOn()[min(m.app, len(m.appsOn())-1)]) {
+			keys = append(keys, [2]string{"f", "Refresh"})
+		}
 	}
-	keys = append(keys, [2]string{"p", "Pack an app"})
+	keys = append(keys, [2]string{"p", "Pack an app"}, [2]string{"m", "Move an app"})
 	if len(m.devices) > 0 {
 		keys = append(keys, [2]string{"↑↓", "Select"})
 	}
@@ -632,6 +643,8 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.reload()
 	case "p":
 		return m.openWizard()
+	case "m":
+		return m.openMove()
 	case "k":
 		return m.openKey()
 	}
@@ -681,6 +694,11 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.focus == 1 && len(m.appsOn()) > 0 {
 			d, _ := m.device()
 			return m.startApp(d.Serial, m.appsOn()[m.app])
+		}
+	case "f":
+		if m.focus == 1 && len(m.appsOn()) > 0 {
+			d, _ := m.device()
+			return m.askRefresh(d, m.appsOn()[m.app])
 		}
 	}
 	return m, nil
@@ -757,6 +775,17 @@ func (m model) clicked(h hit) (tea.Model, tea.Cmd) {
 			return m.wizardKey(enter)
 		}
 		m.wiz.sel = h.i
+	case "from":
+		if d := m.devices[h.i]; d.Serial == m.wiz.from.Serial {
+			return m.wizardKey(enter)
+		} else if ready(d) {
+			m.wiz.from = d
+		}
+	case "phoneapp":
+		if m.wiz.pick == h.i {
+			return m.wizardKey(enter)
+		}
+		m.wiz.pick = h.i
 	case "pick":
 		if m.chosenRow() == h.i {
 			return m.wizardKey(enter)

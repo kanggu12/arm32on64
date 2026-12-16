@@ -12,13 +12,14 @@ type helpSection struct {
 var helpSections = []helpSection{
 	{"Devices", [][2]string{{"↑↓", "Select a device or app"}, {"tab", "Devices or their apps"},
 		{"pgup pgdn", "Scroll the details"}, {"⏎", "Open the app's settings"},
-		{"p", "Pack an app"}, {"s", "Start the app"}, {"k", "Signing key"}, {"r", "Read the devices again"}, {"q", "Quit"}}},
+		{"p", "Pack an app"}, {"m", "Move an app"}, {"s", "Start the app"}, {"f", "Refresh its runtime"}, {"k", "Signing key"}, {"r", "Read the devices again"}, {"q", "Quit"}}},
+	{"Move an app", [][2]string{{"⏎", "Choose, next"}, {"↑↓", "Choose"}, {"r", "Read the phone again"}, {"⌫", "Back a page"}, {"esc", "Close, or stop"}}},
 	{"Pack an app", [][2]string{{"⏎", "Open, choose, next"}, {"↑↓", "Choose"}, {"pgup pgdn", "Ten files, or scroll"},
 		{"← ~", "Up a folder, home"}, {"/", "Type a path"},
 		{"r", "Read the devices again"}, {"p", "Pack, from Settings"}, {"⌫", "Back a page"}, {"esc", "Close, or stop packing"}}},
 	// Space changes a setting as ⏎ does, as on a list of check boxes.
 	{"App settings", [][2]string{{"←→↑↓", "Choose a setting"}, {"⏎", "Change it"}, {"space", "Change it too"}, {"a", "Apply the changes"}, {"pgup pgdn", "Scroll"},
-		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"esc", "Back"}}},
+		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"f", "Refresh its runtime"}, {"esc", "Back"}}},
 	{"Signing key", [][2]string{{"e", "Export the key"}, {"i", "Import a key"}, {"esc", "Back"}}},
 	// o is the saved report's box's own key, in its words.
 	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"ctrl+u", "Clear the field"},

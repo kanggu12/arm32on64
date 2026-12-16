@@ -1,0 +1,317 @@
+package tui
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/kanggu12/arm32on64/internal/core"
+)
+
+// The made-up phones' serials: the one that needs arm32on64, and the older
+// one.
+const newSerial, oldSerial = "R5CX10ABCDE", "emulator-5554"
+
+// asked fails unless the service was asked for exactly these.
+func asked(t *testing.T, s *testService, want ...string) {
+	t.Helper()
+	if !slices.Equal(s.did, want) {
+		t.Errorf("the service was asked for\n%s\nwant\n%s", strings.Join(s.did, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestMoveKnowsTheOldPhone holds that three times ⏎ moves an app the way
+// people mean it: from the phone that runs 32-bit apps to the one that does
+// not, whichever of the two was selected.
+func TestMoveKnowsTheOldPhone(t *testing.T) {
+	for _, first := range []string{"", "down", "down up"} {
+		s := newTestService()
+		m := press(start(s, 100, 30), strings.Fields(first+" m enter enter enter")...)
+		if m.wiz.step != wDone || m.wiz.runErr != nil {
+			t.Errorf("%q: step %d, %v", first, m.wiz.step, m.wiz.runErr)
+		}
+		asked(t, s, "move com.example.lanternquest from "+oldSerial+" to "+newSerial+" replace=false")
+	}
+}
+
+// TestAMovedAppIsSelected holds that the home screen then shows the app on
+// the phone it went to, and that the old phone is no place it can go.
+func TestAMovedAppIsSelected(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 100, 30), strings.Fields("m enter down enter")...)
+	for _, to := range m.targets() {
+		if to.dev.Serial == oldSerial {
+			t.Error("the app can go to the phone it comes from")
+		}
+	}
+	m = press(m, "enter", "esc")
+	if got := m.selected(); m.screen != scrHome || got != (place{newSerial, "org.example.slopes"}) {
+		t.Errorf("selected %+v on screen %d", got, m.screen)
+	}
+}
+
+// TestDataThereIsReplacedOnlyWhenAskedFor holds that data the app has on the
+// new phone goes only once the person has said so, for that one time.
+func TestDataThereIsReplacedOnlyWhenAskedFor(t *testing.T) {
+	first := "move com.example.lanternquest from " + oldSerial + " to " + newSerial + " replace=false"
+	s := newTestService()
+	lanternInstalled(s)
+	m := press(start(s, 100, 30), strings.Fields("m enter enter enter")...)
+	if m.dlg == nil || m.dlg.yes != "Replace" {
+		t.Fatalf("no question:\n%s", ansi.Strip(m.render()))
+	}
+	if box := ansi.Strip(m.render()); !strings.Contains(box, "87 files") || !strings.Contains(box, "1.1 MB") {
+		t.Errorf("the question does not say what is there:\n%s", box)
+	}
+	no := press(m, "esc")
+	asked(t, s, first)
+	if no.screen != scrWizard || no.wiz.step != wDevice || no.dlg != nil {
+		t.Errorf("after no: step %d", no.wiz.step)
+	}
+	// Asked again for the next try, whatever was said before.
+	no = press(no, "enter")
+	if no.dlg == nil {
+		t.Error("the second try did not ask")
+	}
+	yes := press(no, "enter")
+	asked(t, s, first, first, strings.Replace(first, "false", "true", 1))
+	if yes.wiz.step != wDone || yes.wiz.runErr != nil || yes.wiz.replace {
+		t.Errorf("after yes: step %d, %v, replace %t", yes.wiz.step, yes.wiz.runErr, yes.wiz.replace)
+	}
+}
+
+// TestTryingAMoveAgainGoesOnFromItsBackup holds that the person is not asked
+// again on the old phone when only the second half failed.
+func TestTryingAMoveAgainGoesOnFromItsBackup(t *testing.T) {
+	s := newTestService()
+	s.Fail["Restore"] = "the device is out of storage"
+	m := press(start(s, 100, 30), strings.Fields("m enter enter enter")...)
+	file := "com.example.lanternquest-2026-12-17.backup.zip"
+	page := ansi.Strip(m.render())
+	if m.wiz.runErr == nil || m.wiz.left != file {
+		t.Fatalf("%v, left %q", m.wiz.runErr, m.wiz.left)
+	}
+	if !strings.Contains(page, "The backup is kept") || !strings.Contains(page, file) || strings.Contains(page, "`arm32on64 restore") {
+		t.Errorf("the page says:\n%s", page)
+	}
+	delete(s.Fail, "Restore")
+	m = press(m, "enter")
+	asked(t, s, "move com.example.lanternquest from "+oldSerial+" to "+newSerial+" replace=false", "restore "+file+" on "+newSerial+" replace=false")
+	if m.wiz.runErr != nil {
+		t.Error(m.wiz.runErr)
+	}
+	// The file stays, and the page says where, for the person to delete.
+	if page := ansi.Strip(m.render()); !strings.Contains(page, file) {
+		t.Errorf("the page does not name the backup:\n%s", page)
+	}
+	// Another app begins anew.
+	m = press(m, "down", "enter", "down", "enter", "enter")
+	if n := len(s.did); n != 3 || !strings.HasPrefix(s.did[2], "move org.example.slopes") {
+		t.Errorf("then: %q", s.did)
+	}
+}
+
+// TestBackingUpAlone holds that the last choice writes a file and touches no
+// other phone: also the only one there is with one phone connected.
+func TestBackingUpAlone(t *testing.T) {
+	want := "backup com.example.lanternquest on " + oldSerial + " into /home/user/Downloads"
+	s := newTestService()
+	m := press(start(s, 100, 30), strings.Fields("m enter enter down enter")...)
+	asked(t, s, want)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Backed up") || !strings.Contains(page, "~/Downloads/com.example.lanternquest-2026-12-17.backup.zip") {
+		t.Errorf("the page says:\n%s", page)
+	}
+	s = newTestService()
+	s.devices = oldPhone
+	press(start(s, 100, 30), strings.Fields("m enter enter enter")...)
+	asked(t, s, want)
+}
+
+// TestThePhoneAnAppComesFromGoesAway holds that the app is then taken from
+// no other phone by itself.
+func TestThePhoneAnAppComesFromGoesAway(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 100, 30), strings.Fields("m enter enter")...)
+	if m.wiz.step != wDevice {
+		t.Fatalf("step %d", m.wiz.step)
+	}
+	s.devices = mixed[:1]
+	m = press(m, "r")
+	if m.wiz.step != wFrom || m.toast == nil || !strings.Contains(m.toast.text, "is not connected any more") {
+		t.Errorf("step %d, %+v:\n%s", m.wiz.step, m.toast, ansi.Strip(m.render()))
+	}
+	asked(t, s)
+}
+
+// scanWaits is a service whose reading of a phone's apps goes on until it is
+// stopped.
+type scanWaits struct {
+	*testService
+	began, stopped chan struct{}
+}
+
+// Scan waits for its end.
+func (s *scanWaits) Scan(ctx context.Context, serial string, progress func(core.Step)) ([]core.PhoneApp, error) {
+	close(s.began)
+	<-ctx.Done()
+	close(s.stopped)
+	return nil, ctx.Err()
+}
+
+// TestLeavingStopsTheReadingOfApps holds that a phone whose page was left is
+// not read on.
+func TestLeavingStopsTheReadingOfApps(t *testing.T) {
+	for _, key := range []string{"backspace", "esc"} {
+		s := &scanWaits{newTestService(), make(chan struct{}), make(chan struct{})}
+		m := press(start(s, 100, 30), "m")
+		// As in the program, where work runs beside the screen.
+		m.still = false
+		next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		<-s.began
+		if m = next.(model); !m.finding() || !m.busy() {
+			t.Error("the apps are not being read")
+		}
+		m = press(m, key)
+		<-s.stopped
+		if m.finding() {
+			t.Errorf("%s: still reading", key)
+		}
+	}
+}
+
+// TestRefreshIsForOlderApps holds that f asks before it gives an app a new
+// runtime, and says so where there is nothing newer.
+func TestRefreshIsForOlderApps(t *testing.T) {
+	s := newTestService()
+	packedBefore(s)
+	// The third app has this version's runtime.
+	m := press(start(s, 100, 30), strings.Fields("tab down down f")...)
+	if m.dlg != nil || m.toast == nil || !strings.Contains(m.toast.text, "has this version's runtime already") {
+		t.Errorf("toast %+v", m.toast)
+	}
+	m = press(m, "up", "up", "f")
+	if m.dlg == nil {
+		t.Fatal("no question")
+	}
+	asked(t, s)
+	if press(m, "esc").screen != scrHome {
+		t.Error("esc left the home screen")
+	}
+	m = press(press(m, "f"), "enter")
+	asked(t, s, "refresh com.example.fieldnotes on "+newSerial)
+	if page := ansi.Strip(m.render()); !strings.Contains(page, "Its data and its settings stayed") {
+		t.Errorf("the page says:\n%s", page)
+	}
+	// Back home, the app is selected and has nothing older about it.
+	m = press(m, "esc")
+	if page := ansi.Strip(m.render()); m.selected().pkg != "com.example.fieldnotes" || strings.Contains(page, olderWords) {
+		t.Errorf("selected %+v:\n%s", m.selected(), page)
+	}
+}
+
+// TestRefreshLeavesNoChangeBehind holds that changes on an app's page that
+// are not applied yet keep the page open.
+func TestRefreshLeavesNoChangeBehind(t *testing.T) {
+	s := newTestService()
+	packedBefore(s)
+	m := press(start(s, 100, 30), strings.Fields("tab enter enter down down enter f")...)
+	if m.dlg != nil || m.screen != scrApp || m.toast == nil {
+		t.Errorf("screen %d, toast %+v", m.screen, m.toast)
+	}
+	if m = press(m, "u", "f"); m.dlg == nil {
+		t.Error("no question once they are undone")
+	}
+	asked(t, s)
+}
+
+// TestABackupIsRestored holds that a backup chosen as an app file goes on a
+// phone with its data, through the pages of one that takes no settings.
+func TestABackupIsRestored(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 100, 30), strings.Fields(toBackup)...)
+	if got := len(m.route()); got != len(plainRoute) || m.deed() != deedRestore {
+		t.Errorf("%d pages, deed %d", got, m.deed())
+	}
+	for _, to := range m.targets() {
+		if to.file {
+			t.Error("a backup can be packed into a file")
+		}
+	}
+	press(m, "enter", "enter")
+	asked(t, s, "restore /home/user/Saves/com.example.lanternquest-2026-12-08.backup.zip on "+newSerial+" replace=false")
+	if s.installedOn != "" {
+		t.Error("the backup was installed as an app file")
+	}
+}
+
+// TestDataAloneNeedsTheApp holds a backup without the app: it goes only where
+// the app is.
+func TestDataAloneNeedsTheApp(t *testing.T) {
+	s := newTestService()
+	s.file = func(i *core.ApkInfo) { i.Backup.App = false }
+	m := press(start(s, 100, 30), strings.Fields(toBackup+" enter")...)
+	if m.chooseAny() {
+		t.Errorf("a phone without the app takes its data:\n%s", ansi.Strip(m.render()))
+	}
+	s = newTestService()
+	lanternInstalled(s)
+	s.file = func(i *core.ApkInfo) { i.Backup.App = false }
+	m = press(start(s, 100, 30), strings.Fields(toBackup+" enter")...)
+	if d, _ := m.deviceBySerial(newSerial); !m.canGo(target{dev: d}) {
+		t.Errorf("the phone with the app takes no data:\n%s", ansi.Strip(m.render()))
+	}
+}
+
+// TestAnOlderPackedFileIsPackedAgain holds that a packed file is installed as
+// it is, but for one of an older version, which gets this one's runtime.
+func TestAnOlderPackedFileIsPackedAgain(t *testing.T) {
+	for by, again := range map[string]bool{"0.0.9": true, Version: false, "9.0.0": false, "": false} {
+		s := newTestService()
+		s.file = func(i *core.ApkInfo) { i.Packed, i.PackedBy, i.ABIs = true, by, []string{"arm64-v8a", "armeabi-v7a"} }
+		m := press(start(s, 100, 30), "p", "enter", "enter")
+		if got := m.going() == goesPacked; got != again {
+			t.Errorf("packed by %q: packed again %t, want %t", by, got, again)
+		}
+		// On a phone that runs 32-bit code itself too.
+		m = press(m, "down")
+		if got := m.going() == goesPlain; got != again {
+			t.Errorf("packed by %q, for the older phone: packed again %t, want %t", by, got, again)
+		}
+	}
+}
+
+// TestClicksInTheMovePages holds that a click selects a phone and an app, and
+// another one goes on with it.
+func TestClicksInTheMovePages(t *testing.T) {
+	s := newTestService()
+	m := press(start(s, 100, 30), "m")
+	click := func(m model, kind string, i int) model {
+		for _, h := range m.wizardHits() {
+			if h.kind == kind && h.i == i {
+				next, cmd := m.Update(tea.MouseClickMsg{X: h.x0 + 4, Y: h.y, Button: tea.MouseLeft})
+				return next.(model).settle(cmd)
+			}
+		}
+		t.Fatalf("no %s %d", kind, i)
+		return m
+	}
+	if m = click(m, "from", 0); m.wiz.from.Serial != newSerial || m.wiz.step != wFrom {
+		t.Errorf("from %q", m.wiz.from.Serial)
+	}
+	// One that waits to be allowed is no choice.
+	if m = click(m, "from", 2); m.wiz.from.Serial != newSerial {
+		t.Errorf("from %q", m.wiz.from.Serial)
+	}
+	if m = click(click(m, "from", 1), "from", 1); m.wiz.step != wApps {
+		t.Fatalf("step %d", m.wiz.step)
+	}
+	if m = click(m, "phoneapp", 2); m.wiz.pick != 2 || m.wiz.step != wApps {
+		t.Errorf("app %d", m.wiz.pick)
+	}
+	if m = click(m, "phoneapp", 2); m.wiz.step != wDevice || m.wiz.info.Label != "Word Garden" {
+		t.Errorf("step %d, %q", m.wiz.step, m.wiz.info.Label)
+	}
+}

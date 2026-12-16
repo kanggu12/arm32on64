@@ -7,7 +7,19 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-What has changed since 0.2.1.
+Apps move from an old phone to a new one with their saves.
+
+### Added
+
+- `move` takes an app from an old phone to a new one with its data: it backs the app up there, packs it, installs it on
+  the new phone and puts the data, the expansion files and the app's folder in the shared storage in place. The
+  interface has it under <kbd>m</kbd>.
+- `backup` saves an app and its data into one file, packed or not, and `restore` puts it on a phone. Data the app has
+  there is replaced only when you say so, and stays when anything fails on the way.
+- `scan` lists the apps on a phone that a 64-bit-only phone cannot run without packing, and how much of their data comes
+  along.
+- `refresh` gives the packed apps on a phone the runtime of this version, without the app files and with their data and
+  settings kept. Apps packed by 0.1 and 0.2 need it once before `backup` can take their data out.
 
 ### Changed
 

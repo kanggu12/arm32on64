@@ -128,3 +128,7 @@ A packed app is the same package as the original with another signature: yours. 
 cannot be installed beside it or over it, and updates come from packing the newer version with the same key. Services
 that recognize an app by its publisher's signature see a different app
 ([what that means](compatibility.md#signatures)).
+
+The original app's data does not go over to the packed one by itself, as Android removes it with the app.
+[`move` and `backup`](commands.md#to-another-phone) take it along: they read it on the old phone, through Android's own
+backup or the bootstrap, and the bootstrap puts it in place on the new one, before the app's code starts there.

@@ -70,9 +70,17 @@ arm32on64 devices
 arm32on64 install game.apk
 ```
 
-Then open it on the phone like any other app. `arm32on64` alone opens the interface above, which goes through the same
-steps page by page. Both talk to the phone through Android's `adb`, and say how to get it when there is none.
-[Setup](docs/setup.md) covers USB debugging, wireless debugging and other ways to install.
+Then open it on the phone like any other app. If it still runs on an old phone, bring it over from there with its saves
+instead, with both phones connected:
+
+```sh
+arm32on64 scan                     # what is on the old phone
+arm32on64 move com.example.game
+```
+
+`arm32on64` alone opens the interface above, which goes through the same steps page by page. Both talk to the phone
+through Android's `adb`, and say how to get it when there is none. [Setup](docs/setup.md) covers USB debugging, wireless
+debugging and other ways to install.
 
 <p align="center">
   <img alt="A phone held sideways, running a packed app: the arm32on64 logo in 3D, its blue tile rising from the seat in the gray slab. At the top left is the performance HUD: 60 FPS, 16.7 ms a frame, a graph of the frame times and the CPU use." src="docs/assets/running.png" width="640">
@@ -91,6 +99,14 @@ steps page by page. Both talk to the phone through Android's `adb`, and say how 
   runtime.
 - **Your own signing key.** The first pack makes it. A newer version packed with the same key updates the app and keeps
   its data.
+
+**Moving to a new phone**
+
+- **With your saves.** `move` takes an app from an old phone to a new one, with its data, its expansion files and its
+  folder in the shared storage, and packs it on the way. The old phone keeps its copy.
+- **Backups.** `backup` saves an app and its data into one file, and `restore` puts it on any phone, later or again.
+- **New versions.** `refresh` gives every packed app on a phone the runtime of a newer arm32on64, without the app files
+  and with the data kept.
 
 **Running**
 
@@ -124,7 +140,8 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors
 ## What it runs on
 
 - **Computer**: Linux, macOS or Windows, on x64 or arm64, with adb 1.0.39 or later.
-- **Phone**: 64-bit ARM with Android 7.0 or later.
+- **Phone**: 64-bit ARM with Android 7.0 or later; Android 9 or later for an app that comes with its data. An old phone
+  to move apps from needs Android 4.4 or later.
 - **Apps**: native code for 32-bit ARM, ARMv7 with NEON or ARMv6, drawing with OpenGL ES 1, 2 or 3.
 
 [Compatibility](docs/compatibility.md) has the kinds of apps and the system libraries covered, and what is not yet.

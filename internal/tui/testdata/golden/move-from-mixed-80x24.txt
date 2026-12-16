@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                        step 1 of 5 · From 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Take an app from                                                              
+                                                                                
+    ○ Example Phone X9  Android 17    3 packed apps                             
+  ▌ ● Example One       Android 12    runs 32-bit apps                          
+    ○ Old Tab           Android 4.0   runs 32-bit apps                          
+    ○ Example TV Box    Android 9     runs 32-bit apps                          
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Next   ↑↓  Choose   r  Reload   esc  Close                                 

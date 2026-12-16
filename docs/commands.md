@@ -3,8 +3,9 @@
 `arm32on64 COMMAND --help` prints any of this in the terminal. `arm32on64` without a command opens
 [the interface](#the-interface).
 
-- [Looking](#looking): `devices`, `inspect`, `list`, `settings`, `version`
-- [Packing and installing](#packing-and-installing): `pack`, `install`, `start`
+- [Looking](#looking): `devices`, `inspect`, `scan`, `list`, `settings`, `version`
+- [Packing and installing](#packing-and-installing): `pack`, `install`, `refresh`, `start`
+- [To another phone](#to-another-phone): `move`, `backup`, `restore`
 - [On the phone](#on-the-phone): `set`, `report`
 - [The signing key](#the-signing-key): `key show`, `key export`, `key import`
 - [The interface](#the-interface)
@@ -22,6 +23,10 @@ code. A device that is not ready is listed with its state and what gets it ready
 versions it asks for, its native code, the [engine](compatibility.md#engines) it was made with, its split APKs and
 expansion files, and whether it needs packing. `--icon icon.png` also saves the app's launcher icon, up to 192 pixels
 wide; an app that has only a vector icon has none to save.
+
+**`arm32on64 scan`** looks through the apps on a phone for the ones that a 64-bit-only phone cannot run without
+packing, and the packed ones: the apps that [`move`](#to-another-phone) takes. `DATA` says how much of an app's data
+comes along: `all` of it, or `shared files` alone, for an app that keeps the rest out of Android's backups.
 
 **`arm32on64 list`** finds the packed apps on a device, with the version that packed each and the settings each runs
 with that are not the default. On a device that runs 32-bit code itself no setting applies, and the column says so
@@ -68,7 +73,12 @@ included. An app installed before from the same key is updated and keeps its dat
 | `--as-is` | install the file unchanged: an app that needs no packing, or one packed before that is to keep its runtime |
 
 A file that was packed before can be packed and installed again: it gets this version's runtime in place of its old one,
-and keeps the settings it was packed with.
+and keeps the settings it was packed with. `install` takes a [backup](#to-another-phone) too, for the app in it without
+its data.
+
+**`arm32on64 refresh`** gives the packed apps on a device this version's runtime. It reads each app from the device, so
+it needs no app file, and the app keeps its data and its settings. Without a package it takes every app that an older
+version packed; `--set` writes a setting into the app on the way.
 
 **`arm32on64 start PACKAGE`** opens an app, as tapping its icon does, and fails when the app crashes or ends within its
 first two or three seconds.
@@ -77,6 +87,47 @@ first two or three seconds.
 arm32on64 install game.xapk --set unityfps=auto
 arm32on64 start com.example.game
 ```
+
+## To another phone
+
+An app that still runs on an old phone goes to a new one with its saves, whether it was packed there or is the original:
+
+```sh
+arm32on64 scan                      # the apps on the old phone that need packing
+arm32on64 move com.example.game     # with both phones connected
+```
+
+**`arm32on64 move PACKAGE`** takes the app and its data from the old phone, packs it, installs it on the new one and
+puts its data in place. The app on the old phone stays as it was. With two phones connected, the old one is the one that
+runs 32-bit code; `--from` and `--to` name them otherwise.
+
+**`arm32on64 backup PACKAGE`** and **`arm32on64 restore FILE`** are its two halves, for phones that are not connected at
+one time, and for keeping. A backup is one zip with the app, its expansion files, its data and, for a packed app, its
+settings. `restore` takes it on any phone with Android 9 or later, as often as you like.
+
+- **The old phone asks first.** Android backs up an app that is not packed, and shows a page for it: leave the password
+  empty and tap <kbd>Back up my data</kbd> within a minute. A phone whose storage is encrypted wants a password; give it
+  `1234`. A packed app gives its data by itself.
+- **Open the app once** on the old phone if it was never opened, or was stopped in the phone's settings: Android leaves
+  such an app out, and `backup` waits for it.
+- **What comes along**: the app's own data, its files under `Android/data` and expansion files, and folders in the
+  shared storage that have its package name. An app that keeps a folder by another name there needs `--folder NAME`.
+- **What may not**: an app can keep its own data out of Android's backups. `scan` says so beforehand and `backup` at its
+  end. Keys an app keeps in the phone's hardware never leave it, so an app may ask you to sign in again.
+- **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
+  Where anything fails on the way, the app has the data it had.
+- **A move that stops** halfway keeps its backup in the folder it was started in, and names the `restore` that goes on
+  from there.
+
+| Flag | For | What it does |
+|:---|:---|:---|
+| `--from SERIAL`, `--to SERIAL` | `move` | the phone the app is on, and the one it goes to |
+| `--keep FILE` | `move` | also keep the backup |
+| `-o`, `--output FILE` | `backup` | the file to write, or a folder for it; without it, `com.example.game-2026-12-17.backup.zip` in this folder |
+| `--folder NAME` | `move`, `backup` | also take this folder of the shared storage; repeat it for several |
+| `--replace` | `move`, `restore` | replace the data the app has on the new phone |
+| `--set KEY=VALUE` | `move`, `restore` | a [setting](settings.md) for the app there; repeat it for several |
+| `--no-app` | `backup`, `restore` | the data alone: leave the app out of the file, or put the data into the app that is there |
 
 ## On the phone
 
@@ -118,9 +169,10 @@ Both ask for the password in the terminal. In a script it comes from the first l
 ## The interface
 
 `arm32on64` in a terminal opens it: the devices, the packed apps on the selected one, and the settings each app runs
-with. Packing goes through six pages, from the file to the installed app, and only offers the devices and settings
-that fit. An app that needs no packing or was packed before is installed as it is, in five, and so is one for a device
-that runs 32-bit code itself. A device the app cannot go to is listed with the reason.
+with. Packing goes through six pages, from the file to the installed app, and only offers the devices and settings that
+fit. An app that needs no packing is installed as it is, in five, and so is one for a device that runs 32-bit code
+itself. A device the app cannot go to is listed with the reason. Moving an app starts from the phone it is on and the
+apps found there, and can end in a backup file instead of a phone; a backup is opened like an app file, and restored.
 
 <p>
   <picture>
@@ -133,7 +185,7 @@ that runs 32-bit code itself. A device the app cannot go to is listed with the r
 
 | Where | Keys |
 |:---|:---|
-| Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
+| Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
 | Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten files or scroll, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
 | App settings | the arrow keys choose, <kbd>enter</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>esc</kbd> back |
 | Signing key | <kbd>e</kbd> export, <kbd>i</kbd> import, <kbd>esc</kbd> back |
@@ -179,7 +231,12 @@ The others give:
 |:---|:---|
 | `pack` | the output file, the list of changes, what the packed file is, and whether a signing key was made for it |
 | `pack --dry-run` | the changes and the SDK levels |
+| `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all` or `shared`) and the `folders` that come along |
 | `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`); `output` is empty unless `-o` kept a file |
+| `refresh` | a list of what `install` gives, one for each app; when one fails, the error names it, and the others are done |
+| `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the files and bytes of data, the folders, and what is `missing` |
+| `restore` | the device, what the backup had in it (`saved`), the `install`, whether data was put in place (`data`), the `folders`, whether the app was given the shared storage for them (`storage`), and `notes` |
+| `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
 | `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) |
 | `start` | `package` and `serial` |
 | `report`, `key export` | the `path` written |
@@ -189,6 +246,6 @@ The others give:
 A command that fails under `--json` prints the error and the exit status on standard output too:
 `{"error": "...", "status": 1}`. A wrong command line does so as well, wherever its `--json` is before a `--`.
 
-`list`, `set`, `start`, `install` and `report` take the device as `-s` (`--serial`) `SERIAL`, else from
-`$ANDROID_SERIAL`, else the only one connected. Every command also takes `--runtime DIR`, a [runtime
-bundle](../runtime/BUNDLE.md) to pack with instead of the built-in one.
+`scan`, `list`, `set`, `start`, `install`, `refresh`, `backup`, `restore` and `report` take the device as `-s`
+(`--serial`) `SERIAL`, else from `$ANDROID_SERIAL`, else the only one connected. Every command also takes
+`--runtime DIR`, a [runtime bundle](../runtime/BUNDLE.md) to pack with instead of the built-in one.

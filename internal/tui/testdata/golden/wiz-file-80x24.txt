@@ -1,18 +1,18 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 1 of 6 · File 
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
-  Choose an app file                                                            
+  Choose an app file or a backup                                                
   ~/Downloads                                                                   
                                                                                 
-    NAME                      KIND       SIZE  CHANGED                          
+    NAME                      KIND         SIZE  CHANGED                        
   ↑ ..                                                                          
   ▸ old-builds/                                                                 
   ▸ screenshots/                                                                
-  ▪ marble-run.apk            APK     83.4 MB  Dec 3                            
-  ▪ pixel-farm.apks           APKS   393.0 MB  Nov 28                           
-  ▪ star-atlas-64.apk         APK     61.2 MB  Oct 14                           
-  ▪ survey-kit.xapk           XAPK   196.0 MB  Dec 8                            
-  ▪ tile-drift.apkm           APKM    30.0 MB  Jun 2025                         
+  ▪ marble-run.apk            APK       83.4 MB  Dec 3                          
+  ▪ pixel-farm.apks           APKS     393.0 MB  Nov 28                         
+  ▪ star-atlas-64.apk         APK       61.2 MB  Oct 14                         
+  ▪ survey-kit.xapk           XAPK     196.0 MB  Dec 8                          
+  ▪ tile-drift.apkm           APKM      30.0 MB  Jun 2025                       
                                                                                 
                                                                                 
                                                                                 

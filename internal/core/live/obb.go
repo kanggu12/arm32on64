@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
@@ -309,11 +308,11 @@ var errStalled = errors.New("the copy stood still")
 // often enough for a progress bar, rarely enough not to flood whoever listens.
 type counter struct {
 	r      io.Reader
-	n      int64        // the bytes read so far
-	moves  atomic.Int64 // how often something was read, for whoever watches from another goroutine
-	told   int64        // n when it was last reported
-	err    error        // what stopped the reading, when it was not the end
-	report func(int64)  // called with n
+	n      int64       // the bytes read so far
+	told   int64       // n when it was last reported
+	err    error       // what stopped the reading, when it was not the end
+	report func(int64) // called with n
+	pulse
 }
 
 // Read reads from the file and reports the count once it has grown by a MiB, or at the end.
@@ -329,31 +328,6 @@ func (c *counter) Read(p []byte) (int, error) {
 		c.report(c.n)
 	}
 	return n, err
-}
-
-// watch returns a context that ends with errStalled once nothing was read for the given time, and what ends the watching.
-func (c *counter) watch(ctx context.Context, patience time.Duration) (context.Context, func()) {
-	ctx, cancel := context.WithCancelCause(ctx)
-	go func() {
-		// Started anew with each look that finds something read.
-		tick := time.NewTicker(patience / 10)
-		defer tick.Stop()
-		seen, since := c.moves.Load(), time.Now()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-			}
-			if n := c.moves.Load(); n != seen {
-				seen, since = n, time.Now()
-			} else if time.Since(since) >= patience {
-				cancel(errStalled)
-				return
-			}
-		}
-	}()
-	return ctx, func() { cancel(nil) }
 }
 
 // pushOBB copies one expansion file, through the provider or, failing that, directly,

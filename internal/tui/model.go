@@ -184,7 +184,13 @@ type (
 	runDoneMsg struct {
 		run *runState
 		res core.InstallResult
-		err error
+		// What came of an app with its data: put on a phone, or written to
+		// a file; and the backup that a move which failed has left.
+		back  core.RestoreResult
+		saved core.BackupResult
+		left  string
+		apps  []core.PhoneApp // the apps found on a phone
+		err   error
 	}
 	// setMsg and reportMsg carry the page that asked: another app's, or the
 	// same app's opened again, may be there by the time they come.
@@ -247,7 +253,7 @@ func (m model) Init() tea.Cmd {
 // install that waits for the person is at rest: nothing goes on until they
 // have answered.
 func (m model) busy() bool {
-	return m.loading || m.wiz.inspecting || m.wiz.planning || (m.wiz.run != nil && !m.wiz.run.ended && !m.asked()) ||
+	return m.loading || m.wiz.inspecting || m.wiz.planning || m.finding() || (m.wiz.run != nil && !m.wiz.run.ended && !m.asked()) ||
 		m.ap.working || m.key.working || m.key.loading
 }
 

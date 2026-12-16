@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                                                             step 2 of 5 · The app 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ From                                                                                                                
+  ▪ The app       Choose an app                                                                                         
+  ▪ Device        On Example Phone X9                                                                                   
+  ▪ Moving                                                                                                              
+  ▪ Done            NAME              VERSION       SIZE  DATA                                                          
+                  ▪ Field Notes       2.4        67.9 MB  all                                                           
+                  ▪ Marble Run        1.8.2      67.9 MB  all                                                           
+                  ▪ Pixel Farm        3.0.1      67.9 MB  all                                                           
+                                                                                                                        
+                  com.example.fieldnotes · packed by arm32on64 0.1.0                                                    
+                  Comes with all its data                                                                               
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Choose   ↑↓  Select   r  Read again   ⌫  Back   esc  Close                                                         

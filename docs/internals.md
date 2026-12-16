@@ -8,6 +8,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 - [One service, two faces](#one-service-two-faces)
 - [Editing an app](#editing-an-app)
 - [Talking to a device](#talking-to-a-device)
+- [An app's data](#an-apps-data)
 - [The bootstrap](#the-bootstrap)
 - [The runtime](#the-runtime)
 - [Tests](#tests)
@@ -33,6 +34,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 | `internal/apk`, `axml`, `arsc` | reading app files and bundles, editing the binary manifest, finding the app's name and icon |
 | `internal/zipx`, `sign` | writing the zip, signing it, and the signing key's file |
 | `internal/adb` | running adb: devices, installs, files, the provider's calls |
+| `internal/backup` | the file an app and its data are saved in, and Android's own backups, which it is made from |
 | `internal/runtime` | the runtime bundle, built in from `embedded/` or read from `--runtime` |
 | `internal/bootstrap`, `bootstrap/src` | the bootstrap's dex, and its Java source |
 | `internal/release`, `scripts` | the installers, the archives and the checks of both |
@@ -91,6 +93,28 @@ wait for two minutes, so on Linux `EnsureServer` starts the server itself when t
 
 Files go to the device through `adb shell -T`, which tells the command there that its input is over and waits until it
 has read it. `adb exec-in` hangs up after the last byte, and the adb of Android 9 then drops what is still on the way.
+Before Android 5 there is no raw way out either: what comes through the shell's terminal has a return put before each
+line's end, and `adb.Client` takes it out again.
+
+## An app's data
+
+`backup` writes one zip: the app's APKs, its expansion files, its data by the parts Android's own backups have for it,
+and a file that says what it is. `restore` and `move` read it, and `pack` and `install` take it for a bundle.
+
+- **Out of an app that is not packed** the data comes by Android's backup, run as `bu backup` on the device: adb's own
+  command for it quotes its arguments in a way that Android 4 reads as one name. What it gives is a tar in a format of
+  Android's own, encrypted where the phone wants a password, and `internal/backup` reads both.
+- **Out of a packed app** it comes from the bootstrap, as a zip that ends with an entry of its own, so that one that was
+  cut off is known.
+- **Into a packed app** it goes in two steps. The bootstrap writes it beside the data that is there and checks how many
+  files and bytes came. Then the app is stopped, and at its next start the bootstrap renames the folders before any of
+  the app's code runs. Each step is seen from what lies where, so a phone that is switched off in the middle goes on
+  from there, and an app never sees half of it. When a rename fails, the old data goes back.
+- **Folders of the shared storage** are copied by adb beside the ones there, and take their place by a rename too.
+- **An app that Android's backups leave out** is told from its manifest before anybody is asked to do anything: one that
+  says `allowBackup="false"`, or one for Android 12 and later on such a phone.
+
+`refresh` reads a packed app's APKs back from the device and packs them again.
 
 ## The bootstrap
 

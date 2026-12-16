@@ -63,6 +63,7 @@ import java.util.zip.ZipFile;
  *   content query  --uri content://PACKAGE.arm32on64/report          lists the reports
  *   content read   --uri content://PACKAGE.arm32on64/report/NAME     reads one
  *   content query  --uri content://PACKAGE.arm32on64/obb             lists the expansion files
+ *   content read   --uri content://PACKAGE.arm32on64/obb/NAME        reads one
  *   content call   --uri content://PACKAGE.arm32on64 --method obb --arg NAME
  *                                                                    says what it has of one and how much room
  *                                                                    there is, before a copy
@@ -553,6 +554,13 @@ public final class Bootstrap extends ContentProvider {
                     }
                 } catch (IOException e) {
                     throw new FileNotFoundException(e.getMessage());
+                }
+            }
+            // An expansion file to copy to a computer.
+            if ("obb".equals(seg.get(0)) && seg.size() == 2 && "r".equals(mode) && isObbName(seg.get(1))) {
+                File f = new File(context.getObbDir(), seg.get(1));
+                if (f.isFile()) {
+                    return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                 }
             }
             // NAME.part, a copy on its way beside the file that is there, or NAME itself.

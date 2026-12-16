@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0                                                               ▪ 2 devices ready  ·  3 packed apps 
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+    DEVICES                 ANDROID  32-BIT APPS               │  Field Notes                                           
+ ▏▪ Example Phone X9        17       needs arm32on64           │  Packed by arm32on64 0.0.9                             
+  ▪ sdk_gphone64_arm64      13       runs natively             │  An older runtime: f refreshes it                      
+  ▪ 0B3F2C7A19DE            —        allow debugging           │                                                        
+                                                               │  Settings                                              
+    PACKED APPS             VERSION  PACKED BY  SETTINGS       │  CPU accuracy      Exact • from packing                
+  ▪ Field Notes             2.4      0.0.9      exact CPU      │  Frame rate        Automatic                           
+  ▪ Marble Run              1.8.2    0.0.9      defaults       │  Frame pacing      On                                  
+  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Performance HUD   Off                                 
+                                                               │  Statistics        Off                                 
+                                                               │  Trace log         Off                                 
+                                                               │                                                        
+                                                               │  App                                                   
+                                                               │  Package  com.example.fieldnotes                       
+                                                               │  Version  2.4                                          
+                                                               │  Engine   Native code                                  
+                                                               │  Device   Example Phone X9                             
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+  ⏎  Settings   f  Refresh   p  Pack an app   m  Move an app   k  Signing key   r  Reload   ?  Help   q  Quit           

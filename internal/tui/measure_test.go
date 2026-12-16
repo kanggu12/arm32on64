@@ -196,7 +196,7 @@ func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 		if !strings.Contains(seen, "more lines") || !strings.Contains(seen, "Scroll") {
 			t.Errorf("%s: help does not say there is more:\n%s", at, seen)
 		}
-		for range 40 {
+		for range 60 {
 			m = press(m, "down")
 			seen += ansi.Strip(m.render())
 		}

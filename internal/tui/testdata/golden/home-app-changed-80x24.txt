@@ -21,4 +21,4 @@
   Package  net.example.pixelfarm                                                
   ↓ 3 more lines  pgdn                                                          
                                                                                 
-  ⏎  Settings   p  Pack an app   k  Signing key   r  Reload   ?  Help   q  Quit 
+  ⏎  Settings   p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit 

@@ -33,7 +33,7 @@ type Service struct {
 	StepDelay time.Duration
 	// Fail makes the named method return its error, for the interface's error states:
 	// "Devices", "Inspect", "Pack", "Install", "List", "Set", "Report", "Start",
-	// "KeyInfo", "ExportKey" or "ImportKey".
+	// "KeyInfo", "ExportKey", "ImportKey", "Scan", "Backup", "Restore" or "Refresh".
 	Fail map[string]string
 
 	// mu guards the apps, which Install and Set change, and the key, which ImportKey changes.
@@ -154,6 +154,14 @@ func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error
 		info.Splits = []string{"base.apk", "split_config.armeabi_v7a.apk", "split_config.xxhdpi.apk"}
 		info.OBBs = []string{"main.104." + info.Package + ".obb"}
 		info.SizeBytes = 412_091_392
+	}
+	// Named as backups are: one of the older phone's first app.
+	if strings.HasSuffix(strings.ToLower(base), ".backup.zip") {
+		app := oldApps()[0].App
+		app.Path = path
+		app.Backup = &core.Saved{Package: app.Package, Label: app.Label, VersionName: app.VersionName, VersionCode: app.VersionCode,
+			Created: time.Date(2026, 12, 8, 19, 5, 0, 0, time.Local), MadeWith: "0.3.0", App: true, Settings: core.Settings{}, Files: 214, Bytes: 3_481_600}
+		return app, nil
 	}
 	// "64" in the name: an app that already has 64-bit code.
 	if strings.Contains(base, "64") {

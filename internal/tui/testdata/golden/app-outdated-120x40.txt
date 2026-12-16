@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings                                                     │  Field Notes                                           
+                                                               │  Packed by arm32on64 0.0.9                             
+  ▌ Frame rate                     Frame pacing                │  An older runtime: f refreshes it                      
+  ▌ Automatic                      On                          │                                                        
+                                                               │  App                                                   
+    CPU accuracy                   Performance HUD             │  Package  com.example.fieldnotes                       
+    Exact •                        Off                         │  Version  2.4                                          
+                                                               │  Engine   Native code                                  
+    Statistics                     Trace log                   │                                                        
+    Off                            Off                         │  Device                                                
+                                                               │  Model    Example Phone X9                             
+  How often the app may draw a frame.                          │  Android  17 · SDK 37                                  
+                                                               │  Serial   R5CX10ABCDE                                  
+                                                               │                                                        
+                                                               │  Report                                                
+                                                               │  None saved yet                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+  ⏎  Change   f  Refresh   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help                                    

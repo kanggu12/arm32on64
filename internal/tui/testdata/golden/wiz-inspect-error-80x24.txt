@@ -1,10 +1,10 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 1 of 6 · File 
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
-  Choose an app file                                                            
+  Choose an app file or a backup                                                
   ~/Downloads                                                                   
                                                                                 
-    NAME                      KIND       SIZE  CHANGED                          
+    NAME                      KIND         SIZE  CHANGED                        
                                                                                 
         ┌──────────────────────────────────────────────────────────────┐        
         │                                                              │        

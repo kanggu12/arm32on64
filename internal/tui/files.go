@@ -149,8 +149,13 @@ func (f osFS) start() string {
 // it shows for each.
 var appKinds = map[string]string{".apk": "APK", ".apks": "APKS", ".xapk": "XAPK", ".apkm": "APKM"}
 
-// appKind is the word for an app file, or "" for any other file.
-func appKind(name string) string { return appKinds[strings.ToLower(filepath.Ext(name))] }
+// appKind is the word for an app file or a backup, or "" for any other file.
+func appKind(name string) string {
+	if isBackup(name) {
+		return "BACKUP"
+	}
+	return appKinds[strings.ToLower(filepath.Ext(name))]
+}
 
 // listing is a folder as the browser shows it: its folders, then its app
 // files, each sorted by name, and how many other names were left out.

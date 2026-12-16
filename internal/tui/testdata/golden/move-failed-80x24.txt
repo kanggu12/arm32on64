@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                      step 5 of 5 · Failed 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ✗ Installed, but without its data                                             
+  R5CX10ABCDE has no room for the app's data: free 120 MB more, then run        
+  this again.                                                                   
+                                                                                
+  The backup is kept                                                            
+  com.example.lanternquest-2026-12-17.backup.zip                                
+                                                                                
+  ▌ ● Try again                                                                 
+    ○ Back to devices                                                           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Do it   ↑↓  Choose   esc  Close                                            

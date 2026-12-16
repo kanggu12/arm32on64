@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Back up an app                                                             step 5 of 5 · Done 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                                                        
+  ✓ From                                                                                                                
+  ✓ The app       ✓ Backed up                                                                                           
+  ✓ Device        The app on sdk_gphone64_arm64 stays as it was                                                         
+  ✓ Backing up                                                                                                          
+  ✓ Done          What came along                                                                                       
+                  ✓ The app, version 1.0.9                                                                              
+                  ✓ 3.3 MB of data in 214 files                                                                         
+                  ✓ The folder org.example.slopes in the shared storage                                                 
+                                                                                                                        
+                  Files                                                                                                 
+                  ~/Downloads/org.example.slopes-2026-12-17.backup.zip                                                  
+                  10.0 MB, with everything above                                                                        
+                                                                                                                        
+                  ▌ ● Show the backup                                                                                   
+                    ○ Take another app                                                                                  
+                    ○ Back to devices                                                                                   
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  Do it   ↑↓  Choose   esc  Close                                                                                    

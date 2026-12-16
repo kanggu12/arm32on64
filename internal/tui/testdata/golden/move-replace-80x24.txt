@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                      step 3 of 5 · Device 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Move Lantern Quest to                                                         
+                                                                                
+  ▌ ● Example Phone X9  Android 17  has the app already                         
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ? Replace the data of Lantern Quest?                        │        
+        │                                                              │        
+        │    The app has data on Example Phone X9 already: 87 files,   │        
+        │    1.1 MB.                                                   │        
+        │                                                              │        
+        │    The data from sdk_gphone64_arm64 takes its place.         │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Replace   esc  Cancel                                                      

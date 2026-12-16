@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                        step 5 of 5 · Done 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  ✓ Moved to Example Phone X9                                                   
+  The app on sdk_gphone64_arm64 stays as it was                                 
+                                                                                
+  What came along                                                               
+  ✓ The app, version 1.0.9                                                      
+  ✓ 3.3 MB of data in 214 files                                                 
+  ✓ The folder org.example.slopes in the shared storage                         
+                                                                                
+  What changed                                                                  
+  ✓ Added the runtime 0.1.0 for arm64-v8a, to run 2 libraries of 32-bit code    
+  ✓ Signed with the key 1f3a5c7e9b2d4f60                                        
+                                                                                
+  ▌ ● Start the app                                                             
+    ○ Take another app                                                          
+    ○ Back to devices                                                           
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Do it   ↑↓  Choose   esc  Close                                            

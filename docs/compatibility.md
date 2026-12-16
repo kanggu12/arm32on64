@@ -20,6 +20,9 @@ runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say whic
 | 32-bit | run their own libraries |
 | Android 6 and older | do not install: every phone of that time runs 32-bit code, so the original app is the one for it |
 
+An app [moves with its data](commands.md#to-another-phone) from a phone with Android 4.4 or later to one with Android 9
+or later.
+
 Tablets count as phones here. Phones with 16 KB memory pages are covered.
 
 ## Apps

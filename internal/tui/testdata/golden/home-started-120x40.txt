@@ -37,4 +37,4 @@
                                                                                                                         
  ✓ Started Field Notes                                                                                                  
                                                                                                                         
-  ⏎  Settings   s  Start   p  Pack an app   ↑↓  Select   tab  Devices   k  Signing key   r  Reload   ?  Help   q  Quit  
+  ⏎  Settings   s  Start   p  Pack an app   m  Move an app   k  Signing key   r  Reload   ?  Help   q  Quit             

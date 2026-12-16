@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +28,15 @@ type Rule struct {
 	Code  int    // its exit status
 	Wait  int    // milliseconds it takes before it answers, as a device that waits for its person does
 	Stall int    // how many of its calls stand still first: they take no input and do not end by themselves
+	// File is a file on this computer that stands for one on the device: its bytes follow Out, or the block of it that a
+	// dd in the arguments asks for.
+	File string
+	// Gives is a file or a folder on this computer that pull and backup write to the path they were given.
+	Gives string
+	// Times is how many calls the rule answers before the rules after it take over; 0 for all of them.
+	Times int
+	// Caught is a regular expression: what its first group matched in the last call it fits takes the place of CAUGHT in Out.
+	Caught string
 }
 
 // Main plays adb when a test started this binary for that, and returns otherwise. A
@@ -57,7 +68,7 @@ func serve(dir string, args []string) int {
 		return 1
 	}
 	for _, r := range rules {
-		if regexp.MustCompile(r.Match).MatchString(joined) {
+		if regexp.MustCompile(r.Match).MatchString(joined) && (r.Times == 0 || matching(dir, r.Match) <= r.Times) {
 			// This call is in the record already.
 			if r.Stall > 0 && matching(dir, r.Match) <= r.Stall {
 				time.Sleep(time.Minute)
@@ -69,13 +80,71 @@ func serve(dir string, args []string) int {
 				os.WriteFile(filepath.Join(dir, "stdin"), data, 0o600)
 			}
 			time.Sleep(time.Duration(r.Wait) * time.Millisecond)
-			os.Stdout.WriteString(r.Out)
+			os.Stdout.WriteString(r.said(dir))
+			if err := r.files(args, joined); err != nil {
+				fmt.Fprintln(os.Stderr, "fake adb:", err)
+				return 1
+			}
 			os.Stderr.WriteString(r.Err)
 			return r.Code
 		}
 	}
 	fmt.Fprintf(os.Stderr, "fake adb: no answer for %q\n", joined)
 	return 1
+}
+
+// ddBlock is the part of a file that a dd copies.
+var ddBlock = regexp.MustCompile(`bs=(\d+) skip=(\d+) count=1\b`)
+
+// files prints File and writes Gives.
+func (r Rule) files(args []string, joined string) error {
+	if r.File != "" {
+		f, err := os.Open(r.File)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		var from io.Reader = f
+		if m := ddBlock.FindStringSubmatch(joined); m != nil {
+			size, _ := strconv.ParseInt(m[1], 10, 64)
+			skip, _ := strconv.ParseInt(m[2], 10, 64)
+			from = io.NewSectionReader(f, skip*size, size)
+		}
+		if _, err := io.Copy(os.Stdout, from); err != nil {
+			return err
+		}
+	}
+	if r.Gives == "" {
+		return nil
+	}
+	// pull has the path last, and backup after its -f.
+	to := args[len(args)-1]
+	if i := slices.Index(args, "-f"); i >= 0 {
+		to = args[i+1]
+	}
+	if st, err := os.Stat(r.Gives); err != nil {
+		return err
+	} else if st.IsDir() {
+		return os.CopyFS(to, os.DirFS(r.Gives))
+	}
+	data, err := os.ReadFile(r.Gives)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, data, 0o600)
+}
+
+// said is Out with what Caught stands for.
+func (r Rule) said(dir string) string {
+	if r.Caught == "" {
+		return r.Out
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "calls"))
+	caught := ""
+	for _, m := range regexp.MustCompile(r.Caught).FindAllStringSubmatch(string(data), -1) {
+		caught = m[1]
+	}
+	return strings.ReplaceAll(r.Out, "CAUGHT", caught)
 }
 
 // matching counts the recorded calls that a pattern matches.

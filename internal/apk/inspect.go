@@ -2,6 +2,7 @@ package apk
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/png"
 	"strings"
@@ -46,6 +47,7 @@ func (in *Input) describe() core.ApkInfo {
 		SizeBytes:   in.Size(),
 	}
 	info.Packed, info.PackedBy = in.Packed()
+	info.Backup = in.Backup
 	info.Partial = in.Partial()
 	// A packed app's arm64-v8a code is the runtime packing added, not the app's own.
 	if info.Packed {
@@ -182,6 +184,13 @@ func (in *Input) icon(tables []*arsc.Table) []byte {
 // Inspect opens an app file and says what it is.
 func Inspect(file string) (core.ApkInfo, error) {
 	in, err := Open(file)
+	// A backup of the data alone is no app file, and says as much of the app as it knows.
+	var data *DataOnlyError
+	if errors.As(err, &data) {
+		s := data.Saved
+		return core.ApkInfo{Path: file, Package: s.Package, Label: s.Label, VersionName: s.VersionName, VersionCode: s.VersionCode,
+			SizeBytes: s.Bytes, Backup: &s}, nil
+	}
 	if err != nil {
 		return core.ApkInfo{}, err
 	}

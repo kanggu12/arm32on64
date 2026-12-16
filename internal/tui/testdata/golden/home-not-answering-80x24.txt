@@ -21,4 +21,4 @@
                                                                                 
                                                                                 
                                                                                 
-  p  Pack an app   ↑↓  Select   k  Signing key   r  Reload   ?  Help   q  Quit  
+  p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit               

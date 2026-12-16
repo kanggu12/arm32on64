@@ -31,6 +31,8 @@ const (
 	// toFirst goes from the settings page's button to its first setting, in
 	// tiles and in a list.
 	toFirst = " up up up up up up up up"
+	// toBackup opens the made-up backup through the box for a path.
+	toBackup = "p / ctrl+u type:~/Saves/com.example.lanternquest-2026-12-08.backup.zip enter"
 )
 
 // scenes are every screen and state the interface has: the snapshot tests
@@ -180,6 +182,54 @@ var scenes = []scene{
 	// An app with an expansion file, for a phone that runs 32-bit code itself.
 	{name: "wiz-device-obb", keys: "p enter enter down", setup: func(s *testService) { s.file = withObb }},
 	{name: "wiz-app-scrolled", keys: "p enter pgdown"},
+	// An app on one phone taken to another, with its data.
+	{name: "move-from", keys: "m"},
+	{name: "move-from-none", keys: "m", setup: func(s *testService) { s.none = true }},
+	{name: "move-from-waiting", keys: "m", setup: func(s *testService) { s.devices = waiting }},
+	{name: "move-from-mixed", keys: "m", setup: func(s *testService) { s.devices = mixed }},
+	{name: "move-finding", keys: "m enter", setup: func(s *testService) { s.finding = true }},
+	{name: "move-apps", keys: "m enter"},
+	{name: "move-apps-folder", keys: "m enter down"},
+	{name: "move-apps-shared", keys: "m enter down down"},
+	{name: "move-apps-packed", keys: "m up enter"},
+	{name: "move-apps-none", keys: "m enter", setup: func(s *testService) { s.nothing = true }},
+	{name: "move-apps-error", keys: "m enter", setup: func(s *testService) { s.Fail["Scan"] = "the device stopped answering" }},
+	{name: "move-to", keys: "m enter enter"},
+	{name: "move-to-mixed", keys: "m enter enter", setup: func(s *testService) { s.devices = mixed }},
+	{name: "move-to-only", keys: "m enter enter", setup: func(s *testService) { s.devices = oldPhone }},
+	{name: "move-asks", keys: "m enter enter enter", setup: func(s *testService) { s.holdAfter = 1 }},
+	{name: "move-moving", keys: "m enter enter enter", setup: func(s *testService) { s.holdAfter = 60 }},
+	{name: "move-stop", keys: "m enter enter enter esc", setup: func(s *testService) { s.holdAfter = 60 }},
+	{name: "move-done", keys: "m enter down enter enter"},
+	{name: "move-done-part", keys: "m enter down down enter enter"},
+	{name: "move-failed", keys: "m enter enter enter", setup: func(s *testService) {
+		s.Fail["Restore"] = "R5CX10ABCDE has no room for the app's data: free 120 MB more, then run this again"
+	}},
+	{name: "move-replace", keys: "m enter enter enter", setup: lanternInstalled},
+	{name: "move-has", keys: "m enter enter", setup: lanternInstalled},
+	{name: "move-another", keys: "m enter enter enter down enter"},
+	{name: "save-done", keys: "m enter down enter down enter"},
+	{name: "save-saving", keys: "m enter down enter down enter", setup: func(s *testService) { s.holdAfter = 8 }},
+	// A backup chosen as an app file is.
+	{name: "restore-file", keys: "p left down enter"},
+	{name: "restore-app", keys: toBackup},
+	{name: "restore-device", keys: toBackup + " enter"},
+	{name: "restore-done", keys: toBackup + " enter enter"},
+	// Apps that an older version packed.
+	{name: "home-outdated", keys: "tab", setup: packedBefore},
+	{name: "app-outdated", keys: "tab enter", setup: packedBefore},
+	{name: "refresh-ask", keys: "tab f", setup: packedBefore},
+	{name: "refresh-running", keys: "tab f enter", setup: func(s *testService) { packedBefore(s); s.holdAfter = 12 }},
+	{name: "refresh-done", keys: "tab f enter", setup: packedBefore},
+	{name: "refresh-failed", keys: "tab f enter", setup: func(s *testService) {
+		packedBefore(s)
+		s.Fail["Refresh"] = "the device is out of storage (INSTALL_FAILED_INSUFFICIENT_STORAGE)"
+	}},
+	{name: "wiz-app-renews", keys: "p enter", setup: func(s *testService) {
+		s.file = func(i *core.ApkInfo) {
+			i.Packed, i.PackedBy, i.ABIs = true, "0.0.9", []string{"arm64-v8a", "armeabi-v7a"}
+		}
+	}},
 }
 
 // phone is a made-up ready phone.
@@ -248,6 +298,19 @@ func farmInstalled(s *testService) {
 	devices, _ := s.Service.Devices(context.Background(), nil)
 	s.Service.Install(context.Background(), devices[0].Serial, core.PackOptions{Input: "/home/user/Downloads/pixel-farm.xapk"}, nil)
 }
+
+// lanternInstalled puts the first of the older phone's apps on the other one,
+// with data of its own.
+func lanternInstalled(s *testService) {
+	devices, _ := s.Service.Devices(context.Background(), nil)
+	s.Service.Restore(context.Background(), devices[0].Serial, "com.example.lanternquest-2026-12-01.backup.zip", core.RestoreOptions{}, nil)
+}
+
+// packedBefore has the apps on the first phone packed by an older version.
+func packedBefore(s *testService) { s.older = true }
+
+// oldPhone is a phone that runs 32-bit code itself, alone.
+var oldPhone = []core.Device{phone("emulator-5554", "Example One", "12", 31, "arm64-v8a", "armeabi-v7a", "armeabi")}
 
 // waiting is a lone phone on which USB debugging has not been allowed yet.
 var waiting = []core.Device{{Serial: "0B3F2C7A19DE", State: "unauthorized"}}

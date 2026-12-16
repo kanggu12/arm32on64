@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Move an app                      step 4 of 5 · Moving 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪ 
+                                                                                
+  Moving Lantern Quest                                                          
+  from sdk_gphone64_arm64 to Example Phone X9                                   
+                                                                                
+  ! Taking the data            ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                   
+    Waiting for you on sdk_gphone64_arm64                                       
+    Android asks on the phone whether to back the app up: leave the password    
+    empty and tap BACK UP MY DATA; a phone that wants a password gets 1234.     
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  esc  Stop                                                                     

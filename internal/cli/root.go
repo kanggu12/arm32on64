@@ -177,8 +177,8 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	root.PersistentFlags().StringVar(&g.runtime, "runtime", "", "runtime bundle folder to pack with, instead of the built-in one")
 	// In the order a person uses them: find a device, look at an app, pack it, then manage it.
 	root.AddCommand(
-		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdList(g), cmdSet(g), cmdStart(g),
-		cmdReport(g), cmdSettings(g), cmdKey(g), cmdVersion(g),
+		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdScan(g), cmdMove(g), cmdBackup(g), cmdRestore(g),
+		cmdList(g), cmdSet(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdVersion(g),
 	)
 	// Wrong arguments are a usage error, whatever cobra calls them.
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {

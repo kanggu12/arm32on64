@@ -1,0 +1,153 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"time"
+)
+
+// An app's way from one phone to another: what is on the old one (Scan), the app with its data in one file (Backup),
+// and the app with that data on the new one (Restore). Move is both in one go.
+
+// Mover takes apps and their data from one phone to another.
+type Mover interface {
+	// Scan finds the apps on a device that have 32-bit ARM code only, and the packed ones.
+	Scan(ctx context.Context, serial string, progress func(Step)) ([]PhoneApp, error)
+	// Backup writes an app on a device and its data into one file, and changes nothing there. The person at the device
+	// may have to allow it: a Step with Asks says so.
+	Backup(ctx context.Context, serial, pkg string, opts BackupOptions, progress func(Step)) (BackupResult, error)
+	// Restore installs an app from a backup, packed for the device, and puts its data in place. It replaces no data
+	// unless RestoreOptions.Replace says so: the error is a *HasDataError then. Where it fails the app has the data it had.
+	Restore(ctx context.Context, serial, file string, opts RestoreOptions, progress func(Step)) (RestoreResult, error)
+	// Move is a Backup on one device and its Restore on another. The app stays on the first as it is. Where the second
+	// half fails the backup is kept: MoveResult.Kept says where.
+	Move(ctx context.Context, from, to, pkg string, opts MoveOptions, progress func(Step)) (MoveResult, error)
+	// Refresh gives a packed app on a device this version's runtime, without its app file. Its data, its settings and its
+	// expansion files stay; settings go over the ones it was packed with.
+	Refresh(ctx context.Context, serial, pkg string, settings Settings, progress func(Step)) (InstallResult, error)
+}
+
+// PhoneApp is an app on a device that a phone without 32-bit support runs only once it is packed, or a packed app.
+type PhoneApp struct {
+	// App is the app as Inspect would read it from its file. The path is empty.
+	App ApkInfo `json:"app"`
+	// Data is how much of its data a backup of the app gets.
+	Data DataAccess `json:"data"`
+	// Folders are the folders of the app's own outside of Android/data and Android/obb in the shared storage, which a
+	// backup takes along: an app of the first years kept its files there, under its package name.
+	Folders []string `json:"folders,omitempty"`
+}
+
+// RestoreSDK is Android 9, the first that an app's data goes into: its content tool is the first that writes files.
+const RestoreSDK = 28
+
+// DataAccess is how much of an app's data a backup can get.
+type DataAccess string
+
+// The kinds there are.
+const (
+	DataAll    DataAccess = "all"    // all of it
+	DataShared DataAccess = "shared" // its files in the shared storage alone: the app keeps the rest out of Android's backups
+)
+
+// Note says what DataAccess means for the person, and "" for all of it.
+func (d DataAccess) Note() string {
+	if d == DataShared {
+		return "Android keeps the data inside this app out of backups: only its files in the shared storage come along"
+	}
+	return ""
+}
+
+// Saved is what a backup file says of itself.
+type Saved struct {
+	Package     string    `json:"package"`           // the app's package name
+	Label       string    `json:"label"`             // the app's name
+	VersionName string    `json:"version_name"`      // the app's version, for people
+	VersionCode int64     `json:"version_code"`      // the app's version, for Android
+	Created     time.Time `json:"created"`           // when the backup was made
+	MadeWith    string    `json:"made_with"`         // the version of arm32on64 that made it
+	App         bool      `json:"app"`               // whether the app is in it, with its expansion files, or its data alone
+	Settings    Settings  `json:"settings"`          // the settings set on the phone, which a restore sets again
+	Files       int64     `json:"files"`             // how many files of data are in it
+	Bytes       int64     `json:"bytes"`             // their size together
+	Folders     []string  `json:"folders,omitempty"` // the folders of the shared storage that came along
+	Missing     []string  `json:"missing,omitempty"` // what is not in it, and why, a sentence each
+}
+
+// BackupOptions says what a backup takes.
+type BackupOptions struct {
+	// Output is the file to write; "" names it after the package and the day, in the current folder.
+	Output string `json:"output,omitempty"`
+	// NoApp leaves the app and its expansion files out: the data alone.
+	NoApp bool `json:"no_app,omitempty"`
+	// Folders are more folders of the shared storage to take along, by their names there.
+	Folders []string `json:"folders,omitempty"`
+}
+
+// BackupResult is what Backup wrote.
+type BackupResult struct {
+	Path   string `json:"path"`       // the file
+	Size   int64  `json:"size_bytes"` // its size
+	Serial string `json:"serial"`     // the device the app is on
+	Saved  Saved  `json:"saved"`      // what is in it
+}
+
+// RestoreOptions says how a backup goes on a device.
+type RestoreOptions struct {
+	// NoApp puts the data into the app that is on the device, and installs nothing.
+	NoApp bool `json:"no_app,omitempty"`
+	// Settings go over the ones in the backup.
+	Settings Settings `json:"settings,omitempty"`
+	// Replace lets the backup replace data the app has on the device. Without it, Restore stops with a HasDataError
+	// before anything is changed.
+	Replace bool `json:"replace,omitempty"`
+}
+
+// RestoreResult is what Restore did.
+type RestoreResult struct {
+	Serial string `json:"serial"` // the device
+	Saved  Saved  `json:"saved"`  // what the backup says of itself
+	// Install is the install of the app, nil when the app on the device was left as it is.
+	Install *InstallResult `json:"install,omitempty"`
+	// Data says whether data was put in place: a backup may have none.
+	Data bool `json:"data"`
+	// Folders are the folders of the shared storage that were copied.
+	Folders []string `json:"folders,omitempty"`
+	// Storage says that an app which was there already got the shared storage now, for its folders.
+	Storage bool `json:"storage,omitempty"`
+	// Notes are what else there is to know, a sentence each.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// MoveOptions says how an app goes from one device to another.
+type MoveOptions struct {
+	// Keep is a file to keep the backup in; "" keeps none once the app has moved.
+	Keep     string   `json:"keep,omitempty"`
+	Folders  []string `json:"folders,omitempty"`  // as in BackupOptions
+	Settings Settings `json:"settings,omitempty"` // as in RestoreOptions
+	Replace  bool     `json:"replace,omitempty"`  // as in RestoreOptions
+}
+
+// MoveResult is what Move did.
+type MoveResult struct {
+	From string `json:"from"` // the device the app came from, where it stays as it was
+	RestoreResult
+	// Kept is the backup's file, when it was kept: as asked, or as the second half failed.
+	Kept string `json:"kept,omitempty"`
+}
+
+// HasDataError stops a restore that would replace data the app has on the device.
+type HasDataError struct {
+	Package string // the app
+	Serial  string // the device
+	Files   int64  // how many files of data it has there; none when only its folder in the shared storage is there
+	Bytes   int64  // their size together
+}
+
+func (e *HasDataError) Error() string {
+	what := fmt.Sprintf("%d files", e.Files)
+	if e.Files == 0 {
+		what = "a folder in the shared storage"
+	}
+	return fmt.Sprintf("%s has data of its own on %s (%s), which the backup would replace", e.Package, e.Serial, what)
+}

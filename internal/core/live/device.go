@@ -20,6 +20,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/pack"
+	"github.com/kanggu12/arm32on64/internal/version"
 )
 
 // reportDir is the folder the runtime writes an app's reports to, in a user's shared storage (adb's Storage).
@@ -118,7 +119,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 			settings, sources = core.Settings{}, map[string]string{}
 		}
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
-			RuntimeVersion: st.facts.Packer, Engine: st.facts.Engine, Native: st.native(), Problem: problem, Settings: settings, Sources: sources}
+			RuntimeVersion: st.facts.Packer, Outdated: version.Newer(s.opts.Version, st.facts.Packer), Engine: st.facts.Engine, Native: st.native(), Problem: problem, Settings: settings, Sources: sources}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
 			app.Label = st.facts.App

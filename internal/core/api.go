@@ -100,6 +100,8 @@ type ApkInfo struct {
 	NotCarried []string `json:"not_carried,omitempty"`
 	SizeBytes  int64    `json:"size_bytes"` // the size of everything that gets installed
 	IconPNG    []byte   `json:"-"`          // the launcher icon, when one can be read as PNG
+	// Backup is what the file says of itself when it is a backup (Service.Backup) rather than an app file.
+	Backup *Saved `json:"backup,omitempty"`
 }
 
 // LeftOut names the files that are not carried in one line, and "" when there are none. It is a line of a pack's and an
@@ -123,6 +125,7 @@ const (
 	NeedsPacking Verdict = "needs packing" // it has 32-bit ARM code only: the app arm32on64 is for
 	RunsAsIs     Verdict = "runs as it is" // it has 64-bit code, or no native code at all
 	PackedBefore Verdict = "packed"        // arm32on64 packed it: it installs as it is, and packing it again renews its runtime
+	IsBackup     Verdict = "backup"        // Service.Backup made it: Restore puts it on a device
 	CannotPack   Verdict = "cannot pack"   // it has nothing the runtime could run
 )
 
@@ -131,6 +134,8 @@ const (
 func (i ApkInfo) Verdict() (Verdict, string) {
 	// In this order: a packed app has 64-bit code too, and that is not why it needs nothing.
 	switch {
+	case i.Backup != nil:
+		return IsBackup, "a backup from " + i.Backup.Created.Local().Format("2 January 2006") + ", which `arm32on64 restore` puts on a phone"
 	case i.Packed:
 		return PackedBefore, strings.TrimSpace("packed already by arm32on64 "+i.PackedBy) + ": it installs as it is, and packing it again renews its runtime"
 	case i.Has64:
@@ -214,6 +219,9 @@ type PackPlan struct {
 // StorageGiven is how an InstallResult with Storage says so to a person.
 const StorageGiven = "storage access given, as Android gave an app this old with its install"
 
+// StorageForFolders is how a RestoreResult with Storage says so.
+const StorageForFolders = "storage access given, which the app needs for its folders"
+
 // InstallResult describes an install on a device.
 type InstallResult struct {
 	Pack    PackResult `json:"pack"`           // what was packed and installed
@@ -234,6 +242,7 @@ type InstalledApp struct {
 	VersionName    string   `json:"version_name"`      // the app's own version
 	RuntimeVersion string   `json:"packer_version"`    // the version of this tool that packed it
 	Engine         string   `json:"engine"`            // as ApkInfo.Engine, found when it was packed; "" when packed before it was kept
+	Outdated       bool     `json:"outdated"`          // true when an older version of this tool packed it: Refresh gives it this one's runtime
 	Native         bool     `json:"native"`            // true when the device runs its 32-bit code itself, without the runtime: no setting applies
 	Settings       Settings `json:"settings"`          // the settings in effect: packed ones, with the device's changes over them
 	Problem        string   `json:"problem,omitempty"` // why the app's settings, engine and packer could not be read, such as an app that stops when it starts; "" when they were
@@ -324,6 +333,8 @@ type Service interface {
 	Report(ctx context.Context, serial, pkg, out string) (string, error)
 	// Starter starts an installed app (extras.go).
 	Starter
+	// Mover takes apps and their data from one phone to another, and keeps the packed ones up to date (backup.go).
+	Mover
 	// KeyKeeper shows, exports and imports the signing key (extras.go).
 	KeyKeeper
 }

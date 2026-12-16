@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -37,6 +38,11 @@ type testService struct {
 	// holdAfter is how many progress reports a pack makes before it is
 	// held there; 0 lets it run to its end.
 	holdAfter int
+	// finding holds the reading of a phone's apps part way; nothing has it
+	// find none.
+	finding, nothing bool
+	// older has the first two apps packed by an older version.
+	older bool
 	// asks, when set, is what the device asks the person while the app is
 	// installed: the install is held there, as it is until they answer.
 	asks string
@@ -53,6 +59,9 @@ type testService struct {
 	packed core.PackOptions
 	// installedOn is the device of the last install.
 	installedOn string
+	// did is what was asked of the service for apps with their data and for
+	// new runtimes, in order.
+	did []string
 }
 
 // newTestService is the made-up service.
@@ -92,6 +101,11 @@ func (s *testService) List(ctx context.Context, serial string) ([]core.Installed
 	apps, err := s.Service.List(ctx, serial)
 	for i := range apps {
 		apps[i].Settings, apps[i].Sources = maps.Clone(apps[i].Settings), maps.Clone(apps[i].Sources)
+	}
+	for i := range apps {
+		if s.older && i < 2 && apps[i].RuntimeVersion == "0.1.0" {
+			apps[i].RuntimeVersion, apps[i].Outdated = "0.0.9", true
+		}
 	}
 	if s.silent && len(apps) > 0 {
 		apps[0] = core.InstalledApp{Package: apps[0].Package, Label: apps[0].Label, VersionName: apps[0].VersionName, Problem: "it stops when it starts"}
@@ -180,6 +194,68 @@ func (s *testService) Install(ctx context.Context, serial string, opts core.Pack
 	return res, err
 }
 
+// Scan finds the made-up apps of a phone, or none, or is held part way.
+func (s *testService) Scan(ctx context.Context, serial string, progress func(core.Step)) ([]core.PhoneApp, error) {
+	switch {
+	case s.finding:
+		progress(core.Step{Name: "Reading the apps", Done: 12, Total: 40})
+		return nil, errStillRunning
+	case s.nothing:
+		return nil, nil
+	}
+	return s.Service.Scan(ctx, serial, progress)
+}
+
+// held runs work that passes its progress on, or stops it part way for a
+// frame of the work under way.
+func held[T any](s *testService, progress func(core.Step), work func(func(core.Step)) (T, error)) (T, error) {
+	p, held := s.hold(progress)
+	res, err := work(p)
+	if held() {
+		var none T
+		return none, errStillRunning
+	}
+	return res, err
+}
+
+// Move moves an app, or stops part way.
+func (s *testService) Move(ctx context.Context, from, to, pkg string, opts core.MoveOptions, progress func(core.Step)) (core.MoveResult, error) {
+	s.did = append(s.did, fmt.Sprintf("move %s from %s to %s replace=%t", pkg, from, to, opts.Replace))
+	return held(s, progress, func(p func(core.Step)) (core.MoveResult, error) { return s.Service.Move(ctx, from, to, pkg, opts, p) })
+}
+
+// Backup writes no file: the made-up folder is none of this computer's.
+func (s *testService) Backup(ctx context.Context, serial, pkg string, opts core.BackupOptions, progress func(core.Step)) (core.BackupResult, error) {
+	s.did = append(s.did, fmt.Sprintf("backup %s on %s into %s", pkg, serial, opts.Output))
+	return held(s, progress, func(p func(core.Step)) (core.BackupResult, error) {
+		res, err := s.Service.Backup(ctx, serial, pkg, opts, p)
+		if err == nil {
+			res.Path = path.Join(opts.Output, pkg+"-2026-12-17.backup.zip")
+		}
+		return res, err
+	})
+}
+
+// Restore restores a backup, or stops part way.
+func (s *testService) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, progress func(core.Step)) (core.RestoreResult, error) {
+	s.did = append(s.did, fmt.Sprintf("restore %s on %s replace=%t", file, serial, opts.Replace))
+	return held(s, progress, func(p func(core.Step)) (core.RestoreResult, error) {
+		return s.Service.Restore(ctx, serial, file, opts, p)
+	})
+}
+
+// Refresh gives an app a new runtime, or stops part way.
+func (s *testService) Refresh(ctx context.Context, serial, pkg string, set core.Settings, progress func(core.Step)) (core.InstallResult, error) {
+	s.did = append(s.did, fmt.Sprintf("refresh %s on %s", pkg, serial))
+	res, err := held(s, progress, func(p func(core.Step)) (core.InstallResult, error) {
+		return s.Service.Refresh(ctx, serial, pkg, set, p)
+	})
+	if err == nil {
+		s.older = false
+	}
+	return res, err
+}
+
 // makeKey says where the key was made with a computer's first pack, as the
 // real service does.
 func (s *testService) makeKey(ctx context.Context, res *core.PackResult) {
@@ -251,6 +327,7 @@ func newMemFS() *memFS {
 	add("/home/user/Downloads", true, 0, time.Time{})
 	add("/home/user/Documents", true, 0, time.Time{})
 	add("/home/user/.config", true, 0, time.Time{})
+	add("/home/user/Saves", true, 0, time.Time{})
 	add("/home/user/arm32on64-signing-key.json", false, 2_741, day(11, 30))
 	add("/home/user/Downloads/old-builds", true, 0, time.Time{})
 	add("/home/user/Downloads/screenshots", true, 0, time.Time{})
@@ -260,6 +337,7 @@ func newMemFS() *memFS {
 	add("/home/user/Downloads/star-atlas-64.apk", false, 64_225_280, day(10, 14))
 	add("/home/user/Downloads/survey-kit.xapk", false, 205_520_896, day(12, 8))
 	add("/home/user/Downloads/tile-drift.apkm", false, 31_457_280, time.Date(2025, 6, 2, 10, 0, 0, 0, time.UTC))
+	add("/home/user/Saves/com.example.lanternquest-2026-12-08.backup.zip", false, 68_293_604, day(12, 8))
 	add("/home/user/Downloads/notes.pdf", false, 1_204_224, day(12, 1))
 	add("/home/user/Downloads/readme.txt", false, 2_048, day(12, 1))
 	add("/home/user/Downloads/old-builds/marble-run-1.7.apk", false, 80_000_000, time.Date(2025, 3, 9, 10, 0, 0, 0, time.UTC))

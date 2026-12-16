@@ -37,4 +37,4 @@
                                                                         │                                               
                                                                         │                                               
                                                                                                                         
-  p  Pack an app   ↑↓  Select   tab  Apps   k  Signing key   r  Reload   ?  Help   q  Quit                              
+  p  Pack an app   m  Move an app   ↑↓  Select   tab  Apps   k  Signing key   r  Reload   ?  Help   q  Quit             

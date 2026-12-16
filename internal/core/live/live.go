@@ -373,6 +373,9 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 	return out, err
 }
 
+// What an app asks for to use the shared storage.
+const readStorage, writeStorage = "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"
+
 // grantStorage gives a packed app from before Android 6 the shared storage it asks for, and
 // reports whether it has it. Android gave it with the install, and such an app may unpack
 // its data there before anyone can answer a question. The bootstrap asks for the rest on
@@ -382,15 +385,14 @@ func grantStorage(ctx context.Context, c *adb.Client, serial string, info axml.I
 	if made, err := strconv.Atoi(info.MetaData[apk.TargetKey]); err != nil || made >= 23 {
 		return false
 	}
-	const read, write = "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"
-	writes := slices.Contains(info.Permissions, write)
-	if !writes && !slices.Contains(info.Permissions, read) {
+	writes := slices.Contains(info.Permissions, writeStorage)
+	if !writes && !slices.Contains(info.Permissions, readStorage) {
 		return false
 	}
 	// Android counts an app that writes there as one that reads there too.
-	given := c.Grant(ctx, serial, info.Package, read)
+	given := c.Grant(ctx, serial, info.Package, readStorage)
 	if writes {
-		given = c.Grant(ctx, serial, info.Package, write) && given
+		given = c.Grant(ctx, serial, info.Package, writeStorage) && given
 	}
 	return given
 }

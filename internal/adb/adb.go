@@ -380,7 +380,7 @@ func deviceState(line string, fields []string) string {
 
 // props are the properties describe reads, in one shell command.
 var props = []string{"ro.product.model", "ro.build.version.release", "ro.build.version.sdk",
-	"ro.product.cpu.abilist", "ro.product.cpu.abilist32"}
+	"ro.product.cpu.abilist", "ro.product.cpu.abilist32", "ro.product.cpu.abi", "ro.product.cpu.abi2"}
 
 // describe fills in a device's model, Android and native code.
 func (c *Client) describe(ctx context.Context, d *core.Device) error {
@@ -405,6 +405,11 @@ func (c *Client) describe(ctx context.Context, d *core.Device) error {
 	d.SDK, _ = strconv.Atoi(strings.TrimSpace(lines[2]))
 	d.ABIs = splitList(lines[3])
 	d.Supports32 = len(splitList(lines[4])) > 0
+	// Android 4 has no such lists: it names one or two ABIs, and knows no 64-bit code.
+	if len(d.ABIs) == 0 {
+		d.ABIs = append(splitList(lines[5]), splitList(lines[6])...)
+		d.Supports32 = len(d.ABIs) > 0
+	}
 	// What install packs for here, by the one rule every part of arm32on64 uses.
 	d.PackABI = core.PackABIFor(d.ABIs)
 	return nil
@@ -695,6 +700,87 @@ func (c *Client) runIO(ctx context.Context, serial string, r io.Reader, w io.Wri
 // Push copies a local file to the device.
 func (c *Client) Push(ctx context.Context, serial, local, remote string) error {
 	_, err := c.run(ctx, serial, "push", local, remote)
+	return err
+}
+
+// PullAll copies a folder on the device to a local path where there is nothing yet, with the files' times.
+func (c *Client) PullAll(ctx context.Context, serial, remote, local string) error {
+	_, err := c.run(ctx, serial, "pull", "-a", remote, local)
+	return err
+}
+
+// Backup has Android back an app's data up into w, once the person at the device allows it there. With obb its expansion
+// files come along.
+func (c *Client) Backup(ctx context.Context, serial string, sdk int, pkg string, obb bool, w io.Writer) error {
+	if err := CheckPackage(pkg); err != nil {
+		return err
+	}
+	// The program on the device that adb's own backup command runs. What that command hands it Android 4 reads as the
+	// name of one app, and newer adb says that it will go.
+	what := "-noapk " + pkg
+	if obb {
+		what = "-obb " + what
+	}
+	// A question that nobody answered stays there, and Android 4 shows it again in place of the new one: whoever taps it
+	// then allows nothing.
+	if _, err := c.Shell(ctx, serial, "am force-stop com.android.backupconfirm"); err != nil {
+		return err
+	}
+	if sdk < 21 {
+		t := &terminal{w: w}
+		if _, err := c.runIO(ctx, serial, nil, t, "shell", "bu 1 backup "+what+" 2>/dev/null"); err != nil {
+			return err
+		}
+		return t.end()
+	}
+	return c.ExecOut(ctx, serial, "bu backup "+what+" 2>/dev/null", w)
+}
+
+// terminal takes out what a terminal on the way put before each line's end: Android 4 has no raw stream. How many
+// returns that is, its first line says, which has none of its own.
+type terminal struct {
+	w       io.Writer
+	extra   int  // the returns before a line's end that are not the device's
+	known   bool // whether the first line's end has come
+	returns int  // the returns that came last, and may belong to a line's end
+}
+
+func (t *terminal) Write(p []byte) (int, error) {
+	out := make([]byte, 0, len(p)+t.returns)
+	for _, b := range p {
+		if b == '\r' {
+			t.returns++
+			continue
+		}
+		if b == '\n' {
+			if !t.known {
+				t.extra, t.known = t.returns, true
+			}
+			t.returns -= min(t.extra, t.returns)
+		}
+		for ; t.returns > 0; t.returns-- {
+			out = append(out, '\r')
+		}
+		out = append(out, b)
+	}
+	if _, err := t.w.Write(out); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// end writes the returns that nothing came after.
+func (t *terminal) end() error {
+	_, err := io.WriteString(t.w, strings.Repeat("\r", t.returns))
+	return err
+}
+
+// Stop ends an app, for the user who is at the device now.
+func (c *Client) Stop(ctx context.Context, serial, pkg string) error {
+	if err := CheckPackage(pkg); err != nil {
+		return err
+	}
+	_, err := c.Shell(ctx, serial, "am force-stop --user current "+pkg)
 	return err
 }
 

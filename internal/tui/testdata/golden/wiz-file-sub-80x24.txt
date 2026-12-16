@@ -1,12 +1,12 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                        step 1 of 6 · File 
  ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ 
                                                                                 
-  Choose an app file                                                            
+  Choose an app file or a backup                                                
   ~/Downloads/old-builds                                                        
                                                                                 
-    NAME                      KIND       SIZE  CHANGED                          
+    NAME                      KIND         SIZE  CHANGED                        
   ↑ ..                                                                          
-  ▪ marble-run-1.7.apk        APK     76.3 MB  Mar 2025                         
+  ▪ marble-run-1.7.apk        APK       76.3 MB  Mar 2025                       
                                                                                 
                                                                                 
                                                                                 

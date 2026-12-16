@@ -63,8 +63,12 @@ func readEarlier(in *apk.Input, tool string) (*earlier, error) {
 	// that release, whose number it has.
 	release, _, _ := strings.Cut(tool, "-")
 	if version.Newer(v, release) {
-		return nil, fmt.Errorf("%s was packed by arm32on64 %s, which is newer than this one (%s): update arm32on64, or install the file with %s",
-			filepath.Base(in.Path), v, tool, asIsCommand(in.Path))
+		err := fmt.Errorf("%s was packed by arm32on64 %s, which is newer than this one (%s): update arm32on64", filepath.Base(in.Path), v, tool)
+		if in.Backup == nil {
+			// Out of a backup that would put the app there without its data.
+			err = fmt.Errorf("%w, or install the file with %s", err, asIsCommand(in.Path))
+		}
+		return nil, err
 	}
 	// Its settings stay the app's, unless the person gives others.
 	for _, a := range in.APKs {
