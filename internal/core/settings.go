@@ -35,7 +35,7 @@ var settingInfo = map[string]SettingInfo{
 	KeyAntialias:   {Default: "off", Values: []string{"off", "fxaa", "smaa"}, Help: "smooth the stairs on slanted edges"},
 	KeyBrightness:  {Default: "100", Max: 200, Help: "percent of what the app draws"},
 	KeyContrast:    {Default: "100", Max: 200, Help: "percent of what the app draws"},
-	KeySaturation:  {Default: "100", Max: 200, Help: "percent of what the app draws, 0 is grey"},
+	KeySaturation:  {Default: "100", Max: 200, Help: "percent of what the app draws, 0 is gray"},
 	KeyHUD:         {Default: "off", Values: []string{"on", "off"}, Help: "frame rate and times over the app"},
 	KeyAccuracy:    {Default: "fast", Values: []string{"fast", "exact"}, Help: "exact turns the CPU shortcuts off"},
 	KeyStats:       {Default: "off", Values: []string{"on", "off"}, Help: "log performance every 5 seconds"},

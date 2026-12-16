@@ -2,19 +2,19 @@
  ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                                           
                                                                                                                         
   ✓ File                                                                        Picture                                 
-  ✓ The app       Settings                                                      Its size, sharpness, edges              
-  ✓ Device        All but Target SDK can change later                           and colours.                            
-  ▪ Settings                                                                                                            
-  ▪ Packing         Frame rate                        Frame pacing              ▌ Render scale   100 %                  
-  ▪ Done            Automatic                         On                          Upscaling      FSR                    
-                                                                                  Sharpness      50 %                   
-                  ▌ Picture                           CPU accuracy                Anti-aliasing  Off                    
-                  ▌ As the app draws                  Fast                        Brightness     100 %                  
-                                                                                  Contrast       100 %                  
-                    Statistics                        Trace log                   Saturation     100 %                  
+  ✓ The app       Settings                                                      Its size, sharpness, edges and colors.  
+  ✓ Device        All but Target SDK can change later                                                                   
+  ▪ Settings                                                                    ▌ Render scale   100 %                  
+  ▪ Packing         Frame rate                        Frame pacing                Upscaling      FSR                    
+  ▪ Done            Automatic                         On                          Sharpness      50 %                   
+                                                                                  Anti-aliasing  Off                    
+                  ▌ Picture                           CPU accuracy                Brightness     100 %                  
+                  ▌ As the app draws                  Fast                        Contrast       100 %                  
+                                                                                  Saturation     100 %                  
+                    Statistics                        Trace log                                                         
                     Off                               Off                                                               
                                                                                                                         
-                  Its size, sharpness, edges and colours.                                                               
+                  Its size, sharpness, edges and colors.                                                                
                                                                                                                         
                     Pack and install                                                                                    
                                                                                                                         

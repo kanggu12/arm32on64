@@ -49,7 +49,7 @@ const (
 // says its first setting's value always.
 var tileGroups = map[string]struct{ about, plain string }{
 	groupPacing:  {about: "Times each frame to the display, and to your touches."},
-	groupPicture: {about: "Its size, sharpness, edges and colours.", plain: "As the app draws"},
+	groupPicture: {about: "Its size, sharpness, edges and colors.", plain: "As the app draws"},
 }
 
 // onOff is the two choices of a switch.
@@ -85,7 +85,7 @@ var catalogue = []setting{
 		choices: []choice{{"off", "Off"}, {"fxaa", "FXAA"}, {"smaa", "SMAA"}}},
 	{key: core.KeyBrightness, name: "Brightness", about: "Makes the picture brighter or darker.", group: groupPicture, choices: percents("50", "75", "90", "100", "110", "125", "150")},
 	{key: core.KeyContrast, name: "Contrast", about: "Sets light and dark further apart, or closer.", group: groupPicture, choices: percents("50", "75", "90", "100", "110", "125", "150")},
-	{key: core.KeySaturation, name: "Saturation", about: "Makes the colours stronger or paler.", more: "0 % is grey.", group: groupPicture,
+	{key: core.KeySaturation, name: "Saturation", about: "Makes the colors stronger or paler.", more: "0 % is gray.", group: groupPicture,
 		choices: percents("0", "50", "75", "100", "125", "150", "200")},
 	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with.", more: "Exact takes none.",
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},

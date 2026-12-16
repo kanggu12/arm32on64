@@ -3,7 +3,7 @@
                                                                                 
   Settings                                       Picture                        
   All but Target SDK can change later            Its size, sharpness, edges     
-                                                 and colours.                   
+                                                 and colors.                    
     Frame rate                Frame pacing                                      
     Automatic                 On                 ▌ Render scale   100 %         
                                                    Upscaling      FSR           
@@ -13,7 +13,7 @@
     Statistics                Trace log            Contrast       100 %         
     Off                       Off                  Saturation     100 %         
                                                                                 
-  Its size, sharpness, edges and colours.                                       
+  Its size, sharpness, edges and colors.                                        
                                                                                 
     Pack and install                                                            
                                                                                 

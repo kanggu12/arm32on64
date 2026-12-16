@@ -13,7 +13,7 @@ the phone, and the interface offers them by their names.
 | [Upscaling](#picture)<br>`upscale` | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
 | [Sharpness](#picture)<br>`sharpness` | how much `fsr` and `nis` sharpen | `0` to `100` | `50` |
 | [Anti-aliasing](#picture)<br>`antialias` | smooths the stairs on slanted edges | `off`, `fxaa`, `smaa` | `off` |
-| [Brightness, contrast, saturation](#picture)<br>`brightness`, `contrast`, `saturation` | change the colours, in percent of what the app draws | `0` to `200` | `100` |
+| [Brightness, contrast, saturation](#picture)<br>`brightness`, `contrast`, `saturation` | change the colors, in percent of what the app draws | `0` to `200` | `100` |
 | [CPU accuracy](#cpu-accuracy)<br>`accuracy` | `exact` turns off the shortcuts in the CPU | `fast`, `exact` | `fast` |
 | [Performance HUD](#performance-hud)<br>`hud` | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
 | [Statistics](#logs)<br>`stats` | logs performance every five seconds | `on`, `off` | `off` |
@@ -75,7 +75,7 @@ arm32on64 set com.example.game unityfps=auto
 ## Picture
 
 The app draws its picture into a buffer, and the runtime puts that on the screen: at another size, with smoother edges
-or in other colours. The app does not notice, and takes its touches and lays its screens out as before. With these
+or in other colors. The app does not notice, and takes its touches and lays its screens out as before. With these
 settings at their defaults there is no buffer, and the app draws straight to the screen.
 
 <p>
@@ -94,13 +94,13 @@ settings at their defaults there is no buffer, and the app draws straight to the
   goes down before the frame rate does. It takes a phone that tells when its GPU is done with a frame; the
   [session log](#logs) has every step, or says that the phone does not.
 - `upscale` says what enlarges a picture drawn under `100`: `fsr` is AMD's FidelityFX Super Resolution 1, `nis` NVIDIA
-  Image Scaling, and `linear` mixes neighbouring pixels, as a screen does by itself. The first two find edges and keep
+  Image Scaling, and `linear` mixes neighboring pixels, as a screen does by itself. The first two find edges and keep
   them sharp.
 - `sharpness` is how much `fsr` and `nis` sharpen what they enlarge. High values draw bright rims around text, with
   `nis` sooner than with `fsr`: the same value sharpens more there.
 - `antialias` smooths edges that look like stairs. `fxaa` is the quicker one and softens fine detail a little; `smaa`
   leaves text as it is and takes longer.
-- `brightness`, `contrast` and `saturation` change the colours. `saturation=0` leaves greys.
+- `brightness`, `contrast` and `saturation` change the colors. `saturation=0` leaves grays.
 
 ```sh
 arm32on64 set com.example.game scale=67 antialias=smaa

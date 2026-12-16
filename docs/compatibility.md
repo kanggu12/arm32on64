@@ -61,7 +61,7 @@ in the same way. The engine matters for three things:
 - the setting [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`
 - a game made with Godot 4.3 or later draws with the engine's OpenGL renderer, as the runtime has no Vulkan. On a phone
   that runs the 32-bit code itself it keeps the renderer it was made with
-- an app made with Qt reads Android's look (colours, fonts, sizes) at its first start; the runtime reads it in its
+- an app made with Qt reads Android's look (colors, fonts, sizes) at its first start; the runtime reads it in its
   place, as the 32-bit code cannot reach it
 
 ## System libraries

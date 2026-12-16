@@ -13,7 +13,7 @@
     Trace log                                                                   
     Off                                                                         
                                                                                 
-  Its size, sharpness, edges and colours.                                       
+  Its size, sharpness, edges and colors.                                        
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        

@@ -3,7 +3,7 @@
   com.example.fieldnotes · 2.4 · Native code ·                                  
                                                  Picture                        
   Settings                                       Its size, sharpness, edges     
-                                                 and colours.                   
+                                                 and colors.                    
     Frame rate                Frame pacing                                      
     Automatic                 On                 ▌ Render scale   100 %         
                                                    Upscaling      FSR           
@@ -13,7 +13,7 @@
     Trace log                                      Contrast       100 %         
     Off                                            Saturation     100 %         
                                                                                 
-  Its size, sharpness, edges and colours.                                       
+  Its size, sharpness, edges and colors.                                        
                                                                                 
   Device  Example Phone X9 · Android 17                                         
   Report  None saved yet                                                        

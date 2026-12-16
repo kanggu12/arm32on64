@@ -13,7 +13,7 @@
     Trace log                                      ○ 75 %                       
     Off                                            ○ 85 %                       
                                                  ▌ ● 100 %                      
-  Its size, sharpness, edges and colours.          ○ 150 %                      
+  Its size, sharpness, edges and colors.           ○ 150 %                      
                                                    ○ 200 %                      
   Device  Example Phone X9 · Android 17                                         
   Report  None saved yet                                                        

@@ -146,7 +146,7 @@ before the app's code, so whatever goes wrong in it is logged and ignored.
 | `just_in_time.cpp` | when a frame starts with `latency` at `low` |
 | `scale_follow.cpp`, `gpu_fence.cpp` | the render scale that goes by the GPU, and what the GPU takes for a frame |
 | `own_frame.cpp`, `own_frame_gl.cpp`, `shader_text.cpp` | the buffer between an app and its window at a render scale of its own, and the app's calls converted to it |
-| `passes.cpp`, `pass_shaders.h` | the upscaling, anti-aliasing and colour filters on the way to the window |
+| `passes.cpp`, `pass_shaders.h` | the upscaling, anti-aliasing and color filters on the way to the window |
 | `gl_state.cpp` | the app's OpenGL ES state, set back after the runtime draws |
 | `qt.cpp` | reads Android's nine-patch tables for Qt, whose 32-bit code cannot hold their addresses |
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |

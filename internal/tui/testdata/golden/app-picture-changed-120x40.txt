@@ -14,7 +14,7 @@
     Trace log                                                  │  Serial   R5CX10ABCDE                                  
     Off                                                        │                                                        
                                                                │  Report                                                
-  Its size, sharpness, edges and colours.                      │  None saved yet                                        
+  Its size, sharpness, edges and colors.                       │  None saved yet                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        
