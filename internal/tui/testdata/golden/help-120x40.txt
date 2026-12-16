@@ -9,7 +9,7 @@
     p          Pack an app                                      pgup pgdn  Scroll                                       
     m          Move an app                                      u          Undo the changes                             
     s          Start the app                                    r          Save a report                                
-    f          Refresh its runtime                              s          Start the app                                
+    f          Refresh the app, or all                          s          Start the app                                
     k          Signing key                                      f          Refresh its runtime                          
     u          Update arm32on64                                 esc        Back                                         
     r          Read the devices again                                                                                   
@@ -18,21 +18,21 @@
   Move an app                                                   i          Import a key                                 
     ⏎          Choose, next                                     esc        Back                                         
     ↑↓         Choose                                                                                                   
-    r          Read the phone again                           Boxes and sheets                                          
-    ⌫          Back a page                                      ⏎          Do it, or set                                
-    esc        Close, or stop                                   tab        Next field                                   
-                                                                ctrl+u     Clear the field                              
-  Pack an app                                                   o          Open the folder                              
-    ⏎          Open, choose, next                               esc        Cancel                                       
-    ↑↓         Choose                                                                                                   
-    pgup pgdn  Ten files, or scroll                           Help                                                      
-    ← ~        Up a folder, home                                ?          Open or close help                           
-    /          Type a path                                      ↑↓         Scroll                                       
-    r          Read the devices again                           pgup pgdn  A page up or down                            
+    pgup pgdn  Ten apps                                       Boxes and sheets                                          
+    r          Read the phone again                             ⏎          Do it, or set                                
+    ⌫          Back a page                                      tab        Next field                                   
+    esc        Close, or stop                                   ctrl+u     Clear the field                              
+                                                                o          Open the folder                              
+  Pack an app                                                   esc        Cancel                                       
+    ⏎          Open, choose, next                                                                                       
+    ↑↓         Choose                                         Help                                                      
+    pgup pgdn  Ten files, or scroll                             ?          Open or close help                           
+    ← ~        Up a folder, home                                ↑↓         Scroll                                       
+    /          Type a path                                      pgup pgdn  A page up or down                            
+    r          Read the devices again                                                                                   
     p          Pack, from Settings                                                                                      
     ⌫          Back a page                                                                                              
     esc        Close, or stop packing                                                                                   
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

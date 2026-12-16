@@ -3,6 +3,7 @@ package tui
 import (
 	"image/color"
 	"slices"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -175,6 +176,10 @@ func (c setting) words(s core.Settings) string {
 		out, parts = append(out, parts[0].words(s)), parts[1:]
 	}
 	for _, p := range parts {
+		if p.key == core.KeyLatency && s[core.KeyPacing] == "off" {
+			// It is a part of the pacing, and does nothing without it.
+			continue
+		}
 		if b := brief(p, valueOf(s, p)); b != "" {
 			out = append(out, b)
 		}
@@ -211,6 +216,27 @@ func (c setting) valueWords(v string) string {
 	}
 	// One set from outside may hold anything.
 	return clean(v)
+}
+
+// having is the setting with a value among its choices that the screen does
+// not offer, such as a rate the command line set, so that the sheet shows it
+// and opens on it: a number between the ones beside it, anything else last.
+func (c setting) having(v string) setting {
+	if slices.ContainsFunc(c.choices, func(ch choice) bool { return ch.value == v }) {
+		return c
+	}
+	at := len(c.choices)
+	if n, err := strconv.Atoi(v); err == nil {
+		// After the last smaller one. The rate's 0 is a word, not a number.
+		at = 0
+		for i, ch := range c.choices {
+			if k, err := strconv.Atoi(ch.value); err != nil && i == at || err == nil && k < n && ch.words != c.valueWords("0") {
+				at = i + 1
+			}
+		}
+	}
+	c.choices = slices.Insert(slices.Clone(c.choices), at, choice{v, c.valueWords(v)})
+	return c
 }
 
 // index is the place of a value among the choices, or the default's for
@@ -510,6 +536,7 @@ func sheetFor(c setting, s core.Settings) *sheet {
 	if c.parts != nil {
 		return &sheet{set: c}
 	}
+	c = c.having(valueOf(s, c))
 	return &sheet{set: c, cur: c.index(valueOf(s, c))}
 }
 

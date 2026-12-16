@@ -42,8 +42,10 @@ type testService struct {
 	// finding holds the reading of a phone's apps part way; nothing has it
 	// find none.
 	finding, nothing bool
-	// older has the first two apps packed by an older version.
-	older bool
+	// older has the first two apps packed by an older version; refuses is one
+	// that takes no new runtime.
+	older   bool
+	refuses string
 	// asks, when set, is what the device asks the person while the app is
 	// installed: the install is held there, as it is until they answer.
 	asks string
@@ -264,6 +266,9 @@ func (s *testService) Set(ctx context.Context, serial, pkg string, set core.Sett
 // Refresh gives an app a new runtime, or stops part way.
 func (s *testService) Refresh(ctx context.Context, serial, pkg string, set core.Settings, progress func(core.Step)) (core.InstallResult, error) {
 	s.did = append(s.did, fmt.Sprintf("refresh %s on %s", pkg, serial))
+	if pkg == s.refuses {
+		return core.InstallResult{}, errors.New("the device is out of storage")
+	}
 	res, err := held(s, progress, func(p func(core.Step)) (core.InstallResult, error) {
 		return s.Service.Refresh(ctx, serial, pkg, set, p)
 	})

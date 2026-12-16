@@ -247,8 +247,51 @@ func TestAnAppThatNeedsARefreshIsNotMoved(t *testing.T) {
 	if m.dlg == nil || m.wiz.step != wApps || !strings.Contains(strings.Join(m.dlg.text, " "), "no way to take its data out") {
 		t.Fatalf("step %d, asks %+v", m.wiz.step, m.dlg)
 	}
-	press(m, "enter")
+	m = press(m, "enter")
 	asked(t, s, "refresh com.example.fieldnotes on "+newSerial)
+	// Then it goes on where it was: the same app, whose data comes along now.
+	m = press(m, "enter")
+	if m.screen != scrWizard || m.wiz.step != wApps || m.wiz.job != jobMove || m.wiz.from.Serial != newSerial ||
+		m.wiz.found[m.wiz.pick].App.Package != "com.example.fieldnotes" || m.wiz.found[m.wiz.pick].Data != core.DataAll {
+		t.Fatalf("after it: step %d of %d, from %s, %+v", m.wiz.step, m.wiz.job, m.wiz.from.Serial, m.wiz.found)
+	}
+	if m = press(m, "enter"); m.wiz.step != wDevice || m.dlg != nil {
+		t.Errorf("then step %d, asks %+v", m.wiz.step, m.dlg)
+	}
+}
+
+// TestAllOlderAppsAreRefreshed holds that f on a device takes every app an older version packed, that one which fails
+// keeps no other from it, and that trying again takes that one alone.
+func TestAllOlderAppsAreRefreshed(t *testing.T) {
+	const on = " on " + newSerial
+	s := newTestService()
+	packedBefore(s)
+	m := press(start(s, 100, 30), "f")
+	if m.dlg == nil || m.dlg.title != "Refresh 2 apps?" || !strings.Contains(m.dlg.text[0], "Field Notes, Marble Run") {
+		t.Fatalf("asks %+v", m.dlg)
+	}
+	s.refuses = "org.example.marblerun"
+	m = press(m, "enter")
+	asked(t, s, "refresh com.example.fieldnotes"+on, "refresh org.example.marblerun"+on)
+	page := strings.Join(strings.Fields(ansi.Strip(m.render())), " ")
+	if m.wiz.step != wDone || !strings.Contains(page, "1 of 2 done. Marble Run: ") || strings.Contains(page, "Start the app") {
+		t.Errorf("step %d:\n%s", m.wiz.step, ansi.Strip(m.render()))
+	}
+	s.refuses, s.did = "", nil
+	m = press(m, "enter")
+	asked(t, s, "refresh org.example.marblerun"+on)
+	// One of them is left by now, and it is one app that the page is about.
+	if page = strings.Join(strings.Fields(ansi.Strip(m.render())), " "); !strings.Contains(page, "Refreshed 1 app on") || m.wiz.runErr != nil || !strings.Contains(page, "Their data and their settings stayed") {
+		t.Errorf("%v:\n%s", m.wiz.runErr, ansi.Strip(m.render()))
+	}
+	// Nothing older is there any more.
+	if m = press(m, "esc"); m.screen != scrHome {
+		t.Fatalf("screen %d", m.screen)
+	}
+	m.focus = 0
+	if m = press(m, "f"); m.dlg != nil || m.toast == nil || !strings.Contains(m.toast.text, "runtime already") {
+		t.Errorf("asks %+v, says %+v", m.dlg, m.toast)
+	}
 }
 
 // TestABackupIsRestored holds that a backup chosen as an app file goes on a

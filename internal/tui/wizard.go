@@ -100,8 +100,10 @@ type wizard struct {
 	data    core.DataAccess
 	folders []string
 
-	// after are the changed settings that go into an app once it is refreshed.
+	// after are the changed settings that go into an app once it is refreshed,
+	// and all the apps to refresh where they are several.
 	after core.Settings
+	all   []core.InstalledApp
 
 	// The file page: the folder, what it shows, the selected row, and how
 	// many names it leaves out.
@@ -591,6 +593,10 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 	if end.left != "" {
 		w.left = end.left
 	}
+	if len(end.rest) > 0 {
+		// Trying again takes the ones that are left.
+		w.all, w.info.Label = end.rest, plural(len(end.rest), "app", "apps")
+	}
 	if r.serial != "" {
 		// Read the device again, however it ended: what failed or was
 		// stopped after the install leaves the app there too.
@@ -621,7 +627,11 @@ func (m model) doneActions() []string {
 		keep()
 		return append(out, "Back to devices")
 	}
-	if w.run != nil && w.run.serial != "" {
+	if w.job == jobRefresh && w.from.Serial != "" {
+		// What the refresh was for.
+		out = append(out, "Move the app")
+	}
+	if w.run != nil && w.run.serial != "" && len(w.all) == 0 {
 		out = append(out, "Start the app")
 	}
 	// An install keeps no packed file: the service packs it aside.
@@ -885,6 +895,12 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return openedMsg{path: out, err: open(dir(out))} }
 	case "Pack another app":
 		return m.openWizard()
+	case "Move the app":
+		// On the same page as before, read again: its data comes along now.
+		from, pkg := w.from, w.info.Package
+		m.wiz = wizard{job: jobMove, dir: w.dir, settings: defaults(), from: from, found: []core.PhoneApp{{App: core.ApkInfo{Package: pkg}}}, foundOn: from.Serial}
+		m.wiz.to = m.suggest()
+		return m.findApps()
 	case "Take another app":
 		// From the same phone, whose apps are read already.
 		w.step, w.run, w.left = wApps, nil, ""
@@ -1080,6 +1096,9 @@ func (m model) wizardHits() []hit {
 func (m model) withStep() string {
 	t := m.th
 	title := deedWords[m.deed()].title
+	if len(m.wiz.all) > 0 {
+		title = "Refresh apps"
+	}
 	head := " " + m.brand() + m.separator() + bold(t.ink).Render(title)
 	count := fg(t.muted).Render(fmt.Sprintf("step %d of %d", m.at()+1, len(m.route())))
 	full := count + fg(t.muted).Render(" "+sep()+" ") + bold(t.ink).Render(m.stepName(m.wiz.step))
@@ -1898,6 +1917,8 @@ func (m model) doneText(w, h int) []string {
 			word = "Backed up"
 		case d == deedRestore:
 			word = "Restored on " + wz.run.device
+		case d == deedRefresh && len(wz.all) > 0:
+			word = "Refreshed " + wz.info.Label + " on " + wz.run.device
 		case d == deedRefresh:
 			word = "Refreshed on " + wz.run.device
 		case wz.res.Updated:
@@ -1925,7 +1946,18 @@ func (m model) doneText(w, h int) []string {
 		}
 		switch {
 		case wz.job == jobRefresh:
-			head = append(head, fg(t.ink).Render(fit("Its data and its settings stayed", w)))
+			say := "Its data and its settings stayed"
+			switch n := len(wz.after); {
+			case len(wz.all) > 0:
+				say = "Their data and their settings stayed"
+			case n == 1:
+				say += ", and the changed one is applied"
+			case n > 1:
+				say += fmt.Sprintf(", and the %d changed ones are applied", n)
+			}
+			for _, l := range wrap(say, w) {
+				head = append(head, fg(t.ink).Render(l))
+			}
 		case wz.job == jobMove:
 			for _, l := range wrap("The app on "+m.nameOf(wz.from)+" stays as it was", w) {
 				head = append(head, fg(t.ink).Render(l))

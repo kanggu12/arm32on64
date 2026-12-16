@@ -193,7 +193,9 @@ type (
 		saved core.BackupResult
 		left  string
 		apps  []core.PhoneApp // the apps found on a phone
-		err   error
+		// What of several apps is still to be refreshed.
+		rest []core.InstalledApp
+		err  error
 	}
 	// setMsg and reportMsg carry the page that asked: another app's, or the
 	// same app's opened again, may be there by the time they come.

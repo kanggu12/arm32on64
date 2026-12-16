@@ -622,6 +622,8 @@ func (m model) homeKeys() [][2]string {
 		if m.appsOn()[min(m.app, len(m.appsOn())-1)].Refreshable() {
 			keys = append(keys, [2]string{"f", "Refresh"})
 		}
+	} else if slices.ContainsFunc(m.appsOn(), core.InstalledApp.Refreshable) {
+		keys = append(keys, [2]string{"f", "Refresh apps"})
 	}
 	keys = append(append(keys, [2]string{"p", "Pack an app"}, [2]string{"m", "Move an app"}), m.updateKey()...)
 	if len(m.devices) > 0 {
@@ -714,6 +716,9 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.focus == 1 && len(m.appsOn()) > 0 {
 			d, _ := m.device()
 			return m.askRefresh(d, m.appsOn()[m.app], "", nil)
+		}
+		if d, ok := m.device(); ok && len(m.appsOn()) > 0 {
+			return m.askRefreshAll(d)
 		}
 	}
 	return m, nil

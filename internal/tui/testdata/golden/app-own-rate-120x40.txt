@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────────┬─────────                                           
+  Settings                                                         │  Field                                             
+                                                                   │  Packed    Frame rate  framerate                   
+  ▌ Frame rate                       Frame pacing                  │            How often the app may draw a frame.     
+  ▌ 75 fps •                         On                            │  App       Automatic is 60 fps, or the             
+                                                                   │  Package   display's own rate in a Unity game      
+    Picture                          CPU accuracy                  │  Version   set to match it.                        
+    As the app draws                 Exact •                       │  Engine                                            
+                                                                   │              ○ Automatic                           
+    Performance HUD                  Statistics                    │  Device      ○ 30 fps                              
+    Off                              Off                           │  Model       ○ 60 fps                              
+                                                                   │  Android   ▌ ● 75 fps                              
+    Trace log                                                      │  Serial      ○ 90 fps                              
+    Off                                                            │              ○ 120 fps                             
+                                                                   │  Report      ○ As the app sets                     
+  How often the app may draw a frame.                              │  None                                              
+                                                                   │                                                    
+  75 fps, set on this phone                                        │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                   │                                                    
+                                                                                                                        
+  ↑↓  Choose   ⏎  Set   esc  Close                                                                                      

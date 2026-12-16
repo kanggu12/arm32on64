@@ -9,7 +9,7 @@
     p          Pack an app                  pgup pgdn  Scroll                   
     m          Move an app                  u          Undo the changes         
     s          Start the app                r          Save a report            
-    f          Refresh its runtime          s          Start the app            
+    f          Refresh the app, or all      s          Start the app            
     k          Signing key                  f          Refresh its runtime      
     u          Update arm32on64             esc        Back                     
     r          Read the devices again                                           
@@ -18,7 +18,7 @@
   Move an app                               i          Import a key             
     ⏎          Choose, next                 esc        Back                     
     ↑↓         Choose                                                           
-    r          Read the phone again       Boxes and sheets                      
-  ↓ 13 more lines                                                               
+    pgup pgdn  Ten apps                   Boxes and sheets                      
+  ↓ 14 more lines                                                               
                                                                                 
   ↑↓  Scroll   esc  Back                                                        

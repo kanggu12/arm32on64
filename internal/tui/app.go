@@ -421,7 +421,11 @@ func (m model) appAbout(w int) (over, under []string) {
 			about = state[1]
 		}
 		joint := " " + sep() + " "
-		return []string{fg(t.muted).Render(fitPieces(strings.Join(parts, joint), w)), ""},
+		over = []string{fg(t.muted).Render(fitPieces(strings.Join(parts, joint), w))}
+		if p.app.Outdated {
+			over = append(over, fg(t.cat[catWarn]).Render(trunc(olderWords, w)))
+		}
+		return append(over, ""),
 			append([]string{""}, m.facts(w, [2]string{"Device", strings.Join([]string{deviceName(d), about, d.Serial}, joint)},
 				[2]string{"Report", m.reportWords()})...)
 	}

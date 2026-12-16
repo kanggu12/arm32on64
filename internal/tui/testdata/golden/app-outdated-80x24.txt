@@ -1,6 +1,7 @@
  ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
  ────────────────────────────────────────────────────────────────────────────── 
   com.example.fieldnotes · 2.4 · Native code · packed by arm32on64 0.0.9        
+  An older runtime: f refreshes it                                              
                                                                                 
   Settings                                                                      
                                                                                 
@@ -17,7 +18,6 @@
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
-                                                                                
                                                                                 
                                                                                 
                                                                                 

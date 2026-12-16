@@ -12,8 +12,8 @@ type helpSection struct {
 var helpSections = []helpSection{
 	{"Devices", [][2]string{{"↑↓", "Select a device or app"}, {"tab", "Devices or their apps"},
 		{"pgup pgdn", "Scroll the details"}, {"⏎", "Open the app's settings"},
-		{"p", "Pack an app"}, {"m", "Move an app"}, {"s", "Start the app"}, {"f", "Refresh its runtime"}, {"k", "Signing key"}, {"u", "Update arm32on64"}, {"r", "Read the devices again"}, {"q", "Quit"}}},
-	{"Move an app", [][2]string{{"⏎", "Choose, next"}, {"↑↓", "Choose"}, {"r", "Read the phone again"}, {"⌫", "Back a page"}, {"esc", "Close, or stop"}}},
+		{"p", "Pack an app"}, {"m", "Move an app"}, {"s", "Start the app"}, {"f", "Refresh the app, or all"}, {"k", "Signing key"}, {"u", "Update arm32on64"}, {"r", "Read the devices again"}, {"q", "Quit"}}},
+	{"Move an app", [][2]string{{"⏎", "Choose, next"}, {"↑↓", "Choose"}, {"pgup pgdn", "Ten apps"}, {"r", "Read the phone again"}, {"⌫", "Back a page"}, {"esc", "Close, or stop"}}},
 	{"Pack an app", [][2]string{{"⏎", "Open, choose, next"}, {"↑↓", "Choose"}, {"pgup pgdn", "Ten files, or scroll"},
 		{"← ~", "Up a folder, home"}, {"/", "Type a path"},
 		{"r", "Read the devices again"}, {"p", "Pack, from Settings"}, {"⌫", "Back a page"}, {"esc", "Close, or stop packing"}}},

@@ -1941,7 +1941,7 @@ func TestThePictureTileLeadsToItsSettings(t *testing.T) {
 
 // TestThePacingTileSaysBothOfItsSettings holds the tile that frame pacing
 // and latency share to what each is at: pacing always, latency where it is
-// not the default.
+// not the default and there is pacing for it to work with.
 func TestThePacingTileSaysBothOfItsSettings(t *testing.T) {
 	for _, sz := range measureSizes {
 		m := press(start(newTestService(), sz[0], sz[1]), strings.Fields("tab enter right")...)
@@ -1953,9 +1953,41 @@ func TestThePacingTileSaysBothOfItsSettings(t *testing.T) {
 			t.Errorf("%dx%d: the tile does not say that latency is low:\n%s", sz[0], sz[1], page)
 		}
 		m = press(m, strings.Fields("enter enter down enter esc")...)
-		if page := ansi.Strip(m.render()); !strings.Contains(page, "Off, low latency") {
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "Off") || strings.Contains(page, "low latency") {
 			t.Errorf("%dx%d: the tile does not say that pacing is off:\n%s", sz[0], sz[1], page)
 		}
+	}
+}
+
+// TestASheetShowsTheAppsOwnValue holds that a value the screen does not offer,
+// as the command line sets, is among the choices of its sheet, in its place and
+// chosen: ⏎ there changes nothing.
+func TestASheetShowsTheAppsOwnValue(t *testing.T) {
+	for _, c := range []struct{ key, value, words, before, after string }{
+		{core.KeyFrameRate, "75", "75 fps", "60 fps", "90 fps"},
+		{core.KeyFrameRate, "200", "200 fps", "120 fps", "As the app sets"},
+		{core.KeyScale, "60", "60 %", "50 %", "67 %"},
+		{core.KeyBrightness, "51", "51 %", "50 %", "75 %"},
+		{core.KeyContrast, "149", "149 %", "125 %", "150 %"},
+		{core.KeyPacing, "odd", "odd", "Off", ""},
+	} {
+		set := catalogue[slices.IndexFunc(catalogue, func(s setting) bool { return s.key == c.key })]
+		offered := len(set.choices)
+		sh := sheetFor(set, core.Settings{c.key: c.value})
+		at := sh.set.choices
+		if at[sh.cur] != (choice{c.value, c.words}) || at[sh.cur-1].words != c.before || len(at) != offered+1 {
+			t.Errorf("%s=%s: on %v of %v", c.key, c.value, at[sh.cur], at)
+		}
+		if c.after != "" && at[sh.cur+1].words != c.after {
+			t.Errorf("%s=%s: %v comes after it", c.key, c.value, at[sh.cur+1])
+		}
+		if len(set.choices) != offered {
+			t.Errorf("%s: the choices of every app grew", c.key)
+		}
+	}
+	// One that is offered, or means what an offered one does, stays as it is.
+	if sh := sheetFor(catalogue[0], core.Settings{core.KeyFrameRate: "off"}); len(sh.set.choices) != len(catalogue[0].choices) || sh.set.choices[sh.cur].value != "0" {
+		t.Errorf("off: on %v", sh.set.choices[sh.cur])
 	}
 }
 

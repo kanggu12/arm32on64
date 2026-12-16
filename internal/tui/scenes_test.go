@@ -242,6 +242,14 @@ var scenes = []scene{
 	{name: "app-outdated", keys: "tab enter", setup: packedBefore},
 	{name: "refresh-ask", keys: "tab f", setup: packedBefore},
 	{name: "refresh-for-settings", keys: toPicture + " enter down enter esc a", setup: packedBefore},
+	{name: "refresh-all-ask", keys: "f", setup: packedBefore},
+	{name: "refresh-all-running", keys: "f enter", setup: func(s *testService) { packedBefore(s); s.holdAfter = 12 }},
+	{name: "refresh-all-done", keys: "f enter", setup: packedBefore},
+	{name: "refresh-all-failed", keys: "f enter", setup: func(s *testService) { packedBefore(s); s.refuses = "org.example.marblerun" }},
+	{name: "refresh-for-move", keys: "m up enter enter enter", setup: packedBefore},
+	{name: "app-own-rate", keys: "tab enter enter", setup: func(s *testService) {
+		s.Set(context.Background(), newSerial, "com.example.fieldnotes", core.Settings{core.KeyFrameRate: "75"})
+	}},
 	{name: "move-apps-refresh", keys: "m up enter", setup: packedBefore},
 	{name: "refresh-running", keys: "tab f enter", setup: func(s *testService) { packedBefore(s); s.holdAfter = 12 }},
 	{name: "refresh-done", keys: "tab f enter", setup: packedBefore},

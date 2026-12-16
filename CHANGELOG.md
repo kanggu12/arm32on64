@@ -20,7 +20,8 @@ sooner.
 - `scan` lists the apps on a phone that a 64-bit-only phone cannot run without packing, and how much of their data comes
   along.
 - `refresh` gives the packed apps on a phone the runtime of this version, without the app files and with their data and
-  settings kept. Apps packed by 0.1 and 0.2 need it once before `backup` can take their data out.
+  settings kept. Apps packed by 0.1 and 0.2 need it once before `backup` can take their data out. The interface has it
+  under <kbd>f</kbd>, for one app or all of them.
 - Picture settings for apps that draw with OpenGL ES 2 and 3: a render scale from 50 to 200 %, upscaling with
   FidelityFX Super Resolution 1 or NVIDIA Image Scaling and a sharpness for both, FXAA or SMAA anti-aliasing, and
   brightness, contrast and saturation ([what each does](docs/settings.md#picture)). The interface has them behind one
@@ -41,6 +42,8 @@ sooner.
 
 ### Fixed
 
+- The sheet of a setting shows a value that the screen does not offer, such as `framerate=75` set by the command, and
+  opens on it.
 - An expansion file could lose its end on the way to a phone with Android 9, and was then copied again: it now goes
   through adb's shell, which waits until the phone has read all of it.
 

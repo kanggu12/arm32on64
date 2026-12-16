@@ -454,6 +454,9 @@ func (m model) dataWork(ctx context.Context, r *runState) func() runDoneMsg {
 	w, svc, pkg, replace := m.wiz, m.svc, m.wiz.info.Package, m.wiz.replace
 	switch m.deed() {
 	case deedRefresh:
+		if len(w.all) > 0 {
+			return func() runDoneMsg { return refreshAll(ctx, svc, r, w.all) }
+		}
 		return func() runDoneMsg {
 			res, err := svc.Refresh(ctx, r.serial, pkg, nil, r.record)
 			if err == nil && len(w.after) > 0 {
@@ -543,15 +546,86 @@ func (m model) askRefresh(d core.Device, a core.InstalledApp, why string, after 
 	if why != "" {
 		text = append([]string{why}, text...)
 	}
+	// Asked for on the way to another phone: that goes on after it.
+	var from core.Device
+	if m.screen == scrWizard {
+		from = d
+	}
 	m.dlg = &dialog{cat: catNeeds, mark: block, title: "Refresh " + a.Label + "?", text: text,
 		yes: "Refresh", ok: func(m model) (model, tea.Cmd) {
 			m.dlg = nil
-			m.wiz = wizard{job: jobRefresh, dir: m.wiz.dir, settings: defaults(), after: after, to: target{dev: d, chosen: true},
+			m.wiz = wizard{job: jobRefresh, dir: m.wiz.dir, settings: defaults(), after: after, from: from, to: target{dev: d, chosen: true},
 				info: core.ApkInfo{Package: a.Package, Label: a.Label, VersionName: a.VersionName, Packed: true, PackedBy: a.RuntimeVersion}}
 			m.screen = scrWizard
 			return m.startRun()
 		}}
 	return m, nil
+}
+
+// askRefreshAll asks whether to give every app on a device that an older
+// version packed this one's runtime.
+func (m model) askRefreshAll(d core.Device) (model, tea.Cmd) {
+	var all []core.InstalledApp
+	var names []string
+	for _, a := range m.appsOn() {
+		if a.Refreshable() {
+			all, names = append(all, a), append(names, a.Label)
+		}
+	}
+	switch len(all) {
+	case 0:
+		m.toast = &toast{cat: catNative, text: "Every app here has this version's runtime already"}
+		return m, nil
+	case 1:
+		return m.askRefresh(d, all[0], "", nil)
+	}
+	several := fmt.Sprintf("%d apps", len(all))
+	m.dlg = &dialog{cat: catNeeds, mark: block, title: "Refresh " + several + "?",
+		text: []string{strings.Join(names, ", ") + ".", "They get the runtime of arm32on64 " + Version + ". Their data and their settings stay."},
+		yes:  "Refresh", ok: func(m model) (model, tea.Cmd) {
+			m.dlg = nil
+			m.wiz = wizard{job: jobRefresh, dir: m.wiz.dir, settings: defaults(), to: target{dev: d, chosen: true}, all: all, info: core.ApkInfo{Label: several}}
+			m.screen = scrWizard
+			return m.startRun()
+		}}
+	return m, nil
+}
+
+// refreshAll refreshes apps one after the other, each a step under its name.
+// One that fails keeps no other from its turn.
+func refreshAll(ctx context.Context, svc core.Service, r *runState, all []core.InstalledApp) runDoneMsg {
+	end := runDoneMsg{run: r}
+	var failed []error
+	for i, a := range all {
+		name := a.Label
+		if slices.ContainsFunc(all, func(o core.InstalledApp) bool { return o.Label == a.Label && o.Package != a.Package }) {
+			name += " (" + a.Package + ")"
+		}
+		r.record(core.Step{Name: name})
+		res, err := svc.Refresh(ctx, r.serial, a.Package, nil, func(s core.Step) {
+			// What the device asks is said under the app it is about.
+			r.record(core.Step{Name: name, Asks: s.Asks})
+		})
+		if key := res.Pack.NewKey; key != "" {
+			end.res.Pack.NewKey = key
+		}
+		if ctx.Err() != nil {
+			end.rest, end.err = all[i:], err
+			return end
+		}
+		if err != nil {
+			failed, end.rest = append(failed, fmt.Errorf("%s: %w", name, err)), append(end.rest, a)
+			continue
+		}
+		r.record(core.Step{Name: name, Done: 1, Total: 1})
+	}
+	if len(failed) > 0 {
+		end.err = errors.Join(failed...)
+		if done := len(all) - len(failed); done > 0 {
+			end.err = fmt.Errorf("%d of %d done. %w", done, len(all), end.err)
+		}
+	}
+	return end
 }
 
 // aboutData reports whether a step is one of an app's data on its new phone:
@@ -595,6 +669,9 @@ func (m model) dataStopWords() string {
 	case deedSave:
 		return "No backup is kept."
 	case deedRefresh:
+		if len(m.wiz.all) > 0 {
+			return "The apps that are done keep the new runtime, and the others stay as they were."
+		}
 		return "The app stays as it was."
 	case deedMove, deedRestore:
 		switch {

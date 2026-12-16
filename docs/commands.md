@@ -43,8 +43,6 @@ the reason (`"problem"` in JSON), and `report` collects what its log says.
 
 **`arm32on64 settings`** lists every [setting](settings.md), its default and the values it takes.
 
-**`arm32on64 version`** prints the version, as `--version` does.
-
 ## Packing and installing
 
 **`arm32on64 pack FILE`** writes a packed copy of an app and leaves `FILE` as it was. `FILE` is a plain `.apk` or a
@@ -128,8 +126,9 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 - **What comes along**: the app's own data, its files under `Android/data` and expansion files, and folders in the
   shared storage that have its package name. An app that keeps a folder by another name there needs `--folder NAME`.
 - **What may not**: an app can keep its own data, or some of it, out of Android's backups. `scan` says so beforehand,
-  and `backup` at its end names what is missing. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the folder `files` from adb, and `backup` says
-  that too. Keys an app keeps in the phone's hardware never leave it, so an app may ask you to sign in again.
+  and `backup` at its end names what is missing. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the
+  folder `files` from adb, and `backup` says that too. Keys an app keeps in the phone's hardware never leave it, so an
+  app may ask you to sign in again.
 - **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
   That goes for files in the folders that come along too, also where the app itself is not there any more.
 - **Nothing is half done.** All of the data and the folders are copied beside the old ones first. Where that fails, or
@@ -196,7 +195,7 @@ Once a day at most, a command in a terminal and the interface ask GitHub which r
 newer than yours. Nothing is sent with the question. Scripts and CI are not told, nor is `--json`, and
 `ARM32ON64_NO_UPDATE_CHECK=1` turns it off.
 
-**`arm32on64 version`** prints the version.
+**`arm32on64 version`** prints the version, as `--version` does.
 
 ## The interface
 
@@ -205,6 +204,7 @@ with. Packing goes through six pages, from the file to the installed app, and on
 fit. An app that needs no packing is installed as it is, in five, and so is one for a device that runs 32-bit code
 itself. A device the app cannot go to is listed with the reason. Moving an app starts from the phone it is on and the
 apps found there, and can end in a backup file instead of a phone; a backup is opened like an app file, and restored.
+Extra folders, settings for the new phone and a backup without the app are for the commands.
 
 <p>
   <picture>
@@ -217,9 +217,9 @@ apps found there, and can end in a backup file instead of a phone; a backup is o
 
 | Where | Keys |
 |:---|:---|
-| Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>u</kbd> update arm32on64 when there is a newer release, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
+| Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, or with the devices selected all older ones, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>u</kbd> update arm32on64 when there is a newer release, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
 | Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten files or scroll, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
-| Move an app | <kbd>enter</kbd> choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>r</kbd> read the phone again, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop |
+| Move an app | <kbd>enter</kbd> choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten apps, <kbd>r</kbd> read the phone again, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop |
 | App settings | the arrow keys choose, <kbd>enter</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>f</kbd> refresh it, <kbd>esc</kbd> back |
 | Signing key | <kbd>e</kbd> export, <kbd>i</kbd> import, <kbd>esc</kbd> back |
 | Boxes | <kbd>enter</kbd> do it, <kbd>tab</kbd> next field, <kbd>ctrl</kbd>+<kbd>u</kbd> clear the field, <kbd>esc</kbd> cancel |
@@ -262,6 +262,10 @@ The others give:
 
 | Command | With `--json` |
 |:---|:---|
+| `devices` | a list: the `serial`, `state`, `model`, Android version (`android`, `sdk`) and native code (`abis`) of each, whether it runs 32-bit code (`supports32`) and what `install` packs for there (`pack_abi`) |
+| `list` | a list: the `package`, `label`, version, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, `native` and `problem` |
+| `settings` | a list: the `key`, its `default`, the `values` it takes, and whether a `rate` or a percentage from `min` to `max` is one |
+| `key show` | whether the key `exists`, its `fingerprint` and `algorithm`, when it was `created` and its `path` |
 | `pack` | the output file, the list of changes, what the packed file is, and whether a signing key was made for it |
 | `pack --dry-run` | the changes and the SDK levels |
 | `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all`, `part`, `shared` or `refresh`) and the `folders` that come along |
@@ -281,5 +285,6 @@ A command that fails under `--json` prints the error and the exit status on stan
 `{"error": "...", "status": 1}`. A wrong command line does so as well, wherever its `--json` is before a `--`.
 
 `scan`, `list`, `set`, `start`, `install`, `refresh`, `backup`, `restore` and `report` take the device as `-s`
-(`--serial`) `SERIAL`, else from `$ANDROID_SERIAL`, else the only one connected. Every command also takes
-`--runtime DIR`, a [runtime bundle](../runtime/BUNDLE.md) to pack with instead of the built-in one.
+(`--serial`) `SERIAL`, else from `$ANDROID_SERIAL`, else the only one connected. With several, `scan` and `backup` take
+the only one that runs 32-bit code. Every command also takes `--runtime DIR`, a
+[runtime bundle](../runtime/BUNDLE.md) to pack with instead of the built-in one.
