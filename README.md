@@ -108,6 +108,13 @@ debugging and other ways to install.
 - **New versions.** `refresh` gives every packed app on a phone the runtime of a newer arm32on64, without the app files
   and with the data kept.
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/move-dark.svg">
+    <img alt="An app and its saves on their way from an old phone to a new one, as four lanes that go through one backup file. The app's APKs go into the file's app folder as they are, and are packed on the way out to the new phone, where the app runs in the runtime. Its saves go into data, after the old phone has asked once, and are in place on the new phone before the app starts. Its expansion files go into obb and its folders in the shared storage into storage, and lie on the new phone where they lay on the old one. Under the lanes, the commands: arm32on64 backup takes everything from the old phone into the file, arm32on64 restore from the file to the new phone, and arm32on64 move goes all the way." src="docs/assets/move-light.svg" width="100%">
+  </picture>
+</p>
+
 **Running**
 
 - **Even frames.** Each frame stays on screen for the same number of display refreshes, and the window asks the display
