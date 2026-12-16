@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings  1 change to apply                                  │  Field Notes                                           
+                                                               │  Packed by arm32on64 0.0.9                             
+    Frame rate                     Frame pacing                │  An older runtime: f refreshes it                      
+    Automatic                      On                          │                                                        
+                                                               │  App                                                   
+  ▌ Picture                        CPU accuracy                │  Package  com.example.fieldnotes                       
+  ▌ 150 % •                        Exact •                     │  Version  2.4                                          
+                                                               │  Engine   Native code                                  
+    Performance HUD                Statistics                  │                                                        
+    Off                            Off                         │  Device                                                
+                                                                                                                        
+                            ┌──────────────────────────────────────────────────────────────┐                            
+                            │                                                              │                            
+                            │  ▪ Refresh Field Notes?                                      │                            
+                            │                                                              │                            
+                            │    com.example.fieldnotes was packed by an older arm32on64,  │                            
+                            │    which has no setting scale.                               │                            
+                            │                                                              │                            
+                            │    It gets the runtime of arm32on64 0.1.0 in place           │                            
+                            │    of 0.0.9.                                                 │                            
+                            │                                                              │                            
+                            │    Its data and its settings stay. The setting changed here  │                            
+                            │    is applied after it.                                      │                            
+                            │                                                              │                            
+                            └──────────────────────────────────────────────────────────────┘                            
+                                                                                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+  ⏎  Refresh   esc  Cancel                                                                                              

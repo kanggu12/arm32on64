@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · Native code · packed by arm32on64 0.0.9        
+                                                                                
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Refresh Field Notes?                                      │        
+        │                                                              │        
+        │    com.example.fieldnotes was packed by an older arm32on64,  │        
+        │    which has no setting scale.                               │        
+        │                                                              │        
+        │    It gets the runtime of arm32on64 0.1.0 in place           │        
+        │    of 0.0.9.                                                 │        
+        │                                                              │        
+        │    Its data and its settings stay. The setting changed here  │        
+        │    is applied after it.                                      │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Refresh   esc  Cancel                                                      

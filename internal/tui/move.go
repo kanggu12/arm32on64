@@ -246,6 +246,11 @@ func (m model) appsKey(key string) (tea.Model, tea.Cmd) {
 		if m.finding() || len(w.found) == 0 {
 			return m, nil
 		}
+		if a := w.found[w.pick]; a.Data == core.DataRefresh {
+			// It would end at the first step: what helps is offered instead.
+			return m.askRefresh(w.from, core.InstalledApp{Package: a.App.Package, Label: a.App.Label, VersionName: a.App.VersionName, RuntimeVersion: a.App.PackedBy},
+				"The version that packed it had no way to take its data out.", nil)
+		}
 		w.info, w.data, w.folders = w.found[w.pick].App, w.found[w.pick].Data, w.found[w.pick].Folders
 		w.step, w.left = wDevice, ""
 		if !w.to.chosen || !m.canGo(w.to) {
@@ -311,9 +316,6 @@ func (m model) fromPage(w, h int) ([]string, []hit) {
 	return lines, hits
 }
 
-// How much of an app's data comes along, in the table's words.
-var dataWords = map[core.DataAccess]string{core.DataAll: "all", core.DataShared: "shared files"}
-
 // appsPage is the apps on the phone that can be taken from it, and under them
 // what comes along with the one selected.
 func (m model) appsPage(w, h int, panel bool) ([]string, []hit) {
@@ -344,7 +346,7 @@ func (m model) appsPage(w, h int, panel bool) ([]string, []hit) {
 	}
 	// The columns: the name, its version, its size, and how much of its data
 	// comes along.
-	const sizeW, dataW = 9, len("shared files")
+	const sizeW, dataW = 9, len("refresh first")
 	longest, verW := 12, len("VERSION")
 	for _, a := range wz.found {
 		longest = max(longest, lipgloss.Width(a.App.Label))
@@ -364,9 +366,9 @@ func (m model) appsPage(w, h int, panel bool) ([]string, []hit) {
 		if a.App.SizeBytes > 0 {
 			size = humanSize(a.App.SizeBytes)
 		}
-		data := fg(t.muted).Render(dataWords[a.Data])
+		data := fg(t.muted).Render(a.Data.Word())
 		if a.Data != core.DataAll {
-			data = fg(t.cat[catWarn]).Render(dataWords[a.Data])
+			data = fg(t.cat[catWarn]).Render(a.Data.Word())
 		}
 		row := fg(t.brand).Render(block+" ") + fg(t.ink).Render(fit(a.App.Label, nameW)) + "  " + fg(t.muted).Render(fit(a.App.VersionName, verW)) +
 			"  " + fg(t.ink).Render(fitRight(size, sizeW)) + "  " + data
@@ -454,6 +456,12 @@ func (m model) dataWork(ctx context.Context, r *runState) func() runDoneMsg {
 	case deedRefresh:
 		return func() runDoneMsg {
 			res, err := svc.Refresh(ctx, r.serial, pkg, nil, r.record)
+			if err == nil && len(w.after) > 0 {
+				// On the device, as Apply sets them: there they go over what the app was packed with.
+				if _, err = svc.Set(ctx, r.serial, pkg, w.after); err != nil {
+					err = fmt.Errorf("the app has its new runtime, and the settings changed here did not go into it: %w", err)
+				}
+			}
 			return runDoneMsg{run: r, res: res, err: err}
 		}
 	case deedRestore:
@@ -513,9 +521,10 @@ func (m model) askReplace(has *core.HasDataError) model {
 		}})
 }
 
-// askRefresh asks whether to give a packed app this version's runtime.
-func (m model) askRefresh(d core.Device, a core.InstalledApp) (model, tea.Cmd) {
-	if !a.Refreshable() {
+// askRefresh asks whether to give a packed app this version's runtime. why is what it is needed for, if something did not
+// go without it, and after the changed settings that go into the app then.
+func (m model) askRefresh(d core.Device, a core.InstalledApp, why string, after core.Settings) (model, tea.Cmd) {
+	if why == "" && !a.Refreshable() {
 		m.toast = &toast{cat: catNative, text: a.Label + " has this version's runtime already"}
 		return m, nil
 	}
@@ -523,10 +532,21 @@ func (m model) askRefresh(d core.Device, a core.InstalledApp) (model, tea.Cmd) {
 	if a.RuntimeVersion != "" {
 		has = "It gets the runtime of arm32on64 " + Version + " in place of " + a.RuntimeVersion + "."
 	}
-	m.dlg = &dialog{cat: catNeeds, mark: block, title: "Refresh " + a.Label + "?", text: []string{has, "Its data and its settings stay."},
+	stays := "Its data and its settings stay."
+	switch n := len(after); {
+	case n == 1:
+		stays += " The setting changed here is applied after it."
+	case n > 1:
+		stays += fmt.Sprintf(" The %d settings changed here are applied after it.", n)
+	}
+	text := []string{has, stays}
+	if why != "" {
+		text = append([]string{why}, text...)
+	}
+	m.dlg = &dialog{cat: catNeeds, mark: block, title: "Refresh " + a.Label + "?", text: text,
 		yes: "Refresh", ok: func(m model) (model, tea.Cmd) {
 			m.dlg = nil
-			m.wiz = wizard{job: jobRefresh, dir: m.wiz.dir, settings: defaults(), to: target{dev: d, chosen: true},
+			m.wiz = wizard{job: jobRefresh, dir: m.wiz.dir, settings: defaults(), after: after, to: target{dev: d, chosen: true},
 				info: core.ApkInfo{Package: a.Package, Label: a.Label, VersionName: a.VersionName, Packed: true, PackedBy: a.RuntimeVersion}}
 			m.screen = scrWizard
 			return m.startRun()

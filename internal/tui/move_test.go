@@ -212,19 +212,43 @@ func TestRefreshIsForOlderApps(t *testing.T) {
 	}
 }
 
-// TestRefreshLeavesNoChangeBehind holds that changes on an app's page that
-// are not applied yet keep the page open.
-func TestRefreshLeavesNoChangeBehind(t *testing.T) {
+// TestRefreshTakesTheChangesAlong holds that settings changed on an app's page go into it after a refresh, whether the
+// person asked for one or an older runtime had no such setting, and that they stay there if the answer is no.
+func TestRefreshTakesTheChangesAlong(t *testing.T) {
+	const (
+		refreshed = "refresh com.example.fieldnotes on " + newSerial
+		rate      = "tab enter enter down down enter"
+		scale     = toPicture + " enter down enter esc"
+	)
+	for _, c := range []struct{ name, keys, says, set string }{
+		{"asked for", rate + " f", "The setting changed here is applied after it.", "framerate"},
+		{"the runtime has no such setting", scale + " a", "which has no setting scale.", "scale"},
+	} {
+		s := newTestService()
+		packedBefore(s)
+		m := press(start(s, 100, 30), strings.Fields(c.keys)...)
+		if m.dlg == nil || m.screen != scrApp || !strings.Contains(strings.Join(m.dlg.text, " "), c.says) {
+			t.Errorf("%s: screen %d, asks %+v", c.name, m.screen, m.dlg)
+			continue
+		}
+		if no := press(m, "esc"); no.screen != scrApp || len(no.ap.pending()) != 1 {
+			t.Errorf("%s: no leaves screen %d with %d changes", c.name, no.screen, len(no.ap.pending()))
+		}
+		press(m, "enter")
+		asked(t, s, refreshed, "set "+c.set+" of com.example.fieldnotes on "+newSerial)
+	}
+}
+
+// TestAnAppThatNeedsARefreshIsNotMoved holds that an app whose runtime cannot hand out its data is refreshed first.
+func TestAnAppThatNeedsARefreshIsNotMoved(t *testing.T) {
 	s := newTestService()
 	packedBefore(s)
-	m := press(start(s, 100, 30), strings.Fields("tab enter enter down down enter f")...)
-	if m.dlg != nil || m.screen != scrApp || m.toast == nil {
-		t.Errorf("screen %d, toast %+v", m.screen, m.toast)
+	m := press(start(s, 100, 30), strings.Fields("m up enter enter")...)
+	if m.dlg == nil || m.wiz.step != wApps || !strings.Contains(strings.Join(m.dlg.text, " "), "no way to take its data out") {
+		t.Fatalf("step %d, asks %+v", m.wiz.step, m.dlg)
 	}
-	if m = press(m, "u", "f"); m.dlg == nil {
-		t.Error("no question once they are undone")
-	}
-	asked(t, s)
+	press(m, "enter")
+	asked(t, s, "refresh com.example.fieldnotes on "+newSerial)
 }
 
 // TestABackupIsRestored holds that a backup chosen as an app file goes on a

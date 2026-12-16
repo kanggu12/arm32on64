@@ -241,6 +241,8 @@ var scenes = []scene{
 	{name: "home-outdated", keys: "tab", setup: packedBefore},
 	{name: "app-outdated", keys: "tab enter", setup: packedBefore},
 	{name: "refresh-ask", keys: "tab f", setup: packedBefore},
+	{name: "refresh-for-settings", keys: toPicture + " enter down enter esc a", setup: packedBefore},
+	{name: "move-apps-refresh", keys: "m up enter", setup: packedBefore},
 	{name: "refresh-running", keys: "tab f enter", setup: func(s *testService) { packedBefore(s); s.holdAfter = 12 }},
 	{name: "refresh-done", keys: "tab f enter", setup: packedBefore},
 	{name: "refresh-failed", keys: "tab f enter", setup: func(s *testService) {

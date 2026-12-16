@@ -176,12 +176,7 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if p.working {
 			return m, nil
 		}
-		if n := p.unsent(); n > 0 {
-			// They are on this page alone, which is left for it.
-			m.toast = &toast{cat: catWarn, text: "Apply or undo the changes first"}
-			return m, nil
-		}
-		return m.askRefresh(p.dev, p.app)
+		return m.askRefresh(p.dev, p.app, "", p.pending())
 	}
 	return m, nil
 }
@@ -210,6 +205,10 @@ func (m model) gotSet(msg setMsg) (tea.Model, tea.Cmd) {
 	p := &m.ap
 	if p.opened == msg.from.opened {
 		p.working, p.applying = false, nil
+	}
+	// The runtime in the app is from before one of them: with a new one, all of them go in.
+	if old := (*core.RefreshError)(nil); errors.As(msg.err, &old) && m.screen == scrApp && p.opened == msg.from.opened && m.dlg == nil {
+		return m.askRefresh(msg.from.dev, msg.from.app, sentence(errors.New(old.Why)), p.pending())
 	}
 	if msg.err != nil {
 		return m.tell(errorBox("Could not apply the settings to "+msg.from.app.Label, msg.err)), nil

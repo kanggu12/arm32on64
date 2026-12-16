@@ -100,6 +100,9 @@ type wizard struct {
 	data    core.DataAccess
 	folders []string
 
+	// after are the changed settings that go into an app once it is refreshed.
+	after core.Settings
+
 	// The file page: the folder, what it shows, the selected row, and how
 	// many names it leaves out.
 	dir     string

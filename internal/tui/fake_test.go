@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -203,7 +204,13 @@ func (s *testService) Scan(ctx context.Context, serial string, progress func(cor
 	case s.nothing:
 		return nil, nil
 	}
-	return s.Service.Scan(ctx, serial, progress)
+	apps, err := s.Service.Scan(ctx, serial, progress)
+	for i := range apps {
+		if s.older && i < 2 && apps[i].App.Packed {
+			apps[i].App.PackedBy, apps[i].Data = "0.0.9", core.DataRefresh
+		}
+	}
+	return apps, err
 }
 
 // held runs work that passes its progress on, or stops it part way for a
@@ -242,6 +249,16 @@ func (s *testService) Restore(ctx context.Context, serial, file string, opts cor
 	return held(s, progress, func(p func(core.Step)) (core.RestoreResult, error) {
 		return s.Service.Restore(ctx, serial, file, opts, p)
 	})
+}
+
+// Set applies settings: an app packed by an older version has no picture settings, as 0.2 had none.
+func (s *testService) Set(ctx context.Context, serial, pkg string, set core.Settings) (core.SetResult, error) {
+	if _, newer := set[core.KeyScale]; newer && s.older {
+		return core.SetResult{}, &core.RefreshError{Package: pkg, Why: pkg + " was packed by an older arm32on64, which has no setting " + core.KeyScale}
+	}
+	keys := slices.Sorted(maps.Keys(set))
+	s.did = append(s.did, fmt.Sprintf("set %s of %s on %s", strings.Join(keys, " "), pkg, serial))
+	return s.Service.Set(ctx, serial, pkg, set)
 }
 
 // Refresh gives an app a new runtime, or stops part way.

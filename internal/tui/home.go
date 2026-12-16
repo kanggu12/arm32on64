@@ -713,7 +713,7 @@ func (m model) homeKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "f":
 		if m.focus == 1 && len(m.appsOn()) > 0 {
 			d, _ := m.device()
-			return m.askRefresh(d, m.appsOn()[m.app])
+			return m.askRefresh(d, m.appsOn()[m.app], "", nil)
 		}
 	}
 	return m, nil
