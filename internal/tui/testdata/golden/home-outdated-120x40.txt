@@ -8,7 +8,8 @@
     PACKED APPS             VERSION  PACKED BY  SETTINGS       │  CPU accuracy      Exact • from packing                
   ▪ Field Notes             2.4      0.0.9      exact CPU      │  Frame rate        Automatic                           
   ▪ Marble Run              1.8.2    0.0.9      defaults       │  Frame pacing      On                                  
-  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Performance HUD   Off                                 
+  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Picture           As the app draws                    
+                                                               │  Performance HUD   Off                                 
                                                                │  Statistics        Off                                 
                                                                │  Trace log         Off                                 
                                                                │                                                        
@@ -17,7 +18,6 @@
                                                                │  Version  2.4                                          
                                                                │  Engine   Native code                                  
                                                                │  Device   Example Phone X9                             
-                                                               │                                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

@@ -7,11 +7,11 @@
     Frame rate                Frame pacing              Unity frame rate        
     Automatic                 On                        As the game sets        
                                                                                 
-    CPU accuracy              Performance HUD           Statistics              
-    Fast                      Off                       Off                     
+    Picture                   CPU accuracy              Performance HUD         
+    As the app draws          Fast                      Off                     
                                                                                 
-    Trace log                 Target SDK                                        
-    Off                       At least 24                                       
+    Statistics                Trace log                 Target SDK              
+    Off                       Off                       At least 24             
                                                                                 
   Marble Run for Example Phone X9                                               
                                                                                 

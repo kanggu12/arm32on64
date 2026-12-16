@@ -14,11 +14,11 @@
   Frame rate        60 fps • set on this phone                                  
   Performance HUD   On • from a system property                                 
   Frame pacing      On                                                          
+  Picture           As the app draws                                            
   CPU accuracy      Fast                                                        
   Statistics        Off                                                         
   Trace log         Off                                                         
                                                                                 
-  Package  net.example.pixelfarm                                                
-  ↓ 3 more lines  pgdn                                                          
+  ↓ 4 more lines  pgdn                                                          
                                                                                 
   ⏎  Settings   p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit 

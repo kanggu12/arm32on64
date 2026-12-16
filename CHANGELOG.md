@@ -7,7 +7,7 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Apps move from an old phone to a new one with their saves.
+Apps move from an old phone to a new one with their saves, and get a picture of your choosing.
 
 ### Added
 
@@ -18,15 +18,20 @@ Apps move from an old phone to a new one with their saves.
   there is replaced only when you say so, and stays when anything fails on the way.
 - `scan` lists the apps on a phone that a 64-bit-only phone cannot run without packing, and how much of their data comes
   along.
+- `refresh` gives the packed apps on a phone the runtime of this version, without the app files and with their data and
+  settings kept. Apps packed by 0.1 and 0.2 need it once before `backup` can take their data out.
+- Picture settings for apps that draw with OpenGL ES 2 and 3: a render scale from 50 to 200 %, upscaling with
+  FidelityFX Super Resolution 1 or NVIDIA Image Scaling and a sharpness for both, FXAA or SMAA anti-aliasing, and
+  brightness, contrast and saturation ([what each does](docs/settings.md#picture)). The interface has them behind one
+  tile, Picture. With none of them set an app draws as before.
 - `update` brings arm32on64 itself to the newest release: it downloads it, checks it against the release's checksums and
   puts it in place of the one that runs. A command in a terminal and the interface, where it is <kbd>u</kbd>, say once a
   day at most that there is a newer one; `ARM32ON64_NO_UPDATE_CHECK=1` turns that off.
-- `refresh` gives the packed apps on a phone the runtime of this version, without the app files and with their data and
-  settings kept. Apps packed by 0.1 and 0.2 need it once before `backup` can take their data out.
 
 ### Changed
 
 - `pack` and `install` take a file that was packed before and renew its runtime, where they refused it.
+- `set` on an app that an older version packed says so when the setting is newer than the app, and what to do.
 
 ### Fixed
 

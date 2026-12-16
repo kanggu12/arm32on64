@@ -72,7 +72,7 @@ These are what the 32-bit side offers an app:
 |:---|:---|
 | `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0, and beside them the functions that came up to Android 11 |
 | `libz` | stays there too: zlib 1.2.12, the Android NDK's |
-| `libEGL` | the phone's, with [frame pacing](settings.md#frame-rate) |
+| `libEGL` | the phone's, with [frame pacing](settings.md#frame-rate) and the [picture settings](settings.md#picture) |
 | `libGLESv1_CM` | the phone's OpenGL ES 1.1, extensions included |
 | `libGLESv2`, `libGLESv3` | the phone's OpenGL ES 2.0 to 3.2, extensions included |
 | `libandroid`, `libnativewindow` | the phone's assets, input, sensors, loopers, configuration, tracing, and windows, to draw into with the CPU too; from later versions of Android, shared memory and the choreographer |

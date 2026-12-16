@@ -16,7 +16,7 @@ import (
 // keyTable is the runtime's list of the settings it reads, and keyRead each place in its source that reads one by name.
 var (
 	keyTable = regexp.MustCompile(`(?s)kKeys\[\] = \{(.*?)\};`)
-	keyRead  = regexp.MustCompile(`\b(?:setting|setting_on|number_setting)\(\s*"([^"]*)"`)
+	keyRead  = regexp.MustCompile(`\b(?:setting|setting_on|number_setting|percent_setting)\(\s*"([^"]*)"`)
 	quoted   = regexp.MustCompile(`"([^"]*)"`)
 )
 

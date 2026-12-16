@@ -8,13 +8,13 @@
   ▪ Packing         Frame rate                        Frame pacing                      Unity frame rate                
   ▪ Done            Automatic                         On                                As the game sets                
                                                                                                                         
-                    CPU accuracy                    ▌ Performance HUD                   Statistics                      
-                    Fast                            ▌ Off                               Off                             
+                    Picture                         ▌ CPU accuracy                      Performance HUD                 
+                    As the app draws                ▌ Fast                              Off                             
                                                                                                                         
-                    Trace log                         Target SDK                                                        
-                    Off                               At least 24                                                       
+                    Statistics                        Trace log                         Target SDK                      
+                    Off                               Off                               At least 24                     
                                                                                                                         
-                  Frame rate and frame times drawn over the app.                                                        
+                  Fast takes shortcuts almost every app is fine with.                                                   
                                                                                                                         
                     Pack and install                                                                                    
                                                                                                                         

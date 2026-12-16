@@ -127,7 +127,8 @@ func TestSettingsMatchCore(t *testing.T) {
 		}
 		// Java's matches() takes the whole value, as an anchored Go pattern does.
 		re := regexp.MustCompile("^(?:" + r[2] + ")$")
-		for _, v := range []string{"", "on", "off", "auto", "0", "1", "60", "999", "1000", "1001", "01", "fast", "exact", "yes", "60.5", "-1"} {
+		for _, v := range []string{"", "on", "off", "auto", "0", "1", "60", "999", "1000", "1001", "01", "fast", "exact", "yes", "60.5", "-1", "9", "49", "50", "99", "100", "101",
+			"199", "200", "201", "300", "fsr", "nis", "linear", "fxaa", "smaa"} {
 			// The command line sends a value it takes in its plain form ("01" as "1").
 			out, err := core.Settings{r[1]: v}.Validate()
 			switch {

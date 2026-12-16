@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -29,10 +30,24 @@ type setting struct {
 	same map[string]string
 	// unity is a setting only Unity games read: offered for those alone.
 	unity bool
+	// picture is one of those of the app's picture, which share a tile.
+	picture bool
+	// parts are the settings behind a tile that stands for several: it has
+	// no key of its own, and its sheet lists them.
+	parts []setting
 }
 
 // onOff is the two choices of a switch.
 var onOff = []choice{{"on", "On"}, {"off", "Off"}}
+
+// percents are the choices of a percentage.
+func percents(values ...string) []choice {
+	var out []choice
+	for _, v := range values {
+		out = append(out, choice{v, v + " %"})
+	}
+	return out
+}
 
 // catalogue is every setting, in the order the tiles show them: those that
 // change how the app runs, then those that only record.
@@ -44,6 +59,17 @@ var catalogue = []setting{
 	{key: core.KeyPacing, name: "Frame pacing", about: "Times each frame to the display, so motion stays even.", choices: onOff},
 	{key: core.KeyUnityFPS, name: "Unity frame rate", about: "Raises the frame rate a Unity game caps itself at.", unity: true,
 		choices: []choice{{"off", "As the game sets"}, {"auto", "Match the display"}, {"60", "60 fps"}, {"120", "120 fps"}}},
+	{key: core.KeyScale, name: "Render scale", about: "How large the app draws, against the screen.", more: "Less is less work for the GPU.", picture: true,
+		choices: percents("50", "67", "75", "85", "100", "150", "200")},
+	{key: core.KeyUpscale, name: "Upscaling", about: "What enlarges a picture drawn under 100 %.", more: "FSR and NIS keep its edges sharp.", picture: true,
+		choices: []choice{{"fsr", "FSR"}, {"nis", "NIS"}, {"linear", "Linear"}}},
+	{key: core.KeySharpness, name: "Sharpness", about: "How much FSR and NIS sharpen what they enlarge.", picture: true, choices: percents("0", "25", "50", "75", "100")},
+	{key: core.KeyAntialias, name: "Anti-aliasing", about: "Smooths the stairs on slanted edges.", more: "SMAA keeps text sharper and takes longer.", picture: true,
+		choices: []choice{{"off", "Off"}, {"fxaa", "FXAA"}, {"smaa", "SMAA"}}},
+	{key: core.KeyBrightness, name: "Brightness", about: "Makes the picture brighter or darker.", picture: true, choices: percents("50", "75", "90", "100", "110", "125", "150")},
+	{key: core.KeyContrast, name: "Contrast", about: "Sets light and dark further apart, or closer.", picture: true, choices: percents("50", "75", "90", "100", "110", "125", "150")},
+	{key: core.KeySaturation, name: "Saturation", about: "Makes the colours stronger or paler.", more: "0 % is grey.", picture: true,
+		choices: percents("0", "50", "75", "100", "125", "150", "200")},
 	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with.", more: "Exact takes none.",
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},
 	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and frame times drawn over the app.", choices: onOff},
@@ -83,6 +109,61 @@ func shownSettings(packing bool, engine string) []setting {
 	return out
 }
 
+// tilesFor are the settings as the tiles show them: those of the picture
+// behind one, at the place of the first of them.
+func tilesFor(list []setting) []setting {
+	var out []setting
+	at := -1
+	for _, c := range list {
+		switch {
+		case !c.picture:
+			out = append(out, c)
+		case at < 0:
+			at = len(out)
+			out = append(out, setting{name: "Picture", about: "Its size, sharpness, edges and colours.", parts: []setting{c}})
+		default:
+			out[at].parts = append(out[at].parts, c)
+		}
+	}
+	return out
+}
+
+// each are the settings a tile stands for: its parts, or itself.
+func (c setting) each() []setting {
+	if c.parts != nil {
+		return c.parts
+	}
+	return []setting{c}
+}
+
+// custom reports whether a tile has a value in s that is not the default.
+func (c setting) custom(s core.Settings) bool {
+	return slices.ContainsFunc(c.each(), func(p setting) bool { return valueOf(s, p) != p.def() })
+}
+
+// differs reports whether a tile has a value in s that it has not in other.
+func (c setting) differs(s, other core.Settings) bool {
+	return slices.ContainsFunc(c.each(), func(p setting) bool { return valueOf(s, p) != valueOf(other, p) })
+}
+
+// words is what a tile says of its settings in s: the value, or of several
+// those that are not the default.
+func (c setting) words(s core.Settings) string {
+	if c.parts == nil {
+		return c.valueWords(valueOf(s, c))
+	}
+	var out []string
+	for _, p := range c.parts {
+		if b := brief(p, valueOf(s, p)); b != "" {
+			out = append(out, b)
+		}
+	}
+	if len(out) == 0 {
+		return "As the app draws"
+	}
+	return strings.Join(out, ", ")
+}
+
 // valueWords is how the screen says a setting's value: the choice's words,
 // or the value itself for one the screen does not offer (a rate the
 // command line set, such as 75).
@@ -98,9 +179,14 @@ func (c setting) valueWords(v string) string {
 			return ch.words
 		}
 	}
-	// A rate is a number of frames a second.
-	if info, _ := core.Setting(c.key); info.Rate && strings.Trim(v, "0123456789") == "" {
-		return v + " fps"
+	// A rate is a number of frames a second, any other number a percentage.
+	if info, _ := core.Setting(c.key); strings.Trim(v, "0123456789") == "" {
+		if info.Rate {
+			return v + " fps"
+		}
+		if info.Max > 0 {
+			return v + " %"
+		}
 	}
 	// One set from outside may hold anything.
 	return clean(v)
@@ -249,10 +335,10 @@ func (t theme) sourceLines(c setting, a core.InstalledApp, shown string, w int) 
 	return out
 }
 
-// value is a setting's value in at most w cells: one waiting to be applied
+// value is what a tile says of its settings (words), in at most w cells: one waiting to be applied
 // in the brand's colour, with a dot; one that is not the default with a
 // quiet dot, so changed settings stand out from a distance.
-func (t theme) value(c setting, v string, w int, st tileState) string {
+func (t theme) value(words string, w int, st tileState) string {
 	ink, tail := t.ink, ""
 	switch {
 	case st.changed && t.plain:
@@ -263,7 +349,7 @@ func (t theme) value(c setting, v string, w int, st tileState) string {
 	case st.custom:
 		tail = fg(t.muted).Render("•")
 	}
-	val := bold(ink).Render(c.valueWords(v))
+	val := bold(ink).Render(words)
 	if tail == "" {
 		return trunc(val, w)
 	}
@@ -274,25 +360,21 @@ func (t theme) value(c setting, v string, w int, st tileState) string {
 // tileView draws one setting in w cells on the raised surface: its name,
 // then its value under it. The one under the cursor has the brand's bar on
 // its left.
-func (t theme) tileView(c setting, v string, w int, st tileState, bg color.Color) []string {
+func (t theme) tileView(name, words string, w int, st tileState, bg color.Color) []string {
 	bar := " "
 	if st.cursor {
 		bar = fg(t.brand).Render("▌")
 	}
 	// One cell of padding after the bar and before the tile's right edge.
 	inner := w - 3
-	return []string{highlight(bar+" "+fit(fg(t.muted).Render(c.name), inner)+" ", bg, w),
-		highlight(bar+" "+fit(t.value(c, v, inner, st), inner)+" ", bg, w)}
+	return []string{highlight(bar+" "+fit(fg(t.muted).Render(name), inner)+" ", bg, w),
+		highlight(bar+" "+fit(t.value(words, inner, st), inner)+" ", bg, w)}
 }
 
-// rowView draws one setting as a list's row in w cells: its name, its value
-// beside it in a column of their own; the one under the cursor raised.
-func (t theme) rowView(c setting, v string, w int, st tileState, bg color.Color) string {
-	nameW := 0
-	for _, c := range catalogue {
-		nameW = max(nameW, lipgloss.Width(c.name))
-	}
-	row := fg(t.muted).Render(padCells(c.name, nameW)) + "  " + t.value(c, v, w-2-nameW-2-1, st)
+// rowView draws one setting as a list's row in w cells: its name in nameW, its
+// value beside it in a column of their own; the one under the cursor raised.
+func (t theme) rowView(name, words string, nameW, w int, st tileState, bg color.Color) string {
+	row := fg(t.muted).Render(padCells(name, nameW)) + "  " + t.value(words, w-2-nameW-2-1, st)
 	if !st.cursor {
 		return fit("  "+row, w)
 	}
@@ -302,15 +384,13 @@ func (t theme) rowView(c setting, v string, w int, st tileState, bg color.Color)
 // tiles draws the settings in their grid, cur the one under the cursor (-1
 // for none). applied is what the app has now, s what is shown.
 func (t theme) tiles(g tileGrid, list []setting, s, applied core.Settings, cur int, bg surface) []string {
-	state := func(i int) (string, tileState) {
-		v := valueOf(s, list[i])
-		return v, tileState{cursor: i == cur, custom: v != list[i].def(), changed: applied != nil && v != valueOf(applied, list[i])}
+	state := func(i int) tileState {
+		return tileState{cursor: i == cur, custom: list[i].custom(s), changed: applied != nil && list[i].differs(s, applied)}
 	}
 	var out []string
 	if g.list {
 		for i, c := range list {
-			v, st := state(i)
-			out = append(out, t.rowView(c, v, g.w, st, bg.raised()))
+			out = append(out, t.rowView(c.name, c.words(s), nameWidth(catalogue), g.w, state(i), bg.raised()))
 		}
 		return out
 	}
@@ -320,9 +400,8 @@ func (t theme) tiles(g tileGrid, list []setting, s, applied core.Settings, cur i
 		}
 		rows := []string{"", ""}
 		for i := r * g.cols; i < min(len(list), (r+1)*g.cols); i++ {
-			v, st := state(i)
 			_, cw := g.col(i % g.cols)
-			for k, l := range t.tileView(list[i], v, cw, st, bg.raised()) {
+			for k, l := range t.tileView(list[i].name, list[i].words(s), cw, state(i), bg.raised()) {
 				if i > r*g.cols {
 					rows[k] += strings.Repeat(" ", g.gap)
 				}
@@ -332,6 +411,15 @@ func (t theme) tiles(g tileGrid, list []setting, s, applied core.Settings, cur i
 		out = append(out, rows...)
 	}
 	return out
+}
+
+// nameWidth is the cells the longest name of these settings takes.
+func nameWidth(list []setting) int {
+	n := 0
+	for _, c := range list {
+		n = max(n, lipgloss.Width(c.name))
+	}
+	return n
 }
 
 // move is which of n settings the arrows land on from cur: dx, dy are -1,
@@ -387,10 +475,41 @@ func (b surface) raised() color.Color {
 }
 
 // sheet is a setting being changed, in the sheet docked to the right edge:
-// which setting and which of its choices the arrows are on.
+// which setting and which of its choices the arrows are on. For a tile that
+// stands for several, the sheet lists those, and the one chosen there has its
+// choices in a sheet over it.
 type sheet struct {
-	set setting
-	cur int
+	set  setting
+	cur  int
+	over *sheet // the list this setting was chosen in, where closing leads
+}
+
+// sheetFor opens a tile's sheet, on the value it has in s.
+func sheetFor(c setting, s core.Settings) *sheet {
+	if c.parts != nil {
+		return &sheet{set: c}
+	}
+	return &sheet{set: c, cur: c.index(valueOf(s, c))}
+}
+
+// rows is how many rows the arrows have to move along.
+func (sh sheet) rows() int {
+	if sh.set.parts != nil {
+		return len(sh.set.parts)
+	}
+	return len(sh.set.choices)
+}
+
+// keys are the sheet's keys, for the bar.
+func (sh sheet) keys() [][2]string {
+	do, out := "Set", "Close"
+	if sh.set.parts != nil {
+		do = "Change"
+	}
+	if sh.over != nil {
+		out = "Back"
+	}
+	return [][2]string{{"↑↓", "Choose"}, {"⏎", do}, {"esc", out}}
 }
 
 // sheetWidth is the sheet's width on a screen w cells wide.
@@ -398,9 +517,12 @@ func sheetWidth(w int) int { return min(42, max(33, w*2/5)) }
 
 // view draws the sheet h rows high, all of it on the raised surface, whose
 // edge is the sheet's only edge: the setting's name and key, what it does,
-// and its choices, the one chosen with the brand's bar. Without colour there is no
-// surface, and a rule down its left side is that edge instead.
-func (sh sheet) view(t theme, w, h int, chosen string) []string {
+// and its choices, the one it has in s with the brand's bar, or the settings it
+// lists with their values there, those that the app has otherwise marked; app
+// is nil where the app is yet to be packed.
+// Without colour there is no surface, and a rule down its left side is that edge
+// instead.
+func (sh sheet) view(t theme, w, h int, s core.Settings, app *core.InstalledApp) []string {
 	inner, edge := w, ""
 	if t.plain {
 		inner, edge = w-1, "│"
@@ -413,6 +535,16 @@ func (sh sheet) view(t theme, w, h int, chosen string) []string {
 		lines = append(lines, row(fg(t.muted).Render(l)))
 	}
 	lines = append(lines, row(""))
+	for i, p := range sh.set.parts {
+		st := tileState{cursor: i == sh.cur, custom: p.custom(s), changed: app != nil && p.differs(s, app.Settings)}
+		bar, name := "  ", fg(t.muted)
+		if st.cursor {
+			bar, name = fg(t.brand).Render("▌ "), bold(t.brand)
+		}
+		nameW := nameWidth(sh.set.parts)
+		lines = append(lines, row(bar+name.Render(padCells(p.name, nameW))+"  "+t.value(p.words(s), inner-4-2-nameW-2, st)))
+	}
+	chosen := valueOf(s, sh.set)
 	for i, ch := range sh.set.choices {
 		mark := "○ "
 		words := fg(t.ink).Render(ch.words)
@@ -425,6 +557,16 @@ func (sh sheet) view(t theme, w, h int, chosen string) []string {
 			lines = append(lines, row(fg(t.brand).Render("▌ "+mark)+bold(t.brand).Render(ch.words)))
 		default:
 			lines = append(lines, row("  "+fg(t.faint).Render(mark)+words))
+		}
+	}
+	// Where the value comes from, which the page says only of a setting with a
+	// tile of its own; where there is room.
+	if app != nil && sh.over != nil {
+		if from := t.sourceLines(sh.set, *app, chosen, inner-4); len(from) > 0 && len(lines)+1+len(from) <= h {
+			lines = append(lines, row(""))
+			for _, l := range from {
+				lines = append(lines, row(l))
+			}
 		}
 	}
 	for len(lines) < h {

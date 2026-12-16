@@ -213,7 +213,7 @@ func TestShortScreensSayWhatIsLeftOut(t *testing.T) {
 		}
 		// Marble Run, a Unity app, has one setting more than the others.
 		page := ansi.Strip(press(start(newTestService(), sz[0], sz[1]), "tab", "down", "enter").render())
-		for _, c := range shownSettings(false, "unity-il2cpp") {
+		for _, c := range tilesFor(shownSettings(false, "unity-il2cpp")) {
 			if !strings.Contains(page, c.name) {
 				t.Errorf("%s: no %q on the app's page:\n%s", at, c.name, page)
 			}

@@ -14,10 +14,10 @@
   CPU accuracy      Exact • from packing                                        
   Frame rate        Automatic                                                   
   Frame pacing      On                                                          
+  Picture           As the app draws                                            
   Performance HUD   Off                                                         
   Statistics        Off                                                         
-  Trace log         Off                                                         
-  ↓ 5 more lines  pgdn                                                          
+  ↓ 6 more lines  pgdn                                                          
                                                                                 
  ✓ Started Field Notes                                                          
                                                                                 

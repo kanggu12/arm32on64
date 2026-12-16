@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────┬─────────────                                           
+  Settings                                                     │  Field Notes                                           
+                                                               │  Packed by     Picture                                 
+    Frame rate                     Frame pacing                │                Its size, sharpness, edges              
+    Automatic                      On                          │  App           and colours.                            
+                                                               │  Package                                               
+  ▌ Picture                        CPU accuracy                │  Version       ▌ Render scale   100 %                  
+  ▌ As the app draws               Exact •                     │  Engine          Upscaling      FSR                    
+                                                               │                  Sharpness      50 %                   
+    Performance HUD                Statistics                  │  Device          Anti-aliasing  Off                    
+    Off                            Off                         │  Model           Brightness     100 %                  
+                                                               │  Android  17     Contrast       100 %                  
+    Trace log                                                  │  Serial          Saturation     100 %                  
+    Off                                                        │                                                        
+                                                               │  Report                                                
+  Its size, sharpness, edges and colours.                      │  None saved                                            
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+  ↑↓  Choose   ⏎  Change   esc  Close                                                                                   

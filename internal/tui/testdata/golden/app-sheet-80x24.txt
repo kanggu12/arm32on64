@@ -7,16 +7,16 @@
   ▌ Frame rate                Frame pacing       or the display's own rate in   
   ▌ Automatic                 On                 a Unity game set to match it.  
                                                                                 
-    Performance HUD           Statistics         ▌ ● Automatic                  
-    Off                       Off                  ○ 30 fps                     
+    CPU accuracy              Performance HUD    ▌ ● Automatic                  
+    Exact •                   Off                  ○ 30 fps                     
                                                    ○ 60 fps                     
-  How often the app may draw a frame.              ○ 90 fps                     
-                                                   ○ 120 fps                    
-  Device  Example Phone X9 · Android 17            ○ As the app sets            
+    Trace log                                      ○ 90 fps                     
+    Off                                            ○ 120 fps                    
+                                                   ○ As the app sets            
+  How often the app may draw a frame.                                           
+                                                                                
+  Device  Example Phone X9 · Android 17                                         
   Report  None saved yet                                                        
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
                                                                                 

@@ -10,7 +10,7 @@
   ▪ Marble Run              1.8.2    0.1.0      defaults                        
   ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD                    
                                                                                 
-  Frame pacing      On                                                          
+  Picture           As the app draws                                            
   Performance HUD   Off                                                         
   Statistics        Off                                                         
   Trace log         Off                                                         
@@ -19,6 +19,6 @@
   Version  2.4                                                                  
   Engine   Native code                                                          
   Device   Example Phone X9                                                     
-  ↑ 3 more lines  pgup                                                          
+  ↑ 4 more lines  pgup                                                          
                                                                                 
   ⏎  Settings   p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit 

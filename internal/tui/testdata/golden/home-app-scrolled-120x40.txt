@@ -7,8 +7,9 @@
                                                                │  CPU accuracy      Exact • from packing                
     PACKED APPS             VERSION  PACKED BY  SETTINGS       │  Frame rate        Automatic                           
   ▪ Field Notes             2.4      0.1.0      exact CPU      │  Frame pacing      On                                  
-  ▪ Marble Run              1.8.2    0.1.0      defaults       │  Performance HUD   Off                                 
-  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Statistics        Off                                 
+  ▪ Marble Run              1.8.2    0.1.0      defaults       │  Picture           As the app draws                    
+  ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Performance HUD   Off                                 
+                                                               │  Statistics        Off                                 
                                                                │  Trace log         Off                                 
                                                                │                                                        
                                                                │  App                                                   
@@ -16,7 +17,6 @@
                                                                │  Version  2.4                                          
                                                                │  Engine   Native code                                  
                                                                │  Device   Example Phone X9                             
-                                                               │                                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

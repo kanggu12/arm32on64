@@ -8,6 +8,11 @@ the phone, and the interface offers them by their names.
 | [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0` | `auto` |
 | [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
 | [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
+| [Render scale](#picture)<br>`scale` | how large the app draws its picture, in percent of the screen's width and height | `50` to `200` | `100` |
+| [Upscaling](#picture)<br>`upscale` | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
+| [Sharpness](#picture)<br>`sharpness` | how much `fsr` and `nis` sharpen | `0` to `100` | `50` |
+| [Anti-aliasing](#picture)<br>`antialias` | smooths the stairs on slanted edges | `off`, `fxaa`, `smaa` | `off` |
+| [Brightness, contrast, saturation](#picture)<br>`brightness`, `contrast`, `saturation` | change the colours, in percent of what the app draws | `0` to `200` | `100` |
 | [CPU accuracy](#cpu-accuracy)<br>`accuracy` | `exact` turns off the shortcuts in the CPU | `fast`, `exact` | `fast` |
 | [Performance HUD](#performance-hud)<br>`hud` | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
 | [Statistics](#logs)<br>`stats` | logs performance every five seconds | `on`, `off` | `off` |
@@ -49,6 +54,33 @@ reports that it is hot, and starts from the top again at the game's next start.
 ```sh
 arm32on64 set com.example.game unityfps=auto
 ```
+
+## Picture
+
+The app draws its picture into a buffer, and the runtime puts that on the screen: at another size, with smoother edges
+or in other colours. The app does not notice, and takes its touches and lays its screens out as before. With these
+settings at their defaults there is no buffer, and the app draws straight to the screen.
+
+- `scale` is the buffer's width and height in percent of the screen's. At `50` the GPU has a quarter of the pixels to
+  draw, which helps a game that the GPU holds up and changes nothing where the CPU does. Above `100` the picture is
+  drawn larger and averaged down, which smooths all of it, and takes more work: `200` is four times the pixels.
+- `upscale` says what enlarges a picture drawn under `100`: `fsr` is AMD's FidelityFX Super Resolution 1, `nis` NVIDIA
+  Image Scaling, and `linear` mixes neighbouring pixels, as a screen does by itself. The first two find edges and keep
+  them sharp.
+- `sharpness` is how much `fsr` and `nis` sharpen what they enlarge. High values draw bright rims around text.
+- `antialias` smooths edges that look like stairs. `fxaa` is the quicker one and softens fine detail a little; `smaa`
+  leaves text as it is and takes longer.
+- `brightness`, `contrast` and `saturation` change the colours. `saturation=0` leaves greys.
+
+```sh
+arm32on64 set com.example.game scale=67 antialias=smaa
+```
+
+They work where the app's 32-bit code draws with OpenGL ES 2 or 3 and shows its frames itself, as Unity games do. An app
+keeps its picture as it is when it draws with OpenGL ES 1 or without OpenGL ES, or when Java shows its frames through
+`GLSurfaceView`, as in games made with Cocos2d-x. `smaa` and `nis` need OpenGL ES 3: an app that has only OpenGL ES 2 gets
+`fxaa` and `fsr` in their place. The [session log](#logs) says what size each window is drawn at, and what took
+another's place.
 
 ## CPU accuracy
 

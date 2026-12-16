@@ -77,6 +77,8 @@ func brief(c setting, v string) string {
 		return "no pacing"
 	case core.KeyUnityFPS:
 		return "Unity " + strings.TrimSuffix(c.valueWords(v), " fps")
+	case core.KeyScale, core.KeyUpscale, core.KeyAntialias:
+		return c.valueWords(v)
 	case core.KeyAccuracy:
 		return clean(v) + " CPU"
 	case core.KeyHUD:
@@ -86,7 +88,7 @@ func brief(c setting, v string) string {
 	case core.KeyTrace:
 		return "trace"
 	}
-	return c.name + " " + clean(v)
+	return c.name + " " + c.valueWords(v)
 }
 
 // settingsBrief says an app's settings that are not the default, in few
@@ -577,20 +579,18 @@ func (m model) appDetails(w int) (title []string, sections [][]string, tight []s
 		}
 		return title, [][]string{append([]string{head}, set...), app}, append(append(set, ""), about...)
 	}
-	nameW := 0
-	for _, c := range catalogue {
-		nameW = max(nameW, lipgloss.Width(c.name))
-	}
+	list := tilesFor(appSettings(a))
+	nameW := nameWidth(catalogue)
 	var changed, rest []string
-	for _, c := range appSettings(a) {
-		v := valueOf(a.Settings, c)
+	for _, c := range list {
+		words := c.words(a.Settings)
 		name := fg(t.muted).Render(padCells(c.name, nameW+2))
-		if v == c.def() {
-			rest = append(rest, name+fg(t.muted).Render(c.valueWords(v)))
+		if !c.custom(a.Settings) {
+			rest = append(rest, name+fg(t.muted).Render(words))
 			continue
 		}
 		// With where it comes from, quieter, when the column has room.
-		val := bold(t.ink).Render(c.valueWords(v)) + " " + fg(t.brand).Render("•")
+		val := bold(t.ink).Render(trunc(words, max(8, w-nameW-4))) + " " + fg(t.brand).Render("•")
 		if word := sourceWords[a.Sources[c.key]]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
 			val += " " + fg(t.muted).Italic(true).Render(word)
 		}

@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                                                            step 4 of 6 · Settings 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪                                           
+                                                                                                                        
+  ✓ File                                                                        Picture                                 
+  ✓ The app       Settings                                                      Its size, sharpness, edges              
+  ✓ Device        All but Target SDK can change later                           and colours.                            
+  ▪ Settings                                                                                                            
+  ▪ Packing         Frame rate                        Frame pacing              ▌ Render scale   100 %                  
+  ▪ Done            Automatic                         On                          Upscaling      FSR                    
+                                                                                  Sharpness      50 %                   
+                  ▌ Picture                           CPU accuracy                Anti-aliasing  Off                    
+                  ▌ As the app draws                  Fast                        Brightness     100 %                  
+                                                                                  Contrast       100 %                  
+                    Statistics                        Trace log                   Saturation     100 %                  
+                    Off                               Off                                                               
+                                                                                                                        
+                  Its size, sharpness, edges and colours.                                                               
+                                                                                                                        
+                    Pack and install                                                                                    
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ↑↓  Choose   ⏎  Change   esc  Close                                                                                   

@@ -289,17 +289,21 @@ func cmdSettings(g *globals) *cobra.Command {
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "KEY\tDEFAULT\tVALUES\tWHAT IT DOES")
 			for _, s := range all {
-				// The words a setting takes, and <rate> where a number of frames is allowed too.
-				values := strings.Join(s.Values, "|")
+				// The words a setting takes, and where a number is allowed too, <rate> for one of frames a second and
+				// the least and the most for a percentage.
+				values := s.Values
 				if s.Rate {
-					values += "|<rate>"
+					values = append(values, "<rate>")
+				}
+				if s.Max > 0 {
+					values = append(values, fmt.Sprintf("%d-%d", s.Min, s.Max))
 				}
 				what := s.Help
 				// set refuses these: say so before someone tries.
 				if s.Packing {
 					what += " (packing only)"
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Key, s.Default, values, what)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.Key, s.Default, strings.Join(values, "|"), what)
 			}
 			return tw.Flush()
 		},

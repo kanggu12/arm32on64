@@ -222,11 +222,19 @@ func providerRows(ctx context.Context, c *adb.Client, serial, uri string, column
 	return rows, nil
 }
 
+// unknownSetting is how the app's provider ends its refusal of a key it does not have (Bootstrap.java).
+const unknownSetting = " is not a setting a device can change"
+
 // providerFailed puts a provider's failure in words a person can act on, for an app known to
 // be packed.
 func providerFailed(pkg string, err error) error {
 	if errors.Is(err, adb.ErrNoProvider) {
 		return silentApp(pkg)
+	}
+	// Every key is checked before the app is asked, so one it does not know came after the version that packed it.
+	if said, ok := strings.CutSuffix(err.Error(), unknownSetting); ok {
+		key := said[strings.LastIndexByte(said, ' ')+1:]
+		return fmt.Errorf("%s was packed by an older arm32on64, which has no setting %s: run `arm32on64 refresh %s` first", pkg, key, pkg)
 	}
 	return fmt.Errorf("%s did not take the settings: %w", pkg, err)
 }
@@ -318,7 +326,7 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	}
 	for _, k := range keys {
 		if st.device[k] != settings[k] {
-			return core.SetResult{}, fmt.Errorf("%s did not keep %s: pack and install it again with this arm32on64", pkg, k)
+			return core.SetResult{}, fmt.Errorf("%s did not keep %s: run `arm32on64 refresh %s` first", pkg, k, pkg)
 		}
 	}
 	out := core.SetResult{Package: pkg, Serial: serial, Settings: settings}

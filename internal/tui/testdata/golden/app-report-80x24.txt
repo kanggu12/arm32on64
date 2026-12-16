@@ -4,7 +4,7 @@
                                                                                 
   Settings                                                                      
                                                                                 
-  ▌ Frame rate                Frame pacing              CPU accuracy            
+  ▌ Frame rate                Frame pacing              Picture                 
                                                                                 
         ┌──────────────────────────────────────────────────────────────┐        
         │                                                              │        
@@ -15,8 +15,8 @@
         └──────────────────────────────────────────────────────────────┘        
                                                                                 
                                                                                 
-                                                                                
-                                                                                
+  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
+  Report  ~/Downloads/arm32on64-report-com.example.fieldnotes.zip               
                                                                                 
                                                                                 
                                                                                 

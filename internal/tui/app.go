@@ -116,10 +116,10 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if p.sheet != nil {
 		return m.sheetKey(k, p.settings, func(m *model) *sheet { return m.ap.sheet }, func(m *model, v string) {
 			m.ap.settings[m.ap.sheet.set.key] = v
-			m.ap.sheet = nil
-		}, func(m *model) { m.ap.sheet = nil })
+			m.ap.sheet = m.ap.sheet.over
+		}, func(m *model, sh *sheet) { m.ap.sheet = sh })
 	}
-	list := appSettings(p.app)
+	list := tilesFor(appSettings(p.app))
 	g := m.appGrid()
 	switch key := keyName(k); key {
 	case "pgup", "pgdown":
@@ -156,8 +156,7 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "right":
 		p.tile = g.move(p.tile, len(list), 1, 0)
 	case "enter", "space":
-		c := list[min(p.tile, len(list)-1)]
-		p.sheet = &sheet{set: c, cur: c.index(valueOf(p.settings, c))}
+		p.sheet = sheetFor(list[min(p.tile, len(list)-1)], p.settings)
 	case "u":
 		p.settings = maps.Clone(p.app.Settings)
 		if p.settings == nil {
@@ -302,7 +301,7 @@ func (m model) appTilesWidth() int {
 // room for what the chosen one does and for what the app is, and a status
 // line, which may come any time; else as a list.
 func (m model) appGrid() tileGrid {
-	list, w := appSettings(m.ap.app), m.appTilesWidth()
+	list, w := tilesFor(appSettings(m.ap.app)), m.appTilesWidth()
 	g := gridFor(len(list), w, false)
 	// The title and the words under the settings, blank rows between.
 	need := 2 + g.height(len(list)) + 1 + aboutRows(list, w) + 2
@@ -317,7 +316,7 @@ func (m model) appGrid() tileGrid {
 func (m model) appKeys() [][2]string {
 	p := m.ap
 	if p.sheet != nil {
-		return [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
+		return p.sheet.keys()
 	}
 	keys := [][2]string{{"⏎", "Change"}}
 	why, _ := m.noSettings(p.app)
@@ -353,7 +352,7 @@ func (m model) appView() string {
 	if sh := p.sheet; sh != nil {
 		// From under the header's rule, the status line under it too: the
 		// sheet is what the keys work on. The blank row over them stays.
-		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, valueOf(p.settings, sh.set)))
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, p.settings, &p.app))
 	}
 	return screen
 }
@@ -363,7 +362,7 @@ func (m model) appView() string {
 // line and cell.
 func (m model) appSettingsPart() ([]string, []hit) {
 	t, p := m.th, m.ap
-	w, list := m.appTilesWidth(), appSettings(p.app)
+	w, list := m.appTilesWidth(), tilesFor(appSettings(p.app))
 	title := bold(t.ink).Render("Settings")
 	if n := len(p.pending()); n > 0 {
 		title += "  " + fg(t.brand).Render(plural(n, "change", "changes")+" to apply")
@@ -389,8 +388,12 @@ func (m model) appSettingsPart() ([]string, []hit) {
 	for _, l := range wrap(c.about, w) {
 		lines = append(lines, fg(t.muted).Render(l))
 	}
-	if from := t.sourceLines(c, p.app, valueOf(p.settings, c), w); len(from) > 0 {
-		lines = append(append(lines, ""), from...)
+	// Of a tile that stands for several, its list says which of them are not
+	// the default; one line here is for one value.
+	if c.parts == nil {
+		if from := t.sourceLines(c, p.app, valueOf(p.settings, c), w); len(from) > 0 {
+			lines = append(append(lines, ""), from...)
+		}
 	}
 	return lines, hits
 }

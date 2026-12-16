@@ -644,8 +644,8 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if w.sheet != nil {
 		return m.sheetKey(k, w.settings, func(m *model) *sheet { return m.wiz.sheet }, func(m *model, v string) {
 			m.wiz.settings[m.wiz.sheet.set.key] = v
-			m.wiz.sheet = nil
-		}, func(m *model) { m.wiz.sheet = nil })
+			m.wiz.sheet = m.wiz.sheet.over
+		}, func(m *model, sh *sheet) { m.wiz.sheet = sh })
 	}
 	// Leaving: while a pack runs it asks first.
 	switch key {
@@ -709,7 +709,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m.startRun()
 			}
 			// ⏎ is the way forward here too: the button is chosen.
-			m.wiz.step, m.wiz.tile = wSettings, len(shownSettings(true, m.wiz.info.Engine))
+			m.wiz.step, m.wiz.tile = wSettings, len(m.packTiles())
 		case "r":
 			return m.reload()
 		case "backspace", "left", "shift+tab":
@@ -722,7 +722,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m.replan()
 		}
 	case wSettings:
-		list, g := shownSettings(true, w.info.Engine), m.packGrid()
+		list, g := m.packTiles(), m.packGrid()
 		// The button is one more place, under the last row of settings.
 		button := len(list)
 		last := (button - 1) / g.cols * g.cols
@@ -747,8 +747,7 @@ func (m model) wizardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if w.tile == button {
 				return m.startRun()
 			}
-			c := list[w.tile]
-			w.sheet = &sheet{set: c, cur: c.index(valueOf(w.settings, c))}
+			w.sheet = sheetFor(list[w.tile], w.settings)
 		case "p":
 			return m.startRun()
 		case "backspace", "shift+tab":
@@ -923,18 +922,25 @@ func (m model) gotOpened(msg openedMsg) model {
 }
 
 // sheetKey takes a key while a sheet is open: the arrows move along its
-// choices, ⏎ sets the one they are on, esc closes it as it was.
-func (m model) sheetKey(k tea.KeyPressMsg, s core.Settings, get func(*model) *sheet, set func(*model, string), closeIt func(*model)) (tea.Model, tea.Cmd) {
+// choices, ⏎ sets the one they are on or opens the setting they are on, esc
+// closes it as it was, onto the list it was opened from where there is one.
+func (m model) sheetKey(k tea.KeyPressMsg, s core.Settings, get func(*model) *sheet, set func(*model, string), show func(*model, *sheet)) (tea.Model, tea.Cmd) {
 	sh := get(&m)
 	switch keyName(k) {
 	case "up":
 		sh.cur = max(0, sh.cur-1)
 	case "down":
-		sh.cur = min(len(sh.set.choices)-1, sh.cur+1)
+		sh.cur = min(sh.rows()-1, sh.cur+1)
 	case "enter", "space":
+		if sh.set.parts != nil {
+			next := sheetFor(sh.set.parts[sh.cur], s)
+			next.over = sh
+			show(&m, next)
+			return m, nil
+		}
 		set(&m, sh.set.choices[sh.cur].value)
 	case "esc", "q", "backspace", "left":
-		closeIt(&m)
+		show(&m, sh.over)
 	}
 	return m, nil
 }
@@ -1037,14 +1043,14 @@ func (m model) wizardView() string {
 		lines = append(lines, "")
 	}
 	if m.wiz.sheet != nil {
-		keys = [][2]string{{"↑↓", "Choose"}, {"⏎", "Set"}, {"esc", "Close"}}
+		keys = m.wiz.sheet.keys()
 	}
 	lines = append(lines[:m.height-1], m.keyBar(keys))
 	screen := m.frame(lines)
 	if sh := m.wiz.sheet; sh != nil {
 		// From under the segments, which stand in the header's rule, down
 		// to the blank row over the keys.
-		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, valueOf(m.wiz.settings, sh.set)))
+		screen = m.docked(screen, 2, sh.view(t, sheetWidth(m.width), m.height-4, m.wiz.settings, nil))
 	}
 	return screen
 }
@@ -1241,7 +1247,7 @@ func (m model) wizardPage(w, h int, panel bool) ([]string, [][2]string, []hit) {
 	case wSettings:
 		lines, hits := m.settingsPage(w, h, panel)
 		keys := [][2]string{{"⏎", "Change"}, {"p", m.packButton()}, {"←→↑↓", "Choose"}, back, closeKey}
-		if m.wiz.tile == len(shownSettings(true, m.wiz.info.Engine)) {
+		if m.wiz.tile == len(m.packTiles()) {
 			keys = [][2]string{{"⏎", m.packButton()}, {"←→↑↓", "Settings"}, back, closeKey}
 		}
 		return lines, keys, hits
@@ -1674,11 +1680,14 @@ func (m model) deviceWords(w int) []string {
 	return below
 }
 
+// packTiles are the settings page's tiles.
+func (m model) packTiles() []setting { return tilesFor(shownSettings(true, m.wiz.info.Engine)) }
+
 // packGrid is how the settings page lays the settings out: as tiles where
 // those fit with its title, what the chosen one does and the button, else as
 // a list.
 func (m model) packGrid() tileGrid {
-	list, w := shownSettings(true, m.wiz.info.Engine), m.wizardPageWidth()
+	list, w := m.packTiles(), m.wizardPageWidth()
 	g := gridFor(len(list), w, false)
 	// The title's rows and a blank one, then a blank row over the words and
 	// over the button.
@@ -1702,7 +1711,7 @@ func (m model) packButton() string {
 // opens, the button that packs it with them.
 func (m model) settingsPage(w, h int, panel bool) ([]string, []hit) {
 	t, wz := m.th, m.wiz
-	list, g, sf := shownSettings(true, wz.info.Engine), m.packGrid(), surface{t: t, on: panel}
+	list, g, sf := m.packTiles(), m.packGrid(), surface{t: t, on: panel}
 	lines := []string{bold(t.ink).Render("Settings"), fg(t.muted).Render(laterWords), ""}
 	if g.list {
 		lines = []string{lines[0] + "  " + lines[1]}
@@ -1712,7 +1721,11 @@ func (m model) settingsPage(w, h int, panel bool) ([]string, []hit) {
 		hits[i].y += len(lines)
 	}
 	lines = append(lines, t.tiles(g, list, wz.settings, nil, wz.tile, sf)...)
-	lines = append(lines, "")
+	// On the shortest screens a Unity game's list leaves one row less: the
+	// blank one over the words goes, not the words.
+	if !g.list || h-len(lines)-2 > aboutRows(list, w) {
+		lines = append(lines, "")
+	}
 	// What the chosen setting does, or what the button packs and for where,
 	// in as many rows as the longest takes, so the button stays in place.
 	rows := min(aboutRows(list, w), h-len(lines)-2)

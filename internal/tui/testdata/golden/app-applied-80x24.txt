@@ -4,20 +4,20 @@
                                                                                 
   Settings                                                                      
                                                                                 
-  ▌ Frame rate                Frame pacing              CPU accuracy            
-  ▌ 60 fps •                  On                        Exact •                 
+  ▌ Frame rate                Frame pacing              Picture                 
+  ▌ 60 fps •                  On                        As the app draws        
                                                                                 
-    Performance HUD           Statistics                Trace log               
-    Off                       Off                       Off                     
+    CPU accuracy              Performance HUD           Statistics              
+    Exact •                   Off                       Off                     
+                                                                                
+    Trace log                                                                   
+    Off                                                                         
                                                                                 
   How often the app may draw a frame.                                           
                                                                                 
   60 fps, set on this phone                                                     
                                                                                 
-  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
-  Report  None saved yet                                                        
-                                                                                
-                                                                                
+  ↓ 2 more lines  pgdn                                                          
                                                                                 
  ✓ Applied 1 setting, from the next start of Field Notes                        
                                                                                 

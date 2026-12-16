@@ -14,11 +14,11 @@
   CPU accuracy      Exact • from packing                                        
   Frame rate        Automatic                                                   
   Frame pacing      On                                                          
+  Picture           As the app draws                                            
   Performance HUD   Off                                                         
   Statistics        Off                                                         
   Trace log         Off                                                         
                                                                                 
-  Package  com.example.fieldnotes                                               
-  ↓ 3 more lines  pgdn                                                          
+  ↓ 4 more lines  pgdn                                                          
                                                                                 
   ⏎  Settings   p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit 

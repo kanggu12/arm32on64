@@ -36,7 +36,7 @@ func start(s core.Service, w, h int) model {
 func TestApplySetsOnlyWhatChanged(t *testing.T) {
 	s := newTestService()
 	// Field Notes, its frame rate to 60 fps and its HUD on, then apply.
-	m := press(start(s, 120, 40), strings.Fields("tab enter enter down down enter right down enter up enter a")...)
+	m := press(start(s, 120, 40), strings.Fields("tab enter enter down down enter down down enter up enter a")...)
 	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
 	var got core.Settings
 	for _, a := range apps {
@@ -1722,7 +1722,7 @@ func TestWhereAValueComesFromReadsAsWords(t *testing.T) {
 
 // moveTo moves an app's page to a setting's tile.
 func moveTo(m model, key string) model {
-	for i, c := range appSettings(m.ap.app) {
+	for i, c := range tilesFor(appSettings(m.ap.app)) {
 		if c.key == key {
 			m.ap.tile = i
 		}
@@ -1738,7 +1738,7 @@ func TestEnterIsTheWayThroughTheWizard(t *testing.T) {
 	for _, sz := range measureSizes {
 		s := newTestService()
 		m := press(start(s, sz[0], sz[1]), "p", "enter", "enter", "enter")
-		list := shownSettings(true, m.wiz.info.Engine)
+		list := m.packTiles()
 		if m.wiz.step != wSettings || m.wiz.tile != len(list) {
 			t.Fatalf("%dx%d: step %d, on %d of %d", sz[0], sz[1], m.wiz.step, m.wiz.tile, len(list))
 		}
@@ -1853,7 +1853,7 @@ func TestFilesLeftBehindAreNoChange(t *testing.T) {
 func TestASettingOverAPropertyIsApplied(t *testing.T) {
 	s := newTestService()
 	// Pixel Farm, its performance HUD, which a property turned on, off.
-	m := press(start(s, 80, 24), strings.Fields("tab down down enter right right right enter down enter a")...)
+	m := press(start(s, 80, 24), strings.Fields("tab down down enter right right right right enter down enter a")...)
 	page := strings.Join(strings.Fields(ansi.Strip(m.render())), " ")
 	for _, w := range []string{"✓ Applied 1 setting to Pixel Farm", "From the app's next start.", "debug.arm32on64.hud=on", "in every packed app"} {
 		if !strings.Contains(page, w) {
@@ -1880,12 +1880,62 @@ func TestNamesAreTheSameEverywhere(t *testing.T) {
 			t.Errorf("%d cells: what packed the apps:\n%s", w, page)
 		}
 		m = press(m, "enter")
-		for i, c := range appSettings(m.ap.app) {
-			sheet := ansi.Strip(press(m, strings.Fields(strings.Repeat("right ", i)+"enter")...).render())
-			if !strings.Contains(sheet, c.name+"  "+c.key) {
-				t.Errorf("%d cells: the sheet of %s does not name its key:\n%s", w, c.name, sheet)
+		for i, tile := range tilesFor(appSettings(m.ap.app)) {
+			for k, c := range tile.each() {
+				keys := strings.Repeat("right ", i) + "enter"
+				if tile.parts != nil {
+					keys += strings.Repeat(" down", k) + " enter"
+				}
+				if sheet := ansi.Strip(press(start(newTestService(), w, 30), strings.Fields("tab enter "+keys)...).render()); !strings.Contains(sheet, c.name+"  "+c.key) {
+					t.Errorf("%d cells: the sheet of %s does not name its key:\n%s", w, c.name, sheet)
+				}
 			}
 		}
+	}
+}
+
+// TestThePictureTileLeadsToItsSettings holds the tile that the picture's
+// settings share: ⏎ lists them, ⏎ on one opens its choices, setting one leads
+// back to the list, and the tile says what is not the default. The wizard
+// packs the app with them, and an installed app gets only those changed.
+func TestThePictureTileLeadsToItsSettings(t *testing.T) {
+	for _, sz := range measureSizes {
+		s := newTestService()
+		m := press(start(s, sz[0], sz[1]), strings.Fields("tab enter right right enter")...)
+		page := ansi.Strip(m.render())
+		for _, c := range catalogue {
+			if c.picture && !strings.Contains(page, c.name) {
+				t.Errorf("%dx%d: %s is not in the list:\n%s", sz[0], sz[1], c.name, page)
+			}
+		}
+		// The render scale to 50 %, and back in the list SMAA.
+		m = press(m, strings.Fields("enter up up up up enter down down down enter down down enter")...)
+		if m.ap.sheet == nil || m.ap.sheet.set.parts == nil || m.ap.sheet.cur != 3 {
+			t.Fatalf("%dx%d: setting one does not lead back to the list: %+v", sz[0], sz[1], m.ap.sheet)
+		}
+		if page = ansi.Strip(m.render()); !strings.Contains(page, "50 % •") || !strings.Contains(page, "SMAA •") {
+			t.Errorf("%dx%d: the list does not show what was set:\n%s", sz[0], sz[1], page)
+		}
+		// Out of one's choices with nothing set, then out of the list.
+		if m = press(m, "enter", "down", "esc"); m.ap.sheet == nil || m.ap.sheet.over != nil {
+			t.Errorf("%dx%d: esc in the choices does not lead back to the list", sz[0], sz[1])
+		}
+		if m = press(m, "esc"); m.ap.sheet != nil || !strings.Contains(ansi.Strip(m.render()), "50 %, SMAA") {
+			t.Errorf("%dx%d: the tile does not say what was set:\n%s", sz[0], sz[1], ansi.Strip(m.render()))
+		}
+		press(m, "a")
+		apps, _ := s.List(context.Background(), "R5CX10ABCDE")
+		for _, a := range apps {
+			if a.Package == "com.example.fieldnotes" && (a.Settings[core.KeyScale] != "50" || a.Settings[core.KeyAntialias] != "smaa" || a.Settings[core.KeyUpscale] != "") {
+				t.Errorf("%dx%d: settings on the device: %v", sz[0], sz[1], a.Settings)
+			}
+		}
+	}
+	// What the wizard packs with: each of them, though one tile shows them.
+	m := press(start(newTestService(), 80, 24), strings.Fields(toSettings)...)
+	m.wiz.settings[core.KeySaturation] = "150"
+	if got := m.packOptions().Settings; got[core.KeySaturation] != "150" || got[core.KeyScale] != "100" || got[""] != "" {
+		t.Errorf("packed with %v", got)
 	}
 }
 
@@ -1895,7 +1945,7 @@ func TestNamesAreTheSameEverywhere(t *testing.T) {
 func TestADefaultGoesOverThePackedValue(t *testing.T) {
 	s := newTestService()
 	// Field Notes was packed with exact CPU accuracy: to Fast, then apply.
-	m := press(start(s, 120, 40), strings.Fields("tab enter right right enter")...)
+	m := press(start(s, 120, 40), strings.Fields("tab enter right right right enter")...)
 	if page := ansi.Strip(m.render()); !strings.Contains(page, "● Exact") {
 		t.Fatalf("the CPU accuracy's values are not open:\n%s", page)
 	}

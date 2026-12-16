@@ -226,6 +226,19 @@ func TestSet(t *testing.T) {
 	}
 }
 
+// TestSetOnAnAppOfAnOlderVersion says what to do where the app's provider, which went in with the app, does not know a
+// setting that came later: no other value helps there, and the provider's own words would have a person try some.
+func TestSetOnAnAppOfAnOlderVersion(t *testing.T) {
+	adbtest.New(t, append([]adbtest.Rule{{Match: `content insert`, Out: "Error while accessing provider:org.example.app.arm32on64\n" +
+		"java.lang.IllegalArgumentException: scale is not a setting a device can change\n\tat android.database.DatabaseUtils.readExceptionFromParcel(DatabaseUtils.java:172)\n"}},
+		deviceRules(appSettingsOut)...)...)
+	_, err := New(Options{}).Set(context.Background(), "emulator-5554", "org.example.app", core.Settings{core.KeyScale: "50", core.KeyHUD: "on"})
+	const want = "org.example.app was packed by an older arm32on64, which has no setting scale: run `arm32on64 refresh org.example.app` first"
+	if err == nil || err.Error() != want {
+		t.Errorf("%v", err)
+	}
+}
+
 // TestSetOverAPropertyForEveryApp takes away a property for every app that would go over the setting, and says so in the
 // result: the setting is saved and applies, which is no failure, and nobody has to take a command to a shell.
 func TestSetOverAPropertyForEveryApp(t *testing.T) {

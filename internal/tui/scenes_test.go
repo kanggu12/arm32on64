@@ -30,7 +30,9 @@ const (
 	toPacked   = toSettings + " enter"
 	// toFirst goes from the settings page's button to its first setting, in
 	// tiles and in a list.
-	toFirst = " up up up up up up up up"
+	toFirst = " up up up up up up up up up"
+	// toPicture opens the picture's settings on Field Notes' page.
+	toPicture = "tab enter right right enter"
 	// toBackup opens the made-up backup through the box for a path.
 	toBackup = "p / ctrl+u type:~/Saves/com.example.lanternquest-2026-12-08.backup.zip enter"
 )
@@ -77,6 +79,7 @@ var scenes = []scene{
 	{name: "wiz-settings", keys: toSettings},
 	{name: "wiz-settings-moved", keys: toSettings + toFirst + " right down"},
 	{name: "wiz-settings-sheet", keys: toSettings + toFirst + " enter"},
+	{name: "wiz-picture", keys: toSettings + toFirst + " right right right enter"},
 	{name: "wiz-packing", keys: toPacked, setup: func(s *testService) { s.holdAfter = 25 }},
 	// An app with an expansion file, held part way through copying it.
 	{name: "wiz-copying", keys: "p down enter enter enter p", setup: func(s *testService) { s.holdAfter = 51 }},
@@ -121,11 +124,14 @@ var scenes = []scene{
 	}},
 	{name: "app", keys: "tab enter"},
 	{name: "app-sheet", keys: "tab enter enter"},
-	{name: "app-sources", keys: "tab down down enter right right right"},
-	{name: "app-pending", keys: "tab enter enter down down enter right down enter up enter"},
+	{name: "app-picture", keys: toPicture},
+	{name: "app-picture-choices", keys: toPicture + " enter"},
+	{name: "app-picture-changed", keys: toPicture + " enter up up up up enter down down down enter down enter esc"},
+	{name: "app-sources", keys: "tab down down enter right right right right"},
+	{name: "app-pending", keys: "tab enter enter down down enter down down enter up enter"},
 	{name: "app-applied", keys: "tab enter enter down down enter a"},
 	// One that a property went over: it is applied, and the property gone.
-	{name: "app-applied-property", keys: "tab down down enter right right right enter down enter a"},
+	{name: "app-applied-property", keys: "tab down down enter right right right right enter down enter a"},
 	{name: "app-leave", keys: "tab enter enter down down enter esc"},
 	{name: "app-quit", keys: "tab enter enter down down enter q"},
 	{name: "app-set-error", keys: "tab enter enter down down enter a", setup: func(s *testService) {

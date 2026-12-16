@@ -9,13 +9,13 @@ import (
 func TestValidate(t *testing.T) {
 	// Keys and words in lower case, a rate in its plain form.
 	good := Settings{"FrameRate": "060", "pacing": "OFF", "unityfps": "auto", "hud": "on", "accuracy": "exact",
-		"stats": "", "trace": "off", "raisetarget": "on"}
+		"stats": "", "trace": "off", "raisetarget": "on", "scale": "067", "upscale": "NIS", "sharpness": "0", "saturation": "200"}
 	out, err := good.Validate()
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Settings{"framerate": "60", "pacing": "off", "unityfps": "auto", "hud": "on", "accuracy": "exact",
-		"stats": "", "trace": "off", "raisetarget": "on"}
+		"stats": "", "trace": "off", "raisetarget": "on", "scale": "67", "upscale": "nis", "sharpness": "0", "saturation": "200"}
 	if !reflect.DeepEqual(out, want) {
 		t.Fatalf("%v", out)
 	}
@@ -26,6 +26,12 @@ func TestValidate(t *testing.T) {
 		{"framerate": "5000"},
 		{"pacing": "60"},
 		{"accuracy": "on"},
+		{"scale": "49"},
+		{"scale": "201"},
+		{"scale": "half"},
+		{"upscale": "50"},
+		{"sharpness": "101"},
+		{"brightness": "-1"},
 	} {
 		if _, err := bad.Validate(); err == nil {
 			t.Fatalf("%v was accepted", bad)

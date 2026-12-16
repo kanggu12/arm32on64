@@ -5,16 +5,16 @@
   ▌ Frame rate                     Frame pacing                │                How often the app may draw a frame.     
   ▌ Automatic                      On                          │  App           Automatic is 60 fps, or the             
                                                                │  Package       display's own rate in a Unity game      
-    CPU accuracy                   Performance HUD             │  Version       set to match it.                        
-    Exact •                        Off                         │  Engine                                                
+    Picture                        CPU accuracy                │  Version       set to match it.                        
+    As the app draws               Exact •                     │  Engine                                                
                                                                │                ▌ ● Automatic                           
-    Statistics                     Trace log                   │  Device          ○ 30 fps                              
+    Performance HUD                Statistics                  │  Device          ○ 30 fps                              
     Off                            Off                         │  Model           ○ 60 fps                              
                                                                │  Android  17     ○ 90 fps                              
-  How often the app may draw a frame.                          │  Serial          ○ 120 fps                             
-                                                               │                  ○ As the app sets                     
+    Trace log                                                  │  Serial          ○ 120 fps                             
+    Off                                                        │                  ○ As the app sets                     
                                                                │  Report                                                
-                                                               │  None saved                                            
+  How often the app may draw a frame.                          │  None saved                                            
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

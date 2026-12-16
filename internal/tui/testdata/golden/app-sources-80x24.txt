@@ -4,11 +4,14 @@
                                                                                 
   Settings                                                                      
                                                                                 
-    Frame rate                Frame pacing              CPU accuracy            
-    60 fps •                  On                        Fast                    
+    Frame rate                Frame pacing              Picture                 
+    60 fps •                  On                        As the app draws        
                                                                                 
-  ▌ Performance HUD           Statistics                Trace log               
-  ▌ On •                      Off                       Off                     
+    CPU accuracy            ▌ Performance HUD           Statistics              
+    Fast                    ▌ On •                      Off                     
+                                                                                
+    Trace log                                                                   
+    Off                                                                         
                                                                                 
   Frame rate and frame times drawn over the app.                                
                                                                                 
@@ -16,9 +19,6 @@
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
   ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help         

@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ─────────────────────────────────────────────                                  
+  com.example.fieldnotes · 2.4 · Native code ·                                  
+                                                 Picture                        
+  Settings                                       Its size, sharpness, edges     
+                                                 and colours.                   
+    Frame rate                Frame pacing                                      
+    Automatic                 On                 ▌ Render scale   100 %         
+                                                   Upscaling      FSR           
+    CPU accuracy              Performance HUD      Sharpness      50 %          
+    Exact •                   Off                  Anti-aliasing  Off           
+                                                   Brightness     100 %         
+    Trace log                                      Contrast       100 %         
+    Off                                            Saturation     100 %         
+                                                                                
+  Its size, sharpness, edges and colours.                                       
+                                                                                
+  Device  Example Phone X9 · Android 17                                         
+  Report  None saved yet                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ↑↓  Choose   ⏎  Change   esc  Close                                           

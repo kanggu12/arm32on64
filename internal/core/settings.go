@@ -8,33 +8,48 @@ import (
 )
 
 // SettingKeys are the settings keys in the order people read them.
-var SettingKeys = []string{KeyFrameRate, KeyPacing, KeyUnityFPS, KeyHUD, KeyAccuracy, KeyStats, KeyTrace, KeyRaiseTarget}
+var SettingKeys = []string{KeyFrameRate, KeyPacing, KeyUnityFPS, KeyScale, KeyUpscale, KeySharpness, KeyAntialias, KeyBrightness,
+	KeyContrast, KeySaturation, KeyHUD, KeyAccuracy, KeyStats, KeyTrace, KeyRaiseTarget}
 
 // SettingInfo describes one setting for help text and the interface.
 type SettingInfo struct {
 	Key     string   `json:"key"`          // the key
 	Default string   `json:"default"`      // what "" means
-	Values  []string `json:"values"`       // the words it takes; a rate is also allowed where Rate is true
+	Values  []string `json:"values"`       // the words it takes; a rate is also allowed where Rate is true, a percentage where Max is over 0
 	Rate    bool     `json:"rate"`         // whether a whole number of frames per second is allowed
+	Min     int      `json:"min"`          // the least percentage allowed
+	Max     int      `json:"max"`          // and the most; 0 for a setting that takes none
 	Packing bool     `json:"packing_only"` // whether only packing reads it (Set on a device refuses it)
 	Help    string   `json:"help"`         // what it does, in a few words (help tables keep it under 40 characters)
 }
 
 // Settings' descriptions, by key.
 var settingInfo = map[string]SettingInfo{
-	KeyFrameRate:   {KeyFrameRate, "auto", []string{"auto", "0", "off"}, true, false, "frame rate: auto is 60, or what unityfps asks for"},
-	KeyPacing:      {KeyPacing, "on", []string{"on", "off"}, false, false, "hold frames to whole refreshes"},
-	KeyUnityFPS:    {KeyUnityFPS, "off", []string{"off", "auto"}, true, false, "raise a Unity game's own frame cap"},
-	KeyHUD:         {KeyHUD, "off", []string{"on", "off"}, false, false, "frame rate and times over the app"},
-	KeyAccuracy:    {KeyAccuracy, "fast", []string{"fast", "exact"}, false, false, "exact turns the CPU shortcuts off"},
-	KeyStats:       {KeyStats, "off", []string{"on", "off"}, false, false, "log performance every 5 seconds"},
-	KeyTrace:       {KeyTrace, "off", []string{"on", "off"}, false, false, "log signals, loads and calls to the phone"},
-	KeyRaiseTarget: {KeyRaiseTarget, "on", []string{"on", "off"}, false, true, "raise a target below 24"},
+	KeyFrameRate:   {Default: "auto", Values: []string{"auto", "0", "off"}, Rate: true, Help: "frame rate: auto is 60, or what unityfps asks for"},
+	KeyPacing:      {Default: "on", Values: []string{"on", "off"}, Help: "hold frames to whole refreshes"},
+	KeyUnityFPS:    {Default: "off", Values: []string{"off", "auto"}, Rate: true, Help: "raise a Unity game's own frame cap"},
+	KeyScale:       {Default: "100", Min: 50, Max: 200, Help: "draw at this percent of the screen's size"},
+	KeyUpscale:     {Default: "fsr", Values: []string{"fsr", "nis", "linear"}, Help: "what enlarges a scale under 100"},
+	KeySharpness:   {Default: "50", Max: 100, Help: "how much fsr and nis sharpen"},
+	KeyAntialias:   {Default: "off", Values: []string{"off", "fxaa", "smaa"}, Help: "smooth the stairs on slanted edges"},
+	KeyBrightness:  {Default: "100", Max: 200, Help: "percent of what the app draws"},
+	KeyContrast:    {Default: "100", Max: 200, Help: "percent of what the app draws"},
+	KeySaturation:  {Default: "100", Max: 200, Help: "percent of what the app draws, 0 is grey"},
+	KeyHUD:         {Default: "off", Values: []string{"on", "off"}, Help: "frame rate and times over the app"},
+	KeyAccuracy:    {Default: "fast", Values: []string{"fast", "exact"}, Help: "exact turns the CPU shortcuts off"},
+	KeyStats:       {Default: "off", Values: []string{"on", "off"}, Help: "log performance every 5 seconds"},
+	KeyTrace:       {Default: "off", Values: []string{"on", "off"}, Help: "log signals, loads and calls to the phone"},
+	KeyRaiseTarget: {Default: "on", Values: []string{"on", "off"}, Packing: true, Help: "raise a target below 24"},
 }
 
 // Setting returns the description of a key, and whether the key exists.
 func Setting(key string) (SettingInfo, bool) {
 	s, ok := settingInfo[key]
+	s.Key = key
+	// A list in JSON, not null, for a setting that takes a number alone.
+	if s.Values == nil {
+		s.Values = []string{}
+	}
 	return s, ok
 }
 
@@ -58,8 +73,8 @@ func (s Settings) Validate() (Settings, error) {
 		if value != "" && !info.allows(value) {
 			return nil, fmt.Errorf("%s cannot be %q: it takes %s", key, s[k], info.takes())
 		}
-		// A rate in its plain form: "060" is 60, as the runtime and the device read it.
-		if n, err := strconv.Atoi(value); err == nil && info.Rate {
+		// A number in its plain form: "060" is 60, as the runtime and the device read it.
+		if n, err := strconv.Atoi(value); err == nil && (info.Rate || info.Max > 0) {
 			value = strconv.Itoa(n)
 		}
 		out[key] = value
@@ -74,12 +89,13 @@ func (i SettingInfo) allows(value string) bool {
 			return true
 		}
 	}
+	least, most := i.Min, i.Max
 	if i.Rate {
 		// A rate a display can have: 1 to 1000 frames per second.
-		n, err := strconv.Atoi(value)
-		return err == nil && n >= 1 && n <= 1000
+		least, most = 1, 1000
 	}
-	return false
+	n, err := strconv.Atoi(value)
+	return most > 0 && err == nil && n >= least && n <= most
 }
 
 // takes says in words what values a setting takes.
@@ -87,6 +103,12 @@ func (i SettingInfo) takes() string {
 	words := strings.Join(i.Values, ", ")
 	if i.Rate {
 		return words + " or a rate such as 60"
+	}
+	if i.Max > 0 {
+		if words != "" {
+			words += " or "
+		}
+		return fmt.Sprintf("%sa percentage from %d to %d", words, i.Min, i.Max)
 	}
 	return words
 }

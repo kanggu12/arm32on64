@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Pack an app                    step 4 of 6 · Settings 
+ ▪▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪▪▪▪▪▪▪▪ ▪▪▪▪▪                                  
+                                                                                
+  Settings                                       Picture                        
+  All but Target SDK can change later            Its size, sharpness, edges     
+                                                 and colours.                   
+    Frame rate                Frame pacing                                      
+    Automatic                 On                 ▌ Render scale   100 %         
+                                                   Upscaling      FSR           
+  ▌ Picture                   CPU accuracy         Sharpness      50 %          
+  ▌ As the app draws          Fast                 Anti-aliasing  Off           
+                                                   Brightness     100 %         
+    Statistics                Trace log            Contrast       100 %         
+    Off                       Off                  Saturation     100 %         
+                                                                                
+  Its size, sharpness, edges and colours.                                       
+                                                                                
+    Pack and install                                                            
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ↑↓  Choose   ⏎  Change   esc  Close                                           

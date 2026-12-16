@@ -4,19 +4,19 @@
                                                                                 
   Settings  2 changes to apply                                                  
                                                                                 
-    Frame rate                Frame pacing              CPU accuracy            
-    60 fps •                  On                        Exact •                 
+    Frame rate                Frame pacing              Picture                 
+    60 fps •                  On                        As the app draws        
                                                                                 
-    Performance HUD         ▌ Statistics                Trace log               
-    Off                     ▌ On •                      Off                     
+    CPU accuracy              Performance HUD           Statistics              
+    Exact •                   Off                       Off                     
                                                                                 
-  Logs performance every five seconds, kept for a report.                       
+  ▌ Trace log                                                                   
+  ▌ On •                                                                        
+                                                                                
+  Logs signals, loads and calls, kept for a report.                             
                                                                                 
   Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
   Report  None saved yet                                                        
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
                                                                                 

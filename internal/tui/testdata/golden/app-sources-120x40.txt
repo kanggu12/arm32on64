@@ -5,19 +5,19 @@
     Frame rate                     Frame pacing                │                                                        
     60 fps •                       On                          │  App                                                   
                                                                │  Package  net.example.pixelfarm                        
-    CPU accuracy                 ▌ Performance HUD             │  Version  3.0.1                                        
-    Fast                         ▌ On •                        │  Engine   Cocos2d-x                                    
+    Picture                        CPU accuracy                │  Version  3.0.1                                        
+    As the app draws               Fast                        │  Engine   Cocos2d-x                                    
                                                                │                                                        
-    Statistics                     Trace log                   │  Device                                                
-    Off                            Off                         │  Model    Example Phone X9                             
+  ▌ Performance HUD                Statistics                  │  Device                                                
+  ▌ On •                           Off                         │  Model    Example Phone X9                             
                                                                │  Android  17 · SDK 37                                  
-  Frame rate and frame times drawn over the app.               │  Serial   R5CX10ABCDE                                  
+    Trace log                                                  │  Serial   R5CX10ABCDE                                  
+    Off                                                        │                                                        
+                                                               │  Report                                                
+  Frame rate and frame times drawn over the app.               │  None saved yet                                        
                                                                │                                                        
-  On, from a system property, until the device restarts or it  │  Report                                                
-  is changed here                                              │  None saved yet                                        
-                                                               │                                                        
-                                                               │                                                        
-                                                               │                                                        
+  On, from a system property, until the device restarts or it  │                                                        
+  is changed here                                              │                                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

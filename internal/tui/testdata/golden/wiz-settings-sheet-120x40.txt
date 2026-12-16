@@ -8,11 +8,11 @@
   ▪ Packing       ▌ Frame rate                        Frame pacing              set to match it.                        
   ▪ Done          ▌ Automatic                         On                                                                
                                                                                 ▌ ● Automatic                           
-                    CPU accuracy                      Performance HUD             ○ 30 fps                              
-                    Fast                              Off                         ○ 60 fps                              
+                    Picture                           CPU accuracy                ○ 30 fps                              
+                    As the app draws                  Fast                        ○ 60 fps                              
                                                                                   ○ 90 fps                              
-                    Trace log                         Target SDK                  ○ 120 fps                             
-                    Off                               At least 24                 ○ As the app sets                     
+                    Statistics                        Trace log                   ○ 120 fps                             
+                    Off                               Off                         ○ As the app sets                     
                                                                                                                         
                   How often the app may draw a frame.                                                                   
                                                                                                                         
