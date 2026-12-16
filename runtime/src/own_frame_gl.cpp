@@ -3,12 +3,15 @@
 // Without a context of the app's that is drawn this way (t_own is null), each is the plain call.
 #include "own_frame_gl.h"
 
+#include "host.h"
 #include "own_frame.h"
 #include "shader_text.h"
 
 #include <algorithm>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 
 namespace arm32 {
 
@@ -357,11 +360,30 @@ void own_glLinkProgram(void (*fn)(GLuint), GLuint program) {
     linked_again(program);
 }
 void own_glProgramBinary(void (*fn)(GLuint, GLenum, const void*, GLsizei), GLuint program, GLenum format, const void* binary, GLsizei length) {
+    if (t_own && own_frame_scales()) {
+        // Kept from a start without a render scale, it has the app's own shaders, which would work in the buffer's pixels,
+        // and nothing tells. So it does not load, as after an update of the phone's driver: the program stays without a link,
+        // and the app compiles its shaders.
+        GLint linked = 0;
+        gl_host()->GetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (!linked) {
+            static bool told = false;
+            if (!std::exchange(told, true)) log("arm32: picture: the app compiles its shaders anew, as at a render scale those it kept are not loaded");
+            return;
+        }
+    }
     fn(program, format, binary, length);
     linked_again(program);
 }
 void own_glProgramBinaryOES(void (*fn)(GLuint, GLenum, const void*, GLint), GLuint program, GLenum format, const void* binary, GLint length) {
     own_glProgramBinary(fn, program, format, binary, length);
+}
+
+GLint own_glGetUniformLocation(GLint (*fn)(GLuint, const GLchar*), GLuint program, const GLchar* name) {
+    // An app that goes through all of a program's uniforms finds the runtime's among them. What it sets at no place is
+    // ignored, where a zero would turn the pixels back into the buffer's.
+    if (name && (!std::strcmp(name, kFragUniform) || !std::strcmp(name, kPointUniform))) return -1;
+    return fn(program, name);
 }
 
 void own_shader_source(GLuint shader, std::string& source) {

@@ -75,7 +75,7 @@ REPLACED = {
         "glBindFramebuffer", "glDeleteFramebuffers", "glInvalidateFramebuffer", "glInvalidateSubFramebuffer",
         "glDiscardFramebufferEXT", "glDrawBuffers", "glReadBuffer", "glViewport", "glScissor", "glLineWidth",
         "glStartTilingQCOM", "glBlitFramebuffer", "glGetFloatv", "glUseProgram", "glDeleteProgram", "glLinkProgram",
-        "glProgramBinary", "glProgramBinaryOES", "glCompileShader")
+        "glProgramBinary", "glProgramBinaryOES", "glCompileShader", "glGetUniformLocation")
 } | {
     "glBlitFramebufferANGLE": "glBlitFramebuffer", "glBlitFramebufferNV": "glBlitFramebuffer",
     "glDrawBuffersEXT": "glDrawBuffers", "glDrawBuffersNV": "glDrawBuffers", "glReadBufferNV": "glReadBuffer",
@@ -232,8 +232,9 @@ def main():
         if name in REPLACED:
             own = f"own_{REPLACED[name]}"
             if REPLACED[name] == name:
-                watches.append(f"void {own}(void (*fn)({sig}), {sig});")
-            body = f"    if (g_own_frame) {{\n        {own}(fn, {params});\n        return 0;\n    }}\n{body}"
+                watches.append(f"{ret} {own}({ret} (*fn)({sig}), {sig});")
+            answer = result(ret, f"{own}(fn, {params})").replace("    ", "        ")
+            body = f"    if (g_own_frame) {{\n{answer}    }}\n{body}"
         elif name in READS:
             box = ", ".join(f"a{READS[name] + i}" for i in range(4))
             body = (f"    const bool own = g_own_frame && own_read_begin({box});\n    {call};\n"

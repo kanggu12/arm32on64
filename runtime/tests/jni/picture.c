@@ -447,6 +447,26 @@ static void busy(int n) {
     }
 }
 
+// An engine that goes through a program's uniforms and sets each, to zero where it has no value for it: what the runtime
+// added to the shader must stay as it is.
+static void every_uniform(void) {
+    glUseProgram(half);
+    GLint count = 0;
+    glGetProgramiv(half, GL_ACTIVE_UNIFORMS, &count);
+    for (GLint i = 0; i < count; i++) {
+        char name[64];
+        GLint size = 0;
+        GLenum type = 0;
+        glGetActiveUniform(half, (GLuint)i, sizeof name, NULL, &size, &type, name);
+        const GLint place = glGetUniformLocation(half, name);
+        if (type == GL_FLOAT_VEC2) glUniform2f(place, 0, 0);
+        if (type == GL_FLOAT) glUniform1f(place, 0);
+    }
+    clear_to(0, 0, 0);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    check(at(150, 190, 0, 255, 0) && at(170, 10, 255, 0, 0) && glGetError() == GL_NO_ERROR, "a program whose uniforms are all set to zero");
+}
+
 // The checks for an OpenGL ES 2 or 3 context, its window with `samples` a pixel. What failed, then a number for the pixels
 // of a few frames as they were handed over, for a run with other settings to compare; null when the device has no such
 // window.
@@ -485,6 +505,7 @@ jstring picture_run(JNIEnv* e, jclass c, jobject surface, jint es, jint samples,
     check(take(W, H), "a frame handed over");
     check(shows(W, H, 10, 10, 0, 255, 0) && shows(W, H, 150, 190, 0, 255, 0) && shows(W, H, 170, 10, 255, 0, 0) && shows(W, H, 10, 210, 255, 0, 0),
           "what the screen gets");
+    every_uniform();
     odd_state(d, s, es);
     take(W, H);
     // A program deleted while in use draws on, over a swap too.
