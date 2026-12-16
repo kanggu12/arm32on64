@@ -193,6 +193,6 @@ the interface: a value that is not the default is *from packing*, *set on this p
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/screen-app-settings-dark.png">
-    <img alt="An app's page in the interface, with one change to apply: Frame rate is set to 30 fps and not applied yet, Performance HUD is On since packing, and Frame pacing, CPU accuracy, Statistics and Trace log have their defaults. Beside them are the app, its device, and that no report is saved yet." src="assets/screen-app-settings-light.png" width="100%">
+    <img alt="An app's page in the interface, with one change to apply: Frame rate is set to 30 fps and not applied yet, Performance HUD is On since packing, and Frame pacing, Picture, CPU accuracy, Statistics and Trace log have their defaults. Beside them are the app, its device, and that no report is saved yet." src="assets/screen-app-settings-light.png" width="100%">
   </picture>
 </p>
