@@ -51,12 +51,34 @@ type DataAccess string
 const (
 	DataAll    DataAccess = "all"    // all of it
 	DataShared DataAccess = "shared" // its files in the shared storage alone: the app keeps the rest out of Android's backups
+	DataPart   DataAccess = "part"   // some of it: the app keeps some files and folders out of Android's backups
+	// DataRefresh is none of it for now: the app was packed by a version that had no way to take data out. Refresh gives it
+	// one, and all of the data comes along.
+	DataRefresh DataAccess = "refresh"
 )
+
+// Word is a DataAccess in a list.
+func (d DataAccess) Word() string {
+	switch d {
+	case DataShared:
+		return "shared files"
+	case DataPart:
+		return "part of it"
+	case DataRefresh:
+		return "refresh first"
+	}
+	return "all"
+}
 
 // Note says what DataAccess means for the person, and "" for all of it.
 func (d DataAccess) Note() string {
-	if d == DataShared {
+	switch d {
+	case DataShared:
 		return "Android keeps the data inside this app out of backups: only its files in the shared storage come along"
+	case DataPart:
+		return "This app keeps part of its data out of Android's backups: the backup says which part"
+	case DataRefresh:
+		return "The version that packed this app had no way to take data out: refresh the app first, which keeps its data"
 	}
 	return ""
 }
@@ -169,6 +191,17 @@ func (e *HasDataError) Error() string {
 		return fmt.Sprintf("%s is on %s already%s, and cannot say whether it has data there, which the backup would replace", e.Package, e.Serial, also)
 	}
 	return fmt.Sprintf("%s has data of its own on %s (%s), which the backup would replace", e.Package, e.Serial, strings.Join(has, ", "))
+}
+
+// RefreshError stops what the runtime in a packed app has no way to do, as an older version packed it: Refresh gives the
+// app one that has.
+type RefreshError struct {
+	Package string // the app
+	Why     string // what its runtime lacks, as a sentence about it
+}
+
+func (e *RefreshError) Error() string {
+	return e.Why + ": run `arm32on64 refresh " + e.Package + "` first, which keeps its data"
 }
 
 // KeptError is a move that ended after its first half: the backup is there, and a restore of it goes on.

@@ -86,7 +86,11 @@ func (in *Input) describe() core.ApkInfo {
 // tables parses the resource table of every APK that has one: density splits carry
 // their own.
 func (in *Input) tables() []*arsc.Table {
-	var out []*arsc.Table
+	// Read once: an app on a phone comes over adb.
+	if in.parsed != nil {
+		return in.parsed
+	}
+	out := []*arsc.Table{}
 	for _, a := range in.APKs {
 		e := zipx.Find(a.Zip, "resources.arsc")
 		// A split with only code or libraries has no table.
@@ -103,6 +107,7 @@ func (in *Input) tables() []*arsc.Table {
 			out = append(out, t)
 		}
 	}
+	in.parsed = out
 	return out
 }
 

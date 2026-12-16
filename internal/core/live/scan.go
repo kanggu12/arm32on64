@@ -13,6 +13,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/version"
 )
 
 // Scan finds the apps on a device that have 32-bit ARM code only, and the packed ones, with what a backup of each gets.
@@ -80,7 +81,7 @@ func (s *Service) Scan(ctx context.Context, serial string, progress func(core.St
 // a device without it does not say.
 func readPhoneApp(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, user int, tops []string) (*core.PhoneApp, error) {
 	a := &core.PhoneApp{Data: dataAccess(d, p, user), Folders: ownFolders(p.Name, tops)}
-	info, err := phoneAPKs(ctx, c, d, p)
+	info, rules, err := phoneAPKs(ctx, c, d, p)
 	if err != nil {
 		if ctx.Err() != nil || adb.Lost(err) {
 			return nil, err
@@ -95,18 +96,29 @@ func readPhoneApp(ctx context.Context, c *adb.Client, d core.Device, p adb.Packa
 	if verdict, _ := info.Verdict(); verdict != core.NeedsPacking && verdict != core.PackedBefore {
 		return nil, nil
 	}
-	if info.Packed {
+	switch {
+	case info.Packed && version.Newer(dataSince, info.PackedBy):
+		a.Data = core.DataRefresh
+	case info.Packed:
 		a.Data = core.DataAll
+	case a.Data == core.DataAll && rules.None:
+		a.Data = core.DataShared
+	case a.Data == core.DataAll && len(rules.Only)+len(rules.Not) > 0:
+		a.Data = core.DataPart
 	}
 	a.App = info
 	return a, nil
 }
 
-// phoneAPKs describes an app from its APKs on the device, of which it reads the parts it needs.
-func phoneAPKs(ctx context.Context, c *adb.Client, d core.Device, p adb.Package) (core.ApkInfo, error) {
+// dataSince is the first version whose packed apps hand out their data, and the builds that led to it.
+const dataSince = "0.3.0-dev"
+
+// phoneAPKs describes an app from its APKs on the device, of which it reads the parts it needs, and says what it lets
+// Android back up there.
+func phoneAPKs(ctx context.Context, c *adb.Client, d core.Device, p adb.Package) (core.ApkInfo, apk.BackupRules, error) {
 	files, err := c.APKs(ctx, d.Serial, p.Name)
 	if err != nil {
-		return core.ApkInfo{}, err
+		return core.ApkInfo{}, apk.BackupRules{}, err
 	}
 	var parts []apk.Part
 	for _, f := range files {
@@ -114,13 +126,13 @@ func phoneAPKs(ctx context.Context, c *adb.Client, d core.Device, p adb.Package)
 	}
 	in, err := apk.OpenParts(p.Name, parts)
 	if err != nil {
-		return core.ApkInfo{}, err
+		return core.ApkInfo{}, apk.BackupRules{}, err
 	}
 	defer in.Close()
 	info := in.Info()
 	// Where it is on the device is nobody's to open.
 	info.Path = ""
-	return info, nil
+	return info, in.BackupRules(d.SDK), nil
 }
 
 // dataAccess says what Android's backup has of an app that is not packed. Android 12 and later leave the data of an app

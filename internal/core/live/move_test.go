@@ -337,6 +337,13 @@ func TestScan(t *testing.T) {
 	if err != nil || len(apps) != 1 || apps[0].App.PackedBy != "0.3.0" || apps[0].Data != core.DataAll {
 		t.Errorf("packed: %+v, %v", apps, err)
 	}
+	// Packed by a version that had no way to its data: a move would stop there.
+	earlier := New(Options{Version: "0.2.1", RuntimeDir: s.opts.RuntimeDir, KeyPath: s.opts.KeyPath})
+	old.apks = []string{packedFile(t, earlier, dir)}
+	adbtest.New(t, rules(own[2:], old)...)
+	if apps, err = s.Scan(context.Background(), oldPhone, nil); err != nil || len(apps) != 1 || apps[0].Data != core.DataRefresh {
+		t.Errorf("packed by 0.2.1: %+v, %v", apps, err)
+	}
 }
 
 // TestBackupThroughAndroid takes an app that is not packed: its data once the person allows it, the folder it has in the
@@ -390,6 +397,71 @@ func TestBackupThroughAndroid(t *testing.T) {
 	if res, err = s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{}, nil); err != nil || len(res.Saved.Missing) != 1 ||
 		!strings.Contains(res.Saved.Missing[0], "beside the folder files") {
 		t.Errorf("kept from adb: %+v, %v", res.Saved.Missing, err)
+	}
+}
+
+// rulesFile is the app with rules of its own for Android's backups, and 32-bit code as the sample has.
+func rulesFile(t *testing.T, dir string) string {
+	t.Helper()
+	file := filepath.Join(dir, "rules.apk")
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	out := zip.NewWriter(f)
+	for name, only := range map[string]string{rulesSource: "", sampleFile(dir): "lib/"} {
+		in, err := zip.OpenReader(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer in.Close()
+		for _, e := range in.File {
+			if !strings.HasPrefix(e.Name, only) {
+				continue
+			}
+			if err := out.Copy(e); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
+// rulesSource is the app with such rules that the tests of the app files have.
+var rulesSource, _ = filepath.Abs("../../apk/testdata/backup-rules.apk")
+
+// TestBackupByTheAppsRules says before and after a backup that the app keeps some of its data out of it.
+func TestBackupByTheAppsRules(t *testing.T) {
+	s, dir := mover(t)
+	give := adbtest.Rule{Match: ` bu backup `, File: androidBackup(t, dir, "f/save", "level 3")}
+	old := phone{serial: oldPhone, sdk: 26, supports: true, there: true, apks: []string{rulesFile(t, dir)}}
+	for _, c := range []struct {
+		sdk     int
+		data    core.DataAccess
+		missing []string
+	}{
+		// Android 5 knows no such rules, and leaves nothing out.
+		{22, core.DataAll, nil},
+		{26, core.DataPart, []string{"shared_prefs/account.xml, databases/cache.db, which the app keeps out of Android's backups"}},
+		{30, core.DataPart, []string{"the app's data but for Android/data/org.example.sample/files, files/saves: the app lets Android back up nothing else",
+			"files/saves/tmp, which the app keeps out of Android's backups"}},
+	} {
+		old.sdk = c.sdk
+		dumped := adbtest.Rule{Match: `dumpsys package packages$`, Out: "Packages:\n  Package [" + movedApp + "] (1):\n    primaryCpuAbi=armeabi-v7a\n" +
+			"    versionCode=1 targetSdk=29\n    flags=[ HAS_CODE ALLOW_BACKUP ]\n    User 0: installed=true stopped=false\n"}
+		adbtest.New(t, rules([]adbtest.Rule{give, dumped}, old)...)
+		apps, err := s.Scan(context.Background(), oldPhone, nil)
+		if err != nil || len(apps) != 1 || apps[0].Data != c.data {
+			t.Errorf("SDK %d: found %+v, %v", c.sdk, apps, err)
+		}
+		res, err := s.Backup(context.Background(), oldPhone, movedApp, core.BackupOptions{NoApp: true, Output: fmt.Sprint(c.sdk, ".zip")}, nil)
+		if err != nil || !slices.Equal(res.Saved.Missing, c.missing) || res.Saved.Files != 1 {
+			t.Errorf("SDK %d: missing %q of %d files, %v", c.sdk, res.Saved.Missing, res.Saved.Files, err)
+		}
 	}
 }
 

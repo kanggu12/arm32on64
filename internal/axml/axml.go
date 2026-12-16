@@ -60,6 +60,7 @@ const (
 	AttrTargetSdkVersion  = 0x01010270
 	AttrMultiArch         = 0x0101048e
 	AttrExtractNativeLibs = 0x010104ea
+	AttrFullBackupContent = 0x010104eb
 	AttrUse32bitAbi       = 0x01010515
 	AttrIsSplitRequired   = 0x01010591
 	AttrRequiredSplits    = 0x0101064e

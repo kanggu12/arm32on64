@@ -272,7 +272,7 @@ func giveStorage(ctx context.Context, c *adb.Client, serial, pkg string) bool {
 func noData(pkg string, err error) error {
 	switch {
 	case errors.Is(err, errNoData):
-		return fmt.Errorf("%s was packed by an arm32on64 that had no way to put data in: run `arm32on64 refresh %s` first", pkg, pkg)
+		return &core.RefreshError{Package: pkg, Why: pkg + " was packed by an arm32on64 that had no way to put data in"}
 	case errors.Is(err, adb.ErrNoProvider):
 		return silentApp(pkg)
 	}

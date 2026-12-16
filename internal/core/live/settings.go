@@ -234,7 +234,7 @@ func providerFailed(pkg string, err error) error {
 	// Every key is checked before the app is asked, so one it does not know came after the version that packed it.
 	if said, ok := strings.CutSuffix(err.Error(), unknownSetting); ok {
 		key := said[strings.LastIndexByte(said, ' ')+1:]
-		return fmt.Errorf("%s was packed by an older arm32on64, which has no setting %s: run `arm32on64 refresh %s` first", pkg, key, pkg)
+		return &core.RefreshError{Package: pkg, Why: fmt.Sprintf("%s was packed by an older arm32on64, which has no setting %s", pkg, key)}
 	}
 	return fmt.Errorf("%s did not take the settings: %w", pkg, err)
 }
@@ -326,7 +326,7 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	}
 	for _, k := range keys {
 		if st.device[k] != settings[k] {
-			return core.SetResult{}, fmt.Errorf("%s did not keep %s: run `arm32on64 refresh %s` first", pkg, k, pkg)
+			return core.SetResult{}, &core.RefreshError{Package: pkg, Why: fmt.Sprintf("%s did not keep %s", pkg, k)}
 		}
 	}
 	out := core.SetResult{Package: pkg, Serial: serial, Settings: settings}

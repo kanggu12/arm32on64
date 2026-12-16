@@ -27,7 +27,14 @@ wide; an app that has only a vector icon has none to save.
 
 **`arm32on64 scan`** looks through the apps on a phone for the ones that a 64-bit-only phone cannot run without
 packing, and the packed ones: the apps that [`move`](#to-another-phone) takes. `DATA` says how much of an app's data
-comes along: `all` of it, or `shared files` alone, for an app that keeps the rest out of Android's backups.
+comes along:
+
+| `DATA` | What comes along |
+|:---|:---|
+| `all` | all of it |
+| `part of it` | what the app lets Android back up: some apps name files and folders to leave out, and `backup` lists them |
+| `shared files` | its files in the shared storage alone: the app keeps the rest out of Android's backups |
+| `refresh first` | all of it, once [`refresh`](#packing-and-installing) has been there: arm32on64 0.1 or 0.2 packed the app |
 
 **`arm32on64 list`** finds the packed apps on a device, with the version that packed each and the settings each runs
 with that are not the default. On a device that runs 32-bit code itself no setting applies, and the column says so
@@ -120,8 +127,8 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   such an app out, and `backup` waits for it.
 - **What comes along**: the app's own data, its files under `Android/data` and expansion files, and folders in the
   shared storage that have its package name. An app that keeps a folder by another name there needs `--folder NAME`.
-- **What may not**: an app can keep its own data out of Android's backups. `scan` says so beforehand and `backup` at its
-  end. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the folder `files` from adb, and `backup` says
+- **What may not**: an app can keep its own data, or some of it, out of Android's backups. `scan` says so beforehand,
+  and `backup` at its end names what is missing. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the folder `files` from adb, and `backup` says
   that too. Keys an app keeps in the phone's hardware never leave it, so an app may ask you to sign in again.
 - **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
   That goes for files in the folders that come along too, also where the app itself is not there any more.
@@ -257,7 +264,7 @@ The others give:
 |:---|:---|
 | `pack` | the output file, the list of changes, what the packed file is, and whether a signing key was made for it |
 | `pack --dry-run` | the changes and the SDK levels |
-| `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all` or `shared`) and the `folders` that come along |
+| `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all`, `part`, `shared` or `refresh`) and the `folders` that come along |
 | `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`); `output` is empty unless `-o` kept a file |
 | `refresh` | a list of what `install` gives, one for each app; when one fails, the error names it, and the others are done |
 | `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the files and bytes of data, the folders, and what is `missing` |

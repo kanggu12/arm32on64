@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="external" path="." />
+    <include domain="file" path="saves/" />
+    <include domain="root" path="secret" requireFlags="clientSideEncryption" />
+    <exclude domain="file" path="saves/tmp" />
+</full-backup-content>

@@ -57,9 +57,10 @@ type source struct {
 	pkg     adb.Package
 	user    int // the user at the device
 	packed  bool
-	info    core.ApkInfo // what its APKs say it is
-	storage string       // the folder of the shared storage
-	folders []string     // the folders there to take along
+	info    core.ApkInfo    // what its APKs say it is
+	rules   apk.BackupRules // what it lets Android back up
+	storage string          // the folder of the shared storage
+	folders []string        // the folders there to take along
 }
 
 // source finds an app on a device, and refuses one that a backup helps nowhere.
@@ -77,7 +78,7 @@ func (s *Service) source(ctx context.Context, c *adb.Client, d core.Device, pkg 
 		return source{}, err
 	}
 	src.packed = slices.Contains(packed, pkg)
-	if src.info, err = phoneAPKs(ctx, c, d, p); err != nil {
+	if src.info, src.rules, err = phoneAPKs(ctx, c, d, p); err != nil {
 		return source{}, fmt.Errorf("reading %s on %s: %w", pkg, d.Serial, err)
 	}
 	// An app with other code is moved by no packing, and its data goes only into a packed app.
@@ -382,7 +383,7 @@ func (b *taking) fromAndroid(ctx context.Context, sealedOBBs bool) (bool, error)
 		b.miss("the data inside the app, which Android backs up for the first user of a phone alone")
 		return sealedOBBs, b.shared(ctx)
 	}
-	if dataAccess(b.device, b.pkg, b.user) != core.DataAll {
+	if dataAccess(b.device, b.pkg, b.user) != core.DataAll || b.rules.None {
 		b.miss("the data inside the app, which it keeps out of Android's backups")
 		return sealedOBBs, b.shared(ctx)
 	}
@@ -429,6 +430,13 @@ func (b *taking) fromAndroid(ctx context.Context, sealedOBBs bool) (bool, error)
 	if entries == 0 {
 		b.miss("the data inside the app, which Android left out of its backup")
 		return sealedOBBs, b.shared(ctx)
+	}
+	// What the app's own rules left out is in the backup nowhere, and Android does not say so.
+	if len(b.rules.Only) > 0 {
+		b.miss("the app's data but for %s: the app lets Android back up nothing else", strings.Join(b.rules.Only, ", "))
+	}
+	if len(b.rules.Not) > 0 {
+		b.miss("%s, which the app keeps out of Android's backups", strings.Join(b.rules.Not, ", "))
 	}
 	if len(left) > 0 {
 		b.miss("what the app keeps for the time before the phone is unlocked")
@@ -602,8 +610,7 @@ func (b *taking) fromApp(ctx context.Context) error {
 	}
 	about, err := askData(ctx, b.c, serial, pkg)
 	if errors.Is(err, errNoData) {
-		return fmt.Errorf("%s was packed by arm32on64 %s, which had no way to take data out: run `arm32on64 refresh %s` first, which keeps the data",
-			b.info.Label, st.facts.Packer, pkg)
+		return &core.RefreshError{Package: pkg, Why: fmt.Sprintf("%s was packed by arm32on64 %s, which had no way to take data out", b.info.Label, st.facts.Packer)}
 	}
 	if errors.Is(err, adb.ErrNoProvider) {
 		return silentApp(pkg)

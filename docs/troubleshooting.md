@@ -89,6 +89,9 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"not in it: the data inside the app, which it keeps out of Android's backups"**: the app was made so that Android
   does not back it up, and nothing but the app itself reads its data there. The app comes along without it. Some have a
   sign-in or an export of their own for this.
+- **"which the app keeps out of Android's backups"**, **"the app lets Android back up nothing else"**: the same for the
+  files and folders it names. Look at the app on the new phone before you clear it from the old one: its saves may be
+  among them.
 - **"had no way to take data out"**: an older arm32on64 packed the app on this phone. `arm32on64 refresh PACKAGE` gives
   it the way, and keeps its data.
 - **"has data of its own on"** the new phone: the app was used there already, or its folder is still there from before.

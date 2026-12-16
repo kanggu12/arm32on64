@@ -47,11 +47,7 @@ an app that keeps the rest out of Android's backups.`,
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PACKAGE\tNAME\tVERSION\tSIZE\tDATA\tPACKED BY")
 			for _, a := range apps {
-				data := "all"
-				if a.Data == core.DataShared {
-					data = "shared files"
-				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", a.App.Package, a.App.Label, orDash(a.App.VersionName), appSize(a.App.SizeBytes), data, orDash(a.App.PackedBy))
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", a.App.Package, a.App.Label, orDash(a.App.VersionName), appSize(a.App.SizeBytes), a.Data.Word(), orDash(a.App.PackedBy))
 			}
 			return tw.Flush()
 		},

@@ -233,7 +233,7 @@ func TestSetOnAnAppOfAnOlderVersion(t *testing.T) {
 		"java.lang.IllegalArgumentException: scale is not a setting a device can change\n\tat android.database.DatabaseUtils.readExceptionFromParcel(DatabaseUtils.java:172)\n"}},
 		deviceRules(appSettingsOut)...)...)
 	_, err := New(Options{}).Set(context.Background(), "emulator-5554", "org.example.app", core.Settings{core.KeyScale: "50", core.KeyHUD: "on"})
-	const want = "org.example.app was packed by an older arm32on64, which has no setting scale: run `arm32on64 refresh org.example.app` first"
+	const want = "org.example.app was packed by an older arm32on64, which has no setting scale: run `arm32on64 refresh org.example.app` first, which keeps its data"
 	if err == nil || err.Error() != want {
 		t.Errorf("%v", err)
 	}

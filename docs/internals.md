@@ -118,7 +118,9 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
   Then they take their places by renames too. A folder that is not the app's by its name may have files of others, so
   what comes is moved into it, over files of the same names.
 - **An app that Android's backups leave out** is told from its manifest before anybody is asked to do anything: one that
-  says `allowBackup="false"`, or one for Android 12 and later on such a phone.
+  says `allowBackup="false"`, or one for Android 12 and later on such a phone. One that leaves out some of its data
+  has a list of it in its resources (`fullBackupContent`), which Android follows without a word: `backup` reads the list
+  too, and names what is on it.
 
 `refresh` reads a packed app's APKs back from the device and packs them again.
 

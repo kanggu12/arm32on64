@@ -8,3 +8,12 @@ aapt2 link -I "$ANDROID_HOME/platforms/android-34/android.jar" \
     --manifest src/AndroidManifest.xml -o split.apk
 unzip split.apk AndroidManifest.xml
 ```
+
+`backup-rules.apk` is an app with rules for Android's backups (`android:fullBackupContent`), and other rules from
+Android 9 on, built from `src/backup-rules`:
+
+```sh
+aapt2 compile --dir src/backup-rules/res -o res.zip
+aapt2 link -I "$ANDROID_HOME/platforms/android-34/android.jar" \
+    --manifest src/backup-rules/AndroidManifest.xml -o backup-rules.apk res.zip
+```

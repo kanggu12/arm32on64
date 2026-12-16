@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An app that keeps some of its data out of Android's backups, with other rules from Android 9 on. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.example.sample" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="29" />
+    <application android:label="Rules" android:hasCode="false" android:fullBackupContent="@xml/rules" />
+</manifest>

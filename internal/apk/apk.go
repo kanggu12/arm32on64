@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kanggu12/arm32on64/internal/arsc"
 	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/backup"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
@@ -73,6 +74,7 @@ type Input struct {
 	closers []io.Closer
 	tmp     string        // a folder for inner APKs that had to be unpacked, removed by Close
 	info    *core.ApkInfo // what Info gives, once it was asked for
+	parsed  []*arsc.Table // what tables gives, once it was asked for
 }
 
 // Base returns the base APK, the one without a split name.

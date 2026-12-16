@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="account.xml" />
+    <exclude domain="database" path="cache.db" />
+    <exclude domain="device_file" path="early" />
+    <exclude domain="file" path="../lib" />
+</full-backup-content>
