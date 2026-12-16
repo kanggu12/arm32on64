@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/core/fake"
@@ -197,6 +200,51 @@ func (s stepsService) Pack(ctx context.Context, o core.PackOptions, p func(core.
 		}
 	}
 	return s.Service.Pack(ctx, o, func(core.Step) {})
+}
+
+// wordsTo hands on what is written to it.
+type wordsTo chan string
+
+func (c wordsTo) Write(p []byte) (int, error) {
+	c <- string(p)
+	return len(p), nil
+}
+
+// TestStoppingSaysWhatItWaitsFor holds that a command that goes on after ctrl+c says so, as pressing it again ends it in
+// the middle, and that one whose output a program reads does not.
+func TestStoppingSaysWhatItWaitsFor(t *testing.T) {
+	was := stopTime
+	stopTime = time.Millisecond
+	t.Cleanup(func() { stopTime = was })
+	for _, asJSON := range []bool{false, true} {
+		ctx, stop := context.WithCancel(context.Background())
+		said := make(wordsTo, 4)
+		cmd := &cobra.Command{}
+		cmd.SetContext(ctx)
+		cmd.SetErr(said)
+		step := progress(cmd, &globals{jsonOut: asJSON})
+		step(core.Step{Name: "Putting the data in"})
+		stop()
+		if asJSON {
+			select {
+			case words := <-said:
+				t.Errorf("among the JSON: %q", words)
+			case <-time.After(50 * time.Millisecond):
+			}
+			continue
+		}
+		if words := <-said; words != "Putting the data in...\n" {
+			t.Errorf("first %q", words)
+		}
+		select {
+		case words := <-said:
+			if !strings.Contains(words, "ctrl+c once more") {
+				t.Errorf("then %q", words)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("it says nothing")
+		}
+	}
 }
 
 // TestStepsOnce says each step once, however many APKs go through it.

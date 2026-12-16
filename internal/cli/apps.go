@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -246,11 +248,22 @@ func newKey(cmd *cobra.Command, res core.PackResult) {
 		"signed with it too, so keep a copy with `arm32on64 key export FILE`\n", res.NewKey)
 }
 
+// stopTime is how long a command may take to stop before it says what it waits for. A variable, for the test.
+var stopTime = time.Second
+
 // progress prints each step on stderr as it begins, once, unless the output is JSON for a
 // program: a bundle goes through the same steps for each of its APKs.
 func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 	said := map[string]bool{}
 	w := cmd.ErrOrStderr()
+	if !g.jsonOut {
+		// Data that is going in place goes on after ctrl+c, with a big folder for a minute. Without a word about it
+		// the person presses again, and that ends it in the middle (Execute).
+		context.AfterFunc(cmd.Context(), func() {
+			time.Sleep(stopTime)
+			fmt.Fprintln(w, "Stopping: what must not end halfway goes on to its end. ctrl+c once more ends it at once.")
+		})
+	}
 	return func(s core.Step) {
 		// A program reading JSON wants stdout and stderr quiet but for the result.
 		if g.jsonOut {
