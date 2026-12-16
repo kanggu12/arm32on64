@@ -54,6 +54,11 @@ func (s *Service) Restore(ctx context.Context, serial, file string, opts core.Re
 	if err != nil {
 		return core.RestoreResult{}, err
 	}
+	free, err := claim(serial, b.Package)
+	if err != nil {
+		return core.RestoreResult{}, err
+	}
+	defer free()
 	to, err := s.target(ctx, c, d, b.Saved, opts)
 	if err != nil {
 		return core.RestoreResult{}, err
@@ -607,6 +612,11 @@ func (s *Service) Move(ctx context.Context, from, to, pkg string, opts core.Move
 	if err != nil {
 		return out, err
 	}
+	free, err := claim(to, pkg)
+	if err != nil {
+		return out, err
+	}
+	defer free()
 	// Asked before the person does anything at the old device.
 	restore := core.RestoreOptions{Settings: settings, Replace: opts.Replace}
 	saved := core.Saved{Package: pkg, VersionName: src.info.VersionName, VersionCode: src.info.VersionCode, Folders: src.folders}

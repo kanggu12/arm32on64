@@ -17,10 +17,22 @@ import (
 	"github.com/kanggu12/arm32on64/internal/core"
 )
 
-// TestMain lets this test binary play adb for the tests.
+// TestMain lets this test binary play adb for the tests, and another arm32on64 at work.
 func TestMain(m *testing.M) {
 	adbtest.Main()
-	os.Exit(m.Run())
+	if file := os.Getenv("ARM32ON64_TEST_CLAIM"); file != "" {
+		holdClaim(file)
+		return
+	}
+	// Away from the restores that a person has under way on this computer.
+	dir, err := os.MkdirTemp("", "arm32on64-test-")
+	if err != nil {
+		panic(err)
+	}
+	busyFile = func() string { return filepath.Join(dir, "lock") }
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 // The device's answers, in the formats Android 11 prints, for two packed apps: one that
