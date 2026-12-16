@@ -59,6 +59,12 @@ final class AppData {
     private static final String REST = "r", SHARED_REST = "er";
     /** There once the old data is going back in place, with the reason: it goes on in that direction then. */
     private static final String BACK = "back";
+    /** There when some of the data belongs in the shared storage, which may not be there yet when the phone starts. */
+    private static final String SHARED = "shared";
+    /** Begins what the computer is told when some of the old data is not back in its place yet. */
+    private static final String UNFINISHED = "unfinished: ";
+    /** Follows the name of a mark that was made while there was room for it, and that a rename puts up (prepare). */
+    private static final String SPARE = ".spare";
     /** What arm32on64 itself keeps in an area, its folder and its preferences: a phone's own, in no backup. */
     private static final List<String> OURS = Arrays.asList("arm32on64", "arm32on64.xml", "arm32on64.xml.bak");
     /** What these folders have beside the rest: areas of their own, the caches, and what Android puts there. */
@@ -70,6 +76,9 @@ final class AppData {
      * 1 for a program, and the time of the last change in milliseconds.
      */
     private static final short EXTRA = (short) 0xA432;
+
+    /** The program that has everything written to the disk. The test, which runs on no phone, names its own. */
+    static String sync = "/system/bin/sync";
 
     /** What came in so far: guarded by this class. */
     private static boolean whole;
@@ -342,9 +351,16 @@ final class AppData {
                     if (before != null) {
                         before.join();
                     }
-                    unpack(context, new BufferedInputStream(in, 1 << 16));
+                    InputStream zip = new BufferedInputStream(in, 1 << 16);
+                    unpack(context, zip);
+                    // The list of all entries comes after the last one, and nobody reads it: whoever sends it would wait,
+                    // and then find the pipe closed.
+                    byte[] rest = new byte[1 << 16];
+                    while (zip.read(rest) >= 0) {
+                        continue;
+                    }
                     // On the disk before it counts as there: a phone that is switched off after that has all of it.
-                    new ProcessBuilder("/system/bin/sync").start().waitFor();
+                    new ProcessBuilder(sync).start().waitFor();
                 } finally {
                     in.close();
                 }
@@ -439,7 +455,12 @@ final class AppData {
         if (id == null || !id.matches("[0-9a-zA-Z]{1,40}")) {
             throw new IOException("no id was given");
         }
+        File ready = new File(stage(context, "f"), READY);
         synchronized (AppData.class) {
+            // Said before, and the answer got lost on its way.
+            if (ready.isFile() && text(ready).equals(id)) {
+                return new Bundle();
+            }
             if (problem != null) {
                 // In the words adb has for a full phone, which has many here.
                 boolean full = problem.contains("ENOSPC") || problem.contains("No space left");
@@ -449,11 +470,58 @@ final class AppData {
             if (!whole || files != extras.getLong("files", -1) || bytes != extras.getLong("bytes", -1)) {
                 throw new IOException(files + " files of " + bytes + " bytes are there");
             }
-            Bootstrap.replace(new File(stage(context, "f"), READY), id);
-            // Once: a second call finds no data on its way.
+            prepare(context);
+            Bootstrap.replace(ready, id);
+            // Once: another id finds no data on its way.
             whole = false;
         }
         return new Bundle();
+    }
+
+    /**
+     * Makes the folders and the marks that putting the data in place needs, while the phone still has room for them:
+     * from here on it takes renames alone, which work on a full phone too.
+     */
+    private static void prepare(Context context) throws IOException {
+        for (Map.Entry<String, File> area : areas(context).entrySet()) {
+            File stage = stage(context, area.getKey());
+            // Nothing for this area.
+            if (!new File(stage, NEW + "/" + area.getKey()).isDirectory()) {
+                continue;
+            }
+            folder(area.getValue());
+            if (isRest(area.getKey())) {
+                folder(new File(stage, OLD + "/" + area.getKey()));
+                mark(new File(stage, area.getKey() + OUT + SPARE));
+            } else {
+                // Without the area's own folder in it, which says that the old data is set aside.
+                folder(new File(stage, OLD));
+            }
+            if (area.getKey().equals("ef") || area.getKey().equals(SHARED_REST)) {
+                mark(new File(stage(context, "f"), SHARED));
+            }
+        }
+        mark(new File(stage(context, "f"), BACK + SPARE));
+    }
+
+    private static void folder(File dir) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("cannot make " + dir);
+        }
+    }
+
+    /** Makes an empty file. */
+    private static void mark(File f) throws IOException {
+        if (!f.createNewFile() && !f.isFile()) {
+            throw new IOException("cannot make " + f);
+        }
+    }
+
+    /** Puts up a mark that prepare made. */
+    private static void putUp(File mark) throws IOException {
+        if (!new File(mark.getPath() + SPARE).renameTo(mark)) {
+            mark(mark);
+        }
     }
 
     private static String text(File f) throws IOException {
@@ -484,6 +552,11 @@ final class AppData {
             clear(context);
             return;
         }
+        if (new File(inside, SHARED).isFile() && context.getExternalFilesDir(null) == null) {
+            // Half of the data would go in place: the next start has the shared storage.
+            Log.w(TAG, "the data waits for the shared storage");
+            return;
+        }
         try {
             String id = text(ready);
             String said = "ok";
@@ -495,20 +568,45 @@ final class AppData {
                     }
                 } catch (Throwable t) {
                     Log.w(TAG, "putting data in place", t);
-                    // Written first: a start after this one was cut off must not go forward from half way back.
-                    Bootstrap.replace(back, t.getMessage() == null ? t.toString() : t.getMessage());
+                    // First of all: a start after this one was cut off must not go forward from half way back.
+                    putUp(back);
+                    said = t.getMessage() == null ? t.toString() : t.getMessage();
+                    try {
+                        Bootstrap.replace(back, said);
+                    } catch (Exception full) {
+                        // The reason is for people, and this start knows it.
+                        Log.w(TAG, "writing the reason down", full);
+                    }
                 }
             }
-            if (back.isFile()) {
-                said = text(back);
+            boolean all = true;
+            boolean isBack = back.isFile();
+            if (isBack) {
+                if (said.equals("ok")) {
+                    said = text(back).isEmpty() ? "it was cut off" : text(back);
+                }
                 for (Map.Entry<String, File> area : areas(context).entrySet()) {
-                    putBack(context, area.getKey(), area.getValue());
+                    all &= putBack(context, area.getKey(), area.getValue());
+                }
+            }
+            if (!all) {
+                // What was set aside is the only copy there is: it stays, and the next start goes on from here.
+                note(context, id + " " + UNFINISHED + said);
+                return;
+            }
+            // What is of no use any more gives its room to the note.
+            for (String area : new String[] {"f", "ef"}) {
+                File stage = stage(context, area);
+                if (stage != null) {
+                    remove(new File(stage, isBack ? NEW : OLD));
                 }
             }
             Log.i(TAG, "data put in place: " + said);
-            Bootstrap.replace(Bootstrap.ownFile(context, "restore"), id + " " + said);
+            note(context, id + " " + said);
         } catch (Throwable t) {
+            // Nothing is known of how far it got: all of it stays for the next start.
             Log.w(TAG, "putting data in place", t);
+            return;
         }
         // From here on it is done, whichever way it went.
         if (!ready.delete()) {
@@ -516,6 +614,15 @@ final class AppData {
         }
         clear(context);
         Process.killProcess(Process.myPid());
+    }
+
+    /** Writes down how the restore ended, for the computer to ask. Without room it goes without. */
+    private static void note(Context context, String said) {
+        try {
+            Bootstrap.replace(Bootstrap.ownFile(context, "restore"), said);
+        } catch (Exception e) {
+            Log.w(TAG, "writing down how the restore ended", e);
+        }
     }
 
     /** Puts an area's new data in place. Each step is seen from what is where, so one that was cut off goes on. */
@@ -537,14 +644,13 @@ final class AppData {
         } else {
             // This phone's own settings go on from the old folder to the new one.
             for (String name : OURS) {
-                File ours = new File(live, name);
-                if (ours.exists()) {
-                    rename(ours, new File(fresh, name));
+                File ours = new File(live, name), to = new File(fresh, name);
+                // There already when this was cut off after it: what is here was made since.
+                if (ours.exists() && !to.exists()) {
+                    rename(ours, to);
                 }
             }
-            if (!live.exists() && !live.mkdirs()) {
-                throw new IOException("cannot make " + live);
-            }
+            folder(live);
             rename(live, old);
         }
         rename(fresh, live);
@@ -554,14 +660,20 @@ final class AppData {
     private static void placeRest(String area, File live, File fresh, File old, File out) throws IOException {
         if (!out.exists()) {
             for (String name : names(live)) {
-                if (!left(area, name)) {
-                    rename(new File(live, name), new File(old, name));
+                if (left(area, name)) {
+                    continue;
+                }
+                File from = new File(live, name), to = new File(old, name);
+                if (mode(to) == -1) {
+                    rename(from, to);
+                } else {
+                    // Set aside before this was cut off: what is here was made since, by code of the app that runs before
+                    // this.
+                    remove(from);
                 }
             }
             // From here on what lies there is new.
-            if (!out.createNewFile()) {
-                throw new IOException("cannot make " + out);
-            }
+            putUp(out);
         }
         for (String name : names(fresh)) {
             File to = new File(live, name);
@@ -570,8 +682,8 @@ final class AppData {
         }
     }
 
-    /** Takes an area's new data away again and puts the old in its place. */
-    private static void putBack(Context context, String area, File live) {
+    /** Takes an area's new data away again and puts the old in its place, and reports whether all of it is there. */
+    private static boolean putBack(Context context, String area, File live) {
         File stage = stage(context, area);
         File old = new File(stage, OLD + "/" + area);
         try {
@@ -583,38 +695,44 @@ final class AppData {
                             remove(new File(live, name));
                         }
                     }
-                    // What lies there from here on is old data again.
-                    remove(out);
+                    // What lies there from here on is old data again: without this the next start would remove it.
+                    if (!out.delete()) {
+                        throw new IOException("cannot remove " + out);
+                    }
                 }
                 for (String name : names(old)) {
-                    rename(new File(old, name), new File(live, name));
+                    File to = new File(live, name);
+                    // Made since it was set aside.
+                    remove(to);
+                    rename(new File(old, name), to);
                 }
-                return;
+                return true;
             }
             // This phone's own go back from wherever they got to.
-            File to = old.exists() ? old : live;
-            for (File from : new File[] {new File(stage, NEW + "/" + area), live}) {
-                for (String name : OURS) {
-                    File ours = new File(from, name);
-                    if (ours.exists() && !from.equals(to)) {
-                        rename(ours, new File(to, name));
-                    }
+            for (String name : OURS) {
+                File ours = new File(stage, NEW + "/" + area + "/" + name), to = new File(old.exists() ? old : live, name);
+                if (!ours.exists() && !to.exists()) {
+                    // With the new data in place already. Where there is one in `to`, this one was made since.
+                    ours = new File(live, name);
+                }
+                if (ours.exists() && !ours.equals(to)) {
+                    remove(to);
+                    rename(ours, to);
                 }
             }
             if (old.exists()) {
                 remove(live);
                 rename(old, live);
             }
+            return true;
         } catch (Throwable t) {
             Log.w(TAG, "putting the old data back", t);
+            return false;
         }
     }
 
     private static void rename(File from, File to) throws IOException {
-        File dir = to.getParentFile();
-        if (!dir.isDirectory() && !dir.mkdirs()) {
-            throw new IOException("cannot make " + dir);
-        }
+        folder(to.getParentFile());
         if (!from.renameTo(to)) {
             throw new IOException("cannot move " + from + " to " + to);
         }
@@ -622,7 +740,8 @@ final class AppData {
 
     /** Removes the data on its way, and the old data that was set aside for it. */
     private static void clear(Context context) {
-        for (String area : new String[] {"f", "ef"}) {
+        // The one in the app's own folder last: a start after this was cut off looks for that one.
+        for (String area : new String[] {"ef", "f"}) {
             File stage = stage(context, area);
             if (stage != null) {
                 remove(stage);

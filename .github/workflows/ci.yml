@@ -51,6 +51,9 @@ jobs:
         run: |
           JAVA_HOME=${JAVA_HOME_21_X64:?this runner has no JDK 21} bootstrap/build.sh
           git diff --exit-code --stat internal/bootstrap/bootstrap.dex
+      # An app's data goes in place whole or not at all, whatever step fails and wherever the app ends.
+      - name: the bootstrap puts data in place
+        run: JAVA_HOME=$JAVA_HOME_21_X64 bootstrap/test.sh
       # The code that differs by system compiles for the other systems a release is built for.
       - name: go vet for macOS and Windows
         run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...

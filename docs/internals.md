@@ -110,8 +110,13 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
 - **Into a packed app** it goes in two steps. The bootstrap writes it beside the data that is there and checks how many
   files and bytes came. Then the app is stopped, and at its next start the bootstrap renames the folders before any of
   the app's code runs. Each step is seen from what lies where, so a phone that is switched off in the middle goes on
-  from there, and an app never sees half of it. When a rename fails, the old data goes back.
-- **Folders of the shared storage** are copied by adb beside the ones there, and take their place by a rename too.
+  from there, and an app never sees half of it. The marks and folders this needs are made while there is room for them,
+  so the renames work on a full phone. When one fails, the old data goes back, and what was set aside is not removed
+  before all of it is in its place. `bootstrap/test.sh` has each step fail, each pair of steps fail, and the app end
+  before each step.
+- **Folders of the shared storage** are copied by adb beside the ones there, before the app is told to take its data.
+  Then they take their places by renames too. A folder that is not the app's by its name may have files of others, so
+  what comes is moved into it, over files of the same names.
 - **An app that Android's backups leave out** is told from its manifest before anybody is asked to do anything: one that
   says `allowBackup="false"`, or one for Android 12 and later on such a phone.
 

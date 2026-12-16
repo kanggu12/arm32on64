@@ -76,6 +76,7 @@ make check                 # gofmt, go vet, shellcheck on every script, go test 
 make race                  # the same Go tests with the race detector, which takes longer
 make vuln                  # known vulnerabilities in Go and the modules, with govulncheck
 runtime/test.sh host       # the runtime's host unit tests
+bootstrap/test.sh          # how the bootstrap puts an app's data in place, where every step may fail; needs a JDK up to 23
 runtime/build.sh linux && runtime/test.sh linux      # the guest test programs, on this machine in a container
 runtime/build.sh linux-arm64                         # the same for an arm64 Linux, to run there: runtime/test.sh linux-arm64
 export ANDROID_ADB_SERVER_PORT=5137                  # an adb server for the tests alone
@@ -134,7 +135,7 @@ request; a bundle the packer cannot read must stop packing with a message, never
 
 Edit `bootstrap/src`, run `bootstrap/build.sh` and commit the new `internal/bootstrap/bootstrap.dex` with it: CI builds
 it again and stops when the committed one differs. The bootstrap runs before the app's own code, so whatever goes wrong
-in it is logged and ignored.
+in it is logged and ignored. A change to `AppData.java`, which handles people's data, has to pass `bootstrap/test.sh`.
 
 ### The interface
 
