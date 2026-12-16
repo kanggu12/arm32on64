@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -52,7 +53,7 @@ type server struct {
 	files  map[string][]byte // by name
 	cut    bool              // ends each answer half way
 	holds  chan struct{}     // where there is one, each answer stops half way until it is closed
-	mute   bool              // and does not begin
+	mute   atomic.Bool       // and does not begin; switched while an answer may still be under way
 }
 
 func serve(t *testing.T) *server {
@@ -67,7 +68,7 @@ func serve(t *testing.T) *server {
 			http.NotFound(w, r)
 			return
 		}
-		if s.mute {
+		if s.mute.Load() {
 			<-s.holds
 			return
 		}
@@ -324,7 +325,7 @@ func TestSilence(t *testing.T) {
 	src.Client = From("1.2.2").Client
 	src.Client.CheckRedirect = nil
 	for mute, want := range map[bool]string{false: "was cut off: GitHub stopped sending", true: "could not reach GitHub"} {
-		s.mute = mute
+		s.mute.Store(mute)
 		began := time.Now()
 		_, err := src.Install(context.Background(), "1.2.3", nil)
 		if err == nil || !strings.Contains(err.Error(), want) || time.Since(began) > 5*time.Second {
