@@ -282,8 +282,9 @@ func noData(pkg string, err error) error {
 // unfinished begins what an app says when some of its old data is not back yet (AppData.java).
 const unfinished = "unfinished: "
 
-// finishTime is how long the last part of a restore may take, which nothing stops.
-const finishTime = 3 * time.Minute
+// finishTime is how long the last part of a restore may take, which nothing stops: renames, also the many of a folder whose
+// files go between those of others.
+const finishTime = 10 * time.Minute
 
 // finishing is a context for what must not end halfway: ctrl+c does not reach it.
 func finishing(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -543,9 +544,11 @@ func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []st
 }
 
 // merge is a function for the device's shell that moves what is in the folder $1 into the folder $2, over files of the same
-// name: a file at a time only where both have a folder. The inner calls have variables of their own in their subshells.
-const merge = `m() { for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || continue; n="$2/${p##*/}"; ` +
-	`if [ -d "$p" ] && [ -d "$n" ]; then (m "$p" "$n") || return 1; else mv -f "$p" "$n" || return 1; fi; done; }; `
+// name. A folder goes as a whole where there is none of its name, and files go a hundred with one mv: starting one for each
+// takes minutes for a folder of many. The inner calls have variables of their own in their subshells.
+const merge = `m() { s=$1; d=$2; set --; for p in "$s"/* "$s"/.[!.]* "$s"/..?*; do [ -e "$p" ] || continue; n="$d/${p##*/}"; ` +
+	`if [ -d "$p" ] && [ -d "$n" ]; then (m "$p" "$n") || return 1; elif [ -d "$p" ] || [ -d "$n" ]; then mv -f "$p" "$n" || return 1; ` +
+	`else set -- "$@" "$p"; [ $# -lt 100 ] || { mv -f "$@" "$d/" || return 1; set --; }; fi; done; [ $# = 0 ] || mv -f "$@" "$d/"; }; `
 
 // place is the command that puts a copy in its place, which takes renames alone. One of the app's own takes the place of
 // the one that is there. The files of any other, which may have those of other apps, go beside what is there.

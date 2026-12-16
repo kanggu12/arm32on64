@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -462,6 +463,51 @@ func TestBackupByTheAppsRules(t *testing.T) {
 		if err != nil || !slices.Equal(res.Saved.Missing, c.missing) || res.Saved.Files != 1 {
 			t.Errorf("SDK %d: missing %q of %d files, %v", c.sdk, res.Saved.Missing, res.Saved.Files, err)
 		}
+	}
+}
+
+// TestFoldersAreMerged runs what the device's shell is told to do for a folder that has files of others: every file gets
+// there under its name, over the one that is there, and what else is there stays.
+func TestFoldersAreMerged(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh here")
+	}
+	dir := t.TempDir()
+	fresh, live := filepath.Join(dir, "new one's"), filepath.Join(dir, "live")
+	want := map[string]string{"others": "stays", "both/others": "stays", "both/same": "new", "-rf": "new", ".hidden": "new", "..two": "new", "whole/a b": "new", "both/deep/x": "new"}
+	// More than go with one mv, and more than the arguments of a few.
+	for i := range 250 {
+		want[fmt.Sprintf("both/%03d", i)] = "new"
+	}
+	writeFile(t, filepath.Join(live, "both", "same"), []byte("old"))
+	for name, text := range want {
+		root := fresh
+		if text == "stays" {
+			root = live
+		}
+		writeFile(t, filepath.Join(root, filepath.FromSlash(name)), []byte(text))
+	}
+	if out, err := exec.Command(sh, "-c", staged{live: live, fresh: fresh}.place()+" && echo done").CombinedOutput(); err != nil || string(out) != "done\n" {
+		t.Fatalf("%s, %v", out, err)
+	}
+	got := map[string]string{}
+	if err := filepath.WalkDir(live, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		text, err := os.ReadFile(p)
+		name, _ := filepath.Rel(live, p)
+		got[filepath.ToSlash(name)] = string(text)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("there are %d files, want %d: %v", len(got), len(want), got)
+	}
+	if _, err := os.Stat(fresh); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the copy is still there: %v", err)
 	}
 }
 
