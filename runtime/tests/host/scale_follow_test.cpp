@@ -47,6 +47,8 @@ struct Play {
     double filters = 0;        // ms the GPU takes for the frame's way to the window
     double enlarging = 0;      // and more than that for one with fewer pixels
     bool hot = false;
+    double hitch = 0;          // a frame stays a refresh longer every so many seconds, for a reason that is not the GPU's
+    std::int64_t hitched = 0;
     std::vector<std::pair<std::int64_t, int>> steps;
 
     void run(double seconds) {
@@ -62,6 +64,11 @@ struct Play {
             bool late = false;
             while (behind >= refresh) {
                 behind -= refresh;
+                stays += refresh;
+                late = true;
+            }
+            if (hitch > 0 && static_cast<double>(now - hitched) >= hitch * 1e9) {
+                hitched = now;
                 stays += refresh;
                 late = true;
             }
@@ -202,6 +209,54 @@ int main() {
         check(p.scale.percent() == 67, "cool again: not up at once", p.seen());
         p.run(200);
         check(p.scale.percent() == 100, "but in time", p.seen());
+    }
+    {
+        // A step down that helped is compared with nothing later on: the next heavy scene is only heavier.
+        Play p;
+        p.pixels = 18;
+        p.run(30);
+        check(p.scale.percent() == 85, "the first scene", p.seen());
+        p.pixels = 13;
+        p.run(60);
+        p.pixels = 27;
+        p.run(20);
+        check(p.scale.percent() == 75, "a heavier scene takes a step down and none up", p.seen());
+    }
+    {
+        // At 30 fps one late frame is more than three in a hundred of a second's.
+        Play p;
+        p.period = 33.333;
+        p.pixels = 110;
+        p.run(40);
+        check(p.scale.percent() == 50, "a heavy scene at 30 fps", p.seen());
+        p.pixels = 3;
+        p.hitch = 8;
+        p.run(90);
+        check(p.scale.percent() == 100, "up again, though a frame is late now and then", p.seen());
+    }
+    {
+        // Frames that the CPU keeps late all the time say nothing of the GPU's room either.
+        Play p;
+        p.pixels = 12;
+        p.cpu = 22;
+        p.hot = true;
+        p.run(150);
+        check(p.scale.percent() < 100, "heat goes by the GPU's work, also where the CPU is slow", p.seen());
+        p.hot = false;
+        p.pixels = 3;
+        p.run(300);
+        check(p.scale.percent() == 100, "and the scale comes back", p.seen());
+    }
+    {
+        // The frame rate waits for the scale in between its steps too, before the next second is judged.
+        Play p;
+        p.pixels = 10;
+        p.hot = true;
+        check(p.scale.goes_first(true), "hot from the start: the scale first");
+        while (p.steps.empty()) p.run(0.01);
+        check(p.scale.goes_first(true), "hot: the rate does not go down right behind the scale");
+        p.scale.restart();
+        check(p.scale.goes_first(true), "nor after a pause");
     }
     {
         // So slow that a second has only a few frames.

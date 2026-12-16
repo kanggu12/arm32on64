@@ -33,7 +33,8 @@ double share(std::int64_t part, std::int64_t of) { return of > 0 ? static_cast<d
 void ScaleFollow::restart() {
     start_ = gpu_ = window_ = period_ = gap_ = 0;
     frames_ = late_ = short_ = 0;
-    held_up_ = worth_ = false;
+    // worth_ stays: until the next second is judged the last one is what is known, and heat goes on waiting for the scale.
+    held_up_ = false;
     room_since_ = 0;
 }
 
@@ -65,10 +66,13 @@ bool ScaleFollow::frame(const ScaledFrame& f, bool hot) {
     frames_ = late_ = 0;
     const int at = percent();
     const auto here = std::find(std::begin(kSteps), std::end(kSteps), at);
-    const bool uneven = late * 100 > frames * kLatePercent;
+    // Frames came late, and the GPU was busy for nearly all of the time.
+    const bool full = late * 100 > frames * kLatePercent && of_period >= kFull && of_gap >= kBusy;
     worth_ = f.now >= futile_until_ && drawing >= kWorth;
-    held_up_ = worth_ && uneven && of_period >= kFull && of_gap >= kBusy;
+    held_up_ = worth_ && full;
     short_ = held_up_ ? short_ + 1 : 0;
+    // The last step down helped: what the GPU takes from now on is another scene's, and nothing to compare with.
+    if (!held_up_) before_ = 0;
     if (g_stats) {
         log("stats: render scale %d %%: the GPU took %.1f ms a frame, %.0f %% of its time (%.0f %% for the app's part), %d of %d frames late", at,
             gpu_ms, of_period * 100, drawing * 100, late, frames);
@@ -99,7 +103,7 @@ bool ScaleFollow::frame(const ScaledFrame& f, bool hot) {
     // All of the app's part taken to grow with the pixels, which is the most it can. The way to the window does not, and
     // has a wait in it where frames are early: the share that has to be left is for it.
     const double larger = static_cast<double>(here[-1]) / at;
-    if (uneven || drawing * larger * larger > kRoom) {
+    if (full || drawing * larger * larger > kRoom) {
         room_since_ = 0;
         return false;
     }
