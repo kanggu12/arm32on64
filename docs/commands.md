@@ -65,7 +65,10 @@ included. An app installed before from the same key is updated and keeps its dat
 |:---|:---|
 | `-o`, `--output FILE` | also keep the packed file |
 | `--set`, `--host-abi` | as for `pack`; the host ABI is the device's own unless given |
-| `--as-is` | install the file unchanged: an app that needs no packing, or one that was packed before |
+| `--as-is` | install the file unchanged: an app that needs no packing, or one packed before that is to keep its runtime |
+
+A file that was packed before can be packed and installed again: it gets this version's runtime in place of its old one,
+and keeps the settings it was packed with.
 
 **`arm32on64 start PACKAGE`** opens an app, as tapping its icon does, and fails when the app crashes or ends within its
 first two or three seconds.

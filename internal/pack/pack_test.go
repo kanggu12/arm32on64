@@ -259,11 +259,6 @@ func TestPackPlain(t *testing.T) {
 	if auth, _ := d.String(provs[0], axml.AttrAuthorities); auth != "org.example.sample.arm32on64" {
 		t.Fatalf("authority %q", auth)
 	}
-	// Packing a packed app is refused.
-	o2 := options(t, res.Output)
-	if _, err := Pack(context.Background(), o2); err == nil || !strings.Contains(err.Error(), "packed already") {
-		t.Fatalf("repack: %v", err)
-	}
 	// aapt2 names the 64-bit folder first and the others as alternatives.
 	checkWithSDK(t, res.Output, "native-code: 'arm64-v8a'", "alt-native-code: 'armeabi-v7a' 'x86'")
 }

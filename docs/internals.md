@@ -59,6 +59,8 @@ the other.
   library that the file stands for. So the app's `System.loadLibrary` calls work as they are. Packing writes that
   library's name after the proxy's own bytes: an app made with Qt 5 copies its plugins to other folders under other
   names first, and a copy still stands for the same library, to Java and to the 32-bit code that opens it.
+- **A packed app can be packed again.** Packing tells one by its runtime. It takes out what is arm32on64's, and keeps the
+  settings and the target SDK the app was made with.
 - **The packed file appears whole.** APKs are written and signed in a work folder beside the output and renamed at the
   end; then the result is read back, as `inspect` reads it. An install without `-o` writes no packed file: the signed
   APKs go to adb from the temporary folder.

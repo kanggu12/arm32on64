@@ -45,7 +45,7 @@ func (in *Input) describe() core.ApkInfo {
 		Engine:      in.Engine(),
 		SizeBytes:   in.Size(),
 	}
-	info.Packed, _ = in.Packed()
+	info.Packed, info.PackedBy = in.Packed()
 	info.Partial = in.Partial()
 	// A packed app's arm64-v8a code is the runtime packing added, not the app's own.
 	if info.Packed {

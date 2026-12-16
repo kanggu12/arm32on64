@@ -21,7 +21,7 @@ func TestVerdict(t *testing.T) {
 		{ApkInfo{ABIs: []string{"arm64-v8a", "armeabi-v7a"}, Has64: true}, RunsAsIs, "has 64-bit code"},
 		{ApkInfo{}, RunsAsIs, "has no native code"},
 		// A packed app has 64-bit code too, and that is not why it needs nothing.
-		{ApkInfo{ABIs: []string{"arm64-v8a", "armeabi-v7a"}, Has64: true, Packed: true}, PackedBefore, "packed already"},
+		{ApkInfo{ABIs: []string{"arm64-v8a", "armeabi-v7a"}, Has64: true, Packed: true, PackedBy: "0.2.0"}, PackedBefore, "packed already by arm32on64 0.2.0: it installs as it is"},
 		{ApkInfo{ABIs: []string{"x86"}}, CannotPack, "no ARM code (only x86)"},
 		{ApkInfo{ABIs: []string{"x86", "x86_64"}}, CannotPack, "no ARM code (only x86, x86_64)"},
 		// The base of an app in several APKs, without the others: its code may be in one of them.

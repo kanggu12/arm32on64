@@ -9,6 +9,10 @@ notes then say. Each release's section here is its release notes.
 
 What has changed since 0.2.1.
 
+### Changed
+
+- `pack` and `install` take a file that was packed before and renew its runtime, where they refused it.
+
 ### Fixed
 
 - An expansion file could lose its end on the way to a phone with Android 9, and was then copied again: it now goes

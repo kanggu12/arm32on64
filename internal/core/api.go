@@ -80,20 +80,21 @@ func NotReady(d Device) string {
 
 // ApkInfo is what Inspect reads from an app file without changing it.
 type ApkInfo struct {
-	Path        string   `json:"path"`              // the file that was read: .apk, .apks, .xapk or .apkm; "" for an app packed only to be installed
-	Package     string   `json:"package"`           // the package name, which stays the same after packing
-	Label       string   `json:"label"`             // the app's name as the launcher shows it (default locale)
-	VersionName string   `json:"version_name"`      // the version people read, such as "2.4.1"
-	VersionCode int64    `json:"version_code"`      // the version Android compares on update
-	MinSDK      int      `json:"min_sdk"`           // the oldest Android the app accepts
-	TargetSDK   int      `json:"target_sdk"`        // the Android behaviour the app asks for
-	ABIs        []string `json:"abis"`              // native code folders found, such as "armeabi-v7a"
-	Has64       bool     `json:"has64"`             // true when the app already has arm64-v8a code and needs no packing
-	Packed      bool     `json:"packed"`            // true when the file was already packed by this tool
-	Partial     bool     `json:"partial,omitempty"` // true for the base of an app in several APKs that came without them, and has no native code
-	Engine      string   `json:"engine"`            // what its native code was made with: one of the Engine names below, or ""
-	Splits      []string `json:"splits,omitempty"`  // the split APKs of a bundle, base first
-	OBBs        []string `json:"obbs,omitempty"`    // the expansion files a bundle carries
+	Path        string   `json:"path"`                // the file that was read: .apk, .apks, .xapk or .apkm; "" for an app packed only to be installed
+	Package     string   `json:"package"`             // the package name, which stays the same after packing
+	Label       string   `json:"label"`               // the app's name as the launcher shows it (default locale)
+	VersionName string   `json:"version_name"`        // the version people read, such as "2.4.1"
+	VersionCode int64    `json:"version_code"`        // the version Android compares on update
+	MinSDK      int      `json:"min_sdk"`             // the oldest Android the app accepts
+	TargetSDK   int      `json:"target_sdk"`          // the Android behaviour the app asks for
+	ABIs        []string `json:"abis"`                // native code folders found, such as "armeabi-v7a"
+	Has64       bool     `json:"has64"`               // true when the app already has arm64-v8a code and needs no packing
+	Packed      bool     `json:"packed"`              // true when the file was already packed by this tool
+	PackedBy    string   `json:"packed_by,omitempty"` // the version of this tool that packed it, when it says
+	Partial     bool     `json:"partial,omitempty"`   // true for the base of an app in several APKs that came without them, and has no native code
+	Engine      string   `json:"engine"`              // what its native code was made with: one of the Engine names below, or ""
+	Splits      []string `json:"splits,omitempty"`    // the split APKs of a bundle, base first
+	OBBs        []string `json:"obbs,omitempty"`      // the expansion files a bundle carries
 	// NotCarried are a bundle's other files for the phone's storage (Android/data/...): neither packing nor an install
 	// puts them anywhere.
 	NotCarried []string `json:"not_carried,omitempty"`
@@ -121,7 +122,7 @@ type Verdict string
 const (
 	NeedsPacking Verdict = "needs packing" // it has 32-bit ARM code only: the app arm32on64 is for
 	RunsAsIs     Verdict = "runs as it is" // it has 64-bit code, or no native code at all
-	PackedBefore Verdict = "packed"        // arm32on64 packed it: it is installed as it is
+	PackedBefore Verdict = "packed"        // arm32on64 packed it: it installs as it is, and packing it again renews its runtime
 	CannotPack   Verdict = "cannot pack"   // it has nothing the runtime could run
 )
 
@@ -131,7 +132,7 @@ func (i ApkInfo) Verdict() (Verdict, string) {
 	// In this order: a packed app has 64-bit code too, and that is not why it needs nothing.
 	switch {
 	case i.Packed:
-		return PackedBefore, "packed already by arm32on64, and installs as it is"
+		return PackedBefore, strings.TrimSpace("packed already by arm32on64 "+i.PackedBy) + ": it installs as it is, and packing it again renews its runtime"
 	case i.Has64:
 		return RunsAsIs, "it has 64-bit code, and runs on 64-bit phones as it is"
 	case i.Partial:

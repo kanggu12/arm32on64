@@ -32,8 +32,10 @@ Messages say what happened and what to do next; this page has the longer story, 
 
 - **"already has arm64-v8a code and needs no packing"** or **"has no native code"**: the app runs on new phones as it
   is. `arm32on64 install FILE --as-is` installs it.
-- **"was packed already"**: pack the original file again. To install a packed file you kept, use
+- **"which is newer than this one"**: a newer arm32on64 packed the file. Update this one, or install the file with
   `arm32on64 install FILE --as-is`.
+- **"was packed already, and the runtime is missing from it"**: the file was changed after it was packed. Pack the
+  original app.
 - **"has no ARM code"**: the app has native code for other CPUs only, such as an emulator's, and phones do not run it.
 - **"has no 32-bit code to run"**: what lies in the app's 32-bit library folder is data under library names, not code.
 - **"starts in a native function of its own"**: the app does not start the way the runtime can
