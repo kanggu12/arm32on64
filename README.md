@@ -104,7 +104,8 @@ debugging and other ways to install.
 
 - **With your saves.** `move` takes an app from an old phone to a new one, with its data, its expansion files and its
   folder in the shared storage, and packs it on the way. The old phone keeps its copy.
-- **Backups.** `backup` saves an app and its data into one file, and `restore` puts it on any phone, later or again.
+- **Backups.** `backup` saves an app and its data into one file, and `restore` puts it on a phone with Android 9 or
+  later, as often as you like.
 - **New versions.** `refresh` gives every packed app on a phone the runtime of a newer arm32on64, without the app files
   and with the data kept.
 
