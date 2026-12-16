@@ -465,7 +465,7 @@ func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB,
 		in.r = io.TeeReader(rc, h)
 		moving, done := in.watch(ctx, stallTime<<try)
 		defer done()
-		// The file goes in on stdin: exec-in passes the bytes as they are, counted on the way.
+		// The file goes in on stdin as it is, counted on the way.
 		out, err = c.ExecIn(moving, serial, adb.ContentCommand("write --uri "+obbFile(pkg, name)), in)
 		if err != nil && context.Cause(moving) == errStalled {
 			err = errStalled
@@ -479,8 +479,8 @@ func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB,
 	if err != nil {
 		return in, err
 	}
-	// exec-in reports no exit status, and may return before the device has written the last bytes: the copy counts when
-	// the app says that the file is whole, within a few seconds.
+	// The content tool ends with status 0 whatever came of it, and may do so before the app has written the last bytes:
+	// the copy counts when the app says that the file is whole, within a few seconds.
 	for try := 0; ; try++ {
 		if there.parts {
 			// The app checks the size, puts the copy in its place and keeps the hash.

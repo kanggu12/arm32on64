@@ -231,7 +231,7 @@ func TestStart(t *testing.T) {
 
 // TestExecIn feeds a file to a device command byte for byte.
 func TestExecIn(t *testing.T) {
-	c, f := client(t, adbtest.Rule{Match: `exec-in content write`})
+	c, f := client(t, adbtest.Rule{Match: `shell -T content write`})
 	data := "\x00\x01\r\n\xff binary"
 	if _, err := c.ExecIn(context.Background(), "emulator-5554", "content write --uri content://x/obb/a.obb", strings.NewReader(data)); err != nil {
 		t.Fatal(err)

@@ -7,6 +7,13 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+What has changed since 0.2.1.
+
+### Fixed
+
+- An expansion file could lose its end on the way to a phone with Android 9, and was then copied again: it now goes
+  through adb's shell, which waits until the phone has read all of it.
+
 ## [0.2.1] - 2026-12-15
 
 A small release: one fix to the interface, a new logo, and guides with new pictures. How apps are packed and run is as

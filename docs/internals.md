@@ -87,6 +87,9 @@ name.
 adb starts its server when the connection to it is refused. WSL with mirrored networking refuses nothing and lets adb
 wait for two minutes, so on Linux `EnsureServer` starts the server itself when the port stays silent for a second.
 
+Files go to the device through `adb shell -T`, which tells the command there that its input is over and waits until it
+has read it. `adb exec-in` hangs up after the last byte, and the adb of Android 9 then drops what is still on the way.
+
 ## The bootstrap
 
 It is a content provider, because Android creates those before the app's `Application.onCreate`, and adding one leaves

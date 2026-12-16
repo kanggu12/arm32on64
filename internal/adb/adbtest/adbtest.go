@@ -63,8 +63,8 @@ func serve(dir string, args []string) int {
 				time.Sleep(time.Minute)
 				return 1
 			}
-			// What exec-in was fed, for the test to check.
-			if len(args) >= 3 && args[2] == "exec-in" {
+			// What the command was fed, for the test to check.
+			if len(args) >= 4 && args[2] == "shell" && args[3] == "-T" {
 				data, _ := io.ReadAll(os.Stdin)
 				os.WriteFile(filepath.Join(dir, "stdin"), data, 0o600)
 			}
@@ -135,7 +135,7 @@ func (f *Fake) Calls() []string {
 	return strings.Split(text, "\n")
 }
 
-// Stdin is what the last exec-in command was fed.
+// Stdin is what the last shell -T command was fed.
 func (f *Fake) Stdin() []byte {
 	data, _ := os.ReadFile(filepath.Join(f.dir, "stdin"))
 	return data

@@ -90,7 +90,7 @@ func checkOBBCopy(t *testing.T, input, work string, obb []byte) {
 		adbtest.Rule{Match: `shell content call --user \$\(am get-current-user\) --uri content://org\.example\.sample\.arm32on64 --method obb --arg 'main\.7\.org\.example\.sample\.obb'$`,
 			Out: "Result: Bundle[{parts=true}]\n"},
 		// Beside the final name: what is there stays until the copy is whole.
-		adbtest.Rule{Match: `exec-in content write --user \$\(am get-current-user\) --uri 'content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb\.part'$`},
+		adbtest.Rule{Match: `shell -T content write --user \$\(am get-current-user\) --uri 'content://org\.example\.sample\.arm32on64/obb/main\.7\.org\.example\.sample\.obb\.part'$`},
 		// The app checks the size, and keeps the hash for the next install.
 		adbtest.Rule{Match: `shell content call --user \$\(am get-current-user\) --uri content://org\.example\.sample\.arm32on64 --method obb-done --arg 'main\.7\.org\.example\.sample\.obb'` +
 			fmt.Sprintf(` --extra size:l:3145732 --extra sha256:s:%x$`, sha256.Sum256(obb)), Out: "Result: Bundle[mParcelledData=null]\n"},
@@ -160,7 +160,7 @@ func TestOBBsTheDeviceHas(t *testing.T) {
 		adbtest.Rule{Match: `--method obb --arg 'same\.obb'`, Out: has("level data")},
 		adbtest.Rule{Match: `--method obb --arg 'changed\.obb'`, Out: has("level DATA")},
 		adbtest.Rule{Match: `--method obb --arg 'longer\.obb'`, Out: has("level")},
-		adbtest.Rule{Match: `exec-in content write`},
+		adbtest.Rule{Match: `shell -T content write`},
 		adbtest.Rule{Match: `--method obb-done`, Out: "Result: Bundle[mParcelledData=null]\n"},
 	)
 	copied, kept, err := pushAll(t, obbInput("same.obb", "level data", "changed.obb", "level data", "longer.obb", "level data"))
@@ -216,7 +216,7 @@ func TestOBBWithLittleRoom(t *testing.T) {
 				adbtest.Rule{Match: `stat -c .* df -k /sdcard$`, Out: c.shell},
 				adbtest.Rule{Match: `shell content query .*/obb$`, Out: fmt.Sprintf("Row: 0 name=main.7.org.example.sample.obb, size=%d\n", 3*mb)},
 				adbtest.Rule{Match: `shell content delete`},
-				adbtest.Rule{Match: `exec-in content write`},
+				adbtest.Rule{Match: `shell -T content write`},
 				adbtest.Rule{Match: `--method obb-done`, Out: "Result: Bundle[mParcelledData=null]\n"},
 				adbtest.Rule{Match: `shell (mkdir|rm|mv)| push `},
 			)
@@ -262,7 +262,7 @@ func TestOBBSaysWhatAStopLeaves(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			adbtest.New(t,
 				adbtest.Rule{Match: `--method obb `, Out: c.app},
-				adbtest.Rule{Match: `shell content delete|exec-in content write`},
+				adbtest.Rule{Match: `shell content delete|shell -T content write`},
 				adbtest.Rule{Match: `--method obb-done`, Out: "Result: Bundle[mParcelledData=null]\n"},
 			)
 			client, err := New(Options{}).client(context.Background())
@@ -293,7 +293,7 @@ func TestOBBStopsAtAFullDevice(t *testing.T) {
 		"the app": {
 			{Match: `--method obb `, Out: "Result: Bundle[{parts=true, size=4, room=1000}]\n"},
 			{Match: `shell content delete .*/obb/a\.obb'$`},
-			{Match: `exec-in content write`},
+			{Match: `shell -T content write`},
 			{Match: `--method obb-done`, Out: "Error while accessing provider:org.example.sample.arm32on64\njava.lang.IllegalStateException: No space left on device\n"},
 		},
 		"the shell": {
@@ -363,7 +363,7 @@ func TestOBBNameOfOtherLetters(t *testing.T) {
 	const name = "%EB%8D%B0%EC%9D%B4%ED%84%B0%202.obb"
 	adbtest.New(t,
 		adbtest.Rule{Match: `--method obb --arg '` + name + `'`, Out: "Result: Bundle[{parts=true}]\n"},
-		adbtest.Rule{Match: `exec-in content write .*/obb/` + name + `\.part'`},
+		adbtest.Rule{Match: `shell -T content write .*/obb/` + name + `\.part'`},
 		adbtest.Rule{Match: `--method obb-done --arg '` + name + `'`, Out: "Result: Bundle[mParcelledData=null]\n"},
 	)
 	if copied, _, err := pushAll(t, obbInput("데이터 2.obb", "data")); err != nil || len(copied) != 1 {
@@ -376,7 +376,7 @@ func TestOBBNameOfOtherLetters(t *testing.T) {
 func TestOBBToAnAppPacked0_1(t *testing.T) {
 	fake := adbtest.New(t,
 		adbtest.Rule{Match: `--method obb `, Out: "Result: null\n"},
-		adbtest.Rule{Match: `exec-in content write`},
+		adbtest.Rule{Match: `shell -T content write`},
 		adbtest.Rule{Match: `shell content query .*/obb$`, Out: "Row: 0 name=main.7.org.example.sample.obb, size=4\n"},
 		// Android 11 and later: no other way in.
 		adbtest.Rule{Match: `shell mkdir`},
@@ -385,7 +385,7 @@ func TestOBBToAnAppPacked0_1(t *testing.T) {
 	if copied, _, err := pushAll(t, obbInput("main.7.org.example.sample.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v", copied, err)
 	}
-	if calls := strings.Join(fake.Calls(), "\n"); !regexp.MustCompile(`exec-in content write .*/obb/main\.7\.org\.example\.sample\.obb'`).MatchString(calls) {
+	if calls := strings.Join(fake.Calls(), "\n"); !regexp.MustCompile(`shell -T content write .*/obb/main\.7\.org\.example\.sample\.obb'`).MatchString(calls) {
 		t.Errorf("not as 0.1 does it:\n%s", calls)
 	}
 	_, _, err := pushAll(t, obbInput("data.obb", "data"))
@@ -413,7 +413,7 @@ func TestOBBThroughTheShell(t *testing.T) {
 func TestOBBCopyThatStandsStill(t *testing.T) {
 	before := stallTime
 	t.Cleanup(func() { stallTime = before })
-	const write, name = `exec-in content write`, "main.7.org.example.sample.obb"
+	const write, name = `shell -T content write`, "main.7.org.example.sample.obb"
 	for _, c := range []struct {
 		stalls   int           // how many copies stand still before one goes through
 		patience time.Duration // how long the first may
@@ -456,11 +456,11 @@ func TestOBBCopyThatStandsStill(t *testing.T) {
 }
 
 // TestOBBDeviceGone holds that a device that goes away during the copy is named as that,
-// not as an app that refused the file: exec-in ends quietly, and the next question finds
+// not as an app that refused the file: the copy ends quietly, and the next question finds
 // no device.
 func TestOBBDeviceGone(t *testing.T) {
 	adbtest.New(t,
-		adbtest.Rule{Match: `exec-in content write`},
+		adbtest.Rule{Match: `shell -T content write`},
 		adbtest.Rule{Match: `shell content`, Err: "adb: device 'emulator-5554' not found", Code: 1},
 	)
 	c, err := New(Options{}).client(context.Background())

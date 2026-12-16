@@ -655,7 +655,9 @@ func explainInstall(err error) error {
 // ExecIn runs a command on the device with stdin fed from r, raw: no terminal, no line
 // ends changed, so a binary file arrives as it is.
 func (c *Client) ExecIn(ctx context.Context, serial, command string, r io.Reader) (string, error) {
-	return c.runIO(ctx, serial, r, nil, "exec-in", command)
+	// Not adb exec-in, which hangs up after the last byte it sent: Android 9 then drops what the command has not read
+	// yet. The shell tells the command that its input is over, waits for its end and has its exit status.
+	return c.runIO(ctx, serial, r, nil, "shell", "-T", command)
 }
 
 // ExecOut runs a command on the device and writes its raw output to w.
@@ -682,6 +684,10 @@ func (c *Client) runIO(ctx context.Context, serial string, r io.Reader, w io.Wri
 	if err != nil {
 		msg := strings.TrimSpace(errOut.String() + " " + out.String())
 		return out.String(), &Error{Args: args, Msg: msg, Err: err}
+	}
+	if r != nil {
+		// The content tool says on stderr what went wrong, and ends with status 0.
+		return out.String() + errOut.String(), nil
 	}
 	return out.String(), nil
 }
