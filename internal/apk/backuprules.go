@@ -61,6 +61,13 @@ func (in *Input) BackupRules(sdk int) BackupRules {
 	if app == nil {
 		return BackupRules{}
 	}
+	// An app with code of its own for backups, which picks what goes to Google's, is in none over adb from Android 7 on: not
+	// unless it says that the code is for backups of all its data.
+	if manifest.Get(app, axml.AttrBackupAgent) != nil && sdk >= 24 {
+		if all, _ := manifest.Int(app, axml.AttrFullBackupOnly); all == 0 {
+			return BackupRules{None: true}
+		}
+	}
 	ref, named := manifest.Ref(app, axml.AttrFullBackupContent)
 	if !named {
 		// Written as a truth value: false keeps all of the data out.

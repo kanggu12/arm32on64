@@ -58,6 +58,8 @@ const (
 	AttrVersionCode       = 0x0101021b
 	AttrVersionName       = 0x0101021c
 	AttrTargetSdkVersion  = 0x01010270
+	AttrBackupAgent       = 0x0101027f
+	AttrFullBackupOnly    = 0x01010473
 	AttrMultiArch         = 0x0101048e
 	AttrExtractNativeLibs = 0x010104ea
 	AttrFullBackupContent = 0x010104eb
@@ -76,7 +78,7 @@ var attrNames = map[uint32]string{
 	AttrVersionCode: "versionCode", AttrVersionName: "versionName",
 	AttrTargetSdkVersion: "targetSdkVersion", AttrMultiArch: "multiArch",
 	AttrExtractNativeLibs: "extractNativeLibs", AttrUse32bitAbi: "use32bitAbi",
-	AttrRoundIcon: "roundIcon",
+	AttrRoundIcon: "roundIcon", AttrBackupAgent: "backupAgent", AttrFullBackupOnly: "fullBackupOnly",
 }
 
 // Attr is one attribute of an element.

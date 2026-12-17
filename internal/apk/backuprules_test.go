@@ -69,6 +69,17 @@ func TestBackupRules(t *testing.T) {
 	if got := in.BackupRules(30); !reflect.DeepEqual(got, BackupRules{}) {
 		t.Errorf("true: %+v", got)
 	}
+	// Code of its own for backups keeps all of it out from Android 7 on, unless it is for all of it.
+	manifest.SetString(app, axml.AttrBackupAgent, ".Agent")
+	for sdk, none := range map[int]bool{23: false, 24: true} {
+		if got := in.BackupRules(sdk); got.None != none {
+			t.Errorf("an agent on %d: %+v", sdk, got)
+		}
+	}
+	manifest.SetBool(app, axml.AttrFullBackupOnly, true)
+	if got := in.BackupRules(30); !reflect.DeepEqual(got, BackupRules{}) {
+		t.Errorf("an agent for all of it: %+v", got)
+	}
 }
 
 // rulesFile is a file with rules: each is its tag and its attributes, "include domain=file path=saves".
