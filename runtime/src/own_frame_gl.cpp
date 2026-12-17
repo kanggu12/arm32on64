@@ -361,6 +361,7 @@ void linked_again(GLuint program) {
 
 void own_glLinkProgram(void (*fn)(GLuint), GLuint program) {
     fn(program);
+    watch_glLinkProgram(program);
     linked_again(program);
 }
 void own_glProgramBinary(void (*fn)(GLuint, GLenum, const void*, GLsizei), GLuint program, GLenum format, const void* binary, GLsizei length) {
@@ -377,6 +378,7 @@ void own_glProgramBinary(void (*fn)(GLuint, GLenum, const void*, GLsizei), GLuin
         }
     }
     fn(program, format, binary, length);
+    watch_glProgramBinary(program, format, binary, length);
     linked_again(program);
 }
 void own_glProgramBinaryOES(void (*fn)(GLuint, GLenum, const void*, GLint), GLuint program, GLenum format, const void* binary, GLint length) {

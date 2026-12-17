@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <string>
+#include <vector>
 
 namespace arm32 {
 
@@ -52,6 +53,9 @@ struct GlContext {
     bool srgb_as_stored = false; // sRGB colours can be read and written without a conversion: that one, and the one to read
     bool has_discard = false;    // GL_EXT_discard_framebuffer, on OpenGL ES 2
     GLenum first_unit = 0;       // the first of the runtime's texture units, as GL_TEXTURE0 and on
+    // The programs, by name, that the driver took into use since one was last linked or deleted, as its count then was.
+    std::vector<bool> taken;
+    unsigned links = 0;
 };
 
 // Reports of the app's calls are wanted (tools/gen_gl.py): set at the start by whatever draws.
@@ -90,5 +94,7 @@ void watch_glDeleteFramebuffers(GLsizei n, const GLuint* names);
 void watch_glViewport(GLint x, GLint y, GLsizei w, GLsizei h);
 void watch_glUseProgram(GLuint program);
 void watch_glDeleteProgram(GLuint program);
+void watch_glLinkProgram(GLuint program);
+void watch_glProgramBinary(GLuint program, GLenum format, const void* binary, GLsizei length);
 
 }  // namespace arm32

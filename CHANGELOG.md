@@ -48,6 +48,7 @@ sooner.
   through adb's shell, which waits until the phone has read all of it.
 - `hud=on` in an app with OpenGL ES 2 that uses buffer names of its own making: the box and the app's picture could take
   each other's shapes.
+- `hud=on` in an app that asks for a program which did not link: the app's next calls could go to the box's program.
 
 ## [0.2.1] - 2026-12-15
 

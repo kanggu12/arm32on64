@@ -28,6 +28,8 @@ std::mutex g_contexts_lock;
 std::unordered_map<EGLContext, GlContext> g_contexts;
 // The calling thread's current context's record.
 thread_local GlContext* t_context = nullptr;
+// How often a program was linked or deleted, here or in another context.
+std::atomic<unsigned> g_links{0};
 // Contexts made so far, for their serials.
 unsigned g_serial = 0;
 
@@ -117,6 +119,27 @@ void read_state(const GlHost& g, const GlContext& c, GlState& s) {
         s.sampler[i] = c.major >= 3 ? get_name(g, GL_SAMPLER_BINDING) : 0;
     }
     g.ActiveTexture(s.active_texture);
+}
+
+// Whether the driver took program `p` into use: not one that is not linked, nor any while transform feedback records, and
+// then the one before stays. Asked once for each, as an app changes its program hundreds of times a frame.
+bool took_program(GlContext& c, GLuint p) {
+    const GlHost* g = gl_host();
+    const auto took = [&] { return !g || get_name(*g, GL_CURRENT_PROGRAM) == p; };
+    if (c.app.feedback) return took();
+    const unsigned links = g_links.load(std::memory_order_acquire);
+    if (c.links != links) {
+        c.links = links;
+        c.taken.clear();
+    }
+    if (!p || (p < c.taken.size() && c.taken[p])) return true;
+    if (!took()) return false;
+    // A driver may count its names from anywhere.
+    constexpr GLuint kMost = 1 << 16;
+    if (p >= kMost) return true;
+    if (p >= c.taken.size()) c.taken.resize(p + 1);
+    c.taken[p] = true;
+    return true;
 }
 
 // The runtime's unit that the app's unit `index` is, or -1.
@@ -302,14 +325,20 @@ long long gl_state_check(const GlHost& g, const GlContext& c, const char* when) 
 // ---- the app's calls, as the GL bridge reports them (after the host ran them), on the calling thread's context
 
 void watch_glUseProgram(GLuint p) {
-    if (GlContext* c = t_context) {
-        c->app.program = p;
-        c->program_deleted = false;
-    }
+    GlContext* c = t_context;
+    if (!c || !took_program(*c, p)) return;
+    c->app.program = p;
+    c->program_deleted = false;
 }
+
+void watch_glLinkProgram(GLuint) { g_links.fetch_add(1, std::memory_order_release); }
+void watch_glProgramBinary(GLuint, GLenum, const void*, GLsizei) { watch_glLinkProgram(0); }
+void watch_glProgramBinaryOES(GLuint, GLenum, const void*, GLint) { watch_glLinkProgram(0); }
 
 void watch_glDeleteProgram(GLuint p) {
     if (!p) return;
+    // Another program may get its name.
+    g_links.fetch_add(1, std::memory_order_release);
     // A program current in a context stays until it is no longer current anywhere: in every context that has it
     // current (here, or one sharing this one's objects), the switch away to the runtime's own would delete it.
     std::lock_guard<std::mutex> l(g_contexts_lock);

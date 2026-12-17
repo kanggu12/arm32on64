@@ -53,7 +53,7 @@ EXTENSION = re.compile(r"(OES|EXT|KHR|APPLE|NV|INTEL|QCOM|AMD|ARM|IMG|ANGLE)$")
 # reported after it ran (watch_<name>), so that the app's state is known without asking the driver every frame, which on
 # some drivers waits for the GPU. glDeleteBuffers, a special one, reports in gl_special.cpp.
 WATCHED = {
-    "glUseProgram", "glDeleteProgram", "glBindBuffer", "glBindVertexArray", "glBindVertexArrayOES",
+    "glUseProgram", "glLinkProgram", "glProgramBinary", "glProgramBinaryOES", "glDeleteProgram", "glBindBuffer", "glBindVertexArray", "glBindVertexArrayOES",
     "glDeleteVertexArrays", "glDeleteVertexArraysOES", "glBindFramebuffer", "glDeleteFramebuffers", "glViewport",
     "glEnable", "glDisable", "glBlendFunc", "glBlendFuncSeparate", "glBlendEquation", "glBlendEquationSeparate",
     "glColorMask", "glBeginTransformFeedback", "glEndTransformFeedback", "glPauseTransformFeedback",
