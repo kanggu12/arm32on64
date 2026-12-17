@@ -402,6 +402,10 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 	var random [8]byte
 	rand.Read(random[:])
 	id := hex.EncodeToString(random[:])
+	// Said before the app is asked: it may take a while to answer, and from then on it has the new data.
+	if progress != nil {
+		progress(core.Step{Name: placeStep, Ends: true})
+	}
 	if err := s.wholeData(ctx, c, serial, uri, id, files, size); err != nil {
 		// One that went away answers nothing, and has the new data if it had heard that all is there.
 		if !errors.As(err, new(lostData)) {

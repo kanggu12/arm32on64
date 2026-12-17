@@ -967,6 +967,7 @@ func TestRestoreStopped(t *testing.T) {
 			}
 		}
 		f := adbtest.New(t, rules(own, there)...)
+		told := false
 		ctx, stop := context.WithCancel(context.Background())
 		go func() {
 			for end := time.Now().Add(5 * time.Second); !f.Called(c.at) && time.Now().Before(end); {
@@ -975,7 +976,15 @@ func TestRestoreStopped(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 			stop()
 		}()
-		res, err := s.Restore(ctx, newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		res, err := s.Restore(ctx, newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, func(now core.Step) {
+			// Whoever waits for the end of a stopped restore hears of it before the app may take long to answer.
+			if now.Ends && !told {
+				told = true
+				if f.Called(`data-done`) {
+					t.Errorf("%s: the app was asked to take the data before that was said", name)
+				}
+			}
+		})
 		stop()
 		if c.goes {
 			if err != nil || !res.Data || len(res.Folders) != 1 || !f.Called(` shell if \[ -e `) || !f.Called(`content insert .*framerate`) {
