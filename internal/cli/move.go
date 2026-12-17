@@ -425,12 +425,16 @@ that does not get as far as saying which version did.`,
 			// One app that fails keeps no other from its update.
 			var failed []error
 			for i, pkg := range args {
+				if err := cmd.Context().Err(); err != nil {
+					// Stopped as the one before ended well.
+					return err
+				}
 				if len(args) > 1 && !g.jsonOut {
 					// The steps under it are the same for each.
 					fmt.Fprintf(cmd.ErrOrStderr(), "%s (%d of %d)\n", pkg, i+1, len(args))
 				}
 				res, err := svc.Refresh(cmd.Context(), dev, pkg, s, progress(cmd, g))
-				if cmd.Context().Err() != nil {
+				if err != nil && cmd.Context().Err() != nil {
 					return err
 				}
 				if err != nil {

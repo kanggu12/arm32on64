@@ -597,6 +597,11 @@ func refreshAll(ctx context.Context, svc core.Service, r *runState, all []core.I
 	end := runDoneMsg{run: r}
 	var failed []error
 	for i, a := range all {
+		if err := ctx.Err(); err != nil {
+			// Stopped: this one and what comes after it stay as they were, as do the ones that failed.
+			end.rest, end.err = append(end.rest, all[i:]...), err
+			return end
+		}
 		name := a.Label
 		if slices.ContainsFunc(all, func(o core.InstalledApp) bool { return o.Label == a.Label && o.Package != a.Package }) {
 			name += " (" + a.Package + ")"
@@ -609,8 +614,8 @@ func refreshAll(ctx context.Context, svc core.Service, r *runState, all []core.I
 		if key := res.Pack.NewKey; key != "" {
 			end.res.Pack.NewKey = key
 		}
-		if ctx.Err() != nil {
-			end.rest, end.err = all[i:], err
+		if err != nil && ctx.Err() != nil {
+			end.rest, end.err = append(end.rest, all[i:]...), err
 			return end
 		}
 		if err != nil {
