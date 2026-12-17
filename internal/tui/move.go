@@ -631,7 +631,7 @@ func refreshAll(ctx context.Context, svc core.Service, r *runState, all []core.I
 // aboutData reports whether a step is one of an app's data on its new phone:
 // the app itself is there by then.
 func aboutData(s core.Step) bool {
-	return s.Name == "Putting the data in" || s.Name == "Copying folders"
+	return s.Name == "Putting the data in" || s.Name == "Copying folders" || s.Name == "Putting it in place"
 }
 
 // whereTo says between which places the work goes, under its title.
@@ -665,6 +665,9 @@ func (m model) waits() string {
 // dataStopWords say what stopping the work now leaves of an app with its
 // data, or of one that gets a new runtime; "" for other work.
 func (m model) dataStopWords() string {
+	if m.lastStep().Ends {
+		return "The rest goes in place first, so that nothing stays halfway."
+	}
 	switch m.deed() {
 	case deedSave:
 		return "No backup is kept."

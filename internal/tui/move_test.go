@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -414,15 +415,21 @@ func TestStoppingSaysWhatStays(t *testing.T) {
 		{core.Step{Name: "Copying folders"}, "The app stays, without its data."},
 		{core.Step{Name: "Copying folders", Keeps: true}, "The app stays, with the data it had there."},
 		{core.Step{Name: "Putting the data in", Keeps: true}, "The app stays, with the data it had there."},
+		{core.Step{Name: "Putting it in place", Ends: true}, "The rest goes in place first, so that nothing stays halfway."},
 	} {
 		m.wiz.run.steps = []core.Step{c.step}
 		if got := m.stopWords(); got != c.want || m.stoppedWords() != c.want {
 			t.Errorf("%+v: %q and %q, want %q", c.step, got, m.stoppedWords(), c.want)
 		}
 	}
+	m.wiz.run.steps = []core.Step{{Name: "Putting the data in", Keeps: true}}
 	for want, after := range map[string]core.RestoreResult{"Updated, with the data it had": {}, "Its data is there, but not all the rest": {Data: true}} {
 		if m.wiz.back = after; m.failed() != want {
 			t.Errorf("%+v: %q, want %q", after, m.failed(), want)
 		}
+	}
+	m.wiz.back, m.wiz.runErr = core.RestoreResult{}, &core.UnfinishedError{Err: errors.New("not all folders are in place")}
+	if got := m.failed(); got != "Not all of its data is in place" {
+		t.Errorf("halfway: %q", got)
 	}
 }

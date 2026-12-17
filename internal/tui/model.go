@@ -452,6 +452,11 @@ func keyName(k tea.KeyPressMsg) string { return strings.ToLower(k.String()) }
 // screen's own keys.
 func (m model) keyPress(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.quitting {
+		if r := m.wiz.run; keyName(k) == "ctrl+c" && r != nil && r.ending() {
+			// Not waited for any longer, as for a command that is told twice.
+			r.leave()
+			return m, tea.Quit
+		}
 		return m, nil
 	}
 	if m.tooSmall() {
@@ -555,9 +560,16 @@ type runState struct {
 
 	// over is closed when the work has ended, its files cleaned up. Whoever
 	// leaves waits for it, but no longer than limit allows: the one limit
-	// for all who wait, counted from the first.
+	// for all who wait, counted from the first. The last part of the work,
+	// which a stop does not end, has no limit but its own; leave ends the
+	// waiting for that too.
 	over  chan struct{}
 	limit func() <-chan struct{}
+	left  chan struct{}
+	leave func()
+	// halfway is how the work ended when some of it is in place and the
+	// rest is not: to be said also after the screen has gone.
+	halfway error
 }
 
 // stopWait is how long a pack told to stop may take to clean up before the
@@ -567,7 +579,9 @@ const stopWait = 5 * time.Second
 
 // newRun is a pack about to start, which cancel stops.
 func newRun(cancel context.CancelFunc) *runState {
+	left := make(chan struct{})
 	return &runState{
+		left: left, leave: sync.OnceFunc(func() { close(left) }),
 		cancel: cancel, wake: make(chan struct{}, 1), done: make(chan runDoneMsg, 1), over: make(chan struct{}),
 		limit: sync.OnceValue(func() <-chan struct{} {
 			c := make(chan struct{})
@@ -581,8 +595,25 @@ func newRun(cancel context.CancelFunc) *runState {
 func (r *runState) await() {
 	select {
 	case <-r.over:
+		return
+	case <-r.left:
+		return
 	case <-r.limit():
 	}
+	if r.ending() {
+		select {
+		case <-r.over:
+		case <-r.left:
+		}
+	}
+}
+
+// ending reports whether the work is in its last part, which goes on to its
+// end also when it is told to stop.
+func (r *runState) ending() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.latest) > 0 && r.latest[len(r.latest)-1].Ends
 }
 
 // stop tells the work to stop, and the screen that it will.

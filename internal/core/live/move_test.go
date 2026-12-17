@@ -790,9 +790,19 @@ func TestRestore(t *testing.T) {
 		adbtest.Rule{Match: `content query .*/settings$`, Out: "Row: 0 name=framerate, value=30, source=device\nRow: 1 name=hud, value=on, source=device\n"},
 		adbtest.Rule{Match: ` shell if \[ -e `, Out: "done\n"}, adbtest.Rule{Match: ` shell \{ \[ -e `}, adbtest.Rule{Match: ` shell m\(\) `, Out: "done\n"}, adbtest.Rule{Match: ` push `})
 	f := adbtest.New(t, rules(append(own, before), after)...)
-	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}}, nil)
+	// Whoever may stop it is told once the rest goes on to its end, and not before.
+	ends := false
+	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}}, func(st core.Step) {
+		if placed := f.Called(` shell m\(\) `); st.Ends && placed && !ends || ends && !st.Ends {
+			t.Errorf("the step %+v, with folders in place: %v", st, placed)
+		}
+		ends = ends || st.Ends
+	})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, strings.Join(f.Calls(), "\n"))
+	}
+	if !ends {
+		t.Error("no step says that the rest goes on to its end")
 	}
 	if res.Install == nil || !res.Data || len(res.Folders) != 2 || len(res.Notes) != 0 {
 		t.Errorf("%+v", res)

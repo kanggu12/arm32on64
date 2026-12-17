@@ -779,6 +779,97 @@ func TestQuittingWaitsForTheCleanUp(t *testing.T) {
 	r.await()
 }
 
+// lastPart is a service whose work is in the part that goes on to its end
+// when it is told to stop, until end is closed.
+type lastPart struct {
+	*testService
+	end chan struct{}
+	err error
+}
+
+// Install says that it is in its last part, and stays there.
+func (s lastPart) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	progress(core.Step{Name: "Putting it in place", Ends: true})
+	<-s.end
+	return core.InstallResult{}, s.err
+}
+
+// TestTheLastPartIsWaitedFor holds that nothing stays halfway: quitting in
+// the part of the work that goes on to its end waits for that however long
+// it takes, and says so; ctrl+c once more ends it at once.
+func TestTheLastPartIsWaitedFor(t *testing.T) {
+	half := &core.UnfinishedError{Err: errors.New("not all folders are in place")}
+	leaving := func(s lastPart) (model, tea.Cmd) {
+		m := newModel(context.Background(), s, newMemFS(), true)
+		m.width, m.height, m.now, m.still = 80, 24, snapshotNow, true
+		m = press(m.settle(m.Init()), strings.Fields(toSettings)...)
+		m.still = false
+		next, _ := m.Update(snapshotKey("p"))
+		m = next.(model)
+		next, _ = m.Update(m.wiz.run.wait()())
+		// The time for cleaning up is over at once.
+		late := make(chan struct{})
+		close(late)
+		m = next.(model)
+		m.wiz.run.limit = func() <-chan struct{} { return late }
+		next, _ = m.Update(snapshotKey("q"))
+		if page := ansi.Strip(next.(model).render()); !strings.Contains(page, "The rest goes in place first") {
+			t.Errorf("the question does not say what is waited for:\n%s", page)
+		}
+		next, cmd := next.(model).Update(snapshotKey("enter"))
+		m = next.(model)
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "Stopping") || !strings.Contains(page, "ctrl+c") {
+			t.Errorf("the page does not say what is waited for:\n%s", page)
+		}
+		return m, cmd
+	}
+	s := lastPart{newTestService(), make(chan struct{}), half}
+	m, cmd := leaving(s)
+	quit := make(chan tea.Msg, 1)
+	go func() { quit <- cmd() }()
+	select {
+	case <-quit:
+		t.Error("the program ends before the last part has")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(s.end)
+	if _, quits := (<-quit).(tea.QuitMsg); !quits || m.wiz.run.halfway != half {
+		t.Errorf("quits: %v, halfway: %v", quits, m.wiz.run.halfway)
+	}
+	// Not waited for when the person says so.
+	s = lastPart{newTestService(), make(chan struct{}), nil}
+	defer close(s.end)
+	m, cmd = leaving(s)
+	_, now := m.Update(snapshotKey("ctrl+c"))
+	if now == nil {
+		t.Fatal("ctrl+c does nothing")
+	}
+	if _, quits := now().(tea.QuitMsg); !quits {
+		t.Error("ctrl+c does not end the program")
+	}
+	// Whoever waits is let go.
+	cmd()
+}
+
+// TestWhatStayedHalfwayIsSaid holds that the program says what stayed
+// halfway when its screen is gone.
+func TestWhatStayedHalfwayIsSaid(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	half := &core.UnfinishedError{Err: errors.New("not all folders are in place")}
+	s := lastPart{newTestService(), make(chan struct{}), half}
+	m := newModel(ctx, s, newMemFS(), true)
+	m.width, m.height, m.now, m.still = 80, 24, snapshotNow, true
+	m = press(m.settle(m.Init()), strings.Fields(toSettings)...)
+	m.still = false
+	next, _ := m.Update(snapshotKey("p"))
+	m = next.(model)
+	time.AfterFunc(50*time.Millisecond, func() { cancel(); close(s.end) })
+	if err := m.run(tea.WithInput(nil), tea.WithOutput(io.Discard)); !errors.Is(err, half) {
+		t.Errorf("the interface ended with %v, want %v", err, half)
+	}
+}
+
 // TestTheInterfaceEndsWithItsContext holds what a signal or a closed
 // terminal does: the interface ends without an error, and a pack running
 // then has deleted its files first.

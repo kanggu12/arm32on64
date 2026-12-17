@@ -532,7 +532,11 @@ func (m model) begin(r *runState, work func() runDoneMsg) (model, tea.Cmd) {
 				d = runDoneMsg{run: r, err: fmt.Errorf("arm32on64 itself went wrong here, not the app: %v", p)}
 			}
 		}()
-		return work()
+		d = work()
+		if half := (*core.UnfinishedError)(nil); errors.As(d.err, &half) {
+			r.halfway = d.err
+		}
+		return d
 	}
 	if m.still {
 		// A snapshot: the work runs inside the command, and a service that
@@ -1844,6 +1848,15 @@ func (m model) packingPage(w int) []string {
 		// The work ends at its own next stopping place and deletes its
 		// files first, which takes a moment.
 		lines = append(lines, "", m.spinner()+" "+fg(t.ink).Render("Stopping"))
+		if m.lastStep().Ends {
+			say := m.stopWords()
+			if m.quitting {
+				say += " ctrl+c ends it at once."
+			}
+			for _, l := range wrap(say, w-2) {
+				lines = append(lines, "  "+fg(t.muted).Render(l))
+			}
+		}
 	}
 	return lines
 }
@@ -2113,6 +2126,8 @@ func (m model) failed() string {
 	switch {
 	case m.withData() && m.wiz.back.Data:
 		return "Its data is there, but not all the rest"
+	case m.withData() && errors.As(m.wiz.runErr, new(*core.UnfinishedError)):
+		return "Not all of its data is in place"
 	case m.withData() && m.onDevice() && m.keepsData():
 		return "Updated, with the data it had"
 	case m.withData() && m.onDevice():

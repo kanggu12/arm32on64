@@ -117,6 +117,9 @@ func (s *Service) restore(ctx context.Context, serial string, saved core.Saved, 
 	if err := s.walk(ctx, []string{"Reading", "Adding the runtime", "Signing", "Installing", "Putting the data in"}, progress); err != nil {
 		return out, err
 	}
+	if progress != nil {
+		progress(core.Step{Name: "Putting it in place", Ends: true})
+	}
 	if err := s.failed("Restore"); err != nil {
 		return out, err
 	}

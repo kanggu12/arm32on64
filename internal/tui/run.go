@@ -21,7 +21,8 @@ var Version = "dev"
 // Run opens the interface on the terminal and returns when it is closed, or
 // when ctx ends: the command line ends it on a signal and when the terminal
 // is closed. A pack still running then is stopped, and has a few seconds to
-// delete its files before Run returns.
+// delete its files before Run returns; data that is going in place goes on
+// to its end.
 func Run(ctx context.Context, s core.Service) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -45,8 +46,17 @@ func (m model) run(opts ...tea.ProgramOption) error {
 	if end, ok := last.(model); ok && end.wiz.run != nil {
 		// However the interface ended, the program ending must not cut the
 		// pack off in the middle of deleting its files.
-		end.wiz.run.cancel()
-		end.wiz.run.await()
+		r := end.wiz.run
+		r.cancel()
+		r.await()
+		select {
+		case <-r.over:
+			if r.halfway != nil && (end.quitting || m.ctx.Err() != nil) {
+				// No page is left to say it on.
+				return r.halfway
+			}
+		default:
+		}
 	}
 	if end, ok := last.(model); ok && end.upd != nil {
 		// Nor off from an update, whose download it takes away again; the

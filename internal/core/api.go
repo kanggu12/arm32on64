@@ -280,6 +280,9 @@ type Step struct {
 	// While expansion files or data are copied: an app that was there before still has all of what it had, and goes on
 	// with that if the work ends here. False for a new app, and once a file had to go to make room for its new one.
 	Keeps bool `json:"keeps,omitempty"`
+	// The last part, which goes on to its end when the work is told to stop, so that nothing stays halfway: whoever ends
+	// the program waits for it.
+	Ends bool `json:"ends,omitempty"`
 	// What the device asks the person while the step waits for their answer there, and how to answer: the step goes on
 	// once they have. Empty while nothing is asked.
 	Asks string `json:"asks,omitempty"`

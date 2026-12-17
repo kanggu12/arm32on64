@@ -136,8 +136,8 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   its name. Such a file stays in the backup, and `restore` says which.
 - **Nothing is half done.** All of the data and the folders are copied beside the old ones first. Where that fails, or
   you stop it, the app has the data it had, and the copy is cleared away. Once everything is there it goes in place, and
-  <kbd>ctrl</kbd>+<kbd>c</kbd> waits for that: a few seconds, or a minute for a folder with tens of thousands of files.
-  Pressed twice, it ends at once.
+  <kbd>ctrl</kbd>+<kbd>c</kbd>, or quitting the interface, waits for that: a few seconds, or a minute for a folder with
+  tens of thousands of files. Pressed once more, it ends at once.
 - **A move that stops** after the backup keeps it in the folder the move was started in, and names the `restore` that
   goes on from there.
 

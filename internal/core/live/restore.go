@@ -23,7 +23,7 @@ import (
 )
 
 // What copying the folders, and then putting the data in, is called while it goes on.
-const foldersStep, restoreStep = "Copying folders", "Putting the data in"
+const foldersStep, restoreStep, placeStep = "Copying folders", "Putting the data in", "Putting it in place"
 
 // Restore puts an app from a backup on a device, with its data.
 func (s *Service) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, progress func(core.Step)) (core.RestoreResult, error) {
@@ -244,6 +244,9 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	// With the new data in the app, the rest of it has to follow, also when the person stops this now.
 	ctx, done := finishing(ctx)
 	defer done()
+	if progress != nil && len(folders) > 0 {
+		progress(core.Step{Name: placeStep, Ends: true})
+	}
 	if err := placeFolders(ctx, c, serial, folders); err != nil {
 		dropFolders(ctx, c, serial, folders)
 		say := "not all of the app's folders are in place, so run this again: %w"
@@ -405,6 +408,9 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 	// The app puts the data in place at its next start, whenever that is: it may as well be now.
 	ctx, done := finishing(ctx)
 	defer done()
+	if progress != nil {
+		progress(core.Step{Name: placeStep, Ends: true})
+	}
 	if err := s.placeData(ctx, c, serial, pkg, id); err != nil {
 		return &core.UnfinishedError{Err: err}
 	}
