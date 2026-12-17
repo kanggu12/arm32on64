@@ -43,6 +43,10 @@ int main() {
     check(half.box({10, 20, 0, 0}) == FrameBox{5, 10, 0, 0}, "an empty rectangle stays empty");
     check(half.box({-100, -50, 200, 100}) == FrameBox{-50, -25, 100, 50}, "from outside the window");
     check(half.box({0, 0, -1, 4}).w == -1, "a negative size stays the error it is");
+    constexpr int kMost = 2147483647;
+    check(half.box({0, 0, kMost, kMost}).w >= 500 && scale(1000, 1000, 200).box({0, 0, kMost, kMost}).h >= 2000, "no limit stays none");
+    check(scale(1000, 1000, 200).box({-kMost, 0, kMost, 1}).w > 0, "from far outside the window");
+    check(arm32::frame_common({0, 0, 10, 10}, {5, 5, kMost, kMost}) == FrameBox{5, 5, 5, 5}, "what a rectangle shares with one without a limit");
     check(arm32::frame_common({0, 0, 10, 10}, {5, 6, 10, 10}) == FrameBox{5, 6, 5, 4}, "what two rectangles share");
     check(arm32::frame_common({0, 0, 5, 5}, {5, 0, 5, 5}) == FrameBox{}, "two that only touch share nothing");
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

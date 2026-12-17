@@ -28,24 +28,30 @@ struct FrameScale {
     double down() const { return static_cast<double>(h) / app_h; }
     // A coordinate of the app's in the buffer. Both edges of a rectangle go through this, so two that touch in the window
     // still touch in the buffer, with neither a gap nor an overlap.
-    int x(int v) const { return static_cast<int>(std::lround(v * across())); }
-    int y(int v) const { return static_cast<int>(std::lround(v * down())); }
+    int x(double v) const { return near(v * across()); }
+    int y(double v) const { return near(v * down()); }
     // A rectangle of the app's in the buffer. One that is there at all keeps a pixel.
     FrameBox box(const FrameBox& b) const {
         if (same_size()) return b;
         FrameBox r{x(b.x), y(b.y), 0, 0};
-        r.w = b.w > 0 ? std::max(1, x(b.x + b.w) - r.x) : b.w;
-        r.h = b.h > 0 ? std::max(1, y(b.y + b.h) - r.y) : b.h;
+        r.w = b.w > 0 ? std::max(1, x(static_cast<double>(b.x) + b.w) - r.x) : b.w;
+        r.h = b.h > 0 ? std::max(1, y(static_cast<double>(b.y) + b.h) - r.y) : b.h;
         return r;
     }
+
+private:
+    // The nearest whole number. An app can mean "no limit" by the largest there is: what is far past every window stays so,
+    // and the difference of two still is an int.
+    static int near(double v) { return static_cast<int>(std::lround(std::clamp(v, -1e9, 1e9))); }
 };
 
 // What two rectangles have in common; empty (no width, no height) when that is nothing.
 inline FrameBox frame_common(const FrameBox& a, const FrameBox& b) {
     const int x0 = std::max(a.x, b.x), y0 = std::max(a.y, b.y);
-    const int x1 = std::min(a.x + a.w, b.x + b.w), y1 = std::min(a.y + a.h, b.y + b.h);
+    const auto end = [](int from, int size) { return static_cast<long long>(from) + size; };
+    const long long x1 = std::min(end(a.x, a.w), end(b.x, b.w)), y1 = std::min(end(a.y, a.h), end(b.y, b.h));
     if (x1 <= x0 || y1 <= y0) return {};
-    return {x0, y0, x1 - x0, y1 - y0};
+    return {x0, y0, static_cast<int>(x1 - x0), static_cast<int>(y1 - y0)};
 }
 
 }  // namespace arm32
