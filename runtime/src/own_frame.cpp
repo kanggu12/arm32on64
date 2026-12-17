@@ -53,7 +53,7 @@ Picture picture_settings() {
 // Objects left by a destroyed context whose shared objects live on in others.
 struct Orphans {
     unsigned group;
-    std::vector<GLuint> textures, renderbuffers;
+    std::vector<GLuint> textures, renderbuffers, buffers, programs;
 };
 
 std::mutex g_lock;  // the three below; what a context holds is its own thread's
@@ -68,10 +68,18 @@ unsigned g_groups = 0;
 thread_local OwnContext* t_current = nullptr;
 thread_local GpuFence t_drawn;  // own_frame_drawn's
 
-// Under g_lock: a destroyed context's objects, for another context that shares them to delete. Framebuffers are never
-// shared and went with the context.
+// Under g_lock: a destroyed context's objects, for another context that shares them to delete. Framebuffers and vertex
+// arrays are never shared and went with the context, and so did everything else where no other context shares it.
 void leave_objects(OwnContext& o) {
-    Orphans left{o.group, {}, {}};
+    const bool shared = std::any_of(g_contexts.begin(), g_contexts.end(), [&](const auto& entry) {
+        return &entry.second != &o && entry.second.group == o.group && !entry.second.gone;
+    });
+    if (!shared) {
+        std::erase_if(g_orphans, [&](const Orphans& x) { return x.group == o.group; });
+        o = OwnContext{};
+        return;
+    }
+    Orphans left{o.group, {}, {}, {}, std::move(o.deleted_programs)};
     for (const auto& t : o.targets) {
         for (GLuint name : {t->colour, t->copy}) {
             if (name) left.textures.push_back(name);
@@ -86,12 +94,18 @@ void leave_objects(OwnContext& o) {
     for (GLuint name : {o.passes.areas, o.passes.filters}) {
         if (name) left.textures.push_back(name);
     }
-    if (!left.textures.empty()) g_orphans.push_back(std::move(left));
+    if (o.passes.vertices) left.buffers.push_back(o.passes.vertices);
+    for (const auto& kind : o.passes.programs) {
+        for (const PassProgram& p : kind) {
+            if (p.program) left.programs.push_back(p.program);
+        }
+    }
+    g_orphans.push_back(std::move(left));
     o = OwnContext{};
 }
 
 // Deletes what contexts that are gone left to this one's group.
-void delete_orphans(const GlHost& g, const OwnContext& o) {
+void delete_orphans(const GlHost& g, OwnContext& o) {
     std::vector<Orphans> mine;
     {
         std::lock_guard<std::mutex> l(g_lock);
@@ -102,6 +116,9 @@ void delete_orphans(const GlHost& g, const OwnContext& o) {
     for (const Orphans& x : mine) {
         g.DeleteTextures(static_cast<GLsizei>(x.textures.size()), x.textures.data());
         g.DeleteRenderbuffers(static_cast<GLsizei>(x.renderbuffers.size()), x.renderbuffers.data());
+        g.DeleteBuffers(static_cast<GLsizei>(x.buffers.size()), x.buffers.data());
+        // At the next swap, and later while one of them is current in a context.
+        o.deleted_programs.insert(o.deleted_programs.end(), x.programs.begin(), x.programs.end());
     }
 }
 
