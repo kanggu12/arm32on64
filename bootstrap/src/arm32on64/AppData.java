@@ -765,8 +765,30 @@ final class AppData {
 
     private static void rename(File from, File to) throws IOException {
         folder(to.getParentFile());
-        if (!from.renameTo(to)) {
+        if (from.renameTo(to)) {
+            return;
+        }
+        // A folder that the app may not write in moves to another one only once it may, and is as it was after that.
+        int mode = mode(from);
+        File at = from;
+        if (mode != -1 && OsConstants.S_ISDIR(mode) && (mode & OsConstants.S_IWUSR) == 0) {
+            try {
+                at = from.setWritable(true) && from.renameTo(to) ? to : from;
+            } finally {
+                close(at, mode);
+            }
+        }
+        if (at == from) {
             throw new IOException("cannot move " + from + " to " + to);
+        }
+    }
+
+    /** Gives a folder the mode back that it had. */
+    private static void close(File dir, int mode) {
+        try {
+            Os.chmod(dir.getPath(), mode & 07777);
+        } catch (ErrnoException e) {
+            Log.w(TAG, "closing " + dir, e);
         }
     }
 

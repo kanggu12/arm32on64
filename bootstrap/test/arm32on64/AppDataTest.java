@@ -307,6 +307,31 @@ public final class AppDataTest {
         shell("rm -rf \"$1\"", base);
     }
 
+    /** A folder that the app may not write in is set aside like any other, and comes back as it was. */
+    private static void testClosed() throws Exception {
+        int kept = 0;
+        for (int at = 0, steps = 0; at <= steps; at++) {
+            Context app = app();
+            File closed = new File(app.data, "app_closed");
+            put(new File(closed, "save"), "old");
+            shell("chmod 555 \"$1\"", closed);
+            send(app, 0);
+            int seen = start(app, "one", at);
+            steps = at == 0 ? seen : steps;
+            start(app, "", 0);
+            start(app, "", 0);
+            String when = "a closed folder, and a failure at step " + at + " of " + steps, has = whole(app, when);
+            check(at != 0 || has.equals("new"), "a closed folder kept the new data out: " + get(Bootstrap.ownFile(app, "restore")));
+            // It is not in the new data.
+            check(has.equals("old") ? "old".equals(get(new File(closed, "save"))) : !closed.exists(), when + ": it is not with its data");
+            if (has.equals("old")) {
+                kept++;
+                shell("[ \"$(stat -c %a \"$1\")\" = 555 ] && chmod 755 \"$1\"", closed);
+            }
+        }
+        check(kept > 0, "the old data never came back");
+    }
+
     /** What an earlier restore left and nothing can remove is never taken for this one's. */
     private static void testLeftBehind() throws Exception {
         Context app = app();
@@ -363,6 +388,7 @@ public final class AppDataTest {
         check(Process.ended == 1, "the app did not end itself to start with the new data");
         testUnnamed();
         testLeftBehind();
+        testClosed();
 
         // The list at the end of the zip is longer than what a pipe holds.
         app = app();

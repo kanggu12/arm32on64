@@ -17,4 +17,13 @@ public class Os {
             throw new ErrnoException();
         }
     }
+
+    /** Sets who may do what with a file. */
+    public static void chmod(String path, int mode) throws ErrnoException {
+        try {
+            Files.setAttribute(Paths.get(path), "unix:mode", mode);
+        } catch (IOException | SecurityException e) {
+            throw new ErrnoException();
+        }
+    }
 }
