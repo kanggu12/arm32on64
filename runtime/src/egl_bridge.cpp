@@ -219,7 +219,10 @@ std::uint64_t egl_QuerySurface(Thread& t) {
     void* s = srf(w.u32());
     auto attr = static_cast<EGLint>(w.u32());
     auto* value = ptr<EGLint>(w.u32());
-    return fn ? fn(d, s, attr, value) : 0;
+    const EGLBoolean ok = fn ? fn(d, s, attr, value) : 0;
+    // Nothing of an earlier frame is in a buffer of the runtime's, whatever the window's own still has.
+    if (ok && value && attr == EGL_BUFFER_AGE_EXT && own_frame_window(s)) *value = 0;
+    return ok;
 }
 
 std::uint64_t egl_SurfaceAttrib(Thread& t) {

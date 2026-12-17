@@ -323,6 +323,12 @@ void own_frame_surface_destroyed(EGLSurface s) {
     g_windows.erase(at);
 }
 
+bool own_frame_window(EGLSurface s) {
+    if (!g_own_frame) return false;
+    std::lock_guard<std::mutex> l(g_lock);
+    return g_windows.count(s) != 0;
+}
+
 void own_frame_preserve(EGLSurface s, bool preserve) {
     if (!g_own_frame) return;
     std::lock_guard<std::mutex> l(g_lock);

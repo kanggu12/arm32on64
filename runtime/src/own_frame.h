@@ -40,6 +40,8 @@ void own_frame_context_destroyed(EGLContext c);
 void own_frame_window_surface(EGLDisplay d, EGLConfig config, EGLSurface s, const EGLint* asked);
 void own_frame_surface_destroyed(EGLSurface s);
 // The app said whether it wants to find its colours on `s` again after a swap (EGL_SWAP_BEHAVIOR).
+// Whether the app's frames for surface `s` may go through a buffer of the runtime's.
+bool own_frame_window(EGLSurface s);
 void own_frame_preserve(EGLSurface s, bool preserve);
 // The calling thread's context and surfaces are these now. After gl_state_context_current.
 void own_frame_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContext c);
