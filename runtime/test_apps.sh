@@ -221,6 +221,13 @@ for settings in latency=normal latency=low "framerate=30 latency=normal" "framer
     $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
     # The statistics come every five seconds; the first are those of the start.
     await "$t8" "stats: ms from a frame's start" 3
+    if [ "$latency" = low ]; then
+        # Frames are held once enough of them say what they need, which takes longer on a busy computer. What counts is the
+        # first time that is wholly after that.
+        await "$t8" "latency: frames start" 1
+        t9=$(now)
+        await "$t9" "stats: ms from a frame's start" 2
+    fi
     $adb shell am force-stop $package
     clear_latency
     log_since "$t8" | grep -E "latency:|from a frame's start|glcheck|a32test.*window" >"$out/latency.log" || true
