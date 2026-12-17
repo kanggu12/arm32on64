@@ -2,6 +2,7 @@ package android.system;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Paths;
 
@@ -11,7 +12,8 @@ public class Os {
     public static StructStat lstat(String path) throws ErrnoException {
         try {
             return new StructStat((Integer) Files.getAttribute(Paths.get(path), "unix:mode", LinkOption.NOFOLLOW_LINKS));
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
+            // Or no name that this Java could have for a file: a phone's says that there is none.
             throw new ErrnoException();
         }
     }

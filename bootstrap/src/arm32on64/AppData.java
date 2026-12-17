@@ -81,8 +81,11 @@ final class AppData {
      */
     private static final short EXTRA = (short) 0xA432;
 
-    /** The program that has everything written to the disk. The test, which runs on no phone, names its own. */
-    static String sync = "/system/bin/sync";
+    /**
+     * The programs that have everything written to the disk, and that remove what Java cannot name. The test, which runs on
+     * no phone, names its own.
+     */
+    static String sync = "/system/bin/sync", rm = "/system/bin/rm";
 
     /** What came in so far: guarded by this class. */
     private static boolean whole;
@@ -399,6 +402,13 @@ final class AppData {
     private static void unpack(Context context, InputStream from) throws IOException {
         // What an earlier copy left, which nothing would ever finish.
         clear(context);
+        for (String area : new String[] {"f", "ef"}) {
+            File stage = stage(context, area);
+            // Old data left there would be taken for this restore's own, and the data the app has now for half of the new.
+            if (stage != null && mode(stage) != -1) {
+                throw new IOException("cannot remove what an earlier restore left in " + stage);
+            }
+        }
         Map<String, File> areas = areas(context);
         ZipInputStream zip = new ZipInputStream(from);
         byte[] buffer = new byte[1 << 16];
@@ -683,7 +693,10 @@ final class AppData {
                     continue;
                 }
                 File from = new File(live, name), to = new File(old, name);
-                if (mode(to) == -1) {
+                if (mode(from) == -1) {
+                    // Its name is no text to Java, which cannot move it: it stays, beside the new data.
+                    Log.w(TAG, "left where it is: " + from);
+                } else if (mode(to) == -1) {
                     rename(from, to);
                 } else {
                     // Set aside before this was cut off: what is here was made since, by code of the app that runs before
@@ -775,12 +788,39 @@ final class AppData {
             return;
         }
         if (OsConstants.S_ISDIR(mode)) {
+            // One that the app closed to itself opens first, or nothing in it can go.
+            if ((mode & OsConstants.S_IRWXU) != OsConstants.S_IRWXU
+                    && !(f.setReadable(true) & f.setWritable(true) & f.setExecutable(true))) {
+                Log.w(TAG, "cannot open " + f);
+            }
             for (String name : names(f)) {
                 remove(new File(f, name));
             }
         }
         if (!f.delete()) {
-            Log.w(TAG, "cannot remove " + f);
+            if (OsConstants.S_ISDIR(mode)) {
+                sweep(f);
+            }
+            if (mode(f) != -1) {
+                Log.w(TAG, "cannot remove " + f);
+            }
+        }
+    }
+
+    /** Removes a folder with files in it whose names are no text to Java, as old games in other scripts have them. */
+    private static void sweep(File dir) {
+        try {
+            java.lang.Process p = new ProcessBuilder(rm, "-rf", dir.getPath()).redirectErrorStream(true).start();
+            // Read to its end: it would wait for that with much to say.
+            byte[] said = new byte[1 << 12];
+            while (p.getInputStream().read(said) >= 0) {
+                continue;
+            }
+            p.waitFor();
+        } catch (IOException e) {
+            Log.w(TAG, "removing " + dir, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }

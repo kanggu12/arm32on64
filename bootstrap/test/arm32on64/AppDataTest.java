@@ -268,6 +268,78 @@ public final class AppDataTest {
         check(read(app).equals(all), "an early cache is told as " + read(app));
     }
 
+    /** Makes a file in a folder whose name is no text to Java: a word as a game of the time before UTF-8 wrote it. */
+    private static void unnamed(File dir) throws Exception {
+        dir.mkdirs();
+        shell("echo x > \"$1\"/$(printf 'caf\\351')", dir);
+    }
+
+    private static void shell(String command, File at) throws Exception {
+        check(new ProcessBuilder("sh", "-c", command, "sh", at.getPath()).inheritIO().start().waitFor() == 0, command + " failed");
+    }
+
+    /** Files that Java cannot name do not keep data from coming in, the first time and the next, nor from being removed. */
+    private static void testUnnamed() throws Exception {
+        Context app = app();
+        unnamed(new File(app.data, "files"));
+        unnamed(new File(app.data, "files/deep/er"));
+        unnamed(new File(app.data, "app_x"));
+        unnamed(app.data);
+        unnamed(new File(app.shared, "files"));
+        // And a folder that the app closed to itself.
+        put(new File(app.data, "files/closed/x"), "x");
+        shell("chmod 0 \"$1\"", new File(app.data, "files/closed"));
+        for (String time : new String[] {"the first time", "the next time"}) {
+            send(app, 0);
+            start(app, "", 0);
+            check(whole(app, "names that are no text, " + time).equals("new"), "the new data is not there " + time + ": " + get(Bootstrap.ownFile(app, "restore")));
+            check("abc ok".equals(get(Bootstrap.ownFile(app, "restore"))), time + " it says " + get(Bootstrap.ownFile(app, "restore")));
+            // Such a file comes with the next save.
+            unnamed(new File(app.data, "files/deep"));
+            unnamed(new File(app.shared, "saves"));
+        }
+        // It goes back too when the new data does not get there.
+        send(app, 0);
+        start(app, "rest", 9);
+        start(app, "", 0);
+        start(app, "", 0);
+        whole(app, "names that are no text, and a step that failed");
+        shell("rm -rf \"$1\"", base);
+    }
+
+    /** What an earlier restore left and nothing can remove is never taken for this one's. */
+    private static void testLeftBehind() throws Exception {
+        Context app = app();
+        unnamed(new File(app.data, STAGE + "/old/f"));
+        String rm = AppData.rm;
+        AppData.rm = "true";
+        ParcelFileDescriptor to = AppData.write(app);
+        try {
+            ZipOutputStream zip = new ZipOutputStream(new ParcelFileDescriptor.AutoCloseOutputStream(to));
+            zip.putNextEntry(new ZipEntry("f/save"));
+            zip.closeEntry();
+            zip.close();
+        } catch (IOException e) {
+            // Nobody reads it.
+        }
+        String said = "";
+        for (int i = 0; i < 2000 && !said.startsWith("cannot remove"); i++) {
+            try {
+                Bundle extras = new Bundle();
+                extras.putString("id", "abc");
+                AppData.done(app, extras);
+            } catch (IOException e) {
+                said = e.getMessage();
+                Thread.sleep(1);
+            }
+        }
+        check(said.startsWith("cannot remove what an earlier restore left"), "it says " + said);
+        start(app, "", 0);
+        check("old".equals(get(new File(app.data, "files/save"))), "the data that was there is gone");
+        AppData.rm = rm;
+        shell("rm -rf \"$1\"", base);
+    }
+
     private static void check(boolean ok, String otherwise) {
         checks++;
         if (!ok) {
@@ -279,6 +351,7 @@ public final class AppDataTest {
     public static void main(String[] args) throws Exception {
         base = new File(args[0]);
         AppData.sync = "sync";
+        AppData.rm = "rm";
         System.setSecurityManager(trouble);
 
         testLeftOut();
@@ -288,6 +361,8 @@ public final class AppDataTest {
         check(whole(app, "all well").equals("new"), "the new data is not there");
         check("abc ok".equals(get(Bootstrap.ownFile(app, "restore"))), "it says " + get(Bootstrap.ownFile(app, "restore")));
         check(Process.ended == 1, "the app did not end itself to start with the new data");
+        testUnnamed();
+        testLeftBehind();
 
         // The list at the end of the zip is longer than what a pipe holds.
         app = app();
