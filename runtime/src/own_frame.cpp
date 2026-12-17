@@ -514,15 +514,15 @@ void own_resolve(const GlHost& g, OwnContext& o, OwnTarget& t, GlState& now) {
 }
 
 bool own_copy(const GlHost& g, OwnContext& o, OwnTarget& t) {
-    if (t.copy_framebuffer) return true;
+    if (t.copy_framebuffer || t.copy_failed) return !t.copy_failed;
     const GlContext& c = *o.gl;
     GlState now = c.app;
     // Of the format the target itself came to have.
     t.copy = passes_texture(g, c, now, t.scale.app_w, t.scale.app_h, t.format, GL_LINEAR);
     t.copy_framebuffer = framebuffer_of(g, c, now, t.copy);
-    const bool complete = g.CheckFramebufferStatus(c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    t.copy_failed = g.CheckFramebufferStatus(c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
     gl_state_change(g, c, now, c.app);
-    return complete;
+    return !t.copy_failed;
 }
 
 bool own_program_in_use(const OwnContext& o, GLuint p) {

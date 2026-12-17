@@ -92,11 +92,12 @@ void draw(const GlHost& g, const GlContext& c, const Passes& p, GlState& now, st
     g.DrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-// A texture between two passes, made or made again for that size.
-const PassTexture& between(const GlHost& g, const GlContext& c, GlState& now, PassBuffers& buffers, PassStep step, int w, int h,
+// A texture between two passes, made or made again for that size, as the one drawn to; null where the driver has no memory
+// for it, or does not draw to such a one.
+const PassTexture* between(const GlHost& g, const GlContext& c, GlState& now, PassBuffers& buffers, PassStep step, int w, int h,
                            const TextureFormat& format) {
     PassTexture& t = buffers.at[static_cast<int>(step)];
-    if (t.texture && (t.w != w || t.h != h)) {
+    const auto drop = [&] {
         // Not while it is bound.
         if (now.framebuffer == t.framebuffer) {
             GlState to = now;
@@ -106,24 +107,41 @@ const PassTexture& between(const GlHost& g, const GlContext& c, GlState& now, Pa
         g.DeleteFramebuffers(1, &t.framebuffer);
         g.DeleteTextures(1, &t.texture);
         t = PassTexture{};
+    };
+    if (t.w != w || t.h != h) {
+        if (t.texture) drop();
+        t = PassTexture{};
     }
-    GlState to = now;
+    // Not asked for again in every frame.
+    if (t.failed) return nullptr;
+    const GLenum target = c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER;
     if (!t.texture) {
         t.texture = passes_texture(g, c, now, w, h, format, GL_LINEAR);
-        t.w = w;
-        t.h = h;
-        g.GenFramebuffers(1, &t.framebuffer);
-        to = now;
+        t.framebuffer = gl_far_name(g.GenFramebuffers, g.DeleteFramebuffers);
+        GlState to = now;
         to.framebuffer = t.framebuffer;
         gl_state_change(g, c, now, to);
-        g.FramebufferTexture2D(c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
-        return t;
+        g.FramebufferTexture2D(target, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.texture, 0);
+        const bool complete = g.CheckFramebufferStatus(target) == GL_FRAMEBUFFER_COMPLETE;
+        if (!complete) {
+            drop();
+            t.failed = true;
+            // The errors of these calls are not for the app to find.
+            for (int i = 0; i < 8 && g.GetError() != GL_NO_ERROR; ++i) {
+            }
+            static std::atomic<bool> said{false};
+            if (!said.exchange(true)) log("arm32: picture: no memory for a texture of %d x %d: the frames go without what needs it", w, h);
+        }
+        t.w = w;
+        t.h = h;
+        return complete ? &t : nullptr;
     }
+    GlState to = now;
     to.framebuffer = t.framebuffer;
     gl_state_change(g, c, now, to);
     // All of it is drawn over: a GPU that draws in tiles need not read back what was there.
     gl_discard(g, c, {GL_COLOR_ATTACHMENT0});
-    return t;
+    return &t;
 }
 
 // A texture with the values of a table, for OpenGL ES 3: `w` x `h` texels.
@@ -166,32 +184,42 @@ struct Way {
     FrameBox window() const { return {0, 0, w, h}; }
     FrameBox own() const { return {0, 0, frame.scale.w, frame.scale.h}; }
 
-    // Smooths the edges, into the window when `last`.
+    // Smooths the edges, into the window when `last`; false where that cannot be, with the frame as it was.
     bool smooth(bool last) {
         static std::atomic<bool> said{false};
+        const PassTexture* const out = last ? nullptr : between(g, c, now, buffers, PassStep::kSmoothed, frame.scale.w, frame.scale.h, frame.between);
+        if (!last && !out) return false;
         bool smaa = picture.antialias == Antialias::kSmaa;
-        if (smaa && (c.major < 3 || !use(g, c, p, now, PassKind::kSmaaEdges) || !use(g, c, p, now, PassKind::kSmaaWeights) ||
-                     !use(g, c, p, now, PassKind::kSmaaBlend, last ? tint() : nullptr))) {
+        if (smaa && !edge_weights(last)) {
             smaa = false;
             say_once(said, "FXAA in place of SMAA", c.major);
         }
-        const int sw = frame.scale.w, sh = frame.scale.h;
-        if (smaa) {
-            if (!p.areas) p.areas = table(g, c, now, kSmaaAreaSide, kSmaaAreaSide, {GL_RG8, GL_RG, GL_UNSIGNED_BYTE}, smaa_area_table().data());
-            const PassTexture& edges = between(g, c, now, buffers, PassStep::kEdges, sw, sh, {GL_RG8, GL_RG, GL_UNSIGNED_BYTE});
-            set_source(g, *use(g, c, p, now, PassKind::kSmaaEdges), sw, sh);
-            draw(g, c, p, now, {from}, edges.framebuffer, own(), frame.encoded);
-            const PassTexture& weights = between(g, c, now, buffers, PassStep::kWeights, sw, sh, {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE});
-            set_source(g, *use(g, c, p, now, PassKind::kSmaaWeights), sw, sh);
-            draw(g, c, p, now, {edges.texture, p.areas}, weights.framebuffer, own(), frame.encoded);
-        }
-        const GLuint out = last ? 0 : between(g, c, now, buffers, PassStep::kSmoothed, sw, sh, frame.between).framebuffer;
         const PassProgram* program = use(g, c, p, now, smaa ? PassKind::kSmaaBlend : PassKind::kFxaa, last ? tint() : nullptr);
         if (!program) return false;
-        set_source(g, *program, sw, sh);
-        if (smaa) draw(g, c, p, now, {from, buffers.at[static_cast<int>(PassStep::kWeights)].texture}, out, own(), frame.encoded);
-        else draw(g, c, p, now, {from}, out, own(), frame.encoded);
-        if (!last) from = buffers.at[static_cast<int>(PassStep::kSmoothed)].texture;
+        set_source(g, *program, frame.scale.w, frame.scale.h);
+        const GLuint into = last ? 0 : out->framebuffer;
+        if (smaa) draw(g, c, p, now, {from, buffers.at[static_cast<int>(PassStep::kWeights)].texture}, into, own(), frame.encoded);
+        else draw(g, c, p, now, {from}, into, own(), frame.encoded);
+        if (!last) from = out->texture;
+        return true;
+    }
+
+    // SMAA's first two passes, which find the edges and how much of its neighbours each pixel takes; false where the context
+    // cannot have them, or the third.
+    bool edge_weights(bool last) {
+        if (c.major < 3 || !use(g, c, p, now, PassKind::kSmaaEdges) || !use(g, c, p, now, PassKind::kSmaaWeights) ||
+            !use(g, c, p, now, PassKind::kSmaaBlend, last ? tint() : nullptr)) {
+            return false;
+        }
+        const int sw = frame.scale.w, sh = frame.scale.h;
+        const PassTexture* const edges = between(g, c, now, buffers, PassStep::kEdges, sw, sh, {GL_RG8, GL_RG, GL_UNSIGNED_BYTE});
+        const PassTexture* const weights = edges ? between(g, c, now, buffers, PassStep::kWeights, sw, sh, {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE}) : nullptr;
+        if (!weights) return false;
+        if (!p.areas) p.areas = table(g, c, now, kSmaaAreaSide, kSmaaAreaSide, {GL_RG8, GL_RG, GL_UNSIGNED_BYTE}, smaa_area_table().data());
+        set_source(g, *use(g, c, p, now, PassKind::kSmaaEdges), sw, sh);
+        draw(g, c, p, now, {from}, edges->framebuffer, own(), frame.encoded);
+        set_source(g, *use(g, c, p, now, PassKind::kSmaaWeights), sw, sh);
+        draw(g, c, p, now, {edges->texture, p.areas}, weights->framebuffer, own(), frame.encoded);
         return true;
     }
 
@@ -211,13 +239,14 @@ struct Way {
         const PassProgram *light = use(g, c, p, now, PassKind::kNisLight), *edges = light ? use(g, c, p, now, PassKind::kNisEdges) : nullptr;
         if (!edges || !use(g, c, p, now, PassKind::kNis, tint())) return false;
         const int sw = frame.scale.w, sh = frame.scale.h;
+        const PassTexture* const bright = between(g, c, now, buffers, PassStep::kLight, sw, sh, {GL_R8, GL_RED, GL_UNSIGNED_BYTE});
+        const PassTexture* const ways = bright ? between(g, c, now, buffers, PassStep::kDirections, sw, sh, {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE}) : nullptr;
+        if (!ways) return false;
         if (!p.filters) p.filters = table(g, c, now, 4, 64, {GL_RGBA16F, GL_RGBA, GL_FLOAT}, kNisFilters);
-        const PassTexture& bright = between(g, c, now, buffers, PassStep::kLight, sw, sh, {GL_R8, GL_RED, GL_UNSIGNED_BYTE});
         set_source(g, *use(g, c, p, now, PassKind::kNisLight), sw, sh);
-        draw(g, c, p, now, {from}, bright.framebuffer, own(), frame.encoded);
-        const PassTexture& ways = between(g, c, now, buffers, PassStep::kDirections, sw, sh, {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE});
+        draw(g, c, p, now, {from}, bright->framebuffer, own(), frame.encoded);
         set_source(g, *use(g, c, p, now, PassKind::kNisEdges), sw, sh);
-        draw(g, c, p, now, {bright.texture}, ways.framebuffer, own(), frame.encoded);
+        draw(g, c, p, now, {bright->texture}, ways->framebuffer, own(), frame.encoded);
         const PassProgram& program = *use(g, c, p, now, PassKind::kNis, tint());
         set_source(g, program, sw, sh);
         // The sharpening's strength and limit in bright parts, and what they grow by in dark ones, from the setting as the
@@ -227,21 +256,23 @@ struct Way {
         const float least = std::max(0.0f, 0.4f + s * (upper ? 1.25f : 1.0f) * 1.2f), most = 1.6f + s * (upper ? 1.25f : 1.75f) * 1.8f;
         const float limit = std::max(0.1f, 0.14f + s * (upper ? 1.25f : 1.0f) * 0.32f), limit_most = 0.5f + s * (upper ? 1.25f : 1.0f) * 0.6f;
         g.Uniform4f(program.sharp, least, most - least, limit, limit_most - limit);
-        draw(g, c, p, now, {from, bright.texture, ways.texture, p.filters}, 0, window(), frame.encoded);
+        draw(g, c, p, now, {from, bright->texture, ways->texture, p.filters}, 0, window(), frame.encoded);
         return true;
     }
 
     bool super_resolution() {
-        const bool sharpen = picture.sharpness > 0 && use(g, c, p, now, PassKind::kRcas, tint());
-        if (!use(g, c, p, now, PassKind::kEasu, sharpen ? nullptr : tint())) return false;
-        const GLuint out = sharpen ? between(g, c, now, buffers, PassStep::kEnlarged, w, h, frame.between).framebuffer : 0;
-        set_source(g, *use(g, c, p, now, PassKind::kEasu, sharpen ? nullptr : tint()), frame.scale.w, frame.scale.h);
-        draw(g, c, p, now, {from}, out, window(), frame.encoded);
-        if (!sharpen) return true;
+        const PassTexture* large = nullptr;
+        if (picture.sharpness > 0 && use(g, c, p, now, PassKind::kRcas, tint())) large = between(g, c, now, buffers, PassStep::kEnlarged, w, h, frame.between);
+        // Without a texture of the window's size it goes there at once, and unsharpened.
+        const PassProgram* const enlarging = use(g, c, p, now, PassKind::kEasu, large ? nullptr : tint());
+        if (!enlarging) return false;
+        set_source(g, *enlarging, frame.scale.w, frame.scale.h);
+        draw(g, c, p, now, {from}, large ? large->framebuffer : 0, window(), frame.encoded);
+        if (!large) return true;
         const PassProgram& program = *use(g, c, p, now, PassKind::kRcas, tint());
         set_source(g, program, w, h);
         g.Uniform1f(program.sharp, static_cast<float>(picture.sharpness) / 100);
-        draw(g, c, p, now, {buffers.at[static_cast<int>(PassStep::kEnlarged)].texture}, 0, window(), frame.encoded);
+        draw(g, c, p, now, {large->texture}, 0, window(), frame.encoded);
         return true;
     }
 };

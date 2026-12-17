@@ -40,6 +40,7 @@ struct Passes {
 struct PassTexture {
     GLuint texture = 0, framebuffer = 0;
     int w = 0, h = 0;
+    bool failed = false;  // the driver could not give one of this size
 };
 
 // Those of one window's frames, each made when a pass first needs it: what SMAA and FXAA put out, SMAA's two, Image

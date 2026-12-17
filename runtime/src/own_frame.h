@@ -77,6 +77,7 @@ struct OwnTarget {
     GLuint renderbuffers[3] = {};  // colour with samples, depth (and stencil), stencil alone
     // The window's size whatever the scale is, for what the app reads, copies and blits; made when first asked for.
     GLuint copy = 0, copy_framebuffer = 0;
+    bool copy_failed = false;  // the driver has no memory for it
     PassBuffers passes;  // what the passes draw in between
 };
 
