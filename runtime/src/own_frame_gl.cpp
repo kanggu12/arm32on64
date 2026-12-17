@@ -66,6 +66,7 @@ bool fill_copy(const GlHost& g, OwnContext& o, OwnTarget& t, const FrameBox& box
     GlContext& c = *o.gl;
     gl_state_ready(g, c);
     GlState now = c.app;
+    OwnDrawing drawing(g, c, now);
     own_resolve(g, o, t, now);
     // A few pixels are asked for to know what is there (a colour that stands for an object, say): as they are, not mixed.
     const bool few = part.w <= 16 && part.h <= 16;
@@ -84,6 +85,7 @@ bool fill_copy(const GlHost& g, OwnContext& o, OwnTarget& t, const FrameBox& box
     const bool done = passes_resample(g, c, o.passes, now, t.colour, part.x / app_w, part.y / app_h, part.w / app_w, part.h / app_h, t.scale.w,
                                       t.scale.h, t.copy_framebuffer, part, !few, t.encoded);
     if (filter != GL_LINEAR) set_filter(GL_LINEAR);
+    drawing.end();
     gl_state_change(g, c, now, c.app);
     return done;
 }
@@ -234,6 +236,7 @@ void own_glBlitFramebuffer(void (*fn)(GLint, GLint, GLint, GLint, GLint, GLint, 
             FrameBox part = frame_common(from_corners(dx0, dy0, dx1, dy1), window);
             if (c.app.scissor) part = frame_common(part, o->scissor);
             GlState now = c.app;
+            OwnDrawing drawing(g, c, now);
             GlState with = now;
             with.framebuffer = t.copy_framebuffer;
             with.scissor = false;
@@ -244,6 +247,7 @@ void own_glBlitFramebuffer(void (*fn)(GLint, GLint, GLint, GLint, GLint, GLint, 
                 passes_resample(g, c, o->passes, now, t.copy, part.x / w, part.y / h, part.w / w, part.h / h, window.w, window.h, t.framebuffer,
                                 t.scale.box(part), true, t.encoded);
             }
+            drawing.end();
             gl_state_change(g, c, now, c.app);
         }
     }

@@ -411,36 +411,19 @@ void own_frame_finish(EGLDisplay d, EGLSurface s) {
     int w = t.scale.app_w, h = t.scale.app_h;
     egl_surface_size(d, s, &w, &h);
     GlState now = c.app;
+    OwnDrawing drawing(g, c, now);
     GlState to = now;
     to.framebuffer = t.framebuffer;
-    to.feedback = false;
     gl_state_change(g, c, now, to);
     // After a swap the window's own depth and stencil are gone too.
     gl_discard(g, c, {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT});
     own_resolve(g, *o, t, now);
     if (g_picture.follows || g_stats) t_drawn = GpuFence(d);
-    // Draw buffers with a blending or a mask each have the first one's read here: it is the only one drawn to.
-    const bool each = c.indexed && c.major >= 3 && g.Disablei && g.ColorMaski && g.IsEnabledi && g.GetBooleani_v && (c.major > 3 || c.minor >= 2);
-    GLboolean blended = GL_FALSE, mask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
-    if (each) {
-        blended = g.IsEnabledi(GL_BLEND, 0);
-        g.GetBooleani_v(GL_COLOR_WRITEMASK, 0, mask);
-        if (blended) g.Disablei(GL_BLEND, 0);
-        g.ColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        // Set for all of them at once, the app's own for the others would be lost.
-        now.blend = false;
-        std::fill(now.mask, now.mask + 4, static_cast<GLboolean>(GL_TRUE));
-    }
     // Between the passes the colours keep the precision that their storage has.
     const bool converted = t.format.internal == GL_SRGB8_ALPHA8 && !t.encoded && c.major >= 3;
     const TextureFormat between{converted ? static_cast<GLenum>(GL_SRGB8_ALPHA8) : static_cast<GLenum>(GL_RGBA8), GL_RGBA, GL_UNSIGNED_BYTE};
     passes_to_window(g, c, o->passes, t.passes, now, g_picture, {t.colour, t.scale, between, t.encoded}, w, h);
-    if (each) {
-        if (blended) g.Enablei(GL_BLEND, 0);
-        g.ColorMaski(0, mask[0], mask[1], mask[2], mask[3]);
-        now.blend = c.app.blend;
-        std::copy(c.app.mask, c.app.mask + 4, now.mask);
-    }
+    drawing.end();
     gl_state_change(g, c, now, c.app);
     // The colours as well, unless the app asked to find them again after the swap.
     if (!t.window->preserved && own_drawn(*o) == t.framebuffer) {
@@ -472,6 +455,30 @@ bool own_frame_follows(EGLSurface s) {
 }
 
 // ---- for the app's calls
+
+OwnDrawing::OwnDrawing(const GlHost& g, const GlContext& c, GlState& now) : g_(g), c_(c), now_(now),
+    each_(c.indexed && c.major >= 3 && g.Enablei && g.Disablei && g.ColorMaski && g.IsEnabledi && g.GetBooleani_v && (c.major > 3 || c.minor >= 2)) {
+    GlState to = now;
+    to.feedback = false;
+    gl_state_change(g, c, now, to);
+    if (!each_) return;
+    // Not kept in the copy of the app's state: read here.
+    blended_ = g.IsEnabledi(GL_BLEND, 0);
+    g.GetBooleani_v(GL_COLOR_WRITEMASK, 0, mask_);
+    if (blended_) g.Disablei(GL_BLEND, 0);
+    g.ColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    // Set for all of them at once, the app's own for the others would be lost.
+    now.blend = false;
+    std::fill(now.mask, now.mask + 4, static_cast<GLboolean>(GL_TRUE));
+}
+
+void OwnDrawing::end() {
+    if (!each_) return;
+    if (blended_) g_.Enablei(GL_BLEND, 0);
+    g_.ColorMaski(0, mask_[0], mask_[1], mask_[2], mask_[3]);
+    now_.blend = c_.app.blend;
+    std::copy(c_.app.mask, c_.app.mask + 4, now_.mask);
+}
 
 void own_bind(const GlHost& g, OwnContext& o, GLenum target) {
     const GLuint drawn = own_drawn(o), read = own_read(o);

@@ -104,6 +104,22 @@ struct OwnContext {
     Passes passes;
 };
 
+// The driver made ready for passes to draw, from its state `now`: transform feedback does not record, as no program can be
+// changed while it does, and where the app gave draw buffers a blending or a mask each, the first has none, which is the only
+// one drawn to. end() puts the draw buffers back; the feedback goes on with the app's own state (gl_state_change).
+class OwnDrawing {
+public:
+    OwnDrawing(const GlHost& g, const GlContext& c, GlState& now);
+    void end();
+
+private:
+    const GlHost& g_;
+    const GlContext& c_;
+    GlState& now_;
+    bool each_;
+    GLboolean blended_ = GL_FALSE, mask_[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+};
+
 // The calling thread's; null when nothing is current or the context draws into its window.
 extern thread_local OwnContext* t_own;
 
