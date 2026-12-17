@@ -17,7 +17,7 @@ namespace arm32 {
     X(ActiveTexture) X(AttachShader) X(BindAttribLocation) X(BindBuffer) X(BindFramebuffer) X(BindRenderbuffer)      \
     X(BindTexture) X(BlendEquation) X(BlendEquationSeparate) X(BlendFuncSeparate) X(BufferData)                      \
     X(CheckFramebufferStatus) X(Clear) X(ClearColor) X(ColorMask) X(CompileShader) X(CreateProgram) X(CreateShader)  \
-    X(DeleteFramebuffers) X(DeleteProgram) X(DeleteRenderbuffers) X(DeleteShader) X(DeleteTextures) X(Disable)       \
+    X(DeleteBuffers) X(DeleteFramebuffers) X(DeleteProgram) X(DeleteRenderbuffers) X(DeleteShader) X(DeleteTextures) X(Disable)       \
     X(DrawArrays) X(DrawElements) X(Enable) X(EnableVertexAttribArray) X(FramebufferRenderbuffer)                    \
     X(FramebufferTexture2D) X(GenBuffers) X(GenFramebuffers) X(GenRenderbuffers) X(GenTextures) X(GetBooleanv)       \
     X(GetError) X(GetFloatv) X(GetIntegerv) X(GetProgramiv) X(GetShaderiv) X(GetString) X(GetUniformLocation) X(IsEnabled)       \
@@ -47,6 +47,9 @@ bool gl_has_extension(const GlHost& g, const char* name);
 
 // Whether a context of OpenGL ES `major` has vertex array objects: its own, or those of the extension for ES 2.
 bool gl_has_vertex_arrays(const GlHost& g, int major);
+// A name for an object of the runtime's own, from glGenBuffers or one of its kind and the call that deletes. Some OpenGL ES 2
+// apps use names they made up, counted from one, and would take the object over: this one is far from those.
+GLuint gl_far_name(decltype(::glGenBuffers)* make, decltype(::glDeleteBuffers)* drop);
 // A program of the two shaders, their attributes numbered as they are listed; 0 when it does not build. Changes no state.
 GLuint gl_build_program(const GlHost& g, const char* vertex, const char* fragment, std::initializer_list<const char*> attributes);
 

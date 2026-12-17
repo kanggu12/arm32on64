@@ -131,8 +131,7 @@ TextureFormat colour_format(const OwnWindow& w, bool exact) {
 
 // A framebuffer with the texture `colour` alone.
 GLuint framebuffer_of(const GlHost& g, const GlContext& c, GlState& now, GLuint colour) {
-    GLuint name = 0;
-    g.GenFramebuffers(1, &name);
+    const GLuint name = gl_far_name(g.GenFramebuffers, g.DeleteFramebuffers);
     GlState to = now;
     to.framebuffer = name;
     gl_state_change(g, c, now, to);
@@ -160,7 +159,7 @@ bool build(const GlHost& g, const GlContext& c, OwnTarget& t, GlState& now, bool
     GLint bound = 0;
     g.GetIntegerv(GL_RENDERBUFFER_BINDING, &bound);
     const auto attach = [&](GLuint& name, GLenum storage, std::initializer_list<GLenum> points) {
-        g.GenRenderbuffers(1, &name);
+        name = gl_far_name(g.GenRenderbuffers, g.DeleteRenderbuffers);
         g.BindRenderbuffer(GL_RENDERBUFFER, name);
         if (in_tiles) g.RenderbufferStorageMultisampleEXT(GL_RENDERBUFFER, samples, storage, t.scale.w, t.scale.h);
         else if (in_memory) g.RenderbufferStorageMultisample(GL_RENDERBUFFER, samples, storage, t.scale.w, t.scale.h);
@@ -172,7 +171,7 @@ bool build(const GlHost& g, const GlContext& c, OwnTarget& t, GlState& now, bool
     } else if (in_memory) {
         // The texture gets the samples' mean from a framebuffer of its own.
         t.resolved = t.framebuffer;
-        g.GenFramebuffers(1, &t.framebuffer);
+        t.framebuffer = gl_far_name(g.GenFramebuffers, g.DeleteFramebuffers);
         GlState to = now;
         to.framebuffer = t.framebuffer;
         gl_state_change(g, c, now, to);

@@ -271,7 +271,7 @@ bool passes_prepare(const GlHost& g, const GlContext& c, Passes& p, GlState& now
     if (built) {
         // One triangle that covers all of the output, with nothing along a diagonal drawn twice.
         static const GLfloat corners[] = {0, 0, 2, 0, 0, 2};
-        g.GenBuffers(1, &p.vertices);
+        p.vertices = gl_far_name(g.GenBuffers, g.DeleteBuffers);
         c.major >= 3 ? g.GenVertexArrays(1, &p.vao) : g.GenVertexArraysOES(1, &p.vao);
         GlState to = now;
         to.array_buffer = p.vertices;
@@ -286,13 +286,7 @@ bool passes_prepare(const GlHost& g, const GlContext& c, Passes& p, GlState& now
 }
 
 GLuint passes_texture(const GlHost& g, const GlContext& c, GlState& now, int w, int h, const TextureFormat& format, GLint filter) {
-    // Some OpenGL ES 2 apps use texture names they made up, counted from one, and would take this one over: it gets a name
-    // far from those.
-    GLuint names[512];
-    constexpr GLsizei kNames = sizeof names / sizeof names[0];
-    g.GenTextures(kNames, names);
-    const GLuint name = names[kNames - 1];
-    g.DeleteTextures(kNames - 1, names);
+    const GLuint name = gl_far_name(g.GenTextures, g.DeleteTextures);
     const GlState before = now;
     GlState to = now;
     to.texture[0] = name;

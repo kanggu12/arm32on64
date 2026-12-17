@@ -112,7 +112,7 @@ bool prepare(const GlHost& g, const GlContext& c, Objects& o) {
     o.baseline = g.GetUniformLocation(program, "u_baseline");
     o.late = g.GetUniformLocation(program, "u_late");
     o.bars = g.GetUniformLocation(program, "u_bars");
-    g.GenBuffers(2, o.buffers);
+    for (GLuint& name : o.buffers) name = gl_far_name(g.GenBuffers, g.DeleteBuffers);
     c.major >= 3 ? g.GenVertexArrays(1, &o.vao) : g.GenVertexArraysOES(1, &o.vao);
     o.failed = false;
     log("arm32: hud: drawing with %s, %s", renderer ? renderer : "?", version);

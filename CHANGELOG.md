@@ -46,6 +46,8 @@ sooner.
   opens on it.
 - An expansion file could lose its end on the way to a phone with Android 9, and was then copied again: it now goes
   through adb's shell, which waits until the phone has read all of it.
+- `hud=on` in an app with OpenGL ES 2 that uses buffer names of its own making: the box and the app's picture could take
+  each other's shapes.
 
 ## [0.2.1] - 2026-12-15
 

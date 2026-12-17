@@ -37,6 +37,14 @@ bool gl_has_vertex_arrays(const GlHost& g, int major) {
     return g.GenVertexArraysOES && g.BindVertexArrayOES && gl_has_extension(g, "GL_OES_vertex_array_object");
 }
 
+GLuint gl_far_name(decltype(::glGenBuffers)* make, decltype(::glDeleteBuffers)* drop) {
+    GLuint names[512];
+    constexpr GLsizei kNames = sizeof names / sizeof names[0];
+    make(kNames, names);
+    drop(kNames - 1, names);
+    return names[kNames - 1];
+}
+
 GLuint gl_build_program(const GlHost& g, const char* vertex, const char* fragment, std::initializer_list<const char*> attributes) {
     const GLuint program = g.CreateProgram();
     bool built = true;
