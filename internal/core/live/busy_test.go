@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,10 @@ func TestOneRestoreAtATime(t *testing.T) {
 	}
 	if line, err := bufio.NewReader(out).ReadString('\n'); line != "claimed\n" {
 		t.Fatalf("the other one says %q, %v", line, err)
+	}
+	// Another user of this computer has to open it too.
+	if info, err := os.Stat(file); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o666 {
+		t.Errorf("the file of the lock: %v, %v", info, err)
 	}
 	if _, err := claim("A", "org.example.one"); err == nil || !strings.Contains(err.Error(), "another arm32on64 is putting data into org.example.one on A") {
 		t.Errorf("while the other one is at it: %v", err)
