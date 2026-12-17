@@ -39,6 +39,8 @@ int main() {
     check(s.empty(), "a header alone");
     s = frag("#ifdef GL_ES\n#extension GL_EXT_x : enable\n#endif\nvoid main() { gl_FragCoord; }");
     check(starts(s, "#ifdef GL_ES\n#extension GL_EXT_x : enable\n#endif\n#ifdef GL_FRAG"), "after the condition an extension is in", s);
+    s = frag("#ifdef GL_ES\n#extension GL_EXT_x : enable\nvoid main() { gl_FragCoord; }\n#endif\n");
+    check(starts(s, "#ifdef GL_ES\n#extension GL_EXT_x : enable\n#ifdef GL_FRAG") && has(s, "{ arm32_coord(); }\n#endif"), "all of it in the condition", s);
     s = frag("/* #version 100 */ void main() { gl_FragCoord; }");
     check(starts(s, "#ifdef GL_FRAG"), "a version in a comment is none", s);
     s = frag("  # version 100\n// it's a / comment * /\nvoid main() { gl_FragCoord; }");

@@ -243,6 +243,7 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
         delete_target(g, *t);
         log("arm32: picture: this OpenGL ES %d context cannot draw to a buffer of the runtime's: its frames stay as they are", c.major);
         o.usable = false;
+        own_programs_plain(g, o);
         return nullptr;
     }
     // Not for the one that the passes are tried with.
@@ -544,6 +545,7 @@ void own_delete_programs(const GlHost& g, OwnContext& o) {
     auto& waiting = o.deleted_programs;
     waiting.erase(std::remove_if(waiting.begin(), waiting.end(), [&](GLuint p) {
         if (own_program_in_use(o, p)) return false;
+        own_program_gone(o, p);
         g.DeleteProgram(p);
         return true;
     }), waiting.end());

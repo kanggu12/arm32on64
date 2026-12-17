@@ -37,8 +37,8 @@ std::size_t find_name(const std::string& text, const char* name, std::size_t fro
 }
 
 // Where code may go in: after the last #version or #extension, which nothing may come before, and after the #endif of the
-// conditional that one stands in, if any.
-std::size_t after_header(const std::string& code) {
+// conditional that one stands in, if any. With `inside`, right after that line also in a conditional.
+std::size_t after_header(const std::string& code, bool inside = false) {
     std::size_t at = 0;
     int depth = 0;
     bool wanted = false;
@@ -55,7 +55,7 @@ std::size_t after_header(const std::string& code) {
             if (is("if")) ++depth;
             else if (is("endif")) --depth;
             else if (is("version") || is("extension")) wanted = true;
-            if (wanted && depth <= 0) {
+            if (wanted && (inside || depth <= 0)) {
                 at = end;
                 wanted = false;
             }
@@ -70,8 +70,11 @@ std::size_t after_header(const std::string& code) {
 std::string shader_in_app_pixels(const std::string& source, bool fragment) {
     const char* const name = fragment ? "gl_FragCoord" : "gl_PointSize";
     const std::string code = without_comments(source);
-    if (find_name(code, name) == std::string::npos) return {};
-    const std::size_t at = after_header(code);
+    const std::size_t first = find_name(code, name);
+    if (first == std::string::npos) return {};
+    std::size_t at = after_header(code);
+    // The whole shader may stand in the conditional.
+    if (first < at) at = after_header(code, true);
     // A last line of the header without a line end gets one.
     const std::string before = source.substr(0, at) + (at && source[at - 1] != '\n' ? "\n" : "");
     if (!fragment) {

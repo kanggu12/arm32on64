@@ -135,6 +135,10 @@ void own_bind(const GlHost& g, OwnContext& o, GLenum target);
 void own_apply(const GlHost& g, OwnContext& o, bool always = false);
 // Tells the current program what its pixels are in the app's (own_frame_gl.cpp).
 void own_program_pixels(const GlHost& g, OwnContext& o);
+// Puts the programs of the context's group back to the window's pixels, for a context that draws into its window again.
+void own_programs_plain(const GlHost& g, const OwnContext& o);
+// Forgets what is known of a program that is deleted: another one gets its name.
+void own_program_gone(const OwnContext& o, GLuint program);
 // The target's copy at the window's size, made if need be; false when it cannot be.
 bool own_copy(const GlHost& g, OwnContext& o, OwnTarget& t);
 // The target's colours without samples, in its texture.

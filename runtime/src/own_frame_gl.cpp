@@ -323,6 +323,24 @@ void own_program_pixels(const GlHost& g, OwnContext& o) {
     if (p.point >= 0) g.Uniform1f(p.point, static_cast<float>(across - 1));
 }
 
+void own_programs_plain(const GlHost& g, const OwnContext& o) {
+    std::lock_guard<std::mutex> l(g_lock);
+    for (auto& [name, p] : g_programs) {
+        if (name >> 32 != o.group || p.set == FrameScale{}) continue;
+        p.set = FrameScale{};
+        if (p.frag < 0 && p.point < 0) continue;
+        g.UseProgram(static_cast<GLuint>(name));
+        if (p.frag >= 0) g.Uniform2f(p.frag, 0, 0);
+        if (p.point >= 0) g.Uniform1f(p.point, 0);
+        g.UseProgram(o.gl->app.program);
+    }
+}
+
+void own_program_gone(const OwnContext& o, GLuint program) {
+    std::lock_guard<std::mutex> l(g_lock);
+    g_programs.erase(shared_name(o, program));
+}
+
 void own_glUseProgram(void (*fn)(GLuint), GLuint program) {
     fn(program);
     watch_glUseProgram(program);
@@ -339,6 +357,7 @@ void own_glDeleteProgram(void (*fn)(GLuint), GLuint program) {
         if (std::find(waiting.begin(), waiting.end(), program) == waiting.end()) waiting.push_back(program);
         return;
     }
+    if (t_own) own_program_gone(*t_own, program);
     fn(program);
     watch_glDeleteProgram(program);
 }
