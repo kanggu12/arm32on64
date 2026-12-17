@@ -174,6 +174,9 @@ func (t target) keeps(opts core.RestoreOptions, hasData bool) error {
 	case !t.there || !hasData:
 	case t.data != nil:
 		e.Files, e.Bytes = t.data.files, t.data.bytes
+		// What an earlier restore set aside, and could not put back yet, is counted nowhere, and is the only copy.
+		_, how, _ := strings.Cut(t.data.restore, " ")
+		e.Unknown = strings.HasPrefix(how, unfinished)
 	default:
 		// It can once it is installed anew. Asked now, the person waits for nothing, and nothing is done twice.
 		e.Unknown = true

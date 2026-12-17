@@ -856,6 +856,7 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 		t.Fatal(err)
 	}
 	const full, empty = "Result: Bundle[{files=12, bytes=3400, room=900000000}]\n", "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"
+	const aside = "Result: Bundle[{files=0, bytes=0, restore=00c0ffee unfinished: no room, room=900000000}]\n"
 	for name, c := range map[string]struct {
 		p    phone
 		file string
@@ -869,6 +870,7 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 		"a folder there":             {phone{sdk: 35, there: true, packed: true, data: empty, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
 		"a folder without the app":   {phone{sdk: 35, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
 		"a folder of another name":   {phone{sdk: 35, there: true, packed: true, data: full, used: "/MyGame/\n"}, other, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files, the folder MyGame)"},
+		"old data not back yet":      {phone{sdk: 35, there: true, packed: true, data: aside}, file, core.RestoreOptions{}, "is on " + newPhone + " already, and cannot say whether it has data there"},
 		"packed by 0.2":              {phone{sdk: 35, there: true, packed: true}, file, core.RestoreOptions{}, "is on " + newPhone + " already, and cannot say whether it has data there"},
 		"a newer one by 0.2":         {phone{sdk: 35, there: true, packed: true, version: 8}, file, core.RestoreOptions{Replace: true}, "run `arm32on64 refresh " + movedApp + "` first"},
 		"its data alone, by 0.2":     {phone{sdk: 35, there: true, packed: true}, file, core.RestoreOptions{NoApp: true, Replace: true}, "run `arm32on64 refresh " + movedApp + "` first"},
