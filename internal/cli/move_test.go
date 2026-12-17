@@ -231,3 +231,51 @@ func TestRefreshCommand(t *testing.T) {
 		t.Errorf("none, --json: %d %q", code, out)
 	}
 }
+
+// stopsAfterOne is the made-up service whose first refresh ends well at the moment when the person stops the command.
+type stopsAfterOne struct {
+	*fake.Service
+	stop func()
+}
+
+func (s stopsAfterOne) Refresh(ctx context.Context, serial, pkg string, set core.Settings, p func(core.Step)) (core.InstallResult, error) {
+	res, err := s.Service.Refresh(ctx, serial, pkg, set, p)
+	s.stop()
+	return res, err
+}
+
+// TestRefreshStoppedBetweenTwo holds that a stop as one app ends well is told as a stop, and not taken for all done.
+func TestRefreshStoppedBetweenTwo(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	s := fake.New()
+	was := newService
+	newService = func(*globals) core.Service { return stopsAfterOne{s, stop} }
+	t.Cleanup(func() { newService = was })
+	apps, _ := s.List(context.Background(), newer)
+	var out, errOut strings.Builder
+	root := newRoot(&globals{})
+	root.SetArgs([]string{"refresh", "-s", newer, apps[0].Package, apps[1].Package})
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	if err := root.ExecuteContext(ctx); !errors.Is(err, context.Canceled) || strings.Count(out.String(), "refreshed ") != 1 {
+		t.Errorf("%v, %q, %q", err, out.String(), errOut.String())
+	}
+}
+
+// halfway is the made-up service whose restores end with some of the data in place.
+type halfway struct{ *fake.Service }
+
+func (halfway) Restore(context.Context, string, string, core.RestoreOptions, func(core.Step)) (core.RestoreResult, error) {
+	return core.RestoreResult{}, &core.UnfinishedError{Err: errors.New("not all folders are in place, so run this again")}
+}
+
+// TestRunAgainAfterHalf names the flag that running it again takes, as the half that is there would be replaced.
+func TestRunAgainAfterHalf(t *testing.T) {
+	const file, flag = "org.example.marblerun-2026-12-17.backup.zip", "so run this again (add --replace"
+	if code, _, errOut := runWith(t, halfway{fake.New()}, "restore", "-s", newer, file); code != 1 || !strings.Contains(errOut, flag) {
+		t.Errorf("%d %q", code, errOut)
+	}
+	if code, _, errOut := runWith(t, halfway{fake.New()}, "restore", "-s", newer, file, "--replace"); code != 1 || strings.Contains(errOut, flag) {
+		t.Errorf("with it: %d %q", code, errOut)
+	}
+}

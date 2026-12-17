@@ -159,6 +159,11 @@ var askReplace = func(cmd *cobra.Command, e *core.HasDataError) bool {
 // replacing runs a restore, and once more with leave to replace data when the person gives it.
 func replacing(cmd *cobra.Command, g *globals, replace *bool, run func() error) error {
 	err := run()
+	var half *core.UnfinishedError
+	if errors.As(err, &half) && !errors.As(err, new(*core.KeptError)) && !*replace {
+		// Run again as it was, it would be refused for the half that is there.
+		return &core.UnfinishedError{Err: fmt.Errorf("%w (add --replace: some of the data is there by now)", err)}
+	}
 	var has *core.HasDataError
 	if !errors.As(err, &has) || *replace {
 		return err

@@ -214,7 +214,7 @@ func TestStoppedHalfWay(t *testing.T) {
 	}{
 		{errors.New("adb: killed"), "arm32on64: stopped\n"},
 		{half, "arm32on64: stopped: not all folders are in place\n"},
-		{&core.KeptError{Err: half, Path: "a.zip"}, "arm32on64: stopped: not all folders are in place. The backup is in a.zip: `arm32on64 restore \"a.zip\"` goes on from there\n"},
+		{&core.KeptError{Err: half, Path: "a.zip"}, "arm32on64: stopped: not all folders are in place. The backup is in a.zip: `arm32on64 restore --replace \"a.zip\"` goes on from there\n"},
 	} {
 		var out bytes.Buffer
 		if status := report(c.err, ctx, &out); status != exitInterrupted || out.String() != c.want {

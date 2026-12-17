@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -224,5 +225,10 @@ func (e *KeptError) Unwrap() error { return e.Err }
 
 // Where says where the backup is, and what goes on from there.
 func (e *KeptError) Where() string {
-	return fmt.Sprintf("The backup is in %s: `arm32on64 restore %s` goes on from there", e.Path, strconv.Quote(e.Path))
+	// What is in place by now is data that a restore would replace.
+	replace := ""
+	if errors.As(e.Err, new(*UnfinishedError)) {
+		replace = "--replace "
+	}
+	return fmt.Sprintf("The backup is in %s: `arm32on64 restore %s%s` goes on from there", e.Path, replace, strconv.Quote(e.Path))
 }
