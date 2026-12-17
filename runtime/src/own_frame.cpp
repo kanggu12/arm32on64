@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cstdlib>
 #include <mutex>
+#include <string>
+#include <type_traits>
 #include <unordered_map>
 
 namespace arm32 {
@@ -480,17 +482,44 @@ bool own_frame_follows(EGLSurface s) {
 
 // ---- for the app's calls
 
-OwnDrawing::OwnDrawing(const GlHost& g, const GlContext& c, GlState& now) : g_(g), c_(c), now_(now),
-    each_(c.indexed && c.major >= 3 && g.Enablei && g.Disablei && g.ColorMaski && g.IsEnabledi && g.GetBooleani_v && (c.major > 3 || c.minor >= 2)) {
+namespace {
+// The calls that set a blending and a mask for one draw buffer: OpenGL ES 3.2's own, or those of an extension, with its
+// letters at their end.
+IndexedCalls indexed_calls(const std::string& letters) {
+    const auto get = [&](auto*& call, const char* name) { call = reinterpret_cast<std::remove_reference_t<decltype(call)>>(gl_proc((name + letters).c_str())); };
+    IndexedCalls x;
+    get(x.enable, "glEnablei");
+    get(x.disable, "glDisablei");
+    get(x.mask, "glColorMaski");
+    get(x.enabled, "glIsEnabledi");
+    return x;
+}
+
+// Those of the current context, which the app has used; null where that cannot be.
+const IndexedCalls* indexed_calls(const GlHost& g, const GlContext& c) {
+    if (!c.indexed || c.major < 3 || !g.GetIntegeri_v) return nullptr;
+    static const IndexedCalls own = indexed_calls("");
+    const IndexedCalls* calls = &own;
+    if (c.major == 3 && c.minor < 2) {
+        static const IndexedCalls added = indexed_calls(gl_has_extension(g, "GL_EXT_draw_buffers_indexed") ? "EXT" : "OES");
+        calls = &added;
+    }
+    return calls->enable && calls->disable && calls->mask && calls->enabled ? calls : nullptr;
+}
+}  // namespace
+
+OwnDrawing::OwnDrawing(const GlHost& g, const GlContext& c, GlState& now) : c_(c), now_(now), each_(indexed_calls(g, c)) {
     GlState to = now;
     to.feedback = false;
     gl_state_change(g, c, now, to);
     if (!each_) return;
     // Not kept in the copy of the app's state: read here.
-    blended_ = g.IsEnabledi(GL_BLEND, 0);
-    g.GetBooleani_v(GL_COLOR_WRITEMASK, 0, mask_);
-    if (blended_) g.Disablei(GL_BLEND, 0);
-    g.ColorMaski(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    blended_ = each_->enabled(GL_BLEND, 0);
+    GLint mask[4] = {1, 1, 1, 1};
+    g.GetIntegeri_v(GL_COLOR_WRITEMASK, 0, mask);
+    std::transform(mask, mask + 4, mask_, [](GLint on) { return static_cast<GLboolean>(on ? GL_TRUE : GL_FALSE); });
+    if (blended_) each_->disable(GL_BLEND, 0);
+    each_->mask(0, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     // Set for all of them at once, the app's own for the others would be lost.
     now.blend = false;
     std::fill(now.mask, now.mask + 4, static_cast<GLboolean>(GL_TRUE));
@@ -498,8 +527,8 @@ OwnDrawing::OwnDrawing(const GlHost& g, const GlContext& c, GlState& now) : g_(g
 
 void OwnDrawing::end() {
     if (!each_) return;
-    if (blended_) g_.Enablei(GL_BLEND, 0);
-    g_.ColorMaski(0, mask_[0], mask_[1], mask_[2], mask_[3]);
+    if (blended_) each_->enable(GL_BLEND, 0);
+    each_->mask(0, mask_[0], mask_[1], mask_[2], mask_[3]);
     now_.blend = c_.app.blend;
     std::copy(c_.app.mask, c_.app.mask + 4, now_.mask);
 }

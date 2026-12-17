@@ -107,6 +107,14 @@ struct OwnContext {
     Passes passes;
 };
 
+// A blending and a mask for one draw buffer.
+struct IndexedCalls {
+    decltype(::glEnablei)* enable;
+    decltype(::glDisablei)* disable;
+    decltype(::glColorMaski)* mask;
+    decltype(::glIsEnabledi)* enabled;
+};
+
 // The driver made ready for passes to draw, from its state `now`: transform feedback does not record, as no program can be
 // changed while it does, and where the app gave draw buffers a blending or a mask each, the first has none, which is the only
 // one drawn to. end() puts the draw buffers back; the feedback goes on with the app's own state (gl_state_change).
@@ -116,10 +124,9 @@ public:
     void end();
 
 private:
-    const GlHost& g_;
     const GlContext& c_;
     GlState& now_;
-    bool each_;
+    const IndexedCalls* each_;  // null where the draw buffers have nothing of their own
     GLboolean blended_ = GL_FALSE, mask_[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
 };
 
