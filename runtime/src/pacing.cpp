@@ -384,8 +384,7 @@ void collect_shown(Pacer& p, EGLDisplay d, EGLSurface s, const Egl& e) {
             }
             if (error == EGL_BAD_PARAMETER) {
                 // This device keeps no such times: stop asking for them.
-                log("arm32: %s: this device does not report when %s", g_stats ? "stats" : "picture",
-                    p.no_present ? "the GPU is done with a frame" : "frames reach the screen");
+                log("arm32: pacing: this device does not report when %s", p.no_present ? "the GPU is done with a frame" : "frames reach the screen");
                 (p.no_present ? p.no_complete : p.no_present) = true;
                 p.swapped.clear();
                 return;
