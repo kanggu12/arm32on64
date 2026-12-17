@@ -109,7 +109,9 @@ arm32on64 set com.example.game scale=67 antialias=smaa
 They work where the app's 32-bit code draws with OpenGL ES 2 or 3 and shows its frames itself, as Unity games do. An app
 keeps its picture as it is when it draws with OpenGL ES 1 or without OpenGL ES, or when Java shows its frames through
 `GLSurfaceView`, as in games made with Cocos2d-x. `smaa` and `nis` need OpenGL ES 3: an app that has only OpenGL ES 2 gets
-`fxaa` and `fsr` in their place. An app that keeps its compiled shaders compiles them again at each start with a `scale`
+`fxaa` and `fsr` in their place. Where two OpenGL ES contexts draw one picture of a window in turn, only the last one's
+part is seen, and an app that uses program pipelines, of OpenGL ES 3.1, can have effects out of place at a `scale` other
+than `100`; both are rare. An app that keeps its compiled shaders compiles them again at each start with a `scale`
 other than `100`, which can make it start more slowly. The [session log](#logs) says what size each window is drawn at,
 and what took another's place.
 
