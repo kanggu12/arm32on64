@@ -23,8 +23,9 @@ func cmdScan(g *globals) *cobra.Command {
 		Short: "Find the apps on a phone that a 64-bit-only phone runs only packed",
 		Long: `scan looks through the apps on a phone for the ones that only have 32-bit ARM
 code, and the packed ones: what move and backup take. DATA says how much of an
-app's data comes along: all of it, or its files in the shared storage alone, for
-an app that keeps the rest out of Android's backups.`,
+app's data comes along: all of it; part of it, for an app that names files to
+leave out; its shared files alone, for one that keeps the rest out of Android's
+backups; or all of it once refresh has been there, for one packed by 0.1 or 0.2.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc := newService(g)
