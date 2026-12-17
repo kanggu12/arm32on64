@@ -936,6 +936,10 @@ func TestRestoreThatFails(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || res.Data {
 			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
+		// Only where somebody has to look: not where all is as it was.
+		if whole := !strings.Contains(c.want, "not back yet") && !strings.Contains(c.want, "does not say"); errors.As(err, new(*core.UnfinishedError)) == whole {
+			t.Errorf("%s: %#v", name, err)
+		}
 		// What was copied is cleared away again: the app does that as it starts, and it is asked once more for that.
 		if calls := f.Calls(); slices.Contains([]string{"no room on the way", "a part of it", "another answer"}, name) &&
 			(!strings.Contains(calls[len(calls)-2], "force-stop") || !strings.HasSuffix(calls[len(calls)-1], "--method data")) {

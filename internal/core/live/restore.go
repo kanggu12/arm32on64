@@ -416,13 +416,11 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 	// The app puts the data in place at its next start, whenever that is: it may as well be now.
 	ctx, done := finishing(ctx)
 	defer done()
-	if progress != nil {
-		progress(core.Step{Name: placeStep, Ends: true})
-	}
-	if err := s.placeData(ctx, c, serial, pkg, id); err != nil {
+	back, err := s.placeData(ctx, c, serial, pkg, id)
+	if err != nil && !back {
 		return &core.UnfinishedError{Err: err}
 	}
-	return nil
+	return err
 }
 
 // wholeData waits until the app has written all of the data beside its own, as the copy ends before the app is done, and
@@ -472,37 +470,38 @@ func (serial lostData) Error() string {
 }
 
 // placeData starts the app anew, which puts the data in place before any of its code runs, and asks it how that went.
-func (s *Service) placeData(ctx context.Context, c *adb.Client, serial, pkg, id string) error {
+// With an error, back says that the app has the data it had, all of it.
+func (s *Service) placeData(ctx context.Context, c *adb.Client, serial, pkg, id string) (back bool, err error) {
 	if err := c.Stop(ctx, serial, pkg); err != nil {
-		return err
+		return false, err
 	}
 	var last error
 	for since := time.Now(); time.Since(since) < doneTime; {
 		// The first answer may be none, as the app ends itself once the data is in place.
 		about, err := askData(ctx, c, serial, pkg)
 		if ctx.Err() != nil || adb.Lost(err) {
-			return lostData(serial)
+			return false, lostData(serial)
 		}
 		last = err
 		if rest, ok := strings.CutPrefix(about.restore, id+" "); ok && err == nil {
 			if rest == "ok" {
-				return nil
+				return false, nil
 			}
 			if why, ok := strings.CutPrefix(rest, unfinished); ok {
-				return fmt.Errorf("the app could not put the data in place (%s), and some of the data it had is not back yet: make room on %s and open the app, which tries again each time it starts", why, serial)
+				return false, fmt.Errorf("the app could not put the data in place (%s), and some of the data it had is not back yet: make room on %s and open the app, which tries again each time it starts", why, serial)
 			}
-			return fmt.Errorf("the app could not put the data in place, and has the data it had: %s", rest)
+			return true, fmt.Errorf("the app could not put the data in place, and has the data it had: %s", rest)
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return false, ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}
 	if last != nil {
-		return noData(pkg, last)
+		return false, noData(pkg, last)
 	}
-	return fmt.Errorf("%s does not say whether the data is in place: open it and look", pkg)
+	return false, fmt.Errorf("%s does not say whether the data is in place: open it and look", pkg)
 }
 
 // staged is a folder of the shared storage that lies on the device beside its place.
