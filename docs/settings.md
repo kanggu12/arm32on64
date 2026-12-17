@@ -48,8 +48,8 @@ took, and one refresh of the display before it is due at the latest. A frame tha
 it then shows late, where `normal` often has another one waiting that covers for it. After such a frame the next ones
 begin at once, for longer each time it happens, and so do those of an app with no time to spare.
 
-It takes `pacing`, and works where the app's 32-bit code shows its frames itself, as the
-[picture settings](#picture) do.
+It takes `pacing`, under which the interface has it, and works where the app's 32-bit code shows its frames itself, as
+the [picture settings](#picture) do.
 
 ```sh
 arm32on64 set com.example.game latency=low
