@@ -33,9 +33,10 @@ const (
 
 // flags shared by every command.
 type globals struct {
-	runtime string // --runtime: a runtime bundle folder
-	jsonOut bool   // --json: machine-readable output, on the commands that print results
-	after   func() // says that there is a new release; nil for a command that does not
+	runtime  string   // --runtime: a runtime bundle folder
+	jsonOut  bool     // --json: machine-readable output, on the commands that print results
+	after    func()   // says that there is a new release; nil for a command that does not
+	stopping stopping // what was said of a stop that takes its time
 }
 
 // newService is how commands get their service; tests replace it.
@@ -122,6 +123,19 @@ func (p closedPipe) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// stopped is the word for work that the person stopped, with what is half in place if anything is, and where the half that
+// is done is kept.
+func stopped(err error) string {
+	say := "stopped"
+	if half := (*core.UnfinishedError)(nil); errors.As(err, &half) {
+		say += ": " + half.Error()
+	}
+	if kept := (*core.KeptError)(nil); errors.As(err, &kept) {
+		say += ". " + kept.Where()
+	}
+	return say
+}
+
 // report prints what an error means and gives the exit status for it.
 func report(err error, ctx context.Context, w io.Writer) int {
 	if err == nil {
@@ -129,15 +143,7 @@ func report(err error, ctx context.Context, w io.Writer) int {
 	}
 	// Stopped by the person: whatever failed after that is a consequence, not news, but for data that is half in place.
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		say := "arm32on64: stopped"
-		if half := (*core.UnfinishedError)(nil); errors.As(err, &half) {
-			say += ": " + half.Error()
-		}
-		// The half that is done is worth keeping.
-		if kept := (*core.KeptError)(nil); errors.As(err, &kept) {
-			say += ". " + kept.Where()
-		}
-		fmt.Fprintln(w, say)
+		fmt.Fprintln(w, "arm32on64:", stopped(err))
 		return exitInterrupted
 	}
 	// The tool's name first, as other command-line tools put theirs.

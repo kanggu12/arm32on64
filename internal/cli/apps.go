@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -260,14 +261,19 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 		// Data that is going in place goes on after ctrl+c, with a big folder for a minute. Without a word about it
 		// the person presses again, and that ends it in the middle (Execute).
 		context.AfterFunc(cmd.Context(), func() {
-			time.Sleep(stopTime)
-			fmt.Fprintln(w, "Stopping: what must not end halfway goes on to its end. ctrl+c once more ends it at once.")
+			if !g.stopping.ending() {
+				time.Sleep(stopTime)
+			}
+			g.stopping.say(w, true, false)
 		})
 	}
 	return func(s core.Step) {
 		// A program reading JSON wants stdout and stderr quiet but for the result.
 		if g.jsonOut {
 			return
+		}
+		if s.Ends {
+			g.stopping.say(w, false, true)
 		}
 		if !said[s.Name] {
 			said[s.Name] = true
@@ -278,6 +284,36 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 			said["asks "+s.Asks] = true
 			fmt.Fprintf(w, "  %s\n", s.Asks)
 		}
+	}
+}
+
+// stopping is what a command that was told to stop, and goes on, says of that: each of its two sentences once.
+type stopping struct {
+	mu                   sync.Mutex
+	late, ends           bool // stopTime has gone by since ctrl+c; the work is in the part that goes on to its end
+	saidLate, saidEnding bool
+}
+
+// ending reports whether the work is in the part that goes on to its end.
+func (s *stopping) ending() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ends
+}
+
+// say takes what has come to be true, and says what follows from it.
+func (s *stopping) say(w io.Writer, late, ends bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.late, s.ends = s.late || late, s.ends || ends
+	switch {
+	case !s.late || s.saidEnding:
+	case s.ends:
+		s.saidEnding = true
+		fmt.Fprintln(w, "Stopping: what must not end halfway goes on to its end. ctrl+c once more ends it at once.")
+	case !s.saidLate:
+		s.saidLate = true
+		fmt.Fprintln(w, "Stopping. ctrl+c once more ends it at once.")
 	}
 }
 

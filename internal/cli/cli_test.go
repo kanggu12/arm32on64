@@ -220,6 +220,12 @@ func TestStoppedHalfWay(t *testing.T) {
 		if status := report(c.err, ctx, &out); status != exitInterrupted || out.String() != c.want {
 			t.Errorf("%d, %q, want %q", status, out.String(), c.want)
 		}
+		// A program that reads the JSON is told too.
+		out.Reset()
+		printFailure(&out, c.err, exitInterrupted)
+		if want, _ := json.Marshal(strings.TrimSuffix(strings.TrimPrefix(c.want, "arm32on64: "), "\n")); !strings.Contains(out.String(), string(want)) {
+			t.Errorf("as JSON: %s, want %s", out.String(), want)
+		}
 	}
 }
 
@@ -243,7 +249,10 @@ func TestStoppingSaysWhatItWaitsFor(t *testing.T) {
 		cmd := &cobra.Command{}
 		cmd.SetContext(ctx)
 		cmd.SetErr(said)
-		step := progress(cmd, &globals{jsonOut: asJSON})
+		g := &globals{jsonOut: asJSON}
+		step := progress(cmd, g)
+		// A command that asks something runs its work twice, and says this once all the same.
+		progress(cmd, g)
 		step(core.Step{Name: "Putting the data in"})
 		stop()
 		if asJSON {
@@ -259,11 +268,27 @@ func TestStoppingSaysWhatItWaitsFor(t *testing.T) {
 		}
 		select {
 		case words := <-said:
-			if !strings.Contains(words, "ctrl+c once more") {
+			if words != "Stopping. ctrl+c once more ends it at once.\n" {
 				t.Errorf("then %q", words)
 			}
 		case <-time.After(10 * time.Second):
 			t.Error("it says nothing")
+		}
+		go step(core.Step{Name: "Putting it in place", Ends: true})
+		for _, want := range []string{"what must not end halfway goes on to its end", "Putting it in place...\n"} {
+			select {
+			case words := <-said:
+				if !strings.Contains(words, want) {
+					t.Errorf("then %q, want %q", words, want)
+				}
+			case <-time.After(10 * time.Second):
+				t.Errorf("it does not say %q", want)
+			}
+		}
+		select {
+		case words := <-said:
+			t.Errorf("once more: %q", words)
+		case <-time.After(20 * time.Millisecond):
 		}
 	}
 }

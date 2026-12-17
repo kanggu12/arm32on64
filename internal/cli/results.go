@@ -34,8 +34,8 @@ type failure struct {
 
 // printFailure writes a failure as JSON; status is what report gave for err.
 func printFailure(w io.Writer, err error, status int) {
-	msg := "stopped"
 	// Stopped by the person: the error after that is a consequence, as report says.
+	msg := stopped(err)
 	if status != exitInterrupted {
 		msg = err.Error()
 	}
