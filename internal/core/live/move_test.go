@@ -468,13 +468,24 @@ func TestBackupByTheAppsRules(t *testing.T) {
 	}
 }
 
+// phoneShell is this computer's shell, which stands in for a phone's. Windows has none of its own: one that came with
+// another program reads paths its own way.
+func phoneShell(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("runs a device's command line with sh, which Windows lacks")
+	}
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sh
+}
+
 // TestFoldersAreMerged runs what the device's shell is told to do for a folder that has files of others: every file gets
 // there under its name, over the one that is there, and what else is there stays.
 func TestFoldersAreMerged(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no sh here")
-	}
+	sh := phoneShell(t)
 	dir := t.TempDir()
 	fresh, live := filepath.Join(dir, "new one's"), filepath.Join(dir, "live")
 	want := map[string]string{"others": "stays", "both/others": "stays", "both/same": "new", "-rf": "new", ".hidden": "new", "..two": "new", "whole/a b": "new", "both/deep/x": "new"}
@@ -904,9 +915,7 @@ func TestRestoreStopped(t *testing.T) {
 // TestPlaceFolders runs the commands that a phone's shell gets, with this computer's: an app's own folder replaces the one
 // that is there, and another's files go into it, also where neither has one yet.
 func TestPlaceFolders(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("no sh on this computer")
-	}
+	sh := phoneShell(t)
 	for name, c := range map[string]struct {
 		own   bool
 		there map[string]string // the files in the folder before; nil for no folder
@@ -925,7 +934,7 @@ func TestPlaceFolders(t *testing.T) {
 		for _, file := range []string{"a b", "d/e/f", "d/g", ".h"} {
 			writeFile(t, filepath.Join(f.fresh, file), []byte("new"))
 		}
-		out, err := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput()
+		out, err := exec.Command(sh, "-c", f.place()+" && echo done").CombinedOutput()
 		if err != nil || string(out) != "done\n" {
 			t.Errorf("%s: %v, %s", name, err, out)
 		}
@@ -953,9 +962,10 @@ func TestPlaceFolders(t *testing.T) {
 // TestPlaceFoldersGoesOn cuts the commands off at each of their moves, as a shared storage that goes away does, and runs
 // them once more: everything is in its place then, and a person's old files were never gone without the new ones.
 func TestPlaceFoldersGoesOn(t *testing.T) {
+	sh := phoneShell(t)
 	mv, err := exec.LookPath("mv")
-	if _, no := exec.LookPath("sh"); err != nil || no != nil || runtime.GOOS == "windows" {
-		t.Skip("no sh on this computer")
+	if err != nil {
+		t.Fatal(err)
 	}
 	// An mv that fails from the one whose number is in FROM on, as all of them do while the storage is away, or that one alone.
 	bin := t.TempDir()
@@ -979,7 +989,7 @@ func TestPlaceFoldersGoesOn(t *testing.T) {
 				writeFile(t, filepath.Join(f.fresh, "d", "save"), []byte("new"))
 				count := filepath.Join(t.TempDir(), "count")
 				writeFile(t, count, []byte("0"))
-				cmd := exec.Command("sh", "-c", f.place()+" && echo done")
+				cmd := exec.Command(sh, "-c", f.place()+" && echo done")
 				cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "COUNT="+count, fmt.Sprint("FROM=", from), "ALL="+all)
 				out, _ := cmd.CombinedOutput()
 				if cut := strings.Contains(string(out), "denied"); cut == strings.Contains(string(out), "done") {
@@ -997,7 +1007,7 @@ func TestPlaceFoldersGoesOn(t *testing.T) {
 						t.Errorf("%s: the save is %q, and the one set aside %q", when, a, b)
 					}
 				}
-				if out, err := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput(); err != nil || string(out) != "done\n" {
+				if out, err := exec.Command(sh, "-c", f.place()+" && echo done").CombinedOutput(); err != nil || string(out) != "done\n" {
 					t.Errorf("%s: once more: %v, %s", when, err, out)
 				}
 				files, _ := os.ReadDir(filepath.Join(f.live, "d"))
@@ -1013,7 +1023,7 @@ func TestPlaceFoldersGoesOn(t *testing.T) {
 	writeFile(t, away, nil)
 	for _, own := range []bool{true, false} {
 		f := staged{own: own, live: away + "/game", fresh: away + "/new", old: away + "/old"}
-		if out, _ := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput(); strings.Contains(string(out), "done") {
+		if out, _ := exec.Command(sh, "-c", f.place()+" && echo done").CombinedOutput(); strings.Contains(string(out), "done") {
 			t.Errorf("own %t, nowhere: %s", own, out)
 		}
 	}
@@ -1023,7 +1033,7 @@ func TestPlaceFoldersGoesOn(t *testing.T) {
 	if err := os.Symlink("nothing", filepath.Join(f.fresh, "unseen")); err != nil {
 		t.Fatal(err)
 	}
-	out, _ := exec.Command("sh", "-c", f.place()+" && echo done").CombinedOutput()
+	out, _ := exec.Command(sh, "-c", f.place()+" && echo done").CombinedOutput()
 	if _, err := os.Lstat(filepath.Join(f.fresh, "unseen")); err != nil || strings.Contains(string(out), "done") {
 		t.Errorf("with a file that was passed over: %v, %s", err, out)
 	}

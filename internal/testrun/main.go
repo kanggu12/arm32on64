@@ -40,6 +40,9 @@ var allowed = []skip{
 	{"windows", "release.*", "the scripts that make a release, and make, run on Linux and macOS; CI installs with install.ps1 in jobs of its own"},
 	{"windows", "cli.TestClosedPipeStops", "Windows has no signal for a closed pipe"},
 	{"windows", "adb.TestQuote", "reads a device's command line back with sh, which Windows lacks"},
+	{"windows", "live.TestFoldersAreMerged", "runs a device's command line with sh, which Windows lacks"},
+	{"windows", "live.TestPlaceFolders*", "runs a device's command line with sh, which Windows lacks"},
+	{"windows", "update.TestInstallWhereNothingMayBeWritten", "a folder's permissions are no such bits there"},
 }
 
 // mayBeSkipped reports whether the list has this test of this system.
