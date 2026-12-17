@@ -266,12 +266,13 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	}
 	if len(set) > 0 {
 		var st appState
-		if err := st.readPackage(ctx, c, serial, pkg); err != nil {
-			return out, err
-		}
-		if st.native() {
+		err := st.readPackage(ctx, c, serial, pkg)
+		if err == nil && st.native() {
 			out.Notes = append(out.Notes, serial+" runs the app's 32-bit code itself, without the runtime: the settings change nothing there")
-		} else if _, err := s.Set(ctx, serial, pkg, set); err != nil {
+		} else if err == nil {
+			_, err = s.Set(ctx, serial, pkg, set)
+		}
+		if err != nil {
 			return out, &core.UnfinishedError{Err: fmt.Errorf("the app and its data are in place, and its settings are not: %w", err)}
 		}
 	}
