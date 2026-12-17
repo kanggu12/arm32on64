@@ -188,8 +188,8 @@ func (m model) gotFound(msg progressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// The app that was selected, wherever it stands now.
-	was := ""
-	if w.pick < len(w.found) {
+	was := w.renewed
+	if w.renewed = ""; was == "" && w.pick < len(w.found) {
 		was = w.found[w.pick].App.Package
 	}
 	w.found, w.foundOn = msg.then.apps, w.from.Serial

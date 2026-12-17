@@ -213,6 +213,51 @@ func TestRefreshIsForOlderApps(t *testing.T) {
 	}
 }
 
+// stopsAsItEnds is a service whose first refresh ends well at the moment when
+// the person stops the work.
+type stopsAsItEnds struct {
+	*testService
+	stop func()
+}
+
+// Refresh is one that ends, and the stop.
+func (s stopsAsItEnds) Refresh(ctx context.Context, serial, pkg string, set core.Settings, progress func(core.Step)) (core.InstallResult, error) {
+	res, err := s.testService.Refresh(ctx, serial, pkg, set, progress)
+	s.stop()
+	return res, err
+}
+
+// TestStoppedBetweenTwoApps holds that a stop that comes as one app's refresh
+// ends well leaves the others to be done, and is not taken for all done.
+func TestStoppedBetweenTwoApps(t *testing.T) {
+	ctx, stop := context.WithCancel(context.Background())
+	s, r := newTestService(), newRun(stop)
+	r.serial = newSerial
+	end := refreshAll(ctx, stopsAsItEnds{s, stop}, r,
+		[]core.InstalledApp{{Package: "com.example.fieldnotes", Label: "Field Notes"}, {Package: "org.example.marblerun", Label: "Marble Run"}})
+	if len(end.rest) != 1 || end.rest[0].Label != "Marble Run" || !errors.Is(end.err, context.Canceled) {
+		t.Errorf("left to be done: %+v, with %v", end.rest, end.err)
+	}
+}
+
+// TestMoveAfterARefresh holds that an app just refreshed is selected among its
+// phone's apps once those are read, and that no row stands for it before.
+func TestMoveAfterARefresh(t *testing.T) {
+	s := newTestService()
+	packedBefore(s)
+	m := press(start(s, 100, 30), strings.Fields("m up enter enter enter")...)
+	s.finding = true
+	m = press(m, "enter")
+	if m.wiz.step != wApps || len(m.wiz.found) != 0 {
+		t.Errorf("on page %d with %d apps while they are read", m.wiz.step, len(m.wiz.found))
+	}
+	s.finding = false
+	m = press(m, "backspace", "enter")
+	if len(m.wiz.found) == 0 || m.wiz.found[m.wiz.pick].App.Package != "com.example.fieldnotes" {
+		t.Errorf("selected after the reading: %d of %+v", m.wiz.pick, m.wiz.found)
+	}
+}
+
 // TestRefreshTakesTheChangesAlong holds that settings changed on an app's page go into it after a refresh, whether the
 // person asked for one or an older runtime had no such setting, and that they stay there if the answer is no.
 func TestRefreshTakesTheChangesAlong(t *testing.T) {

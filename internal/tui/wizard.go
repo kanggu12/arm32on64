@@ -94,6 +94,9 @@ type wizard struct {
 	from    core.Device
 	found   []core.PhoneApp
 	foundOn string
+	// renewed is the app that a refresh just made ready to be taken: selected
+	// once the phone's apps are read.
+	renewed string
 	scan    *runState
 	scanErr error
 	pick    int
@@ -902,7 +905,7 @@ func (m model) doneAction(act string) (tea.Model, tea.Cmd) {
 	case "Move the app":
 		// On the same page as before, read again: its data comes along now.
 		from, pkg := w.from, w.info.Package
-		m.wiz = wizard{job: jobMove, dir: w.dir, settings: defaults(), from: from, found: []core.PhoneApp{{App: core.ApkInfo{Package: pkg}}}, foundOn: from.Serial}
+		m.wiz = wizard{job: jobMove, dir: w.dir, settings: defaults(), from: from, renewed: pkg}
 		m.wiz.to = m.suggest()
 		return m.findApps()
 	case "Take another app":
