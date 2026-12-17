@@ -255,9 +255,7 @@ OwnTarget* target_for(const GlHost& g, OwnContext& o, const std::shared_ptr<OwnW
     gl_state_change(g, c, now, before);
     // The copy of the app's state says what is bound now; own_bind brings back what should be.
     watch_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    // An error of these calls is not one for the app to find.
-    for (int i = 0; i < 8 && g.GetError() != GL_NO_ERROR; ++i) {
-    }
+    gl_clear_errors(g);
     if (!built) {
         delete_target(g, *t);
         log("arm32: picture: this OpenGL ES %d context cannot draw to a buffer of the runtime's: its frames stay as they are", c.major);
@@ -584,6 +582,7 @@ bool own_copy(const GlHost& g, OwnContext& o, OwnTarget& t) {
     t.copy_framebuffer = framebuffer_of(g, c, now, t.copy);
     t.copy_failed = g.CheckFramebufferStatus(c.major >= 3 ? GL_DRAW_FRAMEBUFFER : GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
     gl_state_change(g, c, now, c.app);
+    if (t.copy_failed) gl_clear_errors(g);
     return !t.copy_failed;
 }
 
@@ -601,6 +600,7 @@ void own_delete_programs(const GlHost& g, OwnContext& o) {
         if (own_program_in_use(o, p)) return false;
         own_program_gone(o, p);
         g.DeleteProgram(p);
+        watch_glDeleteProgram(p);
         return true;
     }), waiting.end());
 }

@@ -37,6 +37,17 @@ bool gl_has_vertex_arrays(const GlHost& g, int major) {
     return g.GenVertexArraysOES && g.BindVertexArrayOES && gl_has_extension(g, "GL_OES_vertex_array_object");
 }
 
+bool gl_clear_errors(const GlHost& g) {
+    bool memory = false;
+    // Not for ever: a context that is lost has one at every turn.
+    for (int i = 0; i < 8; ++i) {
+        const GLenum error = g.GetError();
+        if (error == GL_NO_ERROR) break;
+        memory = memory || error == GL_OUT_OF_MEMORY;
+    }
+    return memory;
+}
+
 GLuint gl_far_name(decltype(::glGenBuffers)* make, decltype(::glDeleteBuffers)* drop) {
     GLuint names[512];
     constexpr GLsizei kNames = sizeof names / sizeof names[0];

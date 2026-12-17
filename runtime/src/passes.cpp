@@ -126,9 +126,7 @@ const PassTexture* between(const GlHost& g, const GlContext& c, GlState& now, Pa
         if (!complete) {
             drop();
             t.failed = true;
-            // The errors of these calls are not for the app to find.
-            for (int i = 0; i < 8 && g.GetError() != GL_NO_ERROR; ++i) {
-            }
+            gl_clear_errors(g);
             static std::atomic<bool> said{false};
             if (!said.exchange(true)) log("arm32: picture: no memory for a texture of %d x %d: the frames go without what needs it", w, h);
         }
@@ -144,7 +142,7 @@ const PassTexture* between(const GlHost& g, const GlContext& c, GlState& now, Pa
     return &t;
 }
 
-// A texture with the values of a table, for OpenGL ES 3: `w` x `h` texels.
+// A texture with the values of a table, for OpenGL ES 3: `w` x `h` texels; 0 where the driver has no memory for it.
 GLuint table(const GlHost& g, const GlContext& c, GlState& now, int w, int h, const TextureFormat& format, const void* values) {
     const GLuint name = passes_texture(g, c, now, w, h, format, GL_LINEAR);
     const GlState before = now;
@@ -165,6 +163,10 @@ GLuint table(const GlHost& g, const GlContext& c, GlState& now, int w, int h, co
     if (buffer) g.BindBuffer(GL_PIXEL_UNPACK_BUFFER, static_cast<GLuint>(buffer));
     for (std::size_t i = 0; i < std::size(kUnpack); ++i) g.PixelStorei(kUnpack[i], was[i]);
     gl_state_change(g, c, now, before);
+    if (gl_clear_errors(g)) {
+        g.DeleteTextures(1, &name);
+        return 0;
+    }
     return name;
 }
 
@@ -216,6 +218,7 @@ struct Way {
         const PassTexture* const weights = edges ? between(g, c, now, buffers, PassStep::kWeights, sw, sh, {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE}) : nullptr;
         if (!weights) return false;
         if (!p.areas) p.areas = table(g, c, now, kSmaaAreaSide, kSmaaAreaSide, {GL_RG8, GL_RG, GL_UNSIGNED_BYTE}, smaa_area_table().data());
+        if (!p.areas) return false;
         set_source(g, *use(g, c, p, now, PassKind::kSmaaEdges), sw, sh);
         draw(g, c, p, now, {from}, edges->framebuffer, own(), frame.encoded);
         set_source(g, *use(g, c, p, now, PassKind::kSmaaWeights), sw, sh);
@@ -243,6 +246,7 @@ struct Way {
         const PassTexture* const ways = bright ? between(g, c, now, buffers, PassStep::kDirections, sw, sh, {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE}) : nullptr;
         if (!ways) return false;
         if (!p.filters) p.filters = table(g, c, now, 4, 64, {GL_RGBA16F, GL_RGBA, GL_FLOAT}, kNisFilters);
+        if (!p.filters) return false;
         set_source(g, *use(g, c, p, now, PassKind::kNisLight), sw, sh);
         draw(g, c, p, now, {from}, bright->framebuffer, own(), frame.encoded);
         set_source(g, *use(g, c, p, now, PassKind::kNisEdges), sw, sh);

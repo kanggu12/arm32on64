@@ -48,6 +48,9 @@ bool gl_has_extension(const GlHost& g, const char* name);
 
 // Whether a context of OpenGL ES `major` has vertex array objects: its own, or those of the extension for ES 2.
 bool gl_has_vertex_arrays(const GlHost& g, int major);
+// Takes the errors of the runtime's own calls away, which are none for the app to find; true when one of them was that there
+// is no memory.
+bool gl_clear_errors(const GlHost& g);
 // A name for an object of the runtime's own, from glGenBuffers or one of its kind and the call that deletes. Some OpenGL ES 2
 // apps use names they made up, counted from one, and would take the object over: this one is far from those.
 GLuint gl_far_name(decltype(::glGenBuffers)* make, decltype(::glDeleteBuffers)* drop);

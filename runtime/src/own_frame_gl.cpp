@@ -337,10 +337,15 @@ void own_programs_plain(const GlHost& g, const OwnContext& o) {
         p.set = FrameScale{};
         if (p.frag < 0 && p.point < 0) continue;
         g.UseProgram(static_cast<GLuint>(name));
+        // One that cannot be used any more needs nothing.
+        GLint used = 0;
+        g.GetIntegerv(GL_CURRENT_PROGRAM, &used);
+        if (static_cast<GLuint>(used) != static_cast<GLuint>(name)) continue;
         if (p.frag >= 0) g.Uniform2f(p.frag, 0, 0);
         if (p.point >= 0) g.Uniform1f(p.point, 0);
         g.UseProgram(o.gl->app.program);
     }
+    gl_clear_errors(g);
 }
 
 void own_program_gone(const OwnContext& o, GLuint program) {
