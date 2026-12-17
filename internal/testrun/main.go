@@ -42,6 +42,7 @@ var allowed = []skip{
 	{"windows", "adb.TestQuote", "reads a device's command line back with sh, which Windows lacks"},
 	{"windows", "live.TestFoldersAreMerged", "runs a device's command line with sh, which Windows lacks"},
 	{"windows", "live.TestPlaceFolders*", "runs a device's command line with sh, which Windows lacks"},
+	{"windows", "live.TestClashes", "runs a device's command line with sh, which Windows lacks"},
 	{"windows", "update.TestInstallWhereNothingMayBeWritten", "a folder's permissions are no such bits there"},
 }
 
