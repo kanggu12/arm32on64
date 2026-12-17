@@ -208,3 +208,26 @@ func TestSealedLengths(t *testing.T) {
 		}
 	}
 }
+
+// TestFromAndroidByRules reads a backup by an app's rules: Android gives a file that a rule names from the top of the app's
+// folder from there, and one that two rules name twice.
+func TestFromAndroidByRules(t *testing.T) {
+	const top = "apps/com.example.game/"
+	entries, _, left, err := given(t, open(plainTar(t, []tarFile{
+		{name: top + "_manifest", data: "1"},
+		{name: top + "r/files/saves", kind: tar.TypeDir},
+		{name: top + "r/files/saves/one", data: "1"},
+		{name: top + "r/databases/d.db", data: "2"},
+		{name: top + "r/shared_prefs/p.xml", data: "3"},
+		{name: top + "r/no_backup/x", data: "4"},
+		{name: top + "r/app_x/x", data: "5"},
+		{name: top + "f/saves/one", data: "1"},
+		{name: top + "f/saves/one", data: "1"},
+	})), false, "f", "db", "sp", "r", "ef")
+	if err != nil || len(left) > 0 {
+		t.Fatal(err, left)
+	}
+	if want := []string{"data/f/saves/", "data/f/saves/one", "data/db/d.db", "data/sp/p.xml", "data/r/app_x/x"}; !slices.Equal(entries, want) {
+		t.Errorf("%q, want %q", entries, want)
+	}
+}

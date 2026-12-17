@@ -551,11 +551,11 @@ func (d *Document) nameIndex(id uint32) uint32 {
 	return uint32(idx)
 }
 
-// Elements returns the start nodes of every element with that name (no namespace).
+// Elements returns the start nodes of every element with that name (no namespace), or with "" of every element there is.
 func (d *Document) Elements(name string) []*Node {
 	var out []*Node
 	for _, n := range d.Nodes {
-		if n.Type == typeStartElement && n.NS == NoIndex && d.Str(n.Name) == name {
+		if n.Type == typeStartElement && (name == "" || n.NS == NoIndex && d.Str(n.Name) == name) {
 			out = append(out, n)
 		}
 	}

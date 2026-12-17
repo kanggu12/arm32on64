@@ -13,7 +13,8 @@ import (
 type BackupRules struct {
 	// None says that the app lets Android back up nothing at all.
 	None bool
-	// Only are the files and folders that are backed up, and nothing else is.
+	// Only are the files and folders that are backed up, and nothing else is. "." is what the app has in its own folder beside
+	// its files, databases and preferences, here as in Not.
 	Only []string
 	// Not are the files and folders that are left out.
 	Not []string
@@ -44,6 +45,10 @@ func (r BackupRules) Whole(folder string) bool {
 // backupPlaces are the folders the rules name, as they are called on a phone: what is inside the app is under its own
 // folder there, and "external" is its folder in the shared storage.
 var backupPlaces = map[string]string{"root": "", "file": "files", "database": "databases", "sharedpref": "shared_prefs"}
+
+// besideRoot are the folders that Android passes over in an app's own folder: three have a domain of their own, and the
+// others are in no backup. A rule for what is inside of one counts all the same.
+var besideRoot = []string{"files", "databases", "shared_prefs", "cache", "code_cache", "no_backup", "lib"}
 
 // BackupRules reads the rules a device with Android's API level sdk goes by.
 func (in *Input) BackupRules(sdk int) BackupRules {
@@ -83,44 +88,82 @@ func (in *Input) BackupRules(sdk int) BackupRules {
 	if err != nil {
 		return BackupRules{}
 	}
-	return readBackupRules(doc, in.Base().Info.Package)
+	return readBackupRules(doc, in.Base().Info.Package, sdk)
 }
 
-// readBackupRules reads the rules from their file.
-func readBackupRules(doc *axml.Document, pkg string) BackupRules {
+// readBackupRules reads the rules from their file as Android does (FullBackup.BackupScheme): a rule that makes no sense to
+// it counts for nothing, and a file that does not have the form it wants keeps everything out.
+func readBackupRules(doc *axml.Document, pkg string, sdk int) BackupRules {
 	var out BackupRules
-	includes := doc.Elements("include")
-	for _, e := range includes {
-		// One that asks for an encrypted backup, or for a phone as its target, does not count for a backup over adb.
-		if flags, ok := doc.Plain(e, "requireFlags"); ok && flags != "" {
+	includes := false
+	for i, e := range doc.Elements("") {
+		tag := doc.Str(e.Name)
+		if i == 0 {
+			if tag != "full-backup-content" {
+				return BackupRules{None: true}
+			}
 			continue
 		}
-		if p, ok := rulePath(doc, e, pkg); ok {
-			out.Only = append(out.Only, p)
+		// What to include may name the kinds of backup it is for, from Android 9 on.
+		most := 2
+		if tag == "include" && sdk >= 28 {
+			most = 3
+		}
+		if tag != "include" && tag != "exclude" || len(e.Attrs) > most {
+			return BackupRules{None: true}
+		}
+		place, known := rulePath(doc, e, pkg, sdk)
+		if !known {
+			continue
+		}
+		if tag == "exclude" {
+			if place != "" {
+				out.Not = append(out.Not, place)
+			}
+			continue
+		}
+		// With an include, nothing comes along but what the includes name.
+		includes = true
+		// One that asks for an encrypted backup, or for a phone as its target, gives nothing to a backup over adb.
+		if flags, _ := doc.Plain(e, "requireFlags"); sdk >= 28 && asksForMore(flags) {
+			continue
+		}
+		if domain, _ := doc.Plain(e, "domain"); place != "" && !(domain == "root" && slices.Contains(besideRoot, place)) {
+			out.Only = append(out.Only, place)
 		}
 	}
-	// With an include, nothing comes along but what the includes name.
-	out.None = len(includes) > 0 && len(out.Only) == 0
-	for _, e := range doc.Elements("exclude") {
-		if p, ok := rulePath(doc, e, pkg); ok {
-			out.Not = append(out.Not, p)
-		}
-	}
+	out.None = includes && len(out.Only) == 0
 	return out
 }
 
-// rulePath is the file or folder a rule names. It is none for one Android does not take, and for the storage of the time
-// before the phone is unlocked, which a backup over adb never has.
-func rulePath(doc *axml.Document, e *axml.Node, pkg string) (string, bool) {
+// asksForMore reports whether an include's flags ask for a kind of backup. Android passes over a flag it does not know.
+func asksForMore(flags string) bool {
+	return slices.ContainsFunc(strings.Split(flags, "|"), func(f string) bool {
+		return f == "clientSideEncryption" || f == "deviceToDeviceTransfer" || f == "fakeClientSideEncryption"
+	})
+}
+
+// rulePath is the file or folder a rule names: "." for the app's own folder, and "" for one in the storage of the time
+// before the phone is unlocked, which a restore has no place for. known is false for a rule that Android passes over.
+func rulePath(doc *axml.Document, e *axml.Node, pkg string, sdk int) (place string, known bool) {
 	domain, _ := doc.Plain(e, "domain")
 	name, _ := doc.Plain(e, "path")
 	folder, known := backupPlaces[domain]
-	if domain == "external" {
+	inner, early := strings.CutPrefix(domain, "device_")
+	switch _, there := backupPlaces[inner]; {
+	case domain == "external":
 		folder, known = "Android/data/"+pkg+"/files", true
+	case early && there && sdk >= 24:
+		known = true
+	default:
+		early = false
 	}
-	// Android refuses a path out of its folder.
-	if !known || strings.Contains(name, "..") {
+	// Android refuses a path out of its folder, and one with two slashes in a row.
+	if !known || strings.Contains(name, "..") || strings.Contains(name, "//") {
 		return "", false
 	}
-	return path.Join(folder, name), true
+	if early {
+		return "", true
+	}
+	return path.Join(".", folder, name), true
 }

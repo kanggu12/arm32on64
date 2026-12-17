@@ -83,6 +83,15 @@ func (w *Writer) FromAndroid(r io.Reader, pkg string, obb bool, whole func(area 
 		}
 		area, name, _ := strings.Cut(rest, "/")
 		entries++
+		// A rule of the app's may name one of its files from the top of its folder. Android gives it from there then.
+		if area == "r" {
+			for folder, own := range map[string]string{"files/": "f", "databases/": "db", "shared_prefs/": "sp"} {
+				if inner, ok := strings.CutPrefix(name, folder); ok {
+					area, name = own, inner
+					break
+				}
+			}
+		}
 		if area == "obb" && obb && h.Typeflag == tar.TypeReg && Local(name) && !strings.Contains(name, "/") {
 			if err := w.App(OBBDir, name, h.ModTime, t); err != nil {
 				return entries, left, cutShort(err)
@@ -103,6 +112,10 @@ func (w *Writer) FromAndroid(r io.Reader, pkg string, obb bool, whole func(area 
 		case tar.TypeDir:
 			err = w.Data(area, name, h.ModTime, false, nil)
 		case tar.TypeReg:
+			if w.has[dataDir+area+"/"+name] {
+				// Two of the app's rules name it, and Android gives it for each.
+				continue
+			}
 			err = w.Data(area, name, h.ModTime, h.FileInfo().Mode()&0o100 != 0, t)
 		default:
 			// A link, which leads to a place on the old phone.

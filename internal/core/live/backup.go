@@ -443,16 +443,25 @@ func (b *taking) fromAndroid(ctx context.Context, sealedOBBs bool) (bool, error)
 	}
 	// What the app's own rules left out is in the backup nowhere, and Android does not say so.
 	if len(b.rules.Only) > 0 {
-		b.miss("the app's data but for %s: the app lets Android back up nothing else", strings.Join(b.rules.Only, ", "))
+		b.miss("the app's data but for %s: the app lets Android back up nothing else", ruleNames(b.rules.Only))
 	}
 	if len(b.rules.Not) > 0 {
-		b.miss("%s, which the app keeps out of Android's backups", strings.Join(b.rules.Not, ", "))
+		b.miss("%s, which the app keeps out of Android's backups", ruleNames(b.rules.Not))
 	}
 	if len(left) > 0 {
 		b.miss(missEarly)
 	}
 	// The expansion files came with it.
 	return false, b.beside(ctx)
+}
+
+// ruleNames lists the files and folders that an app's rules for backups name.
+func ruleNames(places []string) string {
+	names := slices.Clone(places)
+	if i := slices.Index(names, "."); i >= 0 {
+		names[i] = "what is beside its files, databases and shared_prefs"
+	}
+	return strings.Join(names, ", ")
 }
 
 // beside takes what the app has in its folder in the shared storage beside the folder files, which is all of it that
