@@ -127,6 +127,7 @@ func rules(own []adbtest.Rule, phones ...phone) []adbtest.Rule {
 			adbtest.Rule{Match: p.on(`ls -l `), Out: sizes},
 			adbtest.Rule{Match: p.on(`cd /sdcard/ && for f in \* \.\* Android/media/\*;`), Out: p.tops},
 			adbtest.Rule{Match: p.on(`cd '/sdcard/' && for f in`), Out: p.used},
+			adbtest.Rule{Match: p.on(`c\(\) \{ `)}, // what staged.clash asks: nothing is in the way
 			adbtest.Rule{Match: p.on(`cd '/sdcard/Android/data/org\.example\.sample/'`), Out: p.beside},
 			adbtest.Rule{Match: p.on(`ls -d '/sdcard/`), Out: "ls: /sdcard/x: No such file or directory\n//\nls: /sdcard/x/: No such file or directory\n//\n"},
 			adbtest.Rule{Match: p.on(`getprop$`), Out: "[ro.product.model]: [Example Phone]\n"},
@@ -521,6 +522,70 @@ func TestFoldersAreMerged(t *testing.T) {
 	}
 	if _, err := os.Stat(fresh); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the copy is still there: %v", err)
+	}
+}
+
+// TestClashes finds what is a file in one of two folders and a folder in the other, with this computer's shell.
+func TestClashes(t *testing.T) {
+	sh := phoneShell(t)
+	dir := t.TempDir()
+	f := staged{fresh: filepath.Join(dir, "new one's"), live: filepath.Join(dir, "live")}
+	said := func() string {
+		out, err := exec.Command(sh, "-c", f.clashes()).CombinedOutput()
+		if err != nil {
+			t.Errorf("%s, %v", out, err)
+		}
+		return string(out)
+	}
+	for _, name := range []string{"both/same", "deep er/a/file", "only"} {
+		writeFile(t, filepath.Join(f.fresh, filepath.FromSlash(name)), nil)
+	}
+	if got := said(); got != "" {
+		t.Errorf("with nothing there: %q", got)
+	}
+	for _, name := range []string{"both/same", "deep er/a/file/b", "both/other/x"} {
+		writeFile(t, filepath.Join(f.live, filepath.FromSlash(name)), nil)
+	}
+	writeFile(t, filepath.Join(f.fresh, "both", "new", "x"), nil)
+	if got := said(); got != "folder:./deep er/a/file\n" {
+		t.Errorf("a folder there: %q", got)
+	}
+	f.fresh, f.live = f.live, f.fresh
+	if got := said(); got != "file:./deep er/a/file\n" {
+		t.Errorf("a file there: %q", got)
+	}
+}
+
+// TestRestoreLeavesOutWhatTheStorageRefuses restores a folder with a file that Android 11 takes by no such name, and stops
+// before anything is changed where a file would go into the place of a folder.
+func TestRestoreLeavesOutWhatTheStorageRefuses(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{"Games/one": "1", "Games/a:b": "2", "Games/odd?/x": "3", "Games/odd?/y": "4"})
+	do := func(sdk int, clash string) (core.RestoreResult, *adbtest.Fake, error) {
+		own := append([]adbtest.Rule{
+			{Match: ` shell m\(\) `, Out: "done\n"}, {Match: ` shell c\(\) `, Out: clash}, {Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf `},
+			{Match: ` push `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
+		}, takes(newPhone, "ok")...)
+		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: sdk, there: true, packed: true})...)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		return res, f, err
+	}
+	res, _, err := do(35, "")
+	if err != nil || !slices.Equal(res.Folders, []string{"Games"}) || len(res.Notes) != 1 ||
+		!strings.HasPrefix(res.Notes[0], `Games/a:b and 2 more stayed in the backup: from Android 11 on the shared storage takes no name with any of " * : < > ? \ |`) {
+		t.Errorf("%+v, %v", res, err)
+	}
+	if runtime.GOOS != "windows" {
+		if res, _, err = do(28, ""); err != nil || len(res.Notes) != 0 {
+			t.Errorf("Android 9: %+v, %v", res, err)
+		}
+	}
+	_, f, err := do(35, "folder:./one\r\n")
+	if err == nil || !strings.Contains(err.Error(), "copying the folder Games: one is a file in the backup and a folder on "+newPhone) {
+		t.Errorf("a clash: %v", err)
+	}
+	if f.Called(` shell m\(\) `) || f.Called(`--method data`) && f.Called(`content write`) {
+		t.Errorf("something was changed:\n%s", strings.Join(f.Calls(), "\n"))
 	}
 }
 

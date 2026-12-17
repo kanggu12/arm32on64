@@ -216,9 +216,23 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		out.Storage = giveStorage(ctx, c, serial, pkg)
 	}
 	// All of it goes beside what is there first, and nothing is replaced before it is there.
-	folders, err := s.copyFolders(ctx, c, to, b, progress)
+	folders, refused, err := s.copyFolders(ctx, c, to, b, progress)
 	if err != nil {
 		return out, err
+	}
+	if n := len(refused); n > 0 {
+		// A sign below a space would break the line this is printed on.
+		first, rest := strings.Map(func(r rune) rune {
+			if r < ' ' || r == 0x7f {
+				return '\uFFFD'
+			}
+			return r
+		}, refused[0]), ""
+		if n > 1 {
+			rest = fmt.Sprintf(" and %d more", n-1)
+		}
+		out.Notes = append(out.Notes, fmt.Sprintf("%s%s stayed in the backup: from Android 11 on the shared storage takes no name with any of %s",
+			first, rest, strings.Join(strings.Split(refusedSigns, ""), " ")))
 	}
 	if b.HasData() {
 		if err := s.putData(ctx, c, to, b, progress); err != nil {
@@ -238,7 +252,9 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		}
 		return out, &core.UnfinishedError{Err: fmt.Errorf(say, err)}
 	}
-	out.Folders = b.Folders
+	for _, f := range folders {
+		out.Folders = append(out.Folders, f.name)
+	}
 	// Only the settings this version knows: a newer one may have made the backup.
 	for k := range set {
 		if info, ok := core.Setting(k); !ok || info.Packing {
@@ -484,16 +500,25 @@ type staged struct {
 	old   string // where the one that is there waits meanwhile
 }
 
+// refusedSigns are the signs that the shared storage takes in no name from Android 11 on, beside those below a space. An
+// app's own folder in Android/data takes them.
+const refusedSigns = `"*:<>?\|`
+
+// refuses reports whether a device's shared storage takes no file or folder of this name.
+func refuses(sdk int, name string) bool {
+	return sdk >= 30 && strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == 0x7f || strings.ContainsRune(refusedSigns, r) })
+}
+
 // copyFolders copies the backup's folders of the shared storage beside their places. Where one does not get there, none
-// takes any room.
-func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) ([]staged, error) {
+// takes any room. refused are the files and folders that the device takes by no such name.
+func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) (out []staged, refused []string, err error) {
 	if len(b.Folders) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	serial := to.device.Serial
 	work, err := tempFolder()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer os.RemoveAll(work)
 	tell := func(done int) {
@@ -502,15 +527,27 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		}
 	}
 	tell(0)
-	if err := b.ExtractStorage(work, func(int64) {}); err != nil {
-		return nil, apk.TempRoom(err)
+	skip := func(name string) bool {
+		if !refuses(to.device.SDK, name) {
+			return false
+		}
+		// A folder goes by its name with all that is in it, which comes after it.
+		if n := len(refused); n == 0 || !strings.HasSuffix(refused[n-1], "/") || !strings.HasPrefix(name, refused[n-1]) {
+			refused = append(refused, name)
+		}
+		return true
 	}
-	var out []staged
+	if err := b.ExtractStorage(work, skip, func(int64) {}); err != nil {
+		return nil, nil, apk.TempRoom(err)
+	}
 	for i, name := range b.Folders {
+		if refuses(to.device.SDK, name) {
+			continue
+		}
 		local := filepath.Join(work, filepath.FromSlash(name))
 		if err := os.MkdirAll(local, 0o700); err != nil {
 			dropFolders(ctx, c, serial, out)
-			return nil, apk.TempRoom(err)
+			return nil, nil, apk.TempRoom(err)
 		}
 		live := to.storage + "/" + name
 		beside := path.Dir(live) + "/.arm32on64-"
@@ -523,13 +560,41 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 			// With the dot adb copies what is in the folder, not the folder into the one that is there.
 			err = c.Push(ctx, serial, local+string(filepath.Separator)+".", f.fresh+"/")
 		}
+		if err == nil && !f.own {
+			err = f.clash(ctx, c, serial)
+		}
 		if err != nil {
 			dropFolders(ctx, c, serial, out)
-			return nil, copyingFolder(name, err)
+			return nil, nil, copyingFolder(name, err)
 		}
 		tell(i + 1)
 	}
-	return out, nil
+	return out, refused, nil
+}
+
+// clash is an error for something that is a file in the copy and a folder in its place, or the other way round: neither goes
+// into the place of the other, and which one the person wants nobody can say.
+func (f staged) clash(ctx context.Context, c *adb.Client, serial string) error {
+	out, err := c.Shell(ctx, serial, f.clashes())
+	if err != nil {
+		return err
+	}
+	for _, l := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+		if name, ok := strings.CutPrefix(l, "file:./"); ok {
+			return fmt.Errorf("%s is a folder in the backup and a file on %s: rename that one, then run this again", name, serial)
+		}
+		if name, ok := strings.CutPrefix(l, "folder:./"); ok {
+			return fmt.Errorf("%s is a file in the backup and a folder on %s: rename that one, then run this again", name, serial)
+		}
+	}
+	return nil
+}
+
+// clashes is the command that lists what clash tells of: what is on the device, and the path of it.
+func (f staged) clashes() string {
+	q := f.quoted()
+	return `c() { (cd "$1" && find . -type d) 2>/dev/null | while IFS= read -r p; do [ ! -e "$2/$p" ] || [ -d "$2/$p" ] || echo "$3$p"; done; }; ` +
+		"c " + q.fresh + " " + q.live + " file:; c " + q.live + " " + q.fresh + " folder:"
 }
 
 // quoted is the same folder with its paths as a shell takes them.

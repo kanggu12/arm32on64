@@ -109,7 +109,7 @@ func TestABackupHoldsWhatWentIn(t *testing.T) {
 	}
 	dir := t.TempDir()
 	var told int64
-	if err := b.ExtractStorage(dir, func(n int64) { told = n }); err != nil {
+	if err := b.ExtractStorage(dir, func(string) bool { return false }, func(n int64) { told = n }); err != nil {
 		t.Fatal(err)
 	}
 	score := filepath.Join(dir, "com.example.game", "score")

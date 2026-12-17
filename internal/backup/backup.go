@@ -454,10 +454,14 @@ func copyRaw(z *zip.Writer, f *zip.File, name string) error {
 	return err
 }
 
-// ExtractStorage unpacks the folders of the shared storage into dir on this computer. done is told the bytes.
-func (b *File) ExtractStorage(dir string, done func(int64)) error {
+// ExtractStorage unpacks the folders of the shared storage into dir on this computer, but for what skip says to leave out
+// by its path. done is told the bytes.
+func (b *File) ExtractStorage(dir string, skip func(name string) bool, done func(int64)) error {
 	var sum int64
 	for _, e := range b.entries(storageDir) {
+		if skip(e.name) {
+			continue
+		}
 		// Read checked the names; a name that this system reads otherwise goes no further either.
 		local := filepath.FromSlash(strings.TrimSuffix(e.name, "/"))
 		if !filepath.IsLocal(local) || filepath.Separator != '/' && strings.ContainsRune(e.name, filepath.Separator) {

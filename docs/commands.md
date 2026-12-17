@@ -132,6 +132,8 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   app may ask you to sign in again.
 - **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
   That goes for files in the folders that come along too, also where the app itself is not there any more.
+- **Names the new phone refuses**: from Android 11 on the shared storage takes no file with any of `" * : < > ? \ |` in
+  its name. Such a file stays in the backup, and `restore` says which.
 - **Nothing is half done.** All of the data and the folders are copied beside the old ones first. Where that fails, or
   you stop it, the app has the data it had, and the copy is cleared away. Once everything is there it goes in place, and
   <kbd>ctrl</kbd>+<kbd>c</kbd> waits for that: a few seconds, or a minute for a folder with tens of thousands of files.
