@@ -39,18 +39,21 @@ bool is_own(const OwnContext* o, GLenum target) {
     return target == GL_READ_FRAMEBUFFER ? o->read && !o->read_framebuffer : o->draw && !o->draw_framebuffer;
 }
 
-// The window's parts are named apart from those of a framebuffer object.
+// The window's parts are named apart from those of a framebuffer object, whose names the driver refuses for a window: they
+// become one that it refuses here.
 GLenum own_part(GLenum part) {
     switch (part) {
-        case GL_COLOR: case GL_BACK: return GL_COLOR_ATTACHMENT0;
+        case GL_COLOR: return GL_COLOR_ATTACHMENT0;
         case GL_DEPTH: return GL_DEPTH_ATTACHMENT;
         case GL_STENCIL: return GL_STENCIL_ATTACHMENT;
-        default: return part;
+        default: return GL_NONE;
     }
 }
-std::vector<GLenum> own_parts(GLsizei n, const GLenum* parts) {
-    std::vector<GLenum> out(parts, parts + (parts && n > 0 ? n : 0));
-    std::transform(out.begin(), out.end(), out.begin(), own_part);
+// The buffer an app names to draw its window's colours to, or to read them from.
+GLenum own_buffer(GLenum buffer) { return buffer == GL_BACK ? GL_COLOR_ATTACHMENT0 : buffer; }
+std::vector<GLenum> own_list(GLsizei n, const GLenum* names, GLenum (*own)(GLenum)) {
+    std::vector<GLenum> out(names, names + (names && n > 0 ? n : 0));
+    std::transform(out.begin(), out.end(), out.begin(), own);
     return out;
 }
 
@@ -136,7 +139,7 @@ void own_window_end(GLenum target) { own_bind(*gl_host(), *t_own, target); }
 
 void own_glInvalidateFramebuffer(void (*fn)(GLenum, GLsizei, const GLenum*), GLenum target, GLsizei n, const GLenum* parts) {
     if (!is_own(t_own, target)) return fn(target, n, parts);
-    fn(target, n, own_parts(n, parts).data());
+    fn(target, n, own_list(n, parts, own_part).data());
 }
 void own_glDiscardFramebufferEXT(void (*fn)(GLenum, GLsizei, const GLenum*), GLenum target, GLsizei n, const GLenum* parts) {
     own_glInvalidateFramebuffer(fn, target, n, parts);
@@ -149,9 +152,13 @@ void own_glInvalidateSubFramebuffer(void (*fn)(GLenum, GLsizei, const GLenum*, G
 
 void own_glDrawBuffers(void (*fn)(GLsizei, const GLenum*), GLsizei n, const GLenum* buffers) {
     if (!is_own(t_own, GL_DRAW_FRAMEBUFFER)) return fn(n, buffers);
-    fn(n, own_parts(n, buffers).data());
+    fn(n, own_list(n, buffers, own_buffer).data());
 }
-void own_glReadBuffer(void (*fn)(GLenum), GLenum buffer) { fn(is_own(t_own, GL_READ_FRAMEBUFFER) ? own_part(buffer) : buffer); }
+void own_glReadBuffer(void (*fn)(GLenum), GLenum buffer) {
+    if (!is_own(t_own, GL_READ_FRAMEBUFFER)) return fn(buffer);
+    fn(own_buffer(buffer));
+    if (buffer == GL_NONE || own_buffer(buffer) == GL_COLOR_ATTACHMENT0) t_own->read->read_none = buffer == GL_NONE;
+}
 
 // ---- the window's pixels
 

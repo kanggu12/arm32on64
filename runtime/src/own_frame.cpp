@@ -534,7 +534,9 @@ void own_resolve(const GlHost& g, OwnContext& o, OwnTarget& t, GlState& now) {
     // A blit keeps to the scissor box.
     to.scissor = false;
     gl_state_change(g, *o.gl, now, to);
+    if (t.read_none) g.ReadBuffer(GL_COLOR_ATTACHMENT0);
     g.BlitFramebuffer(0, 0, t.scale.w, t.scale.h, 0, 0, t.scale.w, t.scale.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (t.read_none) g.ReadBuffer(GL_NONE);
     gl_state_change(g, *o.gl, now, before);
 }
 

@@ -75,6 +75,7 @@ struct OwnTarget {
     GLuint colour = 0;        // the texture its colours end up in
     GLuint resolved = 0;      // a framebuffer of `colour` alone, where the one drawn to has renderbuffers with samples; or 0
     GLuint renderbuffers[3] = {};  // colour with samples, depth (and stencil), stencil alone
+    bool read_none = false;   // the app's glReadBuffer turned reading off
     // The window's size whatever the scale is, for what the app reads, copies and blits; made when first asked for.
     GLuint copy = 0, copy_framebuffer = 0;
     bool copy_failed = false;  // the driver has no memory for it
