@@ -260,11 +260,12 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 	if !g.jsonOut {
 		// Data that is going in place goes on after ctrl+c, with a big folder for a minute. Without a word about it
 		// the person presses again, and that ends it in the middle (Execute).
+		wait := stopTime
 		context.AfterFunc(cmd.Context(), func() {
 			if !g.stopping.ending() {
-				time.Sleep(stopTime)
+				time.Sleep(wait)
 			}
-			g.stopping.say(w, true, false)
+			g.stopping.late(w)
 		})
 	}
 	return func(s core.Step) {
@@ -272,9 +273,7 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 		if g.jsonOut {
 			return
 		}
-		if s.Ends {
-			g.stopping.say(w, false, true)
-		}
+		g.stopping.step(w, s)
 		if !said[s.Name] {
 			said[s.Name] = true
 			fmt.Fprintf(w, "%s...\n", s.Name)
@@ -290,7 +289,7 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 // stopping is what a command that was told to stop, and goes on, says of that: each of its two sentences once.
 type stopping struct {
 	mu                   sync.Mutex
-	late, ends           bool // stopTime has gone by since ctrl+c; the work is in the part that goes on to its end
+	waited, ends, done   bool // stopTime has gone by since ctrl+c; the work is in the part that goes on to its end; it has ended
 	saidLate, saidEnding bool
 }
 
@@ -301,13 +300,33 @@ func (s *stopping) ending() bool {
 	return s.ends
 }
 
-// say takes what has come to be true, and says what follows from it.
-func (s *stopping) say(w io.Writer, late, ends bool) {
+// late takes it that the work goes on after it was told to stop.
+func (s *stopping) late(w io.Writer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.late, s.ends = s.late || late, s.ends || ends
+	s.waited = true
+	s.say(w)
+}
+
+// step takes the step that the work is in now.
+func (s *stopping) step(w io.Writer, now core.Step) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ends = now.Ends
+	s.say(w)
+}
+
+// over takes it that the work has ended: the context that ends with the command is no word to stop.
+func (s *stopping) over() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done = true
+}
+
+// say says what follows from all that; the lock is held.
+func (s *stopping) say(w io.Writer) {
 	switch {
-	case !s.late || s.saidEnding:
+	case !s.waited || s.done || s.saidEnding:
 	case s.ends:
 		s.saidEnding = true
 		fmt.Fprintln(w, "Stopping: what must not end halfway goes on to its end. ctrl+c once more ends it at once.")

@@ -82,6 +82,7 @@ func Execute() int {
 	root.SetOut(closedPipe{os.Stdout, cancel})
 	root.SetErr(closedPipe{os.Stderr, cancel})
 	err := root.ExecuteContext(ctx)
+	g.stopping.over()
 	status := report(err, ctx, os.Stderr)
 	if g.after != nil {
 		g.after()

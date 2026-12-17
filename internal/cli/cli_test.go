@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -290,6 +291,30 @@ func TestStoppingSaysWhatItWaitsFor(t *testing.T) {
 			t.Errorf("once more: %q", words)
 		case <-time.After(20 * time.Millisecond):
 		}
+	}
+}
+
+// TestNoStoppingAtTheEnd holds that a command nobody stopped says nothing of stopping as it ends, also when its last step is
+// one that goes on to its end.
+func TestNoStoppingAtTheEnd(t *testing.T) {
+	was, args, errs, outs := newService, os.Args, os.Stderr, os.Stdout
+	newService = func(*globals) core.Service { return fake.New() }
+	file, err := os.Create(filepath.Join(t.TempDir(), "said"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		newService, os.Args, os.Stderr, os.Stdout = was, args, errs, outs
+		_ = file.Close()
+	})
+	os.Args = []string{"arm32on64", "restore", "-s", newer, "org.example.marblerun-2026-12-17.backup.zip", "--replace"}
+	os.Stderr, os.Stdout = file, file
+	status := Execute()
+	// What says it does so beside the command.
+	time.Sleep(50 * time.Millisecond)
+	said, _ := os.ReadFile(file.Name())
+	if status != exitOK || !strings.Contains(string(said), "Putting it in place...") || strings.Contains(string(said), "Stopping") {
+		t.Errorf("exit %d, said %q", status, said)
 	}
 }
 
