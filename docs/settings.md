@@ -7,7 +7,7 @@ the phone, and the interface offers them by their names.
 |:---|:---|:---|:---:|
 | [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0` | `auto` |
 | [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
-| [Latency](#latency)<br>`latency` | `low` shows touches sooner | `normal`, `low` | `normal` |
+| [Latency](#latency)<br>`latency` | `low` can show touches sooner | `normal`, `low` | `normal` |
 | [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
 | [Render scale](#picture)<br>`scale` | how large the app draws its picture, in percent of the screen's width and height | `auto`, `50` to `200` | `100` |
 | [Upscaling](#picture)<br>`upscale` | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
