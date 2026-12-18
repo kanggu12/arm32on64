@@ -167,31 +167,54 @@ for app in json.load(sys.stdin):
 pid_of() { "$adb" shell pidof "$1" | tr -d '\r'; }
 
 # ui_tap ATTRIBUTE VALUE: taps the middle of the first view on the screen whose ATTRIBUTE (content-desc, resource-id) is
-# VALUE, as uiautomator finds it; fails when there is none, and says what uiautomator said.
+# VALUE, an extended regular expression, as uiautomator finds it; fails when there is none, and sets last to what
+# uiautomator said. Once: wait_until tries again.
 ui_tap() {
-    bounds=
-    # uiautomator now and then writes nothing, while the screen is still changing: three tries, a second apart.
-    for _ in 1 2 3; do
-        # In the shell's own folder, which is there for it on every Android, and not in the shared storage.
-        dumped=$("$adb" shell uiautomator dump /data/local/tmp/e2e-ui.xml 2>&1 | tr -d '\r')
-        bounds=$("$adb" shell cat /data/local/tmp/e2e-ui.xml 2>/dev/null | tr -d '\r' | tr '>' '\n' | grep -F "$1=\"$2\"" |
-            head -n 1 | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
-        "$adb" shell rm -f /data/local/tmp/e2e-ui.xml
-        [ -n "$bounds" ] && break
-        sleep 1
-    done
-    [ -n "$bounds" ] || { printf 'no view with %s="%s": %s\n' "$1" "$2" "$dumped"; return 1; }
+    # In the shell's own folder, which is there for it on every Android, and not in the shared storage.
+    last=$("$adb" shell uiautomator dump /data/local/tmp/e2e-ui.xml 2>&1 | tr -d '\r')
+    bounds=$("$adb" shell cat /data/local/tmp/e2e-ui.xml 2>/dev/null | tr -d '\r' | tr '>' '\n' | grep -E "$1=\"$2\"" |
+        head -n 1 | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+    "$adb" shell rm -f /data/local/tmp/e2e-ui.xml
+    [ -n "$bounds" ] || { last="no view with $1=\"$2\": $last"; return 1; }
     # shellcheck disable=SC2086 # the four numbers, each a word
     set -- $bounds
     "$adb" shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
 
-# dismiss_note: closes the note newer Android shows over an app made for an older one, which would take a tap meant for
-# the screen under it.
-dismiss_note() {
-    "$adb" shell dumpsys window | grep -q 'mCurrentFocus=.*DeprecatedTargetSdkVersionDialog' || return 0
-    ui_tap resource-id android:id/button1
-    sleep 1
+# wait_until SECONDS COMMAND...: runs COMMAND about once a second until it succeeds, for at most SECONDS; fails then. A
+# busy computer makes the emulator slow, and a screen's first frame slower still, as its software GPU compiles shaders
+# then: a fixed wait would race it.
+wait_until() {
+    until_end=$(($(date +%s) + $1))
+    shift
+    until "$@"; do
+        [ "$(date +%s)" -lt "$until_end" ] || return 1
+        sleep 1
+    done
+}
+
+# in_front WINDOW: whether the window with the focus is WINDOW (package/class). What newer Android puts over an app made
+# for an older one is answered on the way, as a person would: the note that the app was built for an older version
+# (OK), and the question whether it may notify (no); so is a busy emulator's word that another app does not respond
+# (Wait). That of the app itself stays, and fails the check. Sets last to the window in front, for the check that fails.
+in_front() {
+    front=$("$adb" shell dumpsys window | tr -d '\r' | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | head -n 1)
+    case "$front" in
+        *DeprecatedTargetSdkVersionDialog*) ui_tap resource-id 'android:id/button1' ;;
+        */*.GrantPermissionsActivity) ui_tap resource-id '[a-z.]*:id/permission_deny_button' ;;
+        "Application Not Responding: ${1%%/*}") ;;
+        "Application Not Responding: "*) ui_tap resource-id 'android:id/aerr_wait' ;;
+    esac
+    last="in front: $front"
+    [ "$front" = "$1" ]
+}
+
+# has_shortcut PACKAGE ID: whether the app has the shortcut ID, as Android's shortcut service lists it in its dump, which
+# every Android with shortcuts has (cmd shortcut get-shortcuts came with Android 12). The dump names a package, then its
+# shortcuts.
+has_shortcut() {
+    last=$("$adb" shell dumpsys shortcut | tr -d '\r' | awk -v id="$2" '$1 == "Package:" { p = $2 } index($0, "id=" id ",") { print p }')
+    printf '%s\n' "$last" | grep -qxF "$1"
 }
 
 # wait_boot: until the device says it has started and has its shared storage, where reports and expansion files go, or
@@ -334,28 +357,38 @@ check "gles-test draws the overlay" has "$log" "hud: drawing with"
 
 # The settings screen on the phone, opened over the running app as its shortcut opens it: the app goes on in the same
 # process, a choice made with a tap is stored where set stores it, Back leaves the app in front, and the app's next
-# start reads the choice. Android 7.1 and later also have the shortcut on the app's icon.
+# start reads the choice. Android 7.1 and later also have the shortcut on the app's icon. Each step waits for what it
+# leads to, up to a minute, and not for a set time.
 last=$("$bin" start $gles 2>&1)
-sleep 5
-dismiss_note
+check "gles-test comes to the front" wait_until 60 in_front "$gles/android.app.NativeActivity"
 before=$(pid_of $gles)
 same_process() { [ -n "$before" ] && [ "$(pid_of $gles)" = "$before" ]; }
-last=$("$adb" shell am start -W -n $gles/arm32on64.Panel -a arm32on64.SETTINGS 2>&1 | tr -d '\r')
-sleep 2
-check "the settings screen opens over the app" [ "$(on_top)" = "$gles/arm32on64.Panel" ]
+"$adb" shell am start -n $gles/arm32on64.Panel -a arm32on64.SETTINGS >/dev/null 2>&1
+check "the settings screen opens over the app" wait_until 60 in_front "$gles/arm32on64.Panel"
 check "the app goes on under it" same_process
-# The note may come up only now, over the screen.
-dismiss_note
-last=$(ui_tap content-desc "CPU accuracy: Exact" 2>&1)
-sleep 1
-check "a tap on the screen stores the choice" has "$(settings_of $gles)" "accuracy=exact"
-"$adb" shell input keyevent KEYCODE_BACK
-sleep 1
-check "Back leaves the app in front" [ "$(on_top)" = "$gles/android.app.NativeActivity" ]
+# A tap on Exact while the panel is in front, until the app has it: a tap on what is chosen already changes nothing.
+tap_exact() {
+    has "$(settings_of $gles)" "accuracy=exact" && return 0
+    in_front "$gles/arm32on64.Panel" && ui_tap content-desc "CPU accuracy: Exact"
+    return 1
+}
+check "a tap on the screen stores the choice" wait_until 60 tap_exact
+# Back, and Back again only where the panel is still in front 15 s after it, as a note over the panel took it: one
+# more on the app would end it.
+back_out() {
+    in_front "$gles/android.app.NativeActivity" && return 0
+    if in_front "$gles/arm32on64.Panel" && [ "$(date +%s)" -ge $((pressed + 15)) ]; then
+        "$adb" shell input keyevent KEYCODE_BACK
+        pressed=$(date +%s)
+    fi
+    return 1
+}
+pressed=0
+check "Back leaves the app in front" wait_until 60 back_out
 check "in the same process" same_process
 if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 25 ]; then
-    last=$("$adb" shell cmd shortcut get-shortcuts $gles 2>&1 | tr -d '\r')
-    check "the app's icon has the shortcut to the screen" has "$last" "id=arm32on64.settings"
+    # Published in a thread of its own as the app starts.
+    check "the app's icon has the shortcut to the screen" wait_until 60 has_shortcut $gles arm32on64.settings
 fi
 run_frames $gles
 check "the app's next start reads the choice" has "$log" "accuracy=exact (saved)"
