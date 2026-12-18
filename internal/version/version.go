@@ -12,7 +12,7 @@ import (
 // gather for it. It is the one place the version is written: make dist reads it and stamps
 // it into the binaries, the release workflow refuses a tag that differs from it, and a test
 // keeps CHANGELOG.md from naming a newer release.
-const Release = "0.2.1"
+const Release = "0.3.0"
 
 // pseudo matches a Go pseudo-version, which go build stamps on a commit that is not a
 // release: v0.0.0-20261209115501-cbe9b0bbef22. It names no release.
