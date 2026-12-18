@@ -197,8 +197,9 @@ and the panel says so.
 
 - **Android 7.0** has no shortcuts of an app's own. There, `arm32on64 set` and the interface change the settings, or
   `adb shell am start -n PACKAGE/arm32on64.Panel` opens the panel from a computer, as it does on any Android.
-- **The app's own shortcuts** stay as they are. The settings shortcut comes after them, and is added only while it
-  leaves a place free for one more of theirs. An app that replaces its shortcuts takes it away until its next start.
+- **The app's own shortcuts** stay as they are. The settings shortcut comes after them, and is there only while the
+  long-press menu, four places in most launchers, has room for it after them. An app that replaces its shortcuts takes
+  it away until its next start.
 - **Apps packed by 0.1.0 to 0.3.0** get the panel with [`arm32on64 refresh`](commands.md#packing-and-installing), and
   keep working without it. Apps packed by 0.4.0 or later have it.
 

@@ -1032,12 +1032,21 @@ public final class Panel extends Activity {
             }
         }
 
+        /** Whether the shortcut was looked at again after the app's first screen showed. */
+        private boolean looked;
+
         @Override
         public void onActivityResumed(Activity activity) {
             // The one last in front at the end, which is the one the panel goes over to.
             synchronized (ALIVE) {
                 remove(activity);
                 ALIVE.add(new WeakReference<Activity>(activity));
+            }
+            if (!looked && !(activity instanceof Panel)) {
+                // A while after the app's first screen came up: an app adds its own dynamic shortcuts by then, and the
+                // settings shortcut goes after them, or gives its place back.
+                looked = true;
+                new Handler(Looper.getMainLooper()).postDelayed(new Recheck(activity.getApplicationContext()), 3000);
             }
         }
 
@@ -1069,6 +1078,20 @@ public final class Panel extends Activity {
                 }
             }
             return null;
+        }
+    }
+
+    /** Has the shortcut looked at again (Launcher), in the app's process. */
+    private static final class Recheck implements Runnable {
+        private final android.content.Context context;
+
+        Recheck(android.content.Context context) {
+            this.context = context;
+        }
+
+        @Override
+        public void run() {
+            Launcher.publish(context, Process.is64Bit());
         }
     }
 

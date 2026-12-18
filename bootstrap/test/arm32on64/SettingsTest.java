@@ -272,21 +272,24 @@ public final class SettingsTest {
 
     // ---- the shortcut
 
-    /** The shortcut is added where there is room, changed only when it says other words, and gone without the runtime. */
+    /**
+     * The shortcut is added where the long-press menu shows it after the app's own, changed when it says other words or
+     * has slipped ahead of one of the app's, and gone without the runtime or once the app's own fill the menu.
+     */
     private static void testShortcut() {
         String t = "arm32on64 settings";
-        same(Shortcut.plan(true, false, "", 0, t, 0, 4), Shortcut.ADD, "a new app");
-        same(Shortcut.plan(true, false, "", 0, t, 2, 4), Shortcut.ADD, "two of its own, and a place left for a third");
-        same(Shortcut.plan(true, false, "", 0, t, 3, 4), Shortcut.FULL, "three of its own: the last place stays theirs");
-        same(Shortcut.plan(true, false, "", 0, t, 4, 4), Shortcut.FULL, "four of its own");
-        same(Shortcut.plan(true, false, "", 0, t, 13, 15), Shortcut.ADD, "13 of 15");
-        same(Shortcut.plan(true, false, "", 0, t, 14, 15), Shortcut.FULL, "14 of 15");
-        same(Shortcut.plan(true, true, t, Shortcut.REVISION, t, 2, 4), Shortcut.NONE, "there already, beside two");
-        same(Shortcut.plan(true, true, t, Shortcut.REVISION, t, 3, 4), Shortcut.REMOVE, "there, and the app's own grew to three");
-        same(Shortcut.plan(true, true, t, Shortcut.REVISION, "arm32on64 설정", 2, 4), Shortcut.UPDATE, "another language");
-        same(Shortcut.plan(true, true, t, Shortcut.REVISION - 1, t, 2, 4), Shortcut.UPDATE, "an older one");
-        same(Shortcut.plan(false, true, t, Shortcut.REVISION, t, 0, 4), Shortcut.REMOVE, "Android runs the 32-bit code");
-        same(Shortcut.plan(false, false, "", 0, t, 0, 4), Shortcut.NONE, "nothing to take away");
+        same(Shortcut.plan(true, false, "", 0, false, t, 0, 15), Shortcut.ADD, "a new app");
+        same(Shortcut.plan(true, false, "", 0, false, t, 3, 15), Shortcut.ADD, "three of its own: the menu's fourth place");
+        same(Shortcut.plan(true, false, "", 0, false, t, 4, 15), Shortcut.FULL, "four of its own fill the menu");
+        same(Shortcut.plan(true, false, "", 0, false, t, 2, 3), Shortcut.FULL, "the last place Android allows stays theirs");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, true, t, 2, 15), Shortcut.NONE, "there already, after two");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, false, t, 2, 15), Shortcut.UPDATE, "ahead of one the app added since");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, true, t, 4, 15), Shortcut.REMOVE, "there, and the app's own grew to four");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, true, "arm32on64 설정", 2, 15), Shortcut.UPDATE, "another language");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION - 1, true, t, 2, 15), Shortcut.UPDATE, "an older one");
+        same(Shortcut.plan(false, true, t, Shortcut.REVISION, true, t, 0, 15), Shortcut.REMOVE, "Android runs the 32-bit code");
+        same(Shortcut.plan(false, false, "", 0, false, t, 0, 15), Shortcut.NONE, "nothing to take away");
+        expect(Shortcut.RANK > 15, "a rank above any of the app's own");
     }
 
     // ---- colors

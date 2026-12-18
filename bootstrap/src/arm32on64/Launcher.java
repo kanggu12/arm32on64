@@ -27,7 +27,11 @@ final class Launcher {
     private Launcher() {
     }
 
-    /** Publishes, changes or removes the shortcut, away from the app's start; whatever goes wrong is only logged. */
+    /**
+     * Publishes, changes or removes the shortcut, away from the app's start; whatever goes wrong is only logged. The
+     * bootstrap asks as the app starts, the panel as it opens, and the first of the app's screens once it has shown,
+     * by when an app has added the dynamic shortcuts of its own that the shortcut goes after.
+     */
     static void publish(Context context, boolean runtime) {
         // Android 7.0 has no shortcuts of an app's own.
         if (Build.VERSION.SDK_INT < 25) {
@@ -76,7 +80,7 @@ final class Launcher {
             Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
             ComponentName main = launch == null ? null : launch.getComponent();
             ShortcutInfo ours = null;
-            int others = 0;
+            int others = 0, highest = -1;
             List<ShortcutInfo> all = new ArrayList<ShortcutInfo>(sm.getDynamicShortcuts());
             all.addAll(sm.getManifestShortcuts());
             for (ShortcutInfo s : all) {
@@ -85,12 +89,17 @@ final class Launcher {
                 } else if (main == null || main.equals(s.getActivity())) {
                     // Those that share the launcher screen with ours count against the room there.
                     others++;
+                    if (s.isDynamic()) {
+                        // The menu shows the dynamic ones by rank, after the manifest's.
+                        highest = Math.max(highest, s.getRank());
+                    }
                 }
             }
             String label = ours == null || ours.getLongLabel() == null ? "" : ours.getLongLabel().toString();
             PersistableBundle extras = ours == null ? null : ours.getExtras();
             int revision = extras == null ? 0 : extras.getInt(Shortcut.REVISION_KEY, 0);
-            String what = Shortcut.plan(runtime, ours != null, label, revision, wanted, others, sm.getMaxShortcutCountPerActivity());
+            boolean last = ours != null && ours.getRank() > highest;
+            String what = Shortcut.plan(runtime, ours != null, label, revision, last, wanted, others, sm.getMaxShortcutCountPerActivity());
             if (what.equals(Shortcut.REMOVE)) {
                 sm.removeDynamicShortcuts(Collections.singletonList(Shortcut.ID));
                 Log.i(TAG, runtime ? "shortcut removed: the app's own need its place" : "shortcut removed: Android runs the app's 32-bit code itself");
