@@ -535,7 +535,8 @@ public final class Panel extends Activity {
         for (int i = 0; i < choices.size(); i++) {
             String[] c = choices.get(i);
             boolean on = c[0].equals(value);
-            TextView t = text(korean ? c[2] : c[1], 14, on ? look.ink : look.muted, on);
+            // The chosen one's words on the thumb, the other's on the track.
+            TextView t = text(korean ? c[2] : c[1], 14, on ? look.onThumb : look.muted, on);
             t.setGravity(Gravity.CENTER);
             t.setMinWidth(dp(60));
             t.setPadding(dp(14), 0, dp(14), 0);

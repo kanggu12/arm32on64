@@ -20,8 +20,12 @@ final class Look {
     final float glassBlurred, glassPlain;
     /** A thin line along the glass's free edge, as light catches it. */
     final int glassEdge;
-    /** What stands on the glass, raised; what is pressed into it (the track of a switch); and the part of it raised again. */
-    final int surface, sunken, thumb;
+    /**
+     * What stands on the glass, raised; what is pressed into it (the track of a switch); and the part of it raised again,
+     * a switch's chosen side, in the quieter ink so that it stands out from the track by more than 3 to 1, with words
+     * in the surface's color on it.
+     */
+    final int surface, sunken, thumb, onThumb;
     /** The soft shadows of neumorphism: the lit side, and the side away from the light. */
     final int lit, shade;
     /** Lines between rows. */
@@ -43,7 +47,8 @@ final class Look {
             glassEdge = 0xB3FFFFFF;
             surface = 0xFFF3F5F8;
             sunken = 0xFFE4E8ED;
-            thumb = 0xFFFBFCFD;
+            thumb = muted;
+            onThumb = surface;
             lit = 0xE6FFFFFF;
             shade = 0x8C9AA6B5;
             rule = 0xFFDCE0E5;
@@ -60,7 +65,8 @@ final class Look {
             glassEdge = 0x24FFFFFF;
             surface = 0xFF272B32;
             sunken = 0xFF1E2127;
-            thumb = 0xFF333840;
+            thumb = muted;
+            onThumb = surface;
             lit = 0x14FFFFFF;
             shade = 0xB3000000;
             rule = 0xFF353A42;

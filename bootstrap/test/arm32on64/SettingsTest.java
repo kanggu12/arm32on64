@@ -338,11 +338,17 @@ public final class SettingsTest {
             int[] words = {l.ink, l.muted, l.brand, l.warn};
             String[] names = {"ink", "muted", "brand", "warn"};
             for (int i = 0; i < words.length; i++) {
-                for (int under : new int[] {l.surface, l.sunken, l.thumb}) {
+                for (int under : new int[] {l.surface, l.sunken}) {
                     double c = Look.contrast(words[i], under);
                     expect(c >= 4.5, mode + " " + names[i] + " on " + Integer.toHexString(under) + ": " + c);
                 }
             }
+            // A switch's chosen side stands out from the track as a control's state must, 3 to 1, flat as on Android 7
+            // and 8, which draw no shadows; its words read on it.
+            double side = Look.contrast(l.thumb, l.sunken);
+            expect(side >= 3, mode + " thumb on the track: " + side);
+            double on = Look.contrast(l.onThumb, l.thumb);
+            expect(on >= 4.5, mode + " words on the thumb: " + on);
             // The glass over any app, made darker by the dim behind the panel; the blur only evens it out.
             for (boolean blurred : new boolean[] {false, true}) {
                 for (int app : new int[] {0xFF000000, 0xFFFFFFFF}) {
