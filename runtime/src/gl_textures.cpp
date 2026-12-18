@@ -214,20 +214,25 @@ void tell(const Context& c, TexFormat f, GLsizei w, GLsizei h, double ms) {
 
 // The app's unpack state, set aside around the runtime's upload of tightly packed RGBA rows from its own memory and put
 // back after: an alignment above 4 (rows of four-byte pixels fit any up to that), rows and pixels to skip, a row length
-// or image height of the app's, and an unpack buffer bound, from which the upload would read instead.
+// or image height of the app's, and an unpack buffer bound, from which the upload would read instead. Each is a question
+// to the driver, which on some (an emulator's, a Chromebook's) goes to another process: only those that can matter are asked.
 class PlainUnpack {
   public:
-    PlainUnpack(const Fns& g, const Context& c) : g_(g) {
+    // three_d: the upload is of a 3D image, which the image height and images to skip apply to (a 2D one ignores them).
+    // buffer: the unpack buffer bound, as Source found it, or -1 where it was not asked yet.
+    PlainUnpack(const Fns& g, const Context& c, bool three_d, GLint buffer = -1) : g_(g) {
         g.GetIntegerv(GL_UNPACK_ALIGNMENT, &alignment_);
         if (alignment_ > 4) g.PixelStorei(GL_UNPACK_ALIGNMENT, 4);
-        // The first three where the context has them, the other two in OpenGL ES 3 alone.
-        const int count = c.major >= 3 ? 5 : c.row_length ? 3 : 0;
+        // The first three where the context has them, the other two in OpenGL ES 3 alone, and for a 3D image.
+        const int count = c.major >= 3 ? (three_d ? 5 : 3) : c.row_length ? 3 : 0;
         for (int i = 0; i < count; ++i) {
             g.GetIntegerv(kNames[i], &values_[i]);
             if (values_[i]) g.PixelStorei(kNames[i], 0);
         }
         if (c.unpack_buffer) {
-            g.GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &buffer_);
+            // Asked only where Source did not already.
+            if (buffer < 0) g.GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &buffer);
+            buffer_ = buffer;
             if (buffer_) g.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
         }
     }
@@ -256,7 +261,7 @@ class Source {
     // False, with the driver's error raised, where the bytes cannot be read: they run past the buffer's end, or the
     // buffer is mapped already.
     bool open(const Fns& g, const Context& c, const void* data, std::int64_t size) {
-        GLint buffer = 0;
+        GLint& buffer = buffer_;
         if (c.unpack_buffer) g.GetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &buffer);
         if (!buffer) {
             // A guest pointer, which the bridge made a host one, far above the small numbers it lets through as offsets
@@ -293,6 +298,8 @@ class Source {
         return true;
     }
     const std::uint8_t* bytes() const { return bytes_; }
+    // The unpack buffer bound as open found it (0 for none), for PlainUnpack not to ask again.
+    GLint buffer() const { return buffer_; }
     // The buffer unmapped, before an upload that unbinds it for a moment.
     void close() {
         if (mapped_) unmap_(GL_PIXEL_UNPACK_BUFFER);
@@ -303,6 +310,7 @@ class Source {
 
   private:
     const std::uint8_t* bytes_ = nullptr;
+    GLint buffer_ = 0;
     GLboolean (*unmap_)(GLenum) = nullptr;
     bool mapped_ = false;
 };
@@ -375,16 +383,17 @@ GLenum storage_format(GLenum internalformat, GLsizei w, GLsizei h, GLenum target
     return GL_RGBA8;
 }
 
-// A whole 2D or 3D image (depth 1 for 2D) of a format decoded here: checked, decoded and handed to the driver.
+// A whole 2D or 3D image (depth 1 for 2D, three_d for a 3D call) of a format decoded here: checked, decoded and handed to
+// the driver.
 template <class Put, class Refuse>
-void put_image(const Fns& g, const Context& c, TexFormat f, GLsizei w, GLsizei h, GLsizei depth, GLint level, GLint border,
+void put_image(const Fns& g, const Context& c, bool three_d, TexFormat f, GLsizei w, GLsizei h, GLsizei depth, GLint level, GLint border,
                GLsizei imageSize, const void* data, Put put, Refuse refuse) {
     // A border, which the S3TC extension refuses as an operation (OpenGL ES itself as a value, below).
     if (border != 0 && tex_s3tc(f)) return invalid_operation(g);
     // What no image may be: a negative size or level, a border, or larger than the GPU takes. The driver says so for an
     // RGBA image of the same, which it refuses as it would this one, before a byte is read.
     if (w < 0 || h < 0 || depth < 0 || level < 0 || border != 0 || w > c.max_size || h > c.max_size || depth > c.max_depth) {
-        PlainUnpack plain(g, c);
+        PlainUnpack plain(g, c, three_d);
         return refuse();
     }
     // PVRTC's powers of two (the IMG extension, OpenGL ES 2 and later; OpenGL ES 1 asks it of every texture).
@@ -398,16 +407,17 @@ void put_image(const Fns& g, const Context& c, TexFormat f, GLsizei w, GLsizei h
     const double ms = since(t0);
     source.close();
     {
-        PlainUnpack plain(g, c);
+        PlainUnpack plain(g, c, three_d, source.buffer());
         // Null where there were no bytes: the level is set aside, as the app's call would have.
         put(pixels.get());
     }
     if (pixels) tell(c, f, w, h, ms);
 }
 
-// A sub-image (depth 1 for 2D) of a format decoded here: checked, its blocks decoded and handed to the driver.
+// A sub-image (depth 1 for 2D, three_d for a 3D call) of a format decoded here: checked, its blocks decoded and handed to
+// the driver.
 template <class Put>
-void put_sub_image(const Fns& g, const Context& c, TexFormat f, GLenum target, GLint level, GLint x, GLint y, GLint z, GLsizei w,
+void put_sub_image(const Fns& g, const Context& c, bool three_d, TexFormat f, GLenum target, GLint level, GLint x, GLint y, GLint z, GLsizei w,
                    GLsizei h, GLsizei depth, GLsizei imageSize, const void* data, Put put) {
     // A negative place or size, or one larger than any level: no region of a texture.
     if (x < 0 || y < 0 || z < 0 || w < 0 || h < 0 || depth < 0 || level < 0 || w > c.max_size || h > c.max_size || depth > c.max_depth) {
@@ -424,7 +434,7 @@ void put_sub_image(const Fns& g, const Context& c, TexFormat f, GLenum target, G
     // No bytes, no change: the driver would have read the region from nowhere.
     if (!pixels) return;
     {
-        PlainUnpack plain(g, c);
+        PlainUnpack plain(g, c, three_d, source.buffer());
         put(pixels.get());
     }
     tell(c, f, w, h, ms);
@@ -448,7 +458,7 @@ void tex_glCompressedTexImage2D(void (*fn)(GLenum, GLint, GLenum, GLsizei, GLsiz
     const Fns& g = fns();
     const Context c = current(g);
     if (!decoded(c, f)) return fn(target, level, internalformat, width, height, border, imageSize, data);
-    put_image(g, c, f, width, height, 1, level, border, imageSize, data,
+    put_image(g, c, false, f, width, height, 1, level, border, imageSize, data,
               [&](const std::uint8_t* pixels) { g.TexImage2D(target, level, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels); },
               [&] { g.TexImage2D(target, level, GL_RGBA, width, height, border, GL_RGBA, GL_UNSIGNED_BYTE, nullptr); });
 }
@@ -461,7 +471,7 @@ void tex_glCompressedTexSubImage2D(void (*fn)(GLenum, GLint, GLint, GLint, GLsiz
     const Fns& g = fns();
     const Context c = current(g);
     if (!decoded(c, f)) return fn(target, level, xoffset, yoffset, width, height, format, imageSize, data);
-    put_sub_image(g, c, f, target, level, xoffset, yoffset, 0, width, height, 1, imageSize, data, [&](const std::uint8_t* pixels) {
+    put_sub_image(g, c, false, f, target, level, xoffset, yoffset, 0, width, height, 1, imageSize, data, [&](const std::uint8_t* pixels) {
         g.TexSubImage2D(target, level, xoffset, yoffset, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     });
 }
@@ -488,7 +498,7 @@ void image_3d(void (*fn)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLsizei, GLint
     if (!decoded(c, f) || !there) return fn(target, level, internalformat, width, height, depth, border, imageSize, data);
     // As the S3TC extension has it for OpenGL ES 3: a 3D texture is no place for these formats (nor is a cube map array).
     if (tex_s3tc(f) && (target == GL_TEXTURE_3D || target == GL_TEXTURE_CUBE_MAP_ARRAY)) return invalid_operation(g);
-    put_image(g, c, f, width, height, depth, level, border, imageSize, data, [&](const std::uint8_t* pixels) { image(0, pixels); },
+    put_image(g, c, true, f, width, height, depth, level, border, imageSize, data, [&](const std::uint8_t* pixels) { image(0, pixels); },
               [&] { image(border, nullptr); });
 }
 
@@ -503,7 +513,7 @@ void sub_image_3d(void (*fn)(GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsize
     const Context c = current(g);
     auto* sub = oes ? g.TexSubImage3DOES : g.TexSubImage3D;
     if (!decoded(c, f) || !sub) return fn(target, level, xoffset, yoffset, zoffset, width, height, depth, format, imageSize, data);
-    put_sub_image(g, c, f, target, level, xoffset, yoffset, zoffset, width, height, depth, imageSize, data, [&](const std::uint8_t* pixels) {
+    put_sub_image(g, c, true, f, target, level, xoffset, yoffset, zoffset, width, height, depth, imageSize, data, [&](const std::uint8_t* pixels) {
         sub(target, level, xoffset, yoffset, zoffset, width, height, depth, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     });
 }
