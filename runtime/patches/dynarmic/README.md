@@ -22,6 +22,7 @@ order of their names, each once. All are against Dynarmic's own sources and keep
 | `dynarmic-unlinked-halts.patch` | Branches through a register or memory (x64) and returns (both back ends) look at the halt flag before they go on to the next block | A loop made of such branches alone never saw a halt: its thread took no signal and kept running code that another thread had replaced |
 | `dynarmic-vanished-file-pages.patch` | The fault handler takes SIGBUS on Linux as well, and an access through the page table can fault as one through fastmem can: it goes on in the callback | Linux raises SIGBUS for a mapped page that its file no longer has, whatever the table says of it; the process ended there, with the app's handler never called |
 | `dynarmic-write-counts.patch` | With `Unsafe_IgnoreGlobalMonitor` on A32, exclusive stores to the same eight bytes count themselves (`ExclusiveMonitor::WriteCount`), and one fails when another was done since its load. Both back ends do exclusive accesses inline with fastmem; the arm64 one called the callbacks for each, and on x64 the load is no longer a locked instruction. On arm64 an addition or an exchange counts itself only where that matters ([below](#exclusive-stores-that-do-not-count-themselves)) | The compare-and-swap alone does not see a store that wrote the value that was there, and lock-free lists broke; with the monitor's lock an atomic operation takes many times as long |
+| `dynarmic-written-blocks.patch` | arm64 back end: with `block_file` (`A32::BlockFile`), each block is given out as bytes, its code, its links and the reads of its translation with their answers, and a block of an earlier run is taken on the terms of `dynarmic-shared-blocks.patch`. The address of the counts of exclusive stores is a link, and a block that calls a function of the process by its address is marked (`own_addresses`) and not given out ([below](#blocks-kept-from-one-run-for-the-next)) | An app translated all of its code anew at every start, which was most of the time to its first frame |
 
 ## Exclusive stores that do not count themselves
 
@@ -93,3 +94,22 @@ the block is like one it has translated. So this is what has to hold:
 `tests/coherence.c`, `tests/threads.c` and the crowd of threads in `tests/faults.c` test this. Each of these mistakes makes
 one of them fail: not asking again, not entering the copy's range, not moving the place after a fault, and keeping blocks
 with coprocessor instructions.
+
+## Blocks kept from one run for the next
+
+`dynarmic-written-blocks.patch` gives a kept block out as bytes (`BlockFile::Keep`), and takes one of an earlier run
+back (`BlockFile::Find`). The rules of the copies between threads hold, and these besides:
+
+1. Nothing of the process in the code. A block reaches the dispatcher, other blocks and the page table through its links
+   and the registers its prelude sets, and `Link` writes every link when the block is taken, to a block or to the
+   dispatcher, so what the bytes held there is never run. The address of the counts of exclusive stores was a number in
+   the code: it is a link now (`LinkTarget::WriteCounts`, four instructions). Coprocessors, host functions, the
+   emitter's fallbacks for some vector float instructions and `very_verbose_debugging_output` call functions by their
+   addresses: such a block is marked `own_addresses` and is not given out. The other threads of the process still copy
+   it, as before; only blocks with coprocessor instructions stay with their translator.
+2. Where a faulting access goes on is written as an offset in the block, and moved to where the block is taken.
+3. Reading the bytes. `FromBytes` checks every count and offset against what it was given, and the block is taken only
+   when every read of its translation, asked again, gets the same answer. The configuration is not in the bytes: the
+   caller keeps blocks of one configuration apart from the others' (the runtime keys its file by them).
+4. With `BlockFile::Check`, a block is translated anyway and compared with the one given, byte for byte: `Taken` when
+   they are the same, `Mismatch` and the new one kept when not.
