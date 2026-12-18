@@ -7,8 +7,9 @@
 #   ANDROID_SERIAL=emulator-5554 tests/e2e.sh
 #
 # ARM32ON64 is the command (default dist/arm32on64, make build with the runtime built in); ADB is adb (default adb, on
-# the PATH); E2E_REBOOT=0 leaves out the restart of the device. It runs only on an emulator: it uninstalls the test apps
-# and restarts the device. Prints a PASS or FAIL line per check; exits 1 when one failed.
+# the PATH); E2E_REBOOT=0 leaves out the restart of the device; E2E_LOGS=DIR keeps the device's whole log in DIR as each
+# check fails, while the moment is still in it. It runs only on an emulator: it uninstalls the test apps and restarts the
+# device. Prints a PASS or FAIL line per check; exits 1 when one failed.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -33,7 +34,20 @@ check() {
         say "FAIL $name"
         [ -n "$last" ] && printf '%s\n' "$last" | sed 's/^/    /'
         fails=$((fails + 1))
+        keep_log "$name"
     fi
+}
+# keep_log NAME: with E2E_LOGS set, writes the device's log as it is now into that folder, under the failure's number and
+# name. The steps after a failure clear the log and uninstall the apps, so a log taken at the end no longer holds the moment.
+keep_log() {
+    [ -n "${E2E_LOGS:-}" ] || return 0
+    # The folder may not be there yet; a log that cannot be kept must not fail the run.
+    mkdir -p "$E2E_LOGS" || return 0
+    # The name as a file name: letters and digits, the rest as dashes.
+    file="$E2E_LOGS/$fails-$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '-' | cut -c1-60).txt"
+    # Every buffer, crashes and the kernel's too: an app that ends at once leaves its reason in the crash buffer. A device
+    # that does not answer must not hold the run up.
+    timeout 60 "$adb" logcat -d -b all >"$file" 2>&1 || true
 }
 # has TEXT WORDS: whether TEXT holds WORDS, for check.
 has() { printf '%s' "$1" | grep -qF -- "$2"; }
