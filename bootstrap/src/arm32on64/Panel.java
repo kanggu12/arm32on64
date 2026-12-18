@@ -86,6 +86,8 @@ public final class Panel extends Activity {
     private boolean restarting;
     /** What keeps the glass's tint with the blur (Android 12 and later), to be let go of with the window. */
     private Object follow;
+    /** Which of the two marks the page shows (marked()), for the words at its foot that say what they mean. */
+    private boolean showsCustom, showsChanged;
     /** How wide a side of a switch is on this page (side()), 0 until worked out. */
     private int side;
     /** What takes Back to the page under the one shown where the app has the back gesture's preview (Api33), or null. */
@@ -295,6 +297,8 @@ public final class Panel extends Activity {
     private void show(int y) {
         // The text size may have changed since the last page.
         side = 0;
+        showsCustom = false;
+        showsChanged = false;
         FrameLayout root = new FrameLayout(this);
         LinearLayout sheet = column();
         root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -463,7 +467,10 @@ public final class Panel extends Activity {
         LinearLayout words = column();
         String name = korean ? item[5] : item[4];
         if (choices.size() == 2 && Model.having(item, value, korean).size() == 2) {
-            words.addView(text(marked(name, look.ink, changed, custom), 15, look.ink, true), wide());
+            TextView n = text(marked(name, look.ink, changed, custom), 15, look.ink, true);
+            // The mark said in words, not as a bullet.
+            n.setContentDescription(name + state(changed, custom));
+            words.addView(n, wide());
             TextView about = text(korean ? item[7] : item[6], 12.5f, look.muted, false);
             about.setPadding(0, dp(2), 0, 0);
             words.addView(about, wide());
@@ -485,7 +492,7 @@ public final class Panel extends Activity {
         words.addView(v, wide());
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(text("›", 22, look.muted, false));
-        opens(row, item, name + ", " + Model.words(item, value, korean));
+        opens(row, item, name + ", " + Model.words(item, value, korean) + state(changed, custom));
         return row;
     }
 
@@ -507,7 +514,7 @@ public final class Panel extends Activity {
         words.addView(v, wide());
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         row.addView(text("›", 22, look.muted, false));
-        opens(row, t, t.name(korean) + ", " + said);
+        opens(row, t, t.name(korean) + ", " + said + state(changed, custom));
         return row;
     }
 
@@ -515,6 +522,9 @@ public final class Panel extends Activity {
     private SpannableStringBuilder marked(String words, int color, boolean changed, boolean custom) {
         SpannableStringBuilder s = new SpannableStringBuilder(words);
         s.setSpan(new ForegroundColorSpan(color), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        // The foot says what a mark means while the page shows one.
+        showsChanged |= changed;
+        showsCustom |= custom && !changed;
         if (changed || custom) {
             s.append("  ");
             int at = s.length();
@@ -522,6 +532,38 @@ public final class Panel extends Activity {
             s.setSpan(new ForegroundColorSpan(changed ? look.brand : look.muted), at, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return s;
+    }
+
+    /** A mark in words, for what reads the screen aloud: the one marked() shows, or none. */
+    private String state(boolean changed, boolean custom) {
+        return changed ? ", " + Words.text("waits", korean) : custom ? ", " + Words.text("custom", korean) : "";
+    }
+
+    /** What the marks the page shows mean, each after its own dot; null where it shows none. */
+    private CharSequence legend() {
+        if (!showsChanged && !showsCustom) {
+            return null;
+        }
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        if (showsChanged) {
+            dot(s, look.brand, Words.text("waits", korean));
+        }
+        if (showsCustom) {
+            if (s.length() > 0) {
+                // Two words apart, as two entries.
+                s.append("    ");
+            }
+            dot(s, look.muted, Words.text("custom", korean));
+        }
+        return s;
+    }
+
+    /** A dot in a color, as marked() draws it, and what it means. */
+    private static void dot(SpannableStringBuilder s, int color, String meaning) {
+        int at = s.length();
+        s.append("•");
+        s.setSpan(new ForegroundColorSpan(color), at, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.append(" ").append(meaning);
     }
 
     /** Makes a row open a page, with a soft press under the finger. */
@@ -667,9 +709,19 @@ public final class Panel extends Activity {
             said = Words.text("later", korean);
             color = look.muted;
         }
+        LinearLayout words = column();
         TextView t = text(said, 13, color, false);
         t.setLineSpacing(0, 1.1f);
-        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        words.addView(t, wide());
+        CharSequence legend = legend();
+        if (legend != null) {
+            // Under it, what the dots on the page mean. The rows say it in words to what reads the screen aloud.
+            TextView l = text(legend, 12, look.muted, false);
+            l.setPadding(0, dp(4), 0, 0);
+            l.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            words.addView(l, wide());
+        }
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         // Where the app runs, to start it again for what waits; where it does not, to start it.
         if (startable && (waiting > 0 || !running)) {
             TextView go = pill(Words.text(running ? "restart" : "start", korean), look.brand, new Click(this, RESTART, null, null));

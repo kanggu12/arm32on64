@@ -131,6 +131,8 @@ final class Words {
         {"later", "Changes apply from the app's next start.", "바꾼 설정은 앱을 다음에 시작할 때부터 적용됩니다."},
         {"waiting1", "1 change waits for the app's next start.", "바꾼 설정 1개는 앱을 다음에 시작할 때부터 적용됩니다."},
         {"waitingN", "%d changes wait for the app's next start.", "바꾼 설정 %d개는 앱을 다음에 시작할 때부터 적용됩니다."},
+        {"custom", "Not the default", "기본값과 다름"},
+        {"waits", "Waits for the next start", "다음 시작부터 적용"},
         {"restart", "Restart", "다시 시작"},
         {"start", "Start", "시작"},
         {"native", "This device runs the app's 32-bit code itself, without the runtime, so there is nothing to set here.",

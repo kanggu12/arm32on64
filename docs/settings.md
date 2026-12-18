@@ -191,7 +191,9 @@ running, the panel comes alone, and <kbd>Start</kbd> starts the app once the cho
 at once, the app would have read the old values. Back, <kbd>Close</kbd> or a tap beside the panel closes it, and the app
 goes on as it was, in full screen if it was. The panel takes the app's orientation, so it never turns the screen.
 
-A value held by a [system property](#which-value-wins) shows in amber: the property goes over a choice made here until
+A gray dot after a setting marks a value that is not the default, and a blue one a choice that waits for the app's next
+start; the foot of the panel says so while a page shows one. A value held by a [system property](#which-value-wins)
+shows in amber: the property goes over a choice made here until
 the device restarts or `arm32on64 set` removes it. Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no setting is read; the app has no shortcut there,
 and the panel says so.
 
