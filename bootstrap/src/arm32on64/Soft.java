@@ -34,6 +34,8 @@ final class Soft extends Drawable {
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF shape = new RectF();
     private final RectF part = new RectF();
+    /** The hole of the frame whose shadows press a shape in. */
+    private final RectF hole = new RectF();
     private final Path clip = new Path();
     private final Path ring = new Path();
     /** A raised part of a pressed surface, the switch's thumb: from and to, in the view's pixels; none while to <= from. */
@@ -120,11 +122,13 @@ final class Soft extends Drawable {
         clip.reset();
         clip.addRoundRect(where, r, r, Path.Direction.CW);
         canvas.clipPath(clip);
-        // A frame around the shape, outside the clip: only its shadows fall inside.
+        // A frame around the shape, outside the clip: only its shadows fall inside. Its hole is 2 px wider than the
+        // clip, so that the soft pixels of its own edge stay outside too, and draw no dark line along the shape's curve.
         ring.reset();
         ring.setFillType(Path.FillType.EVEN_ODD);
         ring.addRect(where.left - 4 * blur, where.top - 4 * blur, where.right + 4 * blur, where.bottom + 4 * blur, Path.Direction.CW);
-        ring.addRoundRect(where, r, r, Path.Direction.CW);
+        hole.set(where.left - 2, where.top - 2, where.right + 2, where.bottom + 2);
+        ring.addRoundRect(hole, r + 2, r + 2, Path.Direction.CW);
         shadow.setColor(0xFF000000);
         shadow.setShadowLayer(blur, depth, depth, look.shade);
         canvas.drawPath(ring, shadow);
