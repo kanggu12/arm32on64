@@ -261,6 +261,31 @@ if [ "$mode" = adb ]; then
         [ "$settings" != ownframe=on ] || [ "$frames" = "$direct" ] || code=1
         result "$code" "picture${settings:+, $settings}" "$text"
     done
+    # The compressed textures of older GPUs (src/gl_textures.h), uploaded, drawn and read back: each format as the GPU takes
+    # it or decoded by the runtime, then every format decoded, which must give the same pixels, and with the window's frames
+    # going through a buffer of the runtime's at half its size.
+    sums=
+    for settings in "" "texdecode=all" "scale=50"; do
+        for s in $settings; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ${s#*=}"; done
+        text=$(jni textures)
+        for s in $settings; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ''"; done
+        echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        pixels=$(echo "$text" | sed -n 's/^ *pixels //p' | tr '\n' ' ')
+        [ -n "$settings" ] || sums=$pixels
+        # Decoding the formats the GPU takes as well changes no pixel.
+        [ "$settings" != texdecode=all ] || [ "$pixels" = "$sums" ] || code=1
+        # A format is logged as decoded where some context's GPU lacks it, and not where every one takes it, unless every
+        # format is decoded. Each context says what its GPU takes.
+        contexts=$(echo "$text" | grep -c '^ *takes ' || true)
+        for name in "DXT1 RGB" "DXT1 RGBA" DXT3 DXT5 "ATC RGB" "ATC RGBA with explicit alpha" "ATC RGBA with interpolated alpha" \
+            "PVRTC 4bpp RGB" "PVRTC 2bpp RGB" "PVRTC 4bpp RGBA" "PVRTC 2bpp RGBA"; do
+            logged=$(echo "$text" | grep -cF "arm32: gl: decoded $name textures" || true)
+            lacking=$(echo "$text" | sed -n 's/^ *takes /,/p' | grep -vcF ",$name," || true)
+            if [ "$settings" = texdecode=all ] || [ "$lacking" -gt 0 ]; then [ "$logged" -gt 0 ] || code=1; else [ "$logged" = 0 ] || code=1; fi
+        done
+        [ "$contexts" -gt 0 ] || code=1
+        result "$code" "textures${settings:+, $settings}" "$text"
+    done
     if [ "$can_report" = 1 ]; then
         # Two more sessions: four in all, of which the report folder keeps the last three, each starting with the header.
         jni >/dev/null

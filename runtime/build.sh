@@ -259,7 +259,7 @@ run guest "
   # for the functions of libandroid and libEGL that came after Android 6, the last of them with Android 11.
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang -O2 -fPIC -c -o \$out/aaudio.o \$t/jni/aaudio.c
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fPIC -c -o \$out/newer_android.o \$t/jni/newer.c
-  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \$t/jni/picture.c \
+  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \$t/jni/picture.c \$t/jni/textures.c \
     \$out/aaudio.o \$out/newer_android.o build/runtime/sysroot/lib/libEGL.so -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
     build/runtime/sysroot/lib/libaaudio.so
   rm \$out/aaudio.o \$out/newer_android.o

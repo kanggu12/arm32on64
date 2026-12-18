@@ -1,10 +1,11 @@
 // Exercises the arm32 JNI bridge from ART: native methods implemented in a 32-bit library,
 // called from Java with every kind of argument, calling back into Java.
 //
-//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture]
+//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures]
 //
 // With "hud", only the performance overlay's check, for a run with the setting hud on. With "picture", only what an app
-// finds in a window, for runs with the picture's settings (scale and the like) as their properties have them.
+// finds in a window, for runs with the picture's settings (scale and the like) as their properties have them. With
+// "textures", only the compressed textures of older GPUs, uploaded, drawn and read back.
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -90,6 +91,7 @@ public class Arm32JniTest {
     static native int hud();
     static native String picture(android.view.Surface s, int es, int samples, int[] colours);
     static native int gles1();
+    static native String textures(android.view.Surface s, int es);
     static native int bitmap(android.graphics.Bitmap b);
     static native int window(android.view.Surface s);
     static native int androidRest(android.content.res.AssetManager a);
@@ -380,6 +382,27 @@ public class Arm32JniTest {
         }
     }
 
+    // The compressed textures in a context of each version on a pbuffer, and of versions 2 and 3 in a window. Each run
+    // says what went wrong, the number for its pixels (on a pbuffer, where they are exact) and the formats the GPU takes.
+    static void textureChecks() {
+        for (int es = 1; es <= 3; es++) {
+            for (int window = 0; window <= (es == 1 ? 0 : 1); window++) {
+                if (window == 1) reader = android.media.ImageReader.newInstance(320, 240, android.graphics.PixelFormat.RGBA_8888, 3);
+                final String text = textures(window == 1 ? reader.getSurface() : null, es);
+                if (window == 1) reader.close();
+                final String name = "compressed textures, OpenGL ES " + es + (window == 1 ? " in a window: " : " on a pbuffer: ");
+                if (text == null) {
+                    System.out.println("skip " + name + "no such context here");
+                    continue;
+                }
+                final String[] said = text.split("\\|", -1);
+                check(name + (said[0].isEmpty() ? "every format" : said[0]), said.length == 3 && said[0].isEmpty());
+                if (said.length == 3 && window == 0) System.out.println("     pixels " + said[1]);
+                if (said.length == 3) System.out.println("     takes " + said[2]);
+            }
+        }
+    }
+
     public static void main(String[] args) throws java.io.IOException, ReflectiveOperationException {
         System.load(args[0] + "/libarm32.so");
         // The library exports a thousand names beside its natives: what Java allocates while they are looked up shows
@@ -393,6 +416,11 @@ public class Arm32JniTest {
             check("GL state as set before the swap, the overlay drawn in between", (h & 2) != 0);
             check("the same after other calls for that state", (h & 4) != 0);
             check("no GL error from the overlay", (h & 8) != 0);
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
+        if (args.length > 1 && args[1].equals("textures")) {
+            textureChecks();
             System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
             System.exit(failures == 0 ? 0 : 1);
         }

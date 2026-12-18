@@ -166,7 +166,9 @@ with app_process under a package name) with the settings file, the properties, t
 folder, the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged) and the picture in a
 window of an ImageReader (`tests/jni/picture.c`: what the app draws, reads, copies and asks for, and the frames handed
 over, at several render scales and with each filter, and through the runtime's buffer at the window's own size the same to
-the last bit), and
+the last bit), the compressed textures of older GPUs (`tests/jni/textures.c`: each format uploaded, drawn and read back
+in OpenGL ES 1, 2 and 3, from an unpack buffer, set aside and filled, in a 2D array, the errors of wrong sizes, with
+every format decoded the same pixels, and at half the render scale), and
 the benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
 has by default, and those about memory, NEON and atomic operations without them too; the benchmark runs both with an
 app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the

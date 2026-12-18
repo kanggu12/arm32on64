@@ -29,6 +29,7 @@ jstring media_players(JNIEnv* e, jclass c, jstring where);
 jint media_hud(JNIEnv* e, jclass c);
 jstring picture_run(JNIEnv* e, jclass c, jobject surface, jint es, jint samples, jintArray colours);
 jint media_gles1(JNIEnv* e, jclass c);
+jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es);
 jint pixels_bitmap(JNIEnv* e, jclass c, jobject bitmap);
 jint pixels_window(JNIEnv* e, jclass c, jobject surface);
 jint android_rest(JNIEnv* e, jclass c, jobject assets);
@@ -559,6 +560,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"hud", "()I", (void*)media_hud},
         {"picture", "(Landroid/view/Surface;II[I)Ljava/lang/String;", (void*)picture_run},
         {"gles1", "()I", (void*)media_gles1},
+        {"textures", "(Landroid/view/Surface;I)Ljava/lang/String;", (void*)textures_run},
         {"bitmap", "(Landroid/graphics/Bitmap;)I", (void*)pixels_bitmap},
         {"window", "(Landroid/view/Surface;)I", (void*)pixels_window},
         {"androidRest", "(Landroid/content/res/AssetManager;)I", (void*)android_rest},
