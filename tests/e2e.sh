@@ -366,10 +366,13 @@ same_process() { [ -n "$before" ] && [ "$(pid_of $gles)" = "$before" ]; }
 "$adb" shell am start -n $gles/arm32on64.Panel -a arm32on64.SETTINGS >/dev/null 2>&1
 check "the settings screen opens over the app" wait_until 60 in_front "$gles/arm32on64.Panel"
 check "the app goes on under it" same_process
-# A tap on Exact while the panel is in front, until the app has it: a tap on what is chosen already changes nothing.
+# A tap on Exact while the panel is in front, until the app has it: a tap on what is chosen already changes nothing. The
+# switch is on the page of the CPU accuracy tile, which the list opens (its row says the tile's name, a comma and what it
+# is set to); on that page Back goes to the list again.
 tap_exact() {
     has "$(settings_of $gles)" "accuracy=exact" && return 0
-    in_front "$gles/arm32on64.Panel" && ui_tap content-desc "CPU accuracy: Exact"
+    in_front "$gles/arm32on64.Panel" || return 1
+    ui_tap content-desc "CPU accuracy: Exact" || ui_tap content-desc "CPU accuracy, [^\"]*"
     return 1
 }
 check "a tap on the screen stores the choice" wait_until 60 tap_exact
