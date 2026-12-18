@@ -32,12 +32,15 @@ final class Model {
             } else if ("about".equals(r[2]) && "engine".equals(r[0])) {
                 m.engine = r[1];
             } else if (PACKED.equals(r[2])) {
-                m.packed.put(r[0], low(r[1]));
+                m.packed.put(r[0], low(Store.taken(r[0], r[1])));
             } else if (DEVICE.equals(r[2])) {
-                m.device.put(r[0], low(r[1]));
+                m.device.put(r[0], low(Store.taken(r[0], r[1])));
             }
         }
-        m.properties.putAll(properties);
+        for (Map.Entry<String, String> p : properties.entrySet()) {
+            // A property says yes for on as well.
+            m.properties.put(p.getKey(), low(Store.taken(p.getKey(), p.getValue())));
+        }
         return m;
     }
 
@@ -46,7 +49,7 @@ final class Model {
         Model m = new Model();
         for (Map.Entry<String, String> e : values.entrySet()) {
             // One layer is enough: these are the values that won.
-            m.device.put(e.getKey(), low(e.getValue()));
+            m.device.put(e.getKey(), low(Store.taken(e.getKey(), e.getValue())));
         }
         return m;
     }

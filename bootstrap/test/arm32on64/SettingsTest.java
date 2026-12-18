@@ -117,6 +117,42 @@ public final class SettingsTest {
     }
 
     /**
+     * A file someone wrote by hand is read as the runtime reads it, and a choice changes its one line: comments, a key of
+     * a later version, a value the runtime does not take and yes for on stay as they were.
+     */
+    private static void testHandWritten() throws Exception {
+        Context app = app("hand", "framerate=30\n");
+        File file = Store.file(app);
+        String mine = "# mine\nHUD = yes\nframerate=abc\naccuracy=exact # for the physics\nfoo=bar\npacing=off\n";
+        put(file, mine);
+        same(Store.read(file), map("pacing", "off", "hud", "on", "accuracy", "exact"), "what the runtime takes of it");
+        List<String> rows = new ArrayList<String>();
+        for (String[] r : Store.rows(app)) {
+            if (r[2].equals("device")) {
+                rows.add(r[0] + "=" + r[1]);
+            }
+        }
+        same(rows, Arrays.asList("hud=on", "framerate=abc", "accuracy=exact", "foo=bar", "pacing=off"), "the rows of it");
+        Model m = Model.of(Store.rows(app), new LinkedHashMap<String, String>());
+        same(m.value(Words.item("hud")), "on", "yes is on, the switch's On");
+        // A tap on Statistics: one line more, the rest as it was.
+        Store.set(app, map("stats", "on"));
+        same(get(file), mine + "stats=on\n", "a new setting at the end");
+        // Exact to Fast: that line, with its comment.
+        Store.set(app, map("accuracy", "fast"));
+        same(get(file), mine.replace("accuracy=exact # for the physics", "accuracy=fast # for the physics") + "stats=on\n",
+                "a changed value keeps its comment");
+        // Two lines of a key: the runtime goes by the last, which takes the value; the other goes.
+        put(file, "hud=on\nHud=off\n");
+        Store.set(app, map("hud", "on"));
+        same(get(file), "hud=on\n", "the key's last line takes the value");
+        // Back to the packed values: the lines of settings go, a key the device may not set stays.
+        put(file, "# mine\nhud=on\nfoo=bar\n");
+        same(Store.unset(app, null), 1, "unset all, beside a key of a later version");
+        same(get(file), "# mine\nfoo=bar\n", "the key the bootstrap does not know stays");
+    }
+
+    /**
      * What waits for the app's next start goes by what the runtime read at this process's start, which it writes down,
      * not by what was set when the process began: the computer may have changed a setting between the two.
      */
@@ -328,6 +364,7 @@ public final class SettingsTest {
     public static void main(String[] args) throws Exception {
         base = new File(args[0]);
         testStore();
+        testHandWritten();
         testStarted();
         testTiles();
         testWords();

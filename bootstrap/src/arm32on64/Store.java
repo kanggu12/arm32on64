@@ -116,28 +116,79 @@ final class Store {
         return null;
     }
 
-    /** Reads the settings set on the device, in the order of SETTINGS; unknown keys are dropped. */
-    static Map<String, String> read(File file) throws IOException {
-        Map<String, String> found = new LinkedHashMap<String, String>();
+    /** The first line of a settings file the bootstrap starts, for whoever opens it. */
+    private static final String HEADER = "# Settings set on this device with arm32on64; the runtime reads them before the packed ones.";
+
+    /**
+     * A line's key as the runtime reads it (runtime/src/settings.cpp): before the =, up to a # that starts a comment,
+     * without the spaces around it, in lower case; "" for a line that has none.
+     */
+    static String keyOf(String line) {
+        int hash = line.indexOf('#');
+        String l = hash >= 0 ? line.substring(0, hash) : line;
+        int eq = l.indexOf('=');
+        return eq < 0 ? "" : l.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** A line's value as the runtime reads it: after the =, up to a # that starts a comment, without the spaces around it. */
+    static String valueOf(String line) {
+        int hash = line.indexOf('#');
+        String l = hash >= 0 ? line.substring(0, hash) : line;
+        int eq = l.indexOf('=');
+        return eq < 0 ? "" : l.substring(eq + 1).trim();
+    }
+
+    /**
+     * A value as the runtime takes it: for a setting of on and off, on, yes, true and 1 are on and off, no, false and 0
+     * off, in any case, as the runtime's setting_on takes them; any other value as it is.
+     */
+    static String taken(String key, String value) {
+        if (value == null || !"on|off".equals(pattern(key))) {
+            return value;
+        }
+        String v = value.trim().toLowerCase(Locale.ROOT);
+        if (v.equals("on") || v.equals("yes") || v.equals("true") || v.equals("1")) {
+            return "on";
+        }
+        if (v.equals("off") || v.equals("no") || v.equals("false") || v.equals("0")) {
+            return "off";
+        }
+        return value;
+    }
+
+    /** A file's lines as they are; none when there is no file. */
+    private static List<String> lines(File file) throws IOException {
+        List<String> out = new ArrayList<String>();
         if (file.isFile()) {
             BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
             try {
                 String line;
                 while ((line = in.readLine()) != null) {
-                    int eq = line.indexOf('=');
-                    // Comments and lines without = are not settings.
-                    if (!line.trim().startsWith("#") && eq > 0) {
-                        found.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
-                    }
+                    out.add(line);
                 }
             } finally {
                 in.close();
             }
         }
+        return out;
+    }
+
+    /**
+     * Reads the settings set on the device as the runtime reads them, in the order of SETTINGS: the last line of a key
+     * wins, a comment after a value is not part of it, and yes is on; keys a device may not set, and values the runtime
+     * would not take, are left out.
+     */
+    static Map<String, String> read(File file) throws IOException {
+        Map<String, String> found = new LinkedHashMap<String, String>();
+        for (String line : lines(file)) {
+            String key = keyOf(line);
+            if (!key.isEmpty()) {
+                found.put(key, valueOf(line));
+            }
+        }
         Map<String, String> out = new LinkedHashMap<String, String>();
         for (String[] s : SETTINGS) {
-            String value = found.get(s[0]);
-            // A line someone changed by hand to a value the runtime would not take goes.
+            String value = taken(s[0], found.get(s[0]));
             if (value != null && value.matches(s[1])) {
                 out.put(s[0], value);
             }
@@ -156,30 +207,57 @@ final class Store {
         return out;
     }
 
-    /** Writes the settings set on the device; with none, there is no file. */
-    static void write(Context context, Map<String, String> settings) throws IOException {
-        File file = file(context);
-        if (settings.isEmpty()) {
-            // Nothing set on the device: no file, and the packed settings apply.
+    /**
+     * Gives a key a value among a file's lines, the others left as they were: the line the runtime goes by, the last of
+     * the key, takes the value and keeps a comment after it; earlier ones of the key, which the runtime reads past, go;
+     * with none, a line is added at the end.
+     */
+    static void put(List<String> lines, String key, String value) {
+        int at = -1;
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            if (keyOf(lines.get(i)).equals(key)) {
+                if (at < 0) {
+                    at = i;
+                } else {
+                    lines.remove(i);
+                    // One line fewer before it.
+                    at--;
+                }
+            }
+        }
+        String line = key + "=" + value;
+        if (at < 0) {
+            lines.add(line);
+            return;
+        }
+        String old = lines.get(at);
+        int hash = old.indexOf('#');
+        lines.set(at, hash >= 0 ? line + " " + old.substring(hash) : line);
+    }
+
+    /** Writes a settings file's lines; with no setting left in them, there is no file, and the packed settings apply. */
+    private static void write(File file, List<String> lines) throws IOException {
+        boolean any = false;
+        StringBuilder text = new StringBuilder();
+        for (String l : lines) {
+            any |= !keyOf(l).isEmpty();
+            text.append(l).append('\n');
+        }
+        if (!any) {
             if (file.exists() && !file.delete()) {
                 throw new IOException("cannot remove " + file);
             }
             return;
-        }
-        StringBuilder text = new StringBuilder();
-        text.append("# Settings set on this device with arm32on64; the runtime reads them before the packed ones.\n");
-        for (Map.Entry<String, String> e : ordered(settings).entrySet()) {
-            text.append(e.getKey()).append('=').append(e.getValue()).append('\n');
         }
         Bootstrap.replace(file, text.toString());
     }
 
     /**
      * Sets settings on the device: every key and value is checked before anything is written, so a wrong one changes
-     * nothing, and the caller hears what was wrong. Returns all the settings set on the device after it.
+     * nothing, and the caller hears what was wrong. The file's other lines stay as someone wrote them, comments, keys
+     * of later versions and values the runtime takes in other words. Returns all the settings set on the device after it.
      */
     static synchronized Map<String, String> set(Context context, Map<String, String> values) throws IOException {
-        Map<String, String> settings = read(file(context));
         for (Map.Entry<String, String> e : values.entrySet()) {
             String allowed = pattern(e.getKey());
             String value = e.getValue();
@@ -190,23 +268,38 @@ final class Store {
             if (value == null || !value.matches(allowed)) {
                 throw new IllegalArgumentException(e.getKey() + " cannot be " + value);
             }
-            settings.put(e.getKey(), value);
         }
-        write(context, settings);
-        return ordered(settings);
+        File file = file(context);
+        List<String> lines = lines(file);
+        if (lines.isEmpty()) {
+            lines.add(HEADER);
+        }
+        for (String[] s : SETTINGS) {
+            // In the table's order, so a new file reads the same way every time.
+            if (values.containsKey(s[0])) {
+                put(lines, s[0], values.get(s[0]));
+            }
+        }
+        write(file, lines);
+        return read(file);
     }
 
-    /** Puts one setting back to the packed value, or all with a key of null; returns how many were set before. */
+    /**
+     * Puts one setting back to the packed value, or all with a key of null, by taking their lines out; the file's other
+     * lines stay. Returns how many were set before.
+     */
     static synchronized int unset(Context context, String key) throws IOException {
-        Map<String, String> settings = read(file(context));
-        int before = settings.size();
-        if (key == null) {
-            settings.clear();
-        } else {
-            settings.remove(key);
+        File file = file(context);
+        int before = read(file).size();
+        List<String> lines = lines(file);
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            String k = keyOf(lines.get(i));
+            if (key == null ? pattern(k) != null : k.equals(key)) {
+                lines.remove(i);
+            }
         }
-        write(context, settings);
-        return before - settings.size();
+        write(file, lines);
+        return before - read(file).size();
     }
 
     /**
@@ -281,10 +374,10 @@ final class Store {
                     }
                     continue;
                 }
-                // The runtime ignores a line without =; so do the rows.
-                int eq = line.indexOf('=');
-                if (eq > 0) {
-                    out.add(new String[] {line.substring(0, eq).trim(), line.substring(eq + 1).trim(), source});
+                // As the runtime reads it: a line without = is none, a comment after a value is not part of it, and yes is on.
+                String key = keyOf(line);
+                if (!key.isEmpty()) {
+                    out.add(new String[] {key, taken(key, valueOf(line)), source});
                 }
             }
         } finally {

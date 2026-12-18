@@ -21,6 +21,12 @@ show their compressed textures on phones that lack those formats.
   the GPU's memory, eight times as much for PVRTC 4bpp, DXT1 and ATC RGB
   ([which formats, and what it costs](docs/compatibility.md#compressed-textures)).
 
+### Fixed
+
+- `set` changes only its own lines of an app's settings file on the phone: comments and values someone wrote there by
+  hand stay, and the settings list reads the file as the runtime does, a comment after a value and `yes` for `on`
+  included. Apps packed before get it with `refresh`.
+
 ## [0.3.0] - 2026-12-18
 
 Apps move from an old phone to a new one with their saves, and get a picture of your choosing.
