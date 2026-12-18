@@ -100,7 +100,8 @@ else
     runner=$out/$abi/arm32run
     [ -f "$runner" ] || { echo "no runner for $abi; run runtime/build.sh $abi" >&2; exit 1; }
     native=$dir/bench-native
-    on() { $adb shell "cd $dir && $1 2>&1" | tr -d '\r' || true; }
+    # A test that hangs is stopped after five minutes here too, where the device has timeout (Android 7 and later).
+    on() { $adb shell "cd $dir && if command -v timeout >/dev/null; then timeout -k 10 300 sh -c '$1'; else sh -c '$1'; fi 2>&1" | tr -d '\r' || true; }
     $adb shell "rm -rf $dir && mkdir -p $dir/sysroot"
     $adb push -q "$out/sysroot/." "$dir/sysroot/"
     $adb push -q "$runner" "$dir/arm32run"
