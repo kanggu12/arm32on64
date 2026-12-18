@@ -490,10 +490,50 @@ static void what_it_takes(char* out, size_t room) {
     }
 }
 
+// In a window: frames as a game draws them at its start, each with a texture of another format uploaded (decoded or not),
+// one refused for its size, a draw and a swap. A picture setting or the HUD draws at each swap, and glcheck compares the
+// runtime's copy of the app's GL state with the driver's there, so that this is what proves the uploads leave that copy
+// right. Every frame must reach the window's reader, and each refusal give the driver's error.
+static void frames(JNIEnv* e, jclass c, EGLDisplay d, EGLSurface s) {
+    enum { kFrames = 120 };
+    // Arm32JniTest.frame takes each frame from the reader, whose queue of three would otherwise hold the next swap up.
+    jmethodID frame = (*e)->GetStaticMethodID(e, c, "frame", "()[I");
+    check(frame != NULL, "the reader of the window's frames");
+    if (!frame) return;
+    GLuint t;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    sampling(GL_TEXTURE_2D, GL_NEAREST);
+    glViewport(0, 0, W, H);
+    int shown = 0, errors = 0;
+    for (int f = 0; f < kFrames; f++) {
+        // Each format in turn: the decoded ones and, on a GPU that takes some, those passed through.
+        const struct image* m = &images[f % 11];
+        glCompressedTexImage2D(GL_TEXTURE_2D, 0, m->format, m->w, m->h, 0, m->size, m->data);
+        if (glGetError() != GL_NO_ERROR) errors++;
+        // A byte short: refused before a byte is read, with the driver's error for a wrong size.
+        glCompressedTexImage2D(GL_TEXTURE_2D, 0, m->format, m->w, m->h, 0, m->size - 1, m->data);
+        if (glGetError() != GL_INVALID_VALUE) errors++;
+        glClearColor(0.2f, 0.2f, 0.2f, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        draw(0, 0);
+        eglSwapBuffers(d, s);
+        jobject a = (*e)->CallStaticObjectMethod(e, c, frame);
+        if (a) {
+            shown++;
+            (*e)->DeleteLocalRef(e, a);
+        }
+    }
+    glDeleteTextures(1, &t);
+    char what[120];
+    snprintf(what, sizeof what, "%d frames with uploads, each shown (%d were), and each refusal the driver's error (%d were not)", kFrames,
+             shown, errors);
+    check(shown == kFrames && errors == 0, what);
+}
+
 // Every check in a context of OpenGL ES `es`, on a pbuffer or in the window of `surface`. What went wrong (empty when
 // nothing did), the number for the pixels and the formats the GPU takes, between bars; null without such a context.
 jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es) {
-    (void)c;
     wrong[0] = 0;
     hash = 2166136261u;
     es_version = es;
@@ -539,6 +579,8 @@ jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es) {
     pvrtc_levels();
     refused();
     if (es >= 3) es3();
+    // The frames last: their swaps change no pixel the checks above read.
+    if (surface) frames(e, c, d, s);
     check(glGetError() == GL_NO_ERROR, "no GL error at the end");
     char takes[512];
     what_it_takes(takes, sizeof takes);

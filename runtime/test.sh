@@ -263,13 +263,20 @@ if [ "$mode" = adb ]; then
     done
     # The compressed textures of older GPUs (src/gl_textures.h), uploaded, drawn and read back: each format as the GPU takes
     # it or decoded by the runtime, then every format decoded, which must give the same pixels, and with the window's frames
-    # going through a buffer of the runtime's at half its size.
+    # going through a buffer of the runtime's at half its size, and with the HUD, where the copy of the app's GL state is
+    # compared with the driver's at each swap.
     sums=
-    for settings in "" "texdecode=all" "scale=50"; do
-        for s in $settings; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ${s#*=}"; done
+    for settings in "" "texdecode=all" "scale=50" "hud=on"; do
+        # glcheck with the settings that draw at the swap, which are what it compares at.
+        glcheck=
+        case "$settings" in scale=* | hud=*) glcheck=glcheck=on ;; esac
+        for s in $settings $glcheck; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ${s#*=}"; done
         text=$(jni textures)
-        for s in $settings; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ''"; done
+        for s in $settings $glcheck; do $adb shell "setprop debug.arm32on64.$package.${s%%=*} ''"; done
         echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        # Drawn through the runtime's buffer where the scale says so, with the copy of the state like the driver's.
+        case "$settings" in scale=*) echo "$text" | grep -q "arm32: picture: a window of 320 x 240 drawn at" || code=1 ;; esac
+        echo "$text" | grep -q "glcheck: the copy is unlike" && code=1
         pixels=$(echo "$text" | sed -n 's/^ *pixels //p' | tr '\n' ' ')
         [ -n "$settings" ] || sums=$pixels
         # Decoding the formats the GPU takes as well changes no pixel.
