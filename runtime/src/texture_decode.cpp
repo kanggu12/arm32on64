@@ -1,10 +1,14 @@
 // The decoders of the compressed texture formats that today's phones may not take (texture_decode.h).
 #include "texture_decode.h"
 
+#include <pthread.h>
+
 #include <algorithm>
 #include <bit>
 #include <cstddef>
+#include <csignal>
 #include <cstring>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -410,14 +414,27 @@ bool tex_decode_image(TexFormat f, const std::uint8_t* src, std::uint32_t w, std
     const unsigned bands = static_cast<unsigned>(std::clamp<std::uint64_t>(pixels / kBandPixels, 1, std::max(threads, 1u)));
     if (bands == 1) return tex_decode(f, src, w, h, 0, h, dst);
     // Bands of whole 4-row blocks (and PVRTC words), so that none decodes a block or word another does too; one block
-    // high at the least, for an image wide enough to be split and fewer rows high than there are bands.
-    const std::uint32_t rows = std::max(4u, (h / bands + 3) & ~3u);
+    // high at the least, for an image wide enough to be split and fewer rows high than there are bands. The rows are
+    // rounded up, so that the bands cover the image in no more than bands of them.
+    const std::uint32_t rows = std::max(4u, ((h + bands - 1) / bands + 3) & ~3u);
     std::vector<std::thread> helpers;
     helpers.reserve(bands - 1);
     // Every band but the first on a thread of its own; past the last row there is none.
     for (std::uint32_t y0 = rows; y0 < h; y0 += rows) {
         const std::uint32_t y1 = std::min(h, y0 + rows);
-        helpers.emplace_back([=] { tex_decode(f, src, w, h, y0, y1, dst + static_cast<std::size_t>(y0) * w * 4); });
+        std::uint8_t* out = dst + static_cast<std::size_t>(y0) * w * 4;
+        try {
+            helpers.emplace_back([=] {
+                // Nothing to do with the app's or the guest's signals: they go to the app's own threads.
+                sigset_t all;
+                sigfillset(&all);
+                pthread_sigmask(SIG_BLOCK, &all, nullptr);
+                tex_decode(f, src, w, h, y0, y1, out);
+            });
+        } catch (const std::system_error&) {
+            // No thread to be had (too many, or no memory for its stack): this band here, as a small image would be.
+            tex_decode(f, src, w, h, y0, y1, out);
+        }
     }
     // The first band here, then the others as they finish.
     tex_decode(f, src, w, h, 0, std::min(h, rows), dst);
