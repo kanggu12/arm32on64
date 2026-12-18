@@ -4,6 +4,7 @@
 #include "gl_bridge.h"
 #include "gl_extensions.h"
 #include "gl_state.h"
+#include "gl_textures.h"
 #include "hud.h"
 #include "own_frame.h"
 #include "pacing.h"
@@ -279,6 +280,7 @@ std::uint64_t egl_CreateContext(Thread& t) {
     // What is known of the app's state starts over in it.
     gl_state_context_created(made);
     own_frame_context_created(made, share);
+    textures_context_created(made);
     return put(HandleKind::kEglContext, made);
 }
 

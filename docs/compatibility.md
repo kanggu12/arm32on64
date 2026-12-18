@@ -81,6 +81,30 @@ These are what the 32-bit side offers an app:
 | `libaaudio` | the phone's, playing and recording, on Android 8 and later |
 | JNI | Java on the phone's ART, in both directions |
 
+## Compressed textures
+
+Games made for the GPUs of their time often keep their textures in that GPU's compressed format: PVRTC on PowerVR, ATC
+on older Adreno, S3TC (DXT1, DXT3, DXT5) on Tegra. A phone whose GPU lacks the format leaves such textures black or
+missing. Where the phone's GPU does not take one of these formats, the runtime decodes the texture to plain 8-bit RGBA
+on its way to the GPU, with its mipmap levels, the parts an app updates later, textures set aside with `glTexStorage`
+and the layers of 2D arrays. A format the GPU takes goes to it as before.
+
+| Format | Decoded |
+|:---|:---|
+| PVRTC 1, 2 and 4 bits a pixel, with and without alpha | in 2D textures, as `GL_IMG_texture_compression_pvrtc` has them |
+| ATC, with explicit and with interpolated alpha | in 2D textures, 2D arrays and 3D textures |
+| S3TC: DXT1 with and without alpha, DXT3, DXT5 | in 2D textures and 2D arrays |
+
+A decoded texture takes four bytes a pixel in the GPU's memory: eight times as much as PVRTC 4bpp, DXT1 and ATC RGB
+took, sixteen times PVRTC 2bpp, and four times the formats with alpha in 8 bits a pixel. A game that filled most of the
+GPU's memory with them may run out of it sooner. Decoding is done on the CPU, a big texture on up to four cores, while
+the game loads it.
+
+The formats are not added to the ones the GPU names: a game that asks for them picks another format it has, as before,
+and only one that uploads them regardless has them decoded. The log says so once for each format:
+`gl: decoded PVRTC 4bpp RGBA textures the GPU does not take to 8-bit RGBA`. A game that asks a decoded texture for its
+format (`glGetTexLevelParameter`, OpenGL ES 3.1) is told 8-bit RGBA.
+
 ## Not covered yet
 
 Every function that Android's native development kit let an app link to, up to Android 11, is there, so that an app

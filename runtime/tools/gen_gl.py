@@ -80,6 +80,13 @@ REPLACED = {
     "glBlitFramebufferANGLE": "glBlitFramebuffer", "glBlitFramebufferNV": "glBlitFramebuffer",
     "glDrawBuffersEXT": "glDrawBuffers", "glDrawBuffersNV": "glDrawBuffers", "glReadBufferNV": "glReadBuffer",
 }
+# Calls that upload or set aside compressed textures, which go to src/gl_textures.cpp as tex_<name>, with the host's
+# function as the first argument: a format the GPU does not take is decoded there, and the others go on to the driver.
+TEXTURES = {
+    "glCompressedTexImage2D", "glCompressedTexSubImage2D", "glCompressedTexImage3D", "glCompressedTexImage3DOES",
+    "glCompressedTexSubImage3D", "glCompressedTexSubImage3DOES", "glTexStorage2D", "glTexStorage2DEXT", "glTexStorage3D",
+    "glTexStorage3DEXT", "glTextureStorage2DEXT", "glTextureStorage3DEXT",
+}
 # Calls that read the current framebuffer, and the first of the four arguments that say where (x, y, width, height).
 READS = {
     "glReadPixels": 0, "glReadnPixels": 0, "glReadnPixelsEXT": 0, "glReadnPixelsKHR": 0, "glCopyTexImage2D": 3,
@@ -229,6 +236,10 @@ def main():
             body = f"    {call};\n    if ({wanted}) watch_{name}({params});\n    return 0;\n"
         elif name in WATCHED_INDEXED and ret == "void":
             body = f"    {call};\n    if (g_gl_watch) watch_indexed_state();\n    return 0;\n"
+        elif name in TEXTURES and ret == "void":
+            # The hand-written function calls the host's itself, with the app's arguments or decoded ones.
+            watches.append(f"void tex_{name}(void (*fn)({sig}), {sig});")
+            body = f"    tex_{name}(fn, {params});\n    return 0;\n"
         if name in REPLACED:
             own = f"own_{REPLACED[name]}"
             if REPLACED[name] == name:
@@ -260,7 +271,7 @@ def main():
         registrations.append(f"    register_host_fn({base} + {offset:#x}, &gl_{name});")
 
     # A name that is none of OpenGL ES marks nothing.
-    unknown = (REPLACED.keys() | READS.keys() | ATTACHED) - set(names)
+    unknown = (REPLACED.keys() | READS.keys() | ATTACHED | TEXTURES) - set(names)
     if unknown:
         sys.exit(f"gen_gl: no such functions: {sorted(unknown)}")
     if waiting != WAITS:

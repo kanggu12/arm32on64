@@ -47,6 +47,12 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   (`libarm32absent.so`), and answers as on a phone without the part (`guest/absent/*.list`, `tools/gen_absent.py`). Sound
   callbacks run the app's code on the phone's audio thread. Pixels an app draws with the CPU, into a locked window or a
   Java bitmap, go through a copy in guest memory. JNI goes through `src/jni_bridge.cpp` in both directions.
+- **Compressed textures** (`src/gl_textures.cpp`, `src/texture_decode.cpp`): a texture in PVRTC 1, ATC or S3TC that the
+  phone's GPU does not take (neither in `GL_COMPRESSED_TEXTURE_FORMATS` nor by its extension) is checked as the format's
+  extension asks, decoded to 8-bit RGBA, on up to four threads when it is big, and handed to the driver as an ordinary
+  image of the same level, past the app's unpack state, which is put back after. `glTexStorage` of such a format sets
+  aside 8-bit RGBA. The decoders are written from the formats' public descriptions (`tests/host/texture_decode_test.cpp`
+  checks them against blocks worked out by hand).
 - **Frames** (`src/pacing.cpp`, `src/follow.cpp`, `src/window_rate.cpp`, `src/unity.cpp`): each frame stays on screen
   for the same number of refreshes (presentation times from the compositor's timing), the window asks the display for
   the app's frame rate, and with `unityfps` a Unity app's own cap follows the display, stepping down when frames fall
@@ -116,8 +122,9 @@ Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastne
 speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
 to try the frame rate's steps down), `slowgpu` (the same, counted as the GPU's work and less with fewer pixels, to try
 `scale=auto`), `ownframe` (`on`: the frames go through the runtime's buffer with no other setting asking for it, which
-must not change a pixel) and `glcheck` (`on`, with `hud` or a picture setting: compare the copy of the app's GL state
-with the driver's before and after the runtime draws, and log the count every 1200 checks).
+must not change a pixel), `glcheck` (`on`, with `hud` or a picture setting: compare the copy of the app's GL state
+with the driver's before and after the runtime draws, and log the count every 1200 checks) and `texdecode` (`all`:
+decode PVRTC, ATC and S3TC textures where the GPU takes them too, to compare the two pictures; `off`: decode none).
 
 ## Reports
 

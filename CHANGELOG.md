@@ -7,7 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Packed apps have their settings on the phone itself, a long press away on their icon.
+Packed apps have their settings on the phone itself, a long press away on their icon, and games made for older GPUs
+show their compressed textures on phones that lack those formats.
 
 ### Added
 
@@ -15,6 +16,10 @@ Packed apps have their settings on the phone itself, a long press away on their 
   (Android 7.1 and later), which opens a panel over the running app with the settings, choices and words of the
   interface, in English or Korean, light or dark. A choice is saved where `arm32on64 set` saves it and applies from the
   app's next start, which the panel can start at once. Apps packed by 0.1.0 to 0.3.0 get it with `refresh`.
+- Textures in PVRTC, ATC and S3TC (DXT1, DXT3, DXT5), the compressed formats of older GPUs, are decoded where the phone's
+  GPU does not take them, so that games made for those GPUs show them instead of black. A decoded texture takes more of
+  the GPU's memory, eight times as much for PVRTC 4bpp, DXT1 and ATC RGB
+  ([which formats, and what it costs](docs/compatibility.md#compressed-textures)).
 
 ## [0.3.0] - 2026-12-18
 
