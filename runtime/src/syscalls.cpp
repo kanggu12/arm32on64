@@ -4,6 +4,7 @@
 // addresses and are turned into host pointers; structures whose 32-bit layout differs from the
 // host's are converted field by field. Paths under /system/lib and /system/bin/linker lead to
 // the guest's sysroot, and a few /proc files are generated for the guest's point of view.
+#include "own_fds.h"
 #include "thread.h"
 #include "tzdata.h"
 
@@ -1359,6 +1360,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
         return res(blocking(t, kRestart, __NR_openat, dfd, reinterpret_cast<std::intptr_t>(host.c_str()), hflags, mode));
     }
     case 6:  // close
+        // Not one of the runtime's own, which the guest has not opened (own_fds.h).
+        if (is_own_fd(static_cast<int>(a0))) return err(EBADF);
         return res(close(static_cast<int>(a0)));
     case 19:  // lseek
         return res(lseek(static_cast<int>(a0), static_cast<std::int32_t>(a1), static_cast<int>(a2)));
@@ -1669,8 +1672,11 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 41:  // dup
         return res(dup(static_cast<int>(a0)));
     case 63:  // dup2
+        // Nor over one of them: as Linux answers when the number is being opened in that moment.
+        if (is_own_fd(static_cast<int>(a1))) return err(EBUSY);
         return res(dup2(static_cast<int>(a0), static_cast<int>(a1)));
     case 358:  // dup3
+        if (is_own_fd(static_cast<int>(a1))) return err(EBUSY);
         return res(dup3(static_cast<int>(a0), static_cast<int>(a1), open_flags_to_host(a2)));
     case 42:     // pipe
     case 359: {  // pipe2

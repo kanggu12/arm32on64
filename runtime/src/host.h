@@ -53,5 +53,8 @@ void* gl_proc(const char* name);
 
 // Writes a diagnostic line to stderr and the Android log.
 void log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+// Has log() write to this descriptor when stderr is closed: the runner's copy of its stderr, which the guest's C library
+// does not close on its way out as it closes its own.
+void log_fallback(int fd);
 
 }  // namespace arm32

@@ -1,5 +1,6 @@
 // Diagnostics: stderr for the command-line runner, the Android log in an app, and in an app whose report folder exists
 // a file there for each session, which a user can hand over with a bug report.
+#include "own_fds.h"
 #include "runtime.h"
 #include "settings.h"
 
@@ -29,6 +30,8 @@ namespace {
 // The report folder's session file (log_reports_start), -1 while there is none; its path, and how much of the current
 // part is written. The lock keeps lines whole and in order across threads, and a part's switch in one piece.
 std::atomic<int> g_report_fd{-1};
+// Where log() writes its lines when stderr is closed: the runner's own copy of it (log_fallback), -1 for none.
+std::atomic<int> g_log_fallback{-1};
 std::string g_report_path;
 std::size_t g_report_size = 0;
 std::mutex g_report_lock;
@@ -79,8 +82,11 @@ void report_line(const char* text, std::size_t length) {
     if (g_report_size < kReportPart) return;
     // Full: this part becomes the older one, and a new part starts with the header again, so each part says what ran.
     close(g_report_fd.load());
+    own_fd(g_report_fd.load(), false);
     rename(g_report_path.c_str(), (g_report_path + ".1").c_str());
     const int fd = open(g_report_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0600);
+    // The runtime's own, which the guest cannot close (own_fds.h).
+    own_fd(fd, true);
     g_report_size = 0;
     if (fd >= 0) write_header(fd);
     g_report_fd.store(fd);
@@ -136,6 +142,7 @@ void log_reports_start() {
         return;
     }
     g_report_size = 0;
+    own_fd(fd, true);
     write_header(fd);
     // Published last: log() starts writing here once the header is in.
     g_report_fd.store(fd);
@@ -148,17 +155,24 @@ void exit_now(int code) {
     _exit(code);
 }
 
+void log_fallback(int fd) { g_log_fallback.store(fd); }
+
 void log(const char* fmt, ...) {
+    // A caller may still read errno after logging, and a write to a closed stderr sets it.
+    const int saved_errno = errno;
     // One more than a line has, for its end.
     char buf[1024 + 1];
     va_list ap;
     va_start(ap, fmt);
     std::vsnprintf(buf, sizeof buf - 1, fmt, ap);
     va_end(ap);
-    // The line and its end in one write: stderr has no buffer, and two writes could interleave with another thread's.
+    // The line and its end in one write: two could interleave with another thread's.
     const std::size_t length = std::strlen(buf);
     buf[length] = '\n';
-    std::fwrite(buf, 1, length + 1, stderr);
+    // To stderr, wherever the guest has led it (it shares the number); when the guest has closed it, to the copy.
+    if (write(2, buf, length + 1) < 0 && errno == EBADF) {
+        if (const int fallback = g_log_fallback.load(std::memory_order_relaxed); fallback >= 0) (void)!write(fallback, buf, length + 1);
+    }
     buf[length] = 0;
 #ifdef __ANDROID__
     __android_log_write(ANDROID_LOG_INFO, "arm32", buf);
@@ -168,6 +182,7 @@ void log(const char* fmt, ...) {
         std::lock_guard<std::mutex> lock(g_report_lock);
         if (g_report_fd.load() >= 0) report_line(buf, length);
     }
+    errno = saved_errno;
 }
 
 }  // namespace arm32

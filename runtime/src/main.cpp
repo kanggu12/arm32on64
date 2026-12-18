@@ -9,6 +9,7 @@
 // With --stagger, host thread n starts n * MS milliseconds after the first, so later ones become
 // guest threads while earlier ones already run guest code (creating threads, for one).
 #include "guest.h"
+#include "own_fds.h"
 #include "settings.h"
 
 #include <chrono>
@@ -19,6 +20,7 @@
 #endif
 #include <csignal>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -81,6 +83,12 @@ void register_nothing() {
 
 int main(int argc, char** argv) {
     using namespace arm32;
+    // A copy of stderr of the runtime's own, for its lines after the guest's C library has closed stderr on its way out.
+    // High, where it takes no number that the guest would get first.
+    if (const int err = fcntl(2, F_DUPFD_CLOEXEC, 1000); err >= 0) {
+        own_fd(err, true);
+        log_fallback(err);
+    }
     // The settings from the environment (ARM32ON64_TRACE=on and the rest) and, on Android, the system properties.
     settings_load("");
     Process proc;
