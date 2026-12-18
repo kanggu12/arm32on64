@@ -427,7 +427,8 @@ public final class Bootstrap extends ContentProvider {
 
         @Override
         public void onActivityResumed(Activity activity) {
-            if (done) {
+            // The settings panel is not the app's: the question is the app's, and waits for one of its own screens.
+            if (done || activity instanceof Panel) {
                 return;
             }
             done = true;
