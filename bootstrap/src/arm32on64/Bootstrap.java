@@ -30,7 +30,6 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
@@ -40,8 +39,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
 
 /**
  * Runs first in a packed app, before the app's own code: Android starts an app's content
@@ -119,8 +116,6 @@ public final class Bootstrap extends ContentProvider {
             "android.permission.READ_MEDIA_AUDIO",
             "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
             "android.permission.ACCESS_MEDIA_LOCATION");
-    /** The settings file in it, which the runtime reads before the one packing baked in. */
-    private static final String SETTINGS_FILE = "settings";
     /** Beside it, the hashes of the expansion files that were copied here. */
     private static final String OBB_FILE = "obb";
     /**
@@ -133,32 +128,6 @@ public final class Bootstrap extends ContentProvider {
     private static final int OBB_NAME_BYTES = 250;
     /** What follows the name of an expansion file while its bytes come in. */
     private static final String PART = ".part";
-    /** The settings file packing baked into the app's library folder. */
-    private static final String PACKED_FILE = "libarm32on64-settings.so";
-
-    /**
-     * The settings a device may change, each with the values it takes as a pattern: the same
-     * keys and values as the command line's, which checks them first. A test of the command
-     * line's code reads this table and compares.
-     */
-    private static final String[][] SETTINGS = {
-        {"framerate", "auto|0|off|[1-9][0-9]{0,2}|1000"},
-        {"pacing", "on|off"},
-        {"latency", "normal|low"},
-        {"unityfps", "off|auto|[1-9][0-9]{0,2}|1000"},
-        {"scale", "auto|[5-9][0-9]|1[0-9]{2}|200"},
-        {"upscale", "fsr|nis|linear"},
-        {"sharpness", "[0-9]|[1-9][0-9]|100"},
-        {"antialias", "off|fxaa|smaa"},
-        {"brightness", "[0-9]|[1-9][0-9]|1[0-9]{2}|200"},
-        {"contrast", "[0-9]|[1-9][0-9]|1[0-9]{2}|200"},
-        {"saturation", "[0-9]|[1-9][0-9]|1[0-9]{2}|200"},
-        {"hud", "on|off"},
-        {"accuracy", "fast|exact"},
-        {"stats", "on|off"},
-        {"trace", "on|off"},
-    };
-
     @Override
     public boolean onCreate() {
         try {
@@ -170,6 +139,9 @@ public final class Bootstrap extends ContentProvider {
             // Before anything else looks at the app's data.
             AppData.finish(context);
             makeReportFolder(context);
+            // Before the runtime reads them, what the settings are: the panel tells a change since from this.
+            boolean runtime = android.os.Process.is64Bit();
+            panel(context, runtime);
             nameArm32();
             drawWithOpenGL(context);
             int originalTarget = originalTarget(context);
@@ -185,6 +157,26 @@ public final class Bootstrap extends ContentProvider {
             Log.w(TAG, "bootstrap", t);
         }
         return true;
+    }
+
+    /**
+     * Readies the settings screen on the phone (Panel): it follows the app's screens from here on, keeps the settings
+     * the app starts with, and the shortcut to it is published (Launcher). Where Android runs the app's 32-bit code
+     * itself, with no runtime to read a setting, there is no shortcut.
+     */
+    private static void panel(Context context, boolean runtime) {
+        try {
+            Context app = context.getApplicationContext();
+            if (app instanceof Application) {
+                ((Application) app).registerActivityLifecycleCallbacks(new Panel.Live());
+            }
+            if (runtime) {
+                Panel.atStart = Model.of(Store.rows(context), Store.properties(context.getPackageName()));
+            }
+            Launcher.publish(context, runtime);
+        } catch (Throwable t) {
+            Log.w(TAG, "settings screen", t);
+        }
     }
 
     /** Makes the report folder, so that the runtime and a report pull find it. */
@@ -346,8 +338,8 @@ public final class Bootstrap extends ContentProvider {
         return out.toArray(new String[0]);
     }
 
-    /** Callbacks for an app's screens that do nothing, for the ones below to do one thing. */
-    private static class Screens implements Application.ActivityLifecycleCallbacks {
+    /** Callbacks for an app's screens that do nothing, for the ones below and the panel's to do one thing. */
+    static class Screens implements Application.ActivityLifecycleCallbacks {
         @Override
         public void onActivityCreated(Activity activity, Bundle state) {
         }
@@ -748,91 +740,18 @@ public final class Bootstrap extends ContentProvider {
         return out;
     }
 
-    /**
-     * The settings rows: the app's name and what packed it ("about"), the settings packing
-     * baked in ("packed"), and the ones set on the device ("device"), which the runtime reads
-     * first. Device properties go over both; the shell reads those itself.
-     */
+    /** The settings rows (Store.rows) as the shell reads them: name, value and where it comes from. */
     private Cursor settingsRows() {
         MatrixCursor out = new MatrixCursor(new String[] {"name", "value", "source"});
-        try {
-            Context context = getContext();
-            if (context == null) {
-                return out;
-            }
-            ApplicationInfo ai = context.getApplicationInfo();
-            // The name a person knows the app by, whatever ABI Android runs it with.
-            out.addRow(new Object[] {"label", String.valueOf(ai.loadLabel(context.getPackageManager())), "about"});
-            // In the 64-bit library folder where Android runs the app with the runtime. Where it
-            // runs the 32-bit code itself it unpacks only that, and the file is in the APK alone.
-            File baked = ai.nativeLibraryDir == null ? null : new File(ai.nativeLibraryDir, PACKED_FILE);
-            if (baked != null && baked.isFile()) {
-                addLines(new FileInputStream(baked), "packed", out);
-            } else {
-                addFromApk(ai, out);
-            }
-            File set = settingsFile(context);
-            if (set.isFile()) {
-                addLines(new FileInputStream(set), "device", out);
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "listing settings", t);
+        Context context = getContext();
+        // Without a context there is nothing to list: a cursor with no rows says so.
+        if (context == null) {
+            return out;
+        }
+        for (String[] row : Store.rows(context)) {
+            out.addRow(row);
         }
         return out;
-    }
-
-    /** Adds the packed settings file as it is in the app's APK, or in the split with its libraries. */
-    private static void addFromApk(ApplicationInfo ai, MatrixCursor out) throws IOException {
-        List<String> apks = new ArrayList<String>();
-        apks.add(ai.sourceDir);
-        if (ai.splitSourceDirs != null) {
-            for (String split : ai.splitSourceDirs) {
-                apks.add(split);
-            }
-        }
-        for (String apk : apks) {
-            ZipFile zip = new ZipFile(apk);
-            try {
-                // Only an app packed for phones keeps its 32-bit code where Android can run it.
-                ZipEntry e = zip.getEntry("lib/arm64-v8a/" + PACKED_FILE);
-                if (e != null) {
-                    addLines(zip.getInputStream(e), "packed", out);
-                    return;
-                }
-            } finally {
-                zip.close();
-            }
-        }
-    }
-
-    /**
-     * Adds a settings file's lines to the rows: key=value as settings, and the "# name: value"
-     * comments packing writes (app, packer, runtime, engine) as "about" rows. Closes the file.
-     */
-    private static void addLines(InputStream file, String source, MatrixCursor out) throws IOException {
-        BufferedReader in = new BufferedReader(new InputStreamReader(file, "UTF-8"));
-        try {
-            String line;
-            while ((line = in.readLine()) != null) {
-                line = line.trim();
-                if (line.startsWith("#")) {
-                    // "# app: Name": the facts packing wrote down; other comments are words for people.
-                    int colon = line.indexOf(':');
-                    String name = colon > 0 ? line.substring(1, colon).trim() : "";
-                    if (name.equals("app") || name.equals("packer") || name.equals("runtime") || name.equals("engine")) {
-                        out.addRow(new Object[] {name, line.substring(colon + 1).trim(), "about"});
-                    }
-                    continue;
-                }
-                // The runtime ignores a line without =; so do the rows.
-                int eq = line.indexOf('=');
-                if (eq > 0) {
-                    out.addRow(new Object[] {line.substring(0, eq).trim(), line.substring(eq + 1).trim(), source});
-                }
-            }
-        } finally {
-            in.close();
-        }
     }
 
     /** A file of the bootstrap's own, in the app's own files folder. */
@@ -840,72 +759,10 @@ public final class Bootstrap extends ContentProvider {
         return new File(new File(context.getFilesDir(), SETTINGS_DIR), name);
     }
 
-    /** The settings file set on the device. */
-    private static File settingsFile(Context context) {
-        return ownFile(context, SETTINGS_FILE);
-    }
-
     /** Whether a URI names the settings, and nothing under them. */
     private static boolean isSettings(Uri uri) {
         List<String> seg = uri.getPathSegments();
         return seg.size() == 1 && "settings".equals(seg.get(0));
-    }
-
-    /** The pattern of the values a setting takes, or null when a device may not set it. */
-    private static String pattern(String key) {
-        for (String[] s : SETTINGS) {
-            if (s[0].equals(key)) {
-                return s[1];
-            }
-        }
-        return null;
-    }
-
-    /** Reads the settings set on the device, in the order of SETTINGS; unknown keys are dropped. */
-    private static Map<String, String> readSettings(File file) throws IOException {
-        Map<String, String> found = new LinkedHashMap<String, String>();
-        if (file.isFile()) {
-            BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
-            try {
-                String line;
-                while ((line = in.readLine()) != null) {
-                    int eq = line.indexOf('=');
-                    // Comments and lines without = are not settings.
-                    if (!line.trim().startsWith("#") && eq > 0) {
-                        found.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
-                    }
-                }
-            } finally {
-                in.close();
-            }
-        }
-        Map<String, String> out = new LinkedHashMap<String, String>();
-        for (String[] s : SETTINGS) {
-            String value = found.get(s[0]);
-            // A line someone changed by hand to a value the runtime would not take goes.
-            if (value != null && value.matches(s[1])) {
-                out.put(s[0], value);
-            }
-        }
-        return out;
-    }
-
-    /** Writes the settings set on the device; with none, there is no file. */
-    private static void writeSettings(Context context, Map<String, String> settings) throws IOException {
-        File file = settingsFile(context);
-        if (settings.isEmpty()) {
-            // Nothing set on the device: no file, and the packed settings apply.
-            if (file.exists() && !file.delete()) {
-                throw new IOException("cannot remove " + file);
-            }
-            return;
-        }
-        StringBuilder text = new StringBuilder();
-        text.append("# Settings set on this device with arm32on64 set; the runtime reads them before the packed ones.\n");
-        for (Map.Entry<String, String> e : settings.entrySet()) {
-            text.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-        }
-        replace(file, text.toString());
     }
 
     /** Writes a file of the bootstrap's own whole, through a new file renamed over it: never half written. */
@@ -938,37 +795,18 @@ public final class Bootstrap extends ContentProvider {
         if (context == null || !isSettings(uri)) {
             return null;
         }
+        Map<String, String> wanted = new LinkedHashMap<String, String>();
+        for (String key : values.keySet()) {
+            wanted.put(key, values.getAsString(key));
+        }
         try {
-            Map<String, String> settings = readSettings(settingsFile(context));
-            for (String key : values.keySet()) {
-                String allowed = pattern(key);
-                String value = values.getAsString(key);
-                if (allowed == null) {
-                    throw new IllegalArgumentException(key + " is not a setting a device can change");
-                }
-                if (value == null || !value.matches(allowed)) {
-                    throw new IllegalArgumentException(key + " cannot be " + value);
-                }
-                settings.put(key, value);
-            }
-            writeSettings(context, ordered(settings));
-            Log.i(TAG, "settings set over adb: " + settings);
+            // Every key and value is checked there before anything is written.
+            Log.i(TAG, "settings set over adb: " + Store.set(context, wanted));
             return uri;
         } catch (IOException e) {
             // The caller is told; the app goes on.
             throw new IllegalStateException("cannot write the settings: " + e.getMessage());
         }
-    }
-
-    /** The settings in the order of SETTINGS, so the file reads the same way every time. */
-    private static Map<String, String> ordered(Map<String, String> settings) {
-        Map<String, String> out = new LinkedHashMap<String, String>();
-        for (String[] s : SETTINGS) {
-            if (settings.containsKey(s[0])) {
-                out.put(s[0], settings.get(s[0]));
-            }
-        }
-        return out;
     }
 
     /**
@@ -992,16 +830,10 @@ public final class Bootstrap extends ContentProvider {
             return 0;
         }
         try {
-            Map<String, String> settings = readSettings(settingsFile(context));
-            int before = settings.size();
-            if (seg.size() == 1) {
-                settings.clear();
-            } else {
-                settings.remove(seg.get(1));
-            }
-            writeSettings(context, settings);
-            Log.i(TAG, "settings set over adb: " + settings);
-            return before - settings.size();
+            // settings alone: all of them; settings/KEY: that one.
+            int count = Store.unset(context, seg.size() == 1 ? null : seg.get(1));
+            Log.i(TAG, "settings set over adb: " + Store.read(Store.file(context)));
+            return count;
         } catch (IOException e) {
             throw new IllegalStateException("cannot write the settings: " + e.getMessage());
         }

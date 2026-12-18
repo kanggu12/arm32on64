@@ -1,0 +1,309 @@
+package arm32on64;
+
+import android.content.Context;
+import android.os.LocaleList;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Holds what the settings screen on the phone promises: a choice is stored where and as `arm32on64 set` stores it, and a
+ * wrong one changes nothing; the screen offers, names and says the settings as the interface on the computer does; the
+ * shortcut never takes the place of the app's own; and every word reads on what it stands on, in light and in dark. It
+ * writes in the folder it is given.
+ */
+public final class SettingsTest {
+    private static File base;
+    private static int checks;
+
+    private SettingsTest() {
+    }
+
+    /** Counts a check, and stops the test with what was wrong where it fails. */
+    private static void expect(boolean ok, String otherwise) {
+        checks++;
+        if (!ok) {
+            throw new AssertionError(otherwise);
+        }
+    }
+
+    private static void same(Object got, Object want, String what) {
+        expect(want == null ? got == null : want.equals(got), what + ": got " + got + ", want " + want);
+    }
+
+    /** A fresh app in a folder of its own, its packed settings file as given (null for none). */
+    private static Context app(String name, String packed) throws IOException {
+        File dir = new File(base, name);
+        Context app = new Context(dir);
+        File lib = new File(dir, "lib");
+        lib.mkdirs();
+        app.info.nativeLibraryDir = lib.getPath();
+        app.info.label = "Test App";
+        if (packed != null) {
+            put(new File(lib, Store.PACKED_FILE), packed);
+        }
+        return app;
+    }
+
+    private static void put(File f, String text) throws IOException {
+        f.getParentFile().mkdirs();
+        FileOutputStream out = new FileOutputStream(f);
+        try {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        } finally {
+            out.close();
+        }
+    }
+
+    private static String get(File f) throws IOException {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, String> map(String... kv) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        for (int i = 0; i + 1 < kv.length; i += 2) {
+            m.put(kv[i], kv[i + 1]);
+        }
+        return m;
+    }
+
+    // ---- where a choice is stored
+
+    /** A choice goes to the file the provider writes for `arm32on64 set`, in the same order and form. */
+    private static void testStore() throws Exception {
+        Context app = app("store", "# app: Test App\n# engine: unity 2019\nframerate=30\nhud=on\nraisetarget=on\n");
+        File file = Store.file(app);
+        same(file, new File(new File(app.getFilesDir(), "arm32on64"), "settings"), "the file set on the device");
+        // Set in another order: written in the table's order, under the comment the provider writes.
+        Store.set(app, map("hud", "off", "framerate", "60"));
+        same(get(file), "# Settings set on this device with arm32on64; the runtime reads them before the packed ones.\n"
+                + "framerate=60\nhud=off\n", "the file after two choices");
+        // A key no device may change, and a value the runtime would not take: nothing changes, and the words say why.
+        String[][] wrong = {{"raisetarget", "on", "raisetarget is not a setting a device can change"},
+            {"framerate", "fast", "framerate cannot be fast"}, {"scale", "201", "scale cannot be 201"}};
+        for (String[] w : wrong) {
+            String said = null;
+            try {
+                Store.set(app, map("pacing", "off", w[0], w[1]));
+            } catch (IllegalArgumentException e) {
+                said = e.getMessage();
+            }
+            same(said, w[2], "refusing " + w[0] + "=" + w[1]);
+            same(Store.read(file), map("framerate", "60", "hud", "off"), "the settings after refusing " + w[0]);
+        }
+        // The rows the provider lists, and the screen reads: the name, what packing wrote, then what is set here.
+        List<String> rows = new ArrayList<String>();
+        for (String[] r : Store.rows(app)) {
+            rows.add(r[0] + "=" + r[1] + "/" + r[2]);
+        }
+        same(rows, Arrays.asList("label=Test App/about", "app=Test App/about", "engine=unity 2019/about", "framerate=30/packed",
+                "hud=on/packed", "raisetarget=on/packed", "framerate=60/device", "hud=off/device"), "the rows");
+        // One back to the packed value, then all: with none left there is no file.
+        same(Store.unset(app, "hud"), 1, "unset hud");
+        same(Store.read(file), map("framerate", "60"), "after unset hud");
+        same(Store.unset(app, null), 1, "unset all");
+        expect(!file.exists(), "the file stays with nothing set");
+    }
+
+    // ---- what the screen offers, and how it says it
+
+    /** The settings, in the interface's order and grouping, with Unity's only for a Unity game. */
+    private static void testTiles() {
+        List<String> names = new ArrayList<String>();
+        Model plain = new Model();
+        for (Model.Tile t : plain.tiles()) {
+            names.add(t.name(false) + "(" + t.parts.size() + ")");
+        }
+        same(names, Arrays.asList("Frame rate(1)", "Frame pacing(2)", "Picture(7)", "CPU accuracy(1)", "Performance HUD(1)",
+                "Statistics(1)", "Trace log(1)"), "the tiles of an app of no known engine");
+        Model unity = new Model();
+        unity.engine = "unity 2021.3";
+        same(unity.tiles().get(2).name(false), "Unity frame rate", "the third tile of a Unity game");
+        // Packed before the engine was kept: a Unity rate set says it is one.
+        Model old = new Model();
+        old.packed.put("unityfps", "120");
+        same(old.tiles().get(2).name(false), "Unity frame rate", "the third tile with unityfps set and no engine");
+        old.packed.put("unityfps", "off");
+        same(old.tiles().get(2).name(false), "Picture", "the third tile with unityfps off and no engine");
+        // Every setting a device can change is offered, and nothing else.
+        Set<String> keys = new HashSet<String>();
+        for (String[] i : Words.ITEMS) {
+            keys.add(i[0]);
+            expect(Store.pattern(i[0]) != null, i[0] + " is offered but not stored");
+            expect(Words.item(i[0]) == i, "Words.item(" + i[0] + ")");
+            for (String[] c : Model.choices(i)) {
+                expect(c[0].matches(Store.pattern(i[0])), i[0] + " offers " + c[0] + ", which it cannot store");
+                expect(!c[1].isEmpty() && !c[2].isEmpty(), i[0] + "'s choice " + c[0] + " has no words");
+            }
+            expect(Model.def(i).matches(Store.pattern(i[0])), i[0] + "'s default cannot be stored");
+            for (int at = 4; at < Words.CHOICES; at += 2) {
+                // A name and what it does in both languages; "more" may be empty, but then in both.
+                expect(i[at].isEmpty() == i[at + 1].isEmpty() && (at > 7 || !i[at].isEmpty()), i[0] + " lacks words at " + at);
+            }
+        }
+        for (String[] s : Store.SETTINGS) {
+            expect(keys.contains(s[0]), s[0] + " is stored but not offered");
+        }
+    }
+
+    /** Values as the interface says them, and where they come from. */
+    private static void testWords() {
+        List<String[]> rows = new ArrayList<String[]>();
+        rows.add(new String[] {"label", "Test App", "about"});
+        rows.add(new String[] {"framerate", "45", "packed"});
+        rows.add(new String[] {"pacing", "off", "packed"});
+        rows.add(new String[] {"latency", "low", "packed"});
+        rows.add(new String[] {"scale", "67", "device"});
+        rows.add(new String[] {"accuracy", "EXACT", "device"});
+        rows.add(new String[] {"raisetarget", "on", "packed"});
+        Model m = Model.of(rows, map("hud", "on"));
+        same(m.label, "Test App", "the label");
+        String[] rate = Words.item("framerate"), scale = Words.item("scale"), hud = Words.item("hud");
+        same(m.value(rate), "45", "a rate the screen does not offer");
+        same(Model.words(rate, "45", false), "45 fps", "its words");
+        same(Model.words(rate, "off", false), "As the app sets", "off for the frame rate");
+        same(Model.words(Words.item("sharpness"), "33", true), "33 %", "a percentage in Korean");
+        same(Model.words(rate, "", true), "자동", "the default in Korean");
+        // It goes into the list after the last smaller number, past the words for 0.
+        List<String> list = new ArrayList<String>();
+        for (String[] c : Model.having(rate, "45", false)) {
+            list.add(c[0]);
+        }
+        same(list, Arrays.asList("auto", "30", "45", "60", "90", "120", "0"), "the rates with 45");
+        list.clear();
+        for (String[] c : Model.having(rate, "240", false)) {
+            list.add(c[0]);
+        }
+        same(list, Arrays.asList("auto", "30", "60", "90", "120", "240", "0"), "the rates with 240");
+        same(Model.having(scale, "67", false).size(), Model.choices(scale).size(), "an offered value adds nothing");
+        // Where each comes from: a property over all, then the device, then packing.
+        same(m.source("hud"), Model.PROPERTY, "hud's source");
+        same(m.source("scale"), Model.DEVICE, "scale's source");
+        same(m.source("framerate"), Model.PACKED, "framerate's source");
+        same(m.source("sharpness"), "", "sharpness's source");
+        same(m.source("raisetarget"), "", "a packing-only setting");
+        same(m.value(Words.item("accuracy")), "exact", "a value in capitals");
+        // The tiles' words: pacing off hides the latency, and the picture names what differs.
+        same(m.words(m.tiles().get(1), false), "Off", "the pacing tile with pacing off, which leaves latency out");
+        same(m.words(m.tiles().get(2), false), "67 %", "the picture tile");
+        same(m.words(m.tiles().get(2), true), "67 %", "the picture tile in Korean");
+        same(new Model().words(new Model().tiles().get(2), false), "As the app draws", "the picture tile at the defaults");
+        same(new Model().words(new Model().tiles().get(1), false), "On", "the pacing tile at the defaults");
+        Model low = new Model();
+        low.device.put("latency", "low");
+        low.device.put("saturation", "0");
+        low.device.put("antialias", "smaa");
+        same(low.words(low.tiles().get(1), false), "On, low latency", "the pacing tile with low latency");
+        same(low.words(low.tiles().get(2), false), "SMAA, Saturation 0 %", "the picture tile with two");
+        same(low.words(low.tiles().get(2), true), "SMAA, 채도 0 %", "the same in Korean");
+        // What waits for the next start: the values that differ from those the app started with.
+        Model start = m.copy();
+        same(m.differences(start), 0, "nothing changed yet");
+        m.device.put("scale", "100");
+        m.device.put("hud", "off");
+        expect(m.differs(scale, start), "scale differs");
+        expect(!m.differs(hud, start), "hud, under its property, differs");
+        same(m.differences(start), 1, "one change waits");
+        // The same value said another way is none.
+        Model zero = new Model();
+        Model off = new Model();
+        zero.device.put("framerate", "0");
+        off.device.put("framerate", "off");
+        same(zero.differences(off), 0, "off and 0 for the frame rate");
+    }
+
+    /** The phone's language picks the words: Korean for Korean, English for every other. */
+    private static void testLanguage() throws Exception {
+        Context app = app("language", null);
+        app.resources.configuration.locales = new LocaleList(Locale.KOREA, Locale.US);
+        expect(Words.korean(app), "a Korean phone");
+        app.resources.configuration.locales = new LocaleList(Locale.JAPAN, Locale.KOREA);
+        expect(!Words.korean(app), "a Japanese phone that knows Korean second");
+        app.resources.configuration.locales = new LocaleList(new Locale("ko"));
+        expect(Words.korean(app), "Korean of no country");
+        same(Words.text("title", true), "arm32on64 설정", "the title in Korean");
+        same(Words.text("title", false), "arm32on64 settings", "the title in English");
+        for (String[] t : Words.TEXT) {
+            expect(t.length == 3 && !t[1].isEmpty() && !t[2].isEmpty(), t[0] + " lacks words");
+            // A value goes into the same place in both.
+            expect(t[1].contains("%") == t[2].contains("%"), t[0] + " takes a value in one language only");
+        }
+        for (String[] g : Words.GROUPS) {
+            expect(g.length == 7 && !g[1].isEmpty() && !g[2].isEmpty() && !g[3].isEmpty() && !g[4].isEmpty(), g[0] + " lacks words");
+        }
+    }
+
+    // ---- the shortcut
+
+    /** The shortcut is added where there is room, changed only when it says other words, and gone without the runtime. */
+    private static void testShortcut() {
+        String t = "arm32on64 settings";
+        same(Shortcut.plan(true, false, "", 0, t, 0, 4), Shortcut.ADD, "a new app");
+        same(Shortcut.plan(true, false, "", 0, t, 2, 4), Shortcut.ADD, "two of its own, and a place left for a third");
+        same(Shortcut.plan(true, false, "", 0, t, 3, 4), Shortcut.FULL, "three of its own: the last place stays theirs");
+        same(Shortcut.plan(true, false, "", 0, t, 4, 4), Shortcut.FULL, "four of its own");
+        same(Shortcut.plan(true, false, "", 0, t, 13, 15), Shortcut.ADD, "13 of 15");
+        same(Shortcut.plan(true, false, "", 0, t, 14, 15), Shortcut.FULL, "14 of 15");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, t, 2, 4), Shortcut.NONE, "there already, beside two");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, t, 3, 4), Shortcut.REMOVE, "there, and the app's own grew to three");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION, "arm32on64 설정", 2, 4), Shortcut.UPDATE, "another language");
+        same(Shortcut.plan(true, true, t, Shortcut.REVISION - 1, t, 2, 4), Shortcut.UPDATE, "an older one");
+        same(Shortcut.plan(false, true, t, Shortcut.REVISION, t, 0, 4), Shortcut.REMOVE, "Android runs the 32-bit code");
+        same(Shortcut.plan(false, false, "", 0, t, 0, 4), Shortcut.NONE, "nothing to take away");
+    }
+
+    // ---- colors
+
+    /** Every word reads on what it stands on: 4.5 to 1 at the least, on the glass over the darkest and the lightest app. */
+    private static void testColors() {
+        for (boolean dark : new boolean[] {false, true}) {
+            Look l = Look.of(dark);
+            String mode = dark ? "dark" : "light";
+            int[] words = {l.ink, l.muted, l.brand, l.warn};
+            String[] names = {"ink", "muted", "brand", "warn"};
+            for (int i = 0; i < words.length; i++) {
+                for (int under : new int[] {l.surface, l.sunken, l.thumb}) {
+                    double c = Look.contrast(words[i], under);
+                    expect(c >= 4.5, mode + " " + names[i] + " on " + Integer.toHexString(under) + ": " + c);
+                }
+            }
+            // The glass over any app, made darker by the dim behind the panel; the blur only evens it out.
+            for (boolean blurred : new boolean[] {false, true}) {
+                for (int app : new int[] {0xFF000000, 0xFFFFFFFF}) {
+                    int behind = Look.over(Look.alpha(0xFF000000, l.dim), app);
+                    int glass = Look.over(l.glassFill(blurred), behind);
+                    for (int w : new int[] {l.ink, l.onGlass}) {
+                        double c = Look.contrast(w, glass);
+                        expect(c >= 4.5, mode + " words on the glass over " + Integer.toHexString(app) + (blurred ? ", blurred" : "") + ": " + c);
+                    }
+                }
+            }
+            // The glass, with and without the blur, keeps the app in sight: neither clear nor opaque.
+            expect(l.glassBlurred < l.glassPlain && l.glassPlain < 1 && l.glassBlurred >= 0.5f, mode + " glass");
+        }
+        expect(Math.abs(Look.contrast(0xFF000000, 0xFFFFFFFF) - 21) < 1e-9, "black on white");
+        same(Look.over(0x80FFFFFF, 0xFF000000), 0xFF808080, "half white over black");
+    }
+
+    public static void main(String[] args) throws Exception {
+        base = new File(args[0]);
+        testStore();
+        testTiles();
+        testWords();
+        testLanguage();
+        testShortcut();
+        testColors();
+        System.out.println("SettingsTest: " + checks + " checks passed");
+    }
+}

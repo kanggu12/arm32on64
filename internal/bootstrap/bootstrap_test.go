@@ -39,14 +39,20 @@ func TestDexdump(t *testing.T) {
 	}
 }
 
-// providerSource is the provider's Java source.
-func providerSource(t *testing.T) string {
+// javaSource is one of the bootstrap's Java sources, by class.
+func javaSource(t *testing.T, class string) string {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("..", "..", "bootstrap", "src", "arm32on64", "Bootstrap.java"))
+	src, err := os.ReadFile(filepath.Join("..", "..", "bootstrap", "src", "arm32on64", class+".java"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(src)
+}
+
+// providerSource is the provider's Java source.
+func providerSource(t *testing.T) string {
+	t.Helper()
+	return javaSource(t, "Bootstrap")
 }
 
 // TestExpansionFileNamesMatchTheProvider checks that the provider and the command line take the same names for expansion
@@ -102,15 +108,15 @@ func TestExpansionFileNamesMatchTheProvider(t *testing.T) {
 	}
 }
 
-// javaSettings are the rows of the SETTINGS table in the provider's source: key and the
-// pattern of the values it takes.
+// javaSettings are the rows of the SETTINGS table where the provider and the settings screen store settings (Store):
+// key and the pattern of the values it takes.
 var javaSettings = regexp.MustCompile(`\{"([a-z]+)", "([^"]+)"\}`)
 
-// TestSettingsMatchCore checks that the provider takes the settings and values the command
-// line takes, no more and no fewer, and that the embedded dex was built from that source.
+// TestSettingsMatchCore checks that the provider and the settings screen take the settings and values the command line
+// takes, no more and no fewer, and that the embedded dex was built from that source.
 func TestSettingsMatchCore(t *testing.T) {
 	// Only the table: other string pairs in the source are column names.
-	_, table, _ := strings.Cut(providerSource(t), "SETTINGS = {")
+	_, table, _ := strings.Cut(javaSource(t, "Store"), "SETTINGS = {")
 	table, _, _ = strings.Cut(table, "};")
 	rows := javaSettings.FindAllStringSubmatch(table, -1)
 	var keys []string
@@ -147,5 +153,28 @@ func TestSettingsMatchCore(t *testing.T) {
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("provider settings %v, command line %v", keys, want)
+	}
+}
+
+// TestPanelIsTheShortcutsScreen checks that the settings screen the packer declares is the class the shortcut opens and
+// the dex carries, and that it is the screen's theme and orientation as Android numbers them.
+func TestPanelIsTheShortcutsScreen(t *testing.T) {
+	m := regexp.MustCompile(`PANEL = "([^"]+)"`).FindStringSubmatch(javaSource(t, "Shortcut"))
+	if m == nil || m[1] != PanelClass {
+		t.Fatalf("the shortcut opens %v, the packer declares %s", m, PanelClass)
+	}
+	if !bytes.Contains(Dex, []byte("L"+strings.ReplaceAll(PanelClass, ".", "/")+";")) {
+		t.Fatal("the settings screen is not in the dex: run bootstrap/build.sh")
+	}
+	// Theme.Translucent.NoTitleBar, "behind", and the changes it takes itself, as android.R and the manifest's docs give them.
+	if PanelTheme != 0x01030010 || PanelOrientation != 3 {
+		t.Fatalf("theme %#x, orientation %d", PanelTheme, PanelOrientation)
+	}
+	for name, bit := range map[string]uint32{"locale": 0x4, "keyboard": 0x10, "keyboardHidden": 0x20, "orientation": 0x80,
+		"screenLayout": 0x100, "uiMode": 0x200, "screenSize": 0x400, "smallestScreenSize": 0x800, "density": 0x1000,
+		"layoutDirection": 0x2000, "fontScale": 0x40000000} {
+		if PanelChanges&bit == 0 {
+			t.Errorf("a change of %s starts the screen again", name)
+		}
 	}
 }

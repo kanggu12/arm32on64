@@ -36,8 +36,9 @@ if [ -n "${JAVA_HOME:-}" ]; then
 fi
 command -v javac >/dev/null || { echo "build.sh: no javac on PATH: install a JDK, or name it in JAVA_HOME" >&2; exit 1; }
 
-# Java 8 bytecode against Android's classes: what d8 takes for any Android version.
-javac --release 8 -nowarn -Xlint:-options -cp "$jar" -d "$work/classes" "$here"/src/arm32on64/*.java
+# Java 8 bytecode against Android's classes: what d8 takes for any Android version. The sources are UTF-8 (the
+# screen's Korean words), whatever the locale says.
+javac --release 8 -encoding UTF-8 -nowarn -Xlint:-options -cp "$jar" -d "$work/classes" "$here"/src/arm32on64/*.java
 
 # Android 7 (API 24) is the oldest a packed app installs on (bootstrap.MinSDK).
 "$d8" --release --min-api 24 --lib "$jar" --output "$work" "$work"/classes/arm32on64/*.class

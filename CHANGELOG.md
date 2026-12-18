@@ -7,6 +7,15 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+Packed apps have their settings on the phone itself, a long press away on their icon.
+
+### Added
+
+- Packed apps have their settings on the phone itself. A long press on the app's icon shows **arm32on64 settings**
+  (Android 7.1 and later), which opens a panel over the running app with the settings, choices and words of the
+  interface, in English or Korean, light or dark. A choice is saved where `arm32on64 set` saves it and applies from the
+  app's next start, which the panel can start at once. Apps packed by 0.1.0 to 0.3.0 get it with `refresh`.
+
 ## [0.3.0] - 2026-12-18
 
 Apps move from an old phone to a new one with their saves, and get a picture of your choosing.

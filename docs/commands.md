@@ -156,7 +156,8 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 **`arm32on64 set PACKAGE KEY=VALUE...`** changes settings of an installed app. They apply from its next start, last
 through restarts of the phone and updates of the app, and go when it is uninstalled. `KEY=` goes back to the value the
 app was packed with. A [property](settings.md#which-value-wins) that would go over a value is removed, and named. On a
-device that runs the app's 32-bit code itself, `set` says so and changes nothing.
+device that runs the app's 32-bit code itself, `set` says so and changes nothing. The app's own
+[settings panel](settings.md#on-the-phone), from a long press on its icon, saves its choices in the same place.
 
 ```sh
 arm32on64 set com.example.game framerate=60 hud=on

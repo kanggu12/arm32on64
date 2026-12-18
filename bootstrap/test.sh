@@ -1,7 +1,8 @@
 #!/bin/sh
 # Tests how the app's data gets in its place (bootstrap/src/arm32on64/AppData.java), with stand-ins for the few classes of
 # Android it uses: what happens when a step fails, or the app ends there. Needs a JDK up to 23, which can still refuse a
-# program its writes (java.lang.SecurityManager). The test writes and deletes in a temporary folder of its own.
+# program its writes (java.lang.SecurityManager). Then the settings that the screen on the phone stores, offers and
+# says, its shortcut and its colors (SettingsTest). The tests write and delete in a temporary folder of their own.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,6 +14,10 @@ command -v javac >/dev/null || { echo "test.sh: no javac on PATH: install a JDK,
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# The test's Bootstrap takes the place of the real one, of which only two methods are needed here.
-javac -nowarn -Xlint:-options -d "$work/classes" "$here"/test/android/*/*.java "$here"/test/arm32on64/*.java "$here/src/arm32on64/AppData.java"
+# The test's Bootstrap takes the place of the real one, of which only two methods are needed here. Of the screen's
+# classes, those with no drawing in them. The sources are UTF-8 (the screen's Korean words), whatever the locale says.
+src=$here/src/arm32on64
+javac -encoding UTF-8 -nowarn -Xlint:-options -d "$work/classes" "$here"/test/android/*/*.java "$here"/test/android/*/*/*.java \
+  "$here"/test/arm32on64/*.java "$src/AppData.java" "$src/Store.java" "$src/Words.java" "$src/Model.java" "$src/Look.java" "$src/Shortcut.java"
 java -Djava.security.manager=allow -cp "$work/classes" arm32on64.AppDataTest "$work/app"
+java -Dfile.encoding=UTF-8 -cp "$work/classes" arm32on64.SettingsTest "$work/settings"

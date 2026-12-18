@@ -686,6 +686,13 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 	if err := d.AddProvider(bootstrap.Class, info.Package+bootstrap.AuthoritySuffix, bootstrap.Permission, 0x7fffffff); err != nil {
 		return 0, err
 	}
+	// The settings screen, for the shell as the provider is, and for the app's own shortcut: it lies over the app's
+	// screens, takes their orientation, and is never listed or kept by itself.
+	panel := axml.Activity{Theme: bootstrap.PanelTheme, Permission: bootstrap.Permission, Orientation: bootstrap.PanelOrientation,
+		Changes: bootstrap.PanelChanges, NoHistory: true, NoRecents: true, Accelerated: true}
+	if err := d.AddActivity(bootstrap.PanelClass, panel); err != nil {
+		return 0, err
+	}
 	if err := d.AddMetaData(apk.MarkerKey, version); err != nil {
 		return 0, err
 	}

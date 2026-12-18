@@ -1,7 +1,8 @@
 # Settings
 
 Each packed app has its own settings. `--set KEY=VALUE` writes them in while packing, `arm32on64 set` changes them on
-the phone, and the interface offers them by their names.
+the phone, the interface offers them by their names, and the app's own [settings panel](#on-the-phone) changes them on
+the phone itself.
 
 | Setting | What it does | Values | Default |
 |:---|:---|:---|:---:|
@@ -166,13 +167,50 @@ phone's Android, which is 35 on Android 17. The install waits for the answer on 
 then <kbd>Install anyway</kbd>, and the phone confirms that it is you. It asks once for each app; an update does not ask
 again. Raising the target that far would change how the app behaves too much to make up for.
 
+## On the phone
+
+A long press on a packed app's icon shows **arm32on64 settings** beside the app's own shortcuts. It opens a panel over
+the app, which goes on running beside it, with the settings, choices and words of the interface: in Korean on a phone
+set to Korean, in English on any other, light or dark as the phone is. A choice is saved at once, where `arm32on64 set`
+saves it, and `arm32on64 list` shows it.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/panel-dark.png">
+    <img alt="A packed game on a phone held sideways, with the settings panel over its right half. The game, its performance HUD at the top left, stays in sight and dimmed beside the panel. The panel has the app's icon and name with arm32on64 settings under them, a Close button, and rows of settings: Frame rate, 30 fps, marked as not the default; Frame pacing, On; Picture, As the app draws; CPU accuracy with a switch between Fast and Exact. At its foot it says that changes apply from the app's next start." src="assets/panel-light.png" width="100%">
+  </picture>
+</p>
+
+<p>
+  <img alt="The same panel on a phone set to Korean: the app's name, arm32on64 설정, 닫기, and the rows 프레임 레이트, 30 fps; 프레임 페이싱, 켬; 화면, 앱이 그리는 그대로; CPU 정확도 with a switch between 빠름 and 정확. At its foot: 바꾼 설정은 앱을 다음에 시작할 때부터 적용됩니다." src="assets/panel-ko.png" width="100%">
+</p>
+
+Every setting is read once, when the app starts, so a choice applies from the app's next start. The foot of the panel
+says how many choices wait for it, and <kbd>Restart</kbd> starts the app again with them. Opened while the app is not
+running, the panel comes alone, and <kbd>Start</kbd> starts the app once the choices are made: started behind the panel
+at once, the app would have read the old values. Back, <kbd>Close</kbd> or a tap beside the panel closes it, and the app
+goes on as it was, in full screen if it was. The panel takes the app's orientation, so it never turns the screen.
+
+A value held by a [system property](#which-value-wins) shows in amber: the property goes over a choice made here until
+the device restarts or `arm32on64 set` removes it. Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no setting is read; the app has no shortcut there,
+and the panel says so.
+
+- **Android 7.0** has no shortcuts of an app's own. There, `arm32on64 set` and the interface change the settings, or
+  `adb shell am start -n PACKAGE/arm32on64.Panel` opens the panel from a computer, as it does on any Android.
+- **The app's own shortcuts** stay as they are. The settings shortcut comes after them, and is added only while it
+  leaves a place free for one more of theirs. An app that replaces its shortcuts takes it away until its next start.
+- **Apps packed by 0.1.0 to 0.3.0** get the panel with [`arm32on64 refresh`](commands.md#packing-and-installing), and
+  keep working without it. Apps packed by 0.4.0 or later have it.
+
+The panel has no switch of its own: it does nothing until its shortcut or adb opens it.
+
 ## Which value wins
 
 Each setting is read once, when the app starts, from the first of these that has it:
 
 1. the property `debug.arm32on64.PACKAGE.KEY`, for one app
 2. the property `debug.arm32on64.KEY`, for every packed app on the phone
-3. the value `arm32on64 set` saved in the app's data
+3. the value `arm32on64 set` or [the panel on the phone](#on-the-phone) saved in the app's data
 4. the value packed into the app
 5. the default
 
@@ -194,8 +232,8 @@ The double quotes keep the two single ones for the phone, in every shell.
 
 `arm32on64 set` removes a property that goes over a value it saves, one for every app too, and names it.
 `arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's page in
-the interface: a value that is not the default is *from packing*, *set on this phone*, by `set` or the interface, or
-*from a system property*. One just changed waits for <kbd>a</kbd>.
+the interface: a value that is not the default is *from packing*, *set on this phone*, by `set`, the interface or the
+panel, or *from a system property*. One just changed waits for <kbd>a</kbd>.
 
 <p>
   <picture>

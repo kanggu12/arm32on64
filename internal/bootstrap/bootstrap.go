@@ -20,6 +20,22 @@ const Class = "arm32on64.Bootstrap"
 // unique on a device: <package>.arm32on64.
 const AuthoritySuffix = ".arm32on64"
 
+// PanelClass is the settings screen on the phone, an activity of the bootstrap's that the shortcut "arm32on64 settings"
+// on the app's icon opens.
+const PanelClass = "arm32on64.Panel"
+
+// PanelTheme is the screen's theme, Android's own Theme.Translucent.NoTitleBar: a window with nothing of its own in it,
+// through which the app stays in sight. The screen draws all the rest itself.
+const PanelTheme = 0x01030010
+
+// PanelOrientation is android:screenOrientation "behind": the screen takes the orientation of the app's screen under it,
+// so that opening it never turns the screen.
+const PanelOrientation = 3
+
+// PanelChanges are the changes the screen takes without being started again (android:configChanges): a turn, a new size,
+// a keyboard, dark mode, another language, density or font size. The app's own screens keep theirs.
+const PanelChanges = 0x50007FFC
+
 // obbName is what an expansion file may be called, the provider's own pattern (OBB_NAME in its source): a plain file
 // name that ends in .obb, of letters of any language, digits, dots, dashes, underscores and spaces.
 const obbName = `[\p{L}\p{N}_][\p{L}\p{M}\p{N}._ -]*\.[oO][bB][bB]`

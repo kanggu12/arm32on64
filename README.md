@@ -124,6 +124,8 @@ debugging and other ways to install.
   it with FSR 1 or NVIDIA Image Scaling, smooth its edges with SMAA or FXAA, and set its colors.
 - **Settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start and lasts
   through updates.
+- **Settings on the phone.** A long press on the app's icon opens its settings over the running game, with the words of
+  the interface, in English or Korean.
 - **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
   `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
 

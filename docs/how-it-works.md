@@ -31,10 +31,10 @@ The app's Java code, resources and libraries are copied byte for byte; nothing i
   nothing of the runtime is loaded.
 - **The bootstrap** is one more `classesN.dex` with a content provider, which Android starts before the app's own code.
   It makes the report folder, keeps the settings and takes in expansion files, and only the system and adb's shell can
-  call it. On a phone without 32-bit support it also adds `armeabi-v7a` to the ABIs that Android names to this one app,
+  call it. It also has the [settings panel](settings.md#on-the-phone) and puts its shortcut on the app's icon. On a phone without 32-bit support it also adds `armeabi-v7a` to the ABIs that Android names to this one app,
   after the phone's own: an app made with Qt 5 looks for its libraries by that list. It does so in the app's main process,
   and not for an app that targets Android 17, which keeps that list from being changed.
-- **The manifest** gets the provider and the library flags, a minimum SDK of at least 24 (Android 7.0, the first that
+- **The manifest** gets the provider, the panel's activity and the library flags, a minimum SDK of at least 24 (Android 7.0, the first that
   can be asked for an app's 32-bit code) and a target SDK of at least 24 ([why](settings.md#target-sdk)). A higher
   target changes how Android treats an old app. Where it was raised, the bootstrap makes `file://` links to other apps
   work again, and asks once, on the first screen, for the permissions the app used to get at install. `install` gives a
