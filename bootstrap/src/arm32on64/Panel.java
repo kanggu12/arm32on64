@@ -86,6 +86,8 @@ public final class Panel extends Activity {
     private boolean restarting;
     /** What keeps the glass's tint with the blur (Android 12 and later), to be let go of with the window. */
     private Object follow;
+    /** What takes Back to the page under the one shown where the app has the back gesture's preview (Api33), or null. */
+    private Object up;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -292,6 +294,10 @@ public final class Panel extends Activity {
         root.setOnApplyWindowInsetsListener(new Insets(last, last.getPaddingBottom()));
         setContentView(root);
         bars(getWindow().getDecorView());
+        if (Build.VERSION.SDK_INT >= 33) {
+            // On a page under the first, Back goes up to it, also where Android calls no onBackPressed.
+            up = Api33.up(this, up, !pages.isEmpty());
+        }
     }
 
     /** The head of a page: on the first, the app with its icon and whose settings these are; on the others, Back. */
@@ -619,7 +625,8 @@ public final class Panel extends Activity {
 
     @Override
     public void onBackPressed() {
-        // Back goes up a page, and from the first one ends the panel.
+        // Back goes up a page, and from the first one ends the panel. An app that has the back gesture's preview (it says
+        // so in its manifest, or targets Android 16) gets no call here on Android 13 and later: Api33 does it there.
         if (!pages.isEmpty()) {
             back();
             return;
@@ -1126,6 +1133,43 @@ public final class Panel extends Activity {
         static int[] insets(WindowInsets in) {
             android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             return new int[] {i.left, i.top, i.right, i.bottom};
+        }
+    }
+
+    @TargetApi(33)
+    private static final class Api33 {
+        /**
+         * Has Back go up a page while wanted, by a callback of the panel's ahead of Android's own; returns it, or null
+         * once it is let go of. Android calls it only for an app with the back gesture's preview, which gets no
+         * onBackPressed; the others keep onBackPressed.
+         */
+        static Object up(Panel p, Object before, boolean wanted) {
+            android.window.OnBackInvokedDispatcher d = p.getOnBackInvokedDispatcher();
+            if (wanted && before == null) {
+                Up u = new Up(p);
+                d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, u);
+                return u;
+            }
+            if (!wanted && before != null) {
+                d.unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) before);
+                return null;
+            }
+            return before;
+        }
+    }
+
+    /** Back, from Android 13's dispatcher: up a page, as the Back pill goes. */
+    @TargetApi(33)
+    private static final class Up implements android.window.OnBackInvokedCallback {
+        private final Click back;
+
+        Up(Panel p) {
+            back = new Click(p, BACK, null, null);
+        }
+
+        @Override
+        public void onBackInvoked() {
+            back.run();
         }
     }
 
