@@ -56,7 +56,10 @@ import java.util.function.Consumer;
 public final class Panel extends Activity {
     /** The log tag, the same as the runtime's reports go by. */
     private static final String TAG = "arm32on64";
-    /** The settings as they were when the app's process started, which the runtime runs with: the bootstrap keeps them. */
+    /**
+     * The settings as they were when the app's process started, which the bootstrap keeps: what the runtime runs with
+     * when it read them then and could not say so itself (Store.started).
+     */
     static volatile Model atStart;
 
     /** The margin a pill keeps around its face for its shadow, in dp. */
@@ -67,7 +70,7 @@ public final class Panel extends Activity {
     private boolean korean, dark, bottom;
     private Look look;
     private Soft.Glass glass;
-    /** The settings set now, and those the app runs with since its start. */
+    /** The settings set now, and those the app runs with since its start; start is now while the runtime has read none. */
     private Model now, start;
     /** Whether the runtime runs the app here: else Android runs its 32-bit code itself, and no setting does anything. */
     private boolean runtime;
@@ -102,9 +105,7 @@ public final class Panel extends Activity {
         try {
             // A 64-bit process runs the app's 32-bit code with the runtime, which reads the settings.
             runtime = Process.is64Bit();
-            now = read();
-            Model began = atStart;
-            start = began != null ? began : now.copy();
+            reread();
             setUp();
             // The shortcut in the phone's language, which may have changed since the app started.
             Launcher.publish(this, runtime);
@@ -124,6 +125,26 @@ public final class Panel extends Activity {
     /** The settings as they are now, from the same rows the computer reads and the properties that go over them. */
     private Model read() {
         return Model.of(Store.rows(this), Store.properties(getPackageName()));
+    }
+
+    /**
+     * Reads the settings set now, and what the app runs with: what the runtime read in this process, which it wrote
+     * down then. Where it has read nothing here yet, it reads what is set now when it does, so nothing waits.
+     */
+    private void reread() {
+        now = read();
+        // This process's start on the wall clock, which the runtime's file must not be older than.
+        long since = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime());
+        java.util.Map<String, String> ran = Store.started(Store.startedFile(this), Process.myPid(), since - 1000);
+        if (ran != null) {
+            start = Model.ran(ran);
+        } else if (runtimeLoaded()) {
+            // Loaded, and nothing written down: what was set when the process started, as far as the bootstrap knows.
+            Model began = atStart;
+            start = start != null ? start : began != null ? began : now.copy();
+        } else {
+            start = now;
+        }
     }
 
     /** The window and everything in it, for the phone's language, light or dark, and the screen's orientation. */
@@ -558,7 +579,7 @@ public final class Panel extends Activity {
             said = String.format(Words.text("failed", korean), failed);
             color = look.warn;
         } else if (waiting > 0) {
-            said = waiting == 1 ? Words.text("saved1", korean) : String.format(Words.text("savedN", korean), waiting);
+            said = waiting == 1 ? Words.text("waiting1", korean) : String.format(Words.text("waitingN", korean), waiting);
             color = look.brand;
         } else {
             said = Words.text("later", korean);
@@ -627,7 +648,7 @@ public final class Panel extends Activity {
             failed = e.getMessage();
             Log.w(TAG, "saving " + item[0], e);
         }
-        now = read();
+        reread();
         boolean own = !pages.isEmpty() && pages.get(pages.size() - 1) == item;
         show(at());
         if (own && failed == null) {

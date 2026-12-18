@@ -139,7 +139,8 @@ public final class Bootstrap extends ContentProvider {
             // Before anything else looks at the app's data.
             AppData.finish(context);
             makeReportFolder(context);
-            // Before the runtime reads them, what the settings are: the panel tells a change since from this.
+            // Before the runtime reads them, what the settings are: the panel goes by this where the runtime could not
+            // write down what it read.
             boolean runtime = android.os.Process.is64Bit();
             panel(context, runtime);
             nameArm32();
@@ -161,7 +162,7 @@ public final class Bootstrap extends ContentProvider {
 
     /**
      * Readies the settings screen on the phone (Panel): it follows the app's screens from here on, keeps the settings
-     * the app starts with, and the shortcut to it is published (Launcher). Where Android runs the app's 32-bit code
+     * as the process starts with them, and the shortcut to it is published (Launcher). Where Android runs the app's 32-bit code
      * itself, with no runtime to read a setting, there is no shortcut.
      */
     private static void panel(Context context, boolean runtime) {

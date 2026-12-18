@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <map>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace arm32 {
@@ -106,6 +107,15 @@ std::string saved_settings_text(const std::string& package) {
     return text;
 }
 
+// The app's private data folder, /data/user/<user>/<package> as Android names it since 4.2, or /data/data/<package>, the
+// older name of user 0's; "" when neither can be written.
+std::string data_folder(const std::string& package) {
+    for (const std::string& base : {"/data/user/" + std::to_string(getuid() / 100000) + "/" + package, "/data/data/" + package}) {
+        if (access(base.c_str(), W_OK) == 0) return base;
+    }
+    return {};
+}
+
 // A setting and where it came from, for the log: "env", "app", "device", "saved", "file", or "" for none.
 std::string lookup(const char* key, const char** from) {
     std::string upper = "ARM32ON64_";
@@ -137,6 +147,34 @@ std::string lookup(const char* key, const char** from) {
     }
     *from = "";
     return {};
+}
+
+// What the runtime started with, for the settings screen on the phone (the bootstrap's Panel): it tells from this which
+// choices made since then wait for the app's next start. Written beside the saved settings, files/arm32on64/started:
+// the process's id on the first line, so that the screen knows it is this run's, then key=value for each setting with a
+// value, as read here. Through a file renamed over it, so that the screen never reads half of one. Nothing is said when
+// it cannot be written: the screen then goes by what the settings were when the app's process started.
+void write_started(const std::string& package) {
+    const std::string base = data_folder(package);
+    if (base.empty()) return;
+    // The folders the bootstrap makes when it first saves a setting, there already in most apps.
+    const std::string files = base + "/files", own = files + "/arm32on64";
+    mkdir(files.c_str(), 0700);
+    mkdir(own.c_str(), 0700);
+    std::string text = std::to_string(static_cast<int>(getpid())) + "\n";
+    for (const char* key : kKeys) {
+        const char* from = nullptr;
+        const std::string v = lookup(key, &from);
+        // A line each: a value that would run onto the next one is left out, and is the default to the screen.
+        if (!v.empty() && v.find_first_of("\r\n") == std::string::npos) text += std::string(key) + "=" + v + "\n";
+    }
+    const std::string part = own + "/started.part", path = own + "/started";
+    // Only this app reads it: the runtime runs as the app.
+    const int fd = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    const bool whole = write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+    close(fd);
+    if (!whole || rename(part.c_str(), path.c_str()) != 0) unlink(part.c_str());
 }
 
 }  // namespace
@@ -178,6 +216,8 @@ void settings_load(const std::string& lib_dir) {
     }
     // The command-line runner says nothing when nothing is set: its output is what the tests read.
     if (!line.empty() || !lib_dir.empty()) log("arm32: settings: %s", line.empty() ? "all defaults" : line.c_str());
+    // In an app, for its settings screen: what this run goes by.
+    if (!lib_dir.empty() && !app_package().empty()) write_started(app_package());
 }
 
 }  // namespace arm32

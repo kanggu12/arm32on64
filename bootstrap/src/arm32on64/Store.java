@@ -29,6 +29,8 @@ final class Store {
     private static final String TAG = "arm32on64";
     /** The settings file in the bootstrap's own folder, which the runtime reads before the one packing baked in. */
     private static final String SETTINGS_FILE = "settings";
+    /** Beside it, what the runtime read at its start, which it writes itself. */
+    private static final String STARTED_FILE = "started";
     /** The settings file packing baked into the app's library folder. */
     static final String PACKED_FILE = "libarm32on64-settings.so";
     /** What the system properties that go over a value start with: debug.arm32on64.KEY, or with the package before KEY. */
@@ -63,6 +65,45 @@ final class Store {
     /** The settings file set on the device. */
     static File file(Context context) {
         return Bootstrap.ownFile(context, SETTINGS_FILE);
+    }
+
+    /** The file the runtime writes when it has read the settings, with what it read (runtime/src/settings.cpp). */
+    static File startedFile(Context context) {
+        return Bootstrap.ownFile(context, STARTED_FILE);
+    }
+
+    /**
+     * What the runtime read at the start of the process pid, by key, from the file it writes then: its first line is
+     * the process's id, each other one key=value. Null when the file is not there, is of another process, or is older
+     * than since (milliseconds of the wall clock), as one of an earlier boot with the same id would be.
+     */
+    static Map<String, String> started(File file, int pid, long since) {
+        if (!file.isFile() || file.lastModified() < since) {
+            return null;
+        }
+        try {
+            BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
+            try {
+                String first = in.readLine();
+                if (first == null || !first.trim().equals(String.valueOf(pid))) {
+                    return null;
+                }
+                Map<String, String> out = new LinkedHashMap<String, String>();
+                String line;
+                while ((line = in.readLine()) != null) {
+                    int eq = line.indexOf('=');
+                    if (eq > 0) {
+                        out.put(line.substring(0, eq), line.substring(eq + 1));
+                    }
+                }
+                return out;
+            } finally {
+                in.close();
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "reading what the runtime started with", e);
+            return null;
+        }
     }
 
     /** The pattern of the values a setting takes, or null when a device may not set it. */

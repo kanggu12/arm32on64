@@ -41,6 +41,16 @@ final class Model {
         return m;
     }
 
+    /** What the runtime read at the app's start (Store.started), as the settings to tell a change since from. */
+    static Model ran(Map<String, String> values) {
+        Model m = new Model();
+        for (Map.Entry<String, String> e : values.entrySet()) {
+            // One layer is enough: these are the values that won.
+            m.device.put(e.getKey(), low(e.getValue()));
+        }
+        return m;
+    }
+
     /** A copy, for what the app started with beside what is set now. */
     Model copy() {
         Model m = new Model();

@@ -116,6 +116,32 @@ public final class SettingsTest {
         expect(!file.exists(), "the file stays with nothing set");
     }
 
+    /**
+     * What waits for the app's next start goes by what the runtime read at this process's start, which it writes down,
+     * not by what was set when the process began: the computer may have changed a setting between the two.
+     */
+    private static void testStarted() throws Exception {
+        Context app = app("started", "framerate=30\n");
+        File file = Store.startedFile(app);
+        same(file, new File(new File(app.getFilesDir(), "arm32on64"), "started"), "the runtime's file");
+        same(Store.started(file, 4273, 0), null, "nothing written yet");
+        put(file, "4273\nframerate=30\nhud=on\n");
+        long written = file.lastModified();
+        same(Store.started(file, 4273, written - 1000), map("framerate", "30", "hud", "on"), "what the runtime read");
+        same(Store.started(file, 4274, 0), null, "another process's");
+        same(Store.started(file, 4273, written + 60000), null, "older than the process, of an earlier boot");
+        // Set on the computer before the game started in that process: the game runs with it, so nothing waits.
+        Store.set(app, map("hud", "on"));
+        Model now = Model.of(Store.rows(app), new LinkedHashMap<String, String>());
+        Model ran = Model.ran(Store.started(file, 4273, 0));
+        same(now.differences(ran), 0, "a value the game read already");
+        // Then turned off here: that waits, and is counted.
+        Store.set(app, map("hud", "off", "framerate", "60"));
+        now = Model.of(Store.rows(app), new LinkedHashMap<String, String>());
+        same(now.differences(ran), 2, "two changes since the game read its settings");
+        expect(now.differs(Words.item("hud"), ran), "the HUD turned off waits");
+    }
+
     // ---- what the screen offers, and how it says it
 
     /** The settings, in the interface's order and grouping, with Unity's only for a Unity game. */
@@ -299,6 +325,7 @@ public final class SettingsTest {
     public static void main(String[] args) throws Exception {
         base = new File(args[0]);
         testStore();
+        testStarted();
         testTiles();
         testWords();
         testLanguage();
