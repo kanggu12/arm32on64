@@ -93,7 +93,10 @@ and the layers of 2D arrays. A format the GPU takes goes to it as before.
 |:---|:---|
 | PVRTC 1, 2 and 4 bits a pixel, with and without alpha | in 2D textures, as `GL_IMG_texture_compression_pvrtc` has them |
 | ATC, with explicit and with interpolated alpha | in 2D textures, 2D arrays and 3D textures |
-| S3TC: DXT1 with and without alpha, DXT3, DXT5 | in 2D textures and 2D arrays |
+| S3TC: DXT1 with and without alpha, DXT3, DXT5 | in 2D textures, 2D arrays and cube map arrays |
+
+Their sRGB forms (`GL_EXT_texture_compression_s3tc_srgb`, `GL_EXT_pvrtc_sRGB`) and PVRTC 2
+(`GL_IMG_texture_compression_pvrtc2`) are not decoded, and go to the GPU as before.
 
 A decoded texture takes four bytes a pixel in the GPU's memory: eight times as much as PVRTC 4bpp, DXT1 and ATC RGB
 took, sixteen times PVRTC 2bpp, and four times the formats with alpha in 8 bits a pixel. A game that filled most of the

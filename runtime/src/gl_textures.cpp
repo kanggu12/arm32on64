@@ -496,8 +496,9 @@ void image_3d(void (*fn)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLsizei, GLint
     };
     const bool there = oes ? g.TexImage3DOES != nullptr : g.TexImage3D != nullptr;
     if (!decoded(c, f) || !there) return fn(target, level, internalformat, width, height, depth, border, imageSize, data);
-    // As the S3TC extension has it for OpenGL ES 3: a 3D texture is no place for these formats (nor is a cube map array).
-    if (tex_s3tc(f) && (target == GL_TEXTURE_3D || target == GL_TEXTURE_CUBE_MAP_ARRAY)) return invalid_operation(g);
+    // As the S3TC extension has it for OpenGL ES 3: a 3D texture is no place for these formats. A cube map array, which came
+    // after the extension, is taken, as glTexStorage3D takes one, and as a driver with S3TC and cube map arrays does.
+    if (tex_s3tc(f) && target == GL_TEXTURE_3D) return invalid_operation(g);
     put_image(g, c, true, f, width, height, depth, level, border, imageSize, data, [&](const std::uint8_t* pixels) { image(0, pixels); },
               [&] { image(border, nullptr); });
 }
