@@ -535,10 +535,14 @@ public final class Panel extends Activity {
 
     /**
      * A switch of two choices: a track pressed into the surface, the chosen one raised out of it. Each side is as wide
-     * as the widest words of any switch, so that the switches of a page line up.
+     * as the widest words of any switch, so that the switches of a page line up; each is 48 dp high to the finger, the
+     * track 40 dp of it.
      */
     private View segments(String[] item, List<String[]> choices, String value, String name) {
-        Segments s = new Segments(this, new Soft(look, Soft.SUNKEN, look.sunken, -1, 0, dp(2), dp(3)));
+        // The track 4 dp in from the view's edges, where the thumb's shadow falls.
+        Soft track = new Soft(look, Soft.SUNKEN, look.sunken, -1, dp(4), dp(2), dp(3));
+        Segments s = new Segments(this, track);
+        s.setPadding(track.pad(), 0, track.pad(), 0);
         int side = side();
         for (int i = 0; i < choices.size(); i++) {
             String[] c = choices.get(i);
@@ -550,13 +554,19 @@ public final class Panel extends Activity {
             t.setClickable(true);
             t.setContentDescription(name + ": " + (korean ? c[2] : c[1]));
             t.setOnClickListener(new Click(this, CHOOSE, item, c[0]));
+            // The whole height to the finger, the track's and the margin around it.
             s.addView(t, new LinearLayout.LayoutParams(side, ViewGroup.LayoutParams.MATCH_PARENT));
             if (on) {
                 s.chosen = i;
             }
         }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
-        lp.leftMargin = dp(12);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+        // The track's face 12 dp from the words, as before, and 16 dp from the surface's edge, as the words are from
+        // the other one.
+        lp.leftMargin = dp(12) - track.pad();
+        // The 4 dp above and below the track take taps, and no room: the row keeps its height.
+        lp.topMargin = -track.pad();
+        lp.bottomMargin = -track.pad();
         s.setLayoutParams(lp);
         return s;
     }
