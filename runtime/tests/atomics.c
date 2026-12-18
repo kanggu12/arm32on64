@@ -259,7 +259,9 @@ static void* mutex_thread(void* arg) {
         m_turn = (m_turn + 1) % kMutexThreads;
         pthread_cond_broadcast(&mc);
         pthread_mutex_unlock(&mm);
-        if ((i & 63) == 0) tick();
+        // Every round: the token makes all threads go round together, so a tick every 64 rounds came as twelve at once and
+        // then none for 768 passes of the token, seconds on a busy machine, which the watchdog took for a stuck thread.
+        tick();
     }
     return NULL;
 }
