@@ -86,6 +86,8 @@ public final class Panel extends Activity {
     private boolean restarting;
     /** What keeps the glass's tint with the blur (Android 12 and later), to be let go of with the window. */
     private Object follow;
+    /** How wide a side of a switch is on this page (side()), 0 until worked out. */
+    private int side;
     /** What takes Back to the page under the one shown where the app has the back gesture's preview (Api33), or null. */
     private Object up;
     /** Whether the panel has been in front before: back in front, it reads the settings again. */
@@ -291,6 +293,8 @@ public final class Panel extends Activity {
 
     /** Draws the page on top, scrolled to y: the settings, a tile's settings, or a setting's choices. */
     private void show(int y) {
+        // The text size may have changed since the last page.
+        side = 0;
         FrameLayout root = new FrameLayout(this);
         LinearLayout sheet = column();
         root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -529,22 +533,24 @@ public final class Panel extends Activity {
         row.setOnClickListener(new Click(this, OPEN, page, null));
     }
 
-    /** A switch of two choices: a track pressed into the surface, the chosen one raised out of it. */
+    /**
+     * A switch of two choices: a track pressed into the surface, the chosen one raised out of it. Each side is as wide
+     * as the widest words of any switch, so that the switches of a page line up.
+     */
     private View segments(String[] item, List<String[]> choices, String value, String name) {
         Segments s = new Segments(this, new Soft(look, Soft.SUNKEN, look.sunken, -1, 0, dp(2), dp(3)));
+        int side = side();
         for (int i = 0; i < choices.size(); i++) {
             String[] c = choices.get(i);
             boolean on = c[0].equals(value);
             // The chosen one's words on the thumb, the other's on the track.
             TextView t = text(korean ? c[2] : c[1], 14, on ? look.onThumb : look.muted, on);
             t.setGravity(Gravity.CENTER);
-            t.setMinWidth(dp(60));
-            t.setPadding(dp(14), 0, dp(14), 0);
             t.setSelected(on);
             t.setClickable(true);
             t.setContentDescription(name + ": " + (korean ? c[2] : c[1]));
             t.setOnClickListener(new Click(this, CHOOSE, item, c[0]));
-            s.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            s.addView(t, new LinearLayout.LayoutParams(side, ViewGroup.LayoutParams.MATCH_PARENT));
             if (on) {
                 s.chosen = i;
             }
@@ -553,6 +559,30 @@ public final class Panel extends Activity {
         lp.leftMargin = dp(12);
         s.setLayoutParams(lp);
         return s;
+    }
+
+    /**
+     * How wide a side of every switch is: the widest of their words, in the chosen side's weight and the phone's text
+     * size, with 14 dp on either side; at least 60 dp. Worked out once a page.
+     */
+    private int side() {
+        if (side > 0) {
+            return side;
+        }
+        android.graphics.Paint p = new android.graphics.Paint();
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        p.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14, getResources().getDisplayMetrics()));
+        float widest = 0;
+        for (String[] item : Words.ITEMS) {
+            List<String[]> choices = Model.choices(item);
+            if (choices.size() == 2) {
+                for (String[] c : choices) {
+                    widest = Math.max(widest, p.measureText(korean ? c[2] : c[1]));
+                }
+            }
+        }
+        side = Math.max(dp(60), (int) Math.ceil(widest) + 2 * dp(14));
+        return side;
     }
 
     /** One choice on a setting's page: a round mark, filled for the one it has, and its words. */
