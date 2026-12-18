@@ -163,6 +163,37 @@ for app in json.load(sys.stdin):
 ' "$1" "${2:-settings}"
 }
 
+# pid_of PACKAGE: the app's process, or nothing when it does not run.
+pid_of() { "$adb" shell pidof "$1" | tr -d '\r'; }
+
+# ui_tap ATTRIBUTE VALUE: taps the middle of the first view on the screen whose ATTRIBUTE (content-desc, resource-id) is
+# VALUE, as uiautomator finds it; fails when there is none, and says what uiautomator said.
+ui_tap() {
+    bounds=
+    # uiautomator now and then writes nothing, while the screen is still changing: three tries, a second apart.
+    for _ in 1 2 3; do
+        # In the shell's own folder, which is there for it on every Android, and not in the shared storage.
+        dumped=$("$adb" shell uiautomator dump /data/local/tmp/e2e-ui.xml 2>&1 | tr -d '\r')
+        bounds=$("$adb" shell cat /data/local/tmp/e2e-ui.xml 2>/dev/null | tr -d '\r' | tr '>' '\n' | grep -F "$1=\"$2\"" |
+            head -n 1 | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+        "$adb" shell rm -f /data/local/tmp/e2e-ui.xml
+        [ -n "$bounds" ] && break
+        sleep 1
+    done
+    [ -n "$bounds" ] || { printf 'no view with %s="%s": %s\n' "$1" "$2" "$dumped"; return 1; }
+    # shellcheck disable=SC2086 # the four numbers, each a word
+    set -- $bounds
+    "$adb" shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+
+# dismiss_note: closes the note newer Android shows over an app made for an older one, which would take a tap meant for
+# the screen under it.
+dismiss_note() {
+    "$adb" shell dumpsys window | grep -q 'mCurrentFocus=.*DeprecatedTargetSdkVersionDialog' || return 0
+    ui_tap resource-id android:id/button1
+    sleep 1
+}
+
 # wait_boot: until the device says it has started and has its shared storage, where reports and expansion files go, or
 # three minutes.
 wait_boot() {
@@ -300,6 +331,34 @@ last=$out
 run_frames $gles
 check "the runtime reads hud from the saved settings" has "$log" "settings: hud=on (saved)"
 check "gles-test draws the overlay" has "$log" "hud: drawing with"
+
+# The settings screen on the phone, opened over the running app as its shortcut opens it: the app goes on in the same
+# process, a choice made with a tap is stored where set stores it, Back leaves the app in front, and the app's next
+# start reads the choice. Android 7.1 and later also have the shortcut on the app's icon.
+last=$("$bin" start $gles 2>&1)
+sleep 5
+dismiss_note
+before=$(pid_of $gles)
+same_process() { [ -n "$before" ] && [ "$(pid_of $gles)" = "$before" ]; }
+last=$("$adb" shell am start -W -n $gles/arm32on64.Panel -a arm32on64.SETTINGS 2>&1 | tr -d '\r')
+sleep 2
+check "the settings screen opens over the app" [ "$(on_top)" = "$gles/arm32on64.Panel" ]
+check "the app goes on under it" same_process
+# The note may come up only now, over the screen.
+dismiss_note
+last=$(ui_tap content-desc "CPU accuracy: Exact" 2>&1)
+sleep 1
+check "a tap on the screen stores the choice" has "$(settings_of $gles)" "accuracy=exact"
+"$adb" shell input keyevent KEYCODE_BACK
+sleep 1
+check "Back leaves the app in front" [ "$(on_top)" = "$gles/android.app.NativeActivity" ]
+check "in the same process" same_process
+if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 25 ]; then
+    last=$("$adb" shell cmd shortcut get-shortcuts $gles 2>&1 | tr -d '\r')
+    check "the app's icon has the shortcut to the screen" has "$last" "id=arm32on64.settings"
+fi
+run_frames $gles
+check "the app's next start reads the choice" has "$log" "accuracy=exact (saved)"
 
 # A report: the summary, the log, the runtime's sessions; no serial number in any of it.
 out=$("$bin" report $jni -o "$work" 2>&1)
