@@ -81,11 +81,16 @@ final class Words {
             "0 % is gray.", "0 %는 회색입니다.",
             "0", "0 %", "0 %", "50", "50 %", "50 %", "75", "75 %", "75 %", "100", "100 %", "100 %",
             "125", "125 %", "125 %", "150", "150 %", "150 %", "200", "200 %", "200 %"},
-        {"accuracy", "", "", "fast",
+        {"accuracy", "cpu", "", "fast",
             "CPU accuracy", "CPU 정확도",
             "Fast takes shortcuts almost every app is fine with.", "빠름은 거의 모든 앱에 문제가 없는 지름길을 씁니다.",
             "Exact takes none.", "정확은 지름길을 쓰지 않습니다.",
             "fast", "Fast", "빠름", "exact", "Exact", "정확"},
+        {"codecache", "cpu", "", "on",
+            "Code cache", "코드 캐시",
+            "Keeps the app's translated code for its next start.", "앱의 번역된 코드를 다음 시작을 위해 남겨 둡니다.",
+            "The next start is then sooner.", "그러면 다음 시작이 빨라집니다.",
+            "on", "On", "켬", "off", "Off", "끔"},
         {"hud", "", "", "off",
             "Performance HUD", "성능 HUD",
             "Frame rate and frame times drawn over the app.", "프레임 레이트와 프레임 시간을 앱 위에 그립니다.",
@@ -115,6 +120,8 @@ final class Words {
             "각 프레임을 디스플레이와 터치에 맞춥니다.", "", ""},
         {"picture", "Picture", "화면", "Its size, sharpness, edges and colors.", "크기, 선명도, 가장자리, 색입니다.",
             "As the app draws", "앱이 그리는 그대로"},
+        {"cpu", "CPU accuracy", "CPU 정확도", "Shortcuts, and translated code kept for the next start.",
+            "지름길, 그리고 다음 시작을 위해 남겨 둔 번역 코드입니다.", "", ""},
     };
 
     /** Values the runtime takes that mean what an offered one does: key, value, the offered one. */
@@ -143,6 +150,7 @@ final class Words {
         {"property", "from a system property, until the device restarts", "시스템 속성 값, 기기를 다시 시작할 때까지"},
         {"nopacing", "no pacing", "페이싱 없음"},
         {"lowlatency", "low latency", "낮은 지연 시간"},
+        {"nocache", "no cache", "캐시 없음"},
     };
 
     private Words() {

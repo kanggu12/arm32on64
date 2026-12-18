@@ -1777,7 +1777,8 @@ func TestWhereAValueComesFromReadsAsWords(t *testing.T) {
 		// Field Notes was packed with exact CPU accuracy; Pixel Farm runs at
 		// 60 fps set on the device, its HUD on by a property.
 		field, pixel := press(start(s, sz[0], sz[1]), "tab", "enter"), press(start(s, sz[0], sz[1]), "tab", "down", "down", "enter")
-		hud, exact := moveTo(pixel, core.KeyHUD), moveTo(field, core.KeyAccuracy)
+		// The accuracy shares a tile: its choices, behind the tile's list, say where its value comes from.
+		hud, exact := moveTo(pixel, core.KeyHUD), press(moveTo(field, core.KeyAccuracy), "enter", "enter")
 		for _, c := range []struct {
 			what string
 			m    model
@@ -1814,7 +1815,8 @@ func TestWhereAValueComesFromReadsAsWords(t *testing.T) {
 // moveTo moves an app's page to a setting's tile.
 func moveTo(m model, key string) model {
 	for i, c := range tilesFor(appSettings(m.ap.app)) {
-		if c.key == key {
+		// The setting's own tile, or the one it shares with others.
+		if c.key == key || slices.ContainsFunc(c.parts, func(p setting) bool { return p.key == key }) {
 			m.ap.tile = i
 		}
 	}
@@ -2030,6 +2032,31 @@ func TestThePictureTileLeadsToItsSettings(t *testing.T) {
 	}
 }
 
+// TestTheCodeCacheIsBehindTheCPUTile holds the code cache in the list of
+// the tile it shares with the CPU accuracy: the tile says the accuracy and,
+// when it is off, the cache, and Apply sends it alone.
+func TestTheCodeCacheIsBehindTheCPUTile(t *testing.T) {
+	for _, sz := range measureSizes {
+		s := newTestService()
+		// Field Notes, its CPU tile, the second of its list, Off.
+		m := press(start(s, sz[0], sz[1]), strings.Fields("tab enter right right right enter")...)
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "CPU accuracy") || !strings.Contains(page, "Code cache") {
+			t.Fatalf("%dx%d: the list does not have both:\n%s", sz[0], sz[1], page)
+		}
+		m = press(m, "down", "enter", "down", "enter", "esc")
+		if page := ansi.Strip(m.render()); !strings.Contains(page, "Exact, no cache") {
+			t.Errorf("%dx%d: the tile does not say both:\n%s", sz[0], sz[1], page)
+		}
+		press(m, "a")
+		apps, _ := s.List(context.Background(), "R5CX10ABCDE")
+		for _, a := range apps {
+			if a.Package == "com.example.fieldnotes" && (a.Settings[core.KeyCodeCache] != "off" || a.Settings[core.KeyAccuracy] != "exact") {
+				t.Errorf("%dx%d: settings on the device: %v", sz[0], sz[1], a.Settings)
+			}
+		}
+	}
+}
+
 // TestThePacingTileSaysBothOfItsSettings holds the tile that frame pacing
 // and latency share to what each is at: pacing always, latency where it is
 // not the default and there is pacing for it to work with.
@@ -2087,12 +2114,12 @@ func TestASheetShowsTheAppsOwnValue(t *testing.T) {
 // not the packed value again.
 func TestADefaultGoesOverThePackedValue(t *testing.T) {
 	s := newTestService()
-	// Field Notes was packed with exact CPU accuracy: to Fast, then apply.
-	m := press(start(s, 120, 40), strings.Fields("tab enter right right right enter")...)
+	// Field Notes was packed with exact CPU accuracy: to Fast, then apply. It is the first of the CPU tile's list.
+	m := press(start(s, 120, 40), strings.Fields("tab enter right right right enter enter")...)
 	if page := ansi.Strip(m.render()); !strings.Contains(page, "● Exact") {
 		t.Fatalf("the CPU accuracy's values are not open:\n%s", page)
 	}
-	m = press(m, "up", "enter", "a")
+	m = press(m, "up", "enter", "esc", "a")
 	apps, _ := s.List(context.Background(), "R5CX10ABCDE")
 	for _, a := range apps {
 		if a.Package == "com.example.fieldnotes" && (a.Settings[core.KeyAccuracy] != "fast" || a.Sources[core.KeyAccuracy] != core.SourceDevice) {

@@ -12,7 +12,10 @@
 #
 # adb is ADB (default adb); it picks the device and its server as it always does (ANDROID_SERIAL,
 # ANDROID_ADB_SERVER_PORT). SIGNAL_RUNS (default 5) is how many times the signal test runs: thread handshakes are where
-# timing bugs show, and they show rarely. Exits 1 when a test failed.
+# timing bugs show, and they show rarely. ABI (default the device's own) picks the runner: arm64-v8a on an x86-64
+# emulator whose Android runs arm64 programs through a translator of its own. With KEEP_BLOCKS=DIR every run of the
+# runner keeps its translations in DIR (on the device over adb), which this script leaves in place: a second run of it
+# takes those of the first. Exits 1 when a test failed.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(dirname "$here")/build/runtime
@@ -24,7 +27,7 @@ if [ "${1:-}" = host ]; then
     # Each test, a colon, and the source file it checks beside its own, if what it checks is not a header alone.
     for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp scale_follow_test:src/scale_follow.cpp just_in_time_test:src/just_in_time.cpp \
         memory_test:src/memory.cpp thread_id_test: growing_table_test: trap_code_test: tzdata_test:src/tzdata.cpp frame_scale_test: \
-        shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp texture_decode_test:src/texture_decode.cpp; do
+        shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp texture_decode_test:src/texture_decode.cpp code_cache_test:src/code_cache.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src
@@ -64,7 +67,8 @@ case "${1:-}" in linux | linux-arm64) mode=$1 ;; esac
 if [ "$mode" = linux ] && [ -z "${ARM32ON64_IN_CONTAINER:-}" ]; then
     repo=$(dirname "$here")
     exec docker run --rm --name "a32o64-runtime-test-$$" --platform linux/amd64 -u "$(id -u):$(id -g)" \
-        -e ARM32ON64_IN_CONTAINER=1 -e SIGNAL_RUNS="$runs" -v "$repo:/r" -w /r arm32on64-runtime-dev:local sh /r/runtime/test.sh linux
+        -e ARM32ON64_IN_CONTAINER=1 -e SIGNAL_RUNS="$runs" -e KEEP_BLOCKS="${KEEP_BLOCKS:-}" -v "$repo:/r" -w /r arm32on64-runtime-dev:local \
+        sh /r/runtime/test.sh linux
 fi
 adb=${ADB:-adb}
 failed=0
@@ -92,7 +96,7 @@ if [ "$mode" != adb ]; then
 else
     dir=/data/local/tmp/arm32on64
     sysroot=$dir/sysroot
-    abi=$($adb shell getprop ro.product.cpu.abi | tr -d '\r')
+    abi=${ABI:-$($adb shell getprop ro.product.cpu.abi | tr -d '\r')}
     runner=$out/$abi/arm32run
     [ -f "$runner" ] || { echo "no runner for $abi; run runtime/build.sh $abi" >&2; exit 1; }
     native=$dir/bench-native
@@ -105,9 +109,22 @@ else
     $adb shell "chmod 755 $dir/arm32run $dir/bench-native"
     runner=$dir/arm32run
 fi
+# Every run keeps its translations there, and takes those of the runs before (src/code_cache.cpp).
+taken=0
+# The threads program's word for that: its first thread then takes code where it would translate it (tests/threads.c).
+threads_kept=
+if [ -n "${KEEP_BLOCKS:-}" ]; then
+    on "mkdir -p $KEEP_BLOCKS" >/dev/null
+    runner="$runner --keep-blocks $KEEP_BLOCKS"
+    threads_kept=" kept"
+fi
+# The program and its words: threads with the word above.
+program() { case "$1" in threads) echo "$dir/threads$threads_kept" ;; *) echo "$dir/$1" ;; esac; }
 
 # One result: PASS, or FAIL with the output indented under it.
 result() {
+    # The runs that took translations of an earlier one.
+    case "$3" in *"code cache: used "[1-9]*) taken=$((taken + 1)) ;; esac
     if [ "$1" = 0 ]; then
         echo "PASS $2"
         passed=$((passed + 1))
@@ -129,7 +146,7 @@ while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
 tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence loops threads cxx neon memory strings calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
 for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
-    text=$(on "$runner --sysroot $sysroot $app_mode $dir/$test")
+    text=$(on "$runner --sysroot $sysroot $app_mode $(program "$test")")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" "${test%% *}" "$text"
 done
@@ -137,7 +154,7 @@ echo "signals ran $runs times"
 
 # Without the speed-ups the translator has other code for memory, NEON and atomic operations: the programs about those.
 for test in basic signals faults atomics coherence loops threads neon memory strings calls; do
-    text=$(on "$runner --sysroot $sysroot $dir/$test")
+    text=$(on "$runner --sysroot $sysroot $(program "$test")")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" "$test, no speed-ups" "$text"
 done
@@ -150,7 +167,7 @@ result "$code" "faults --fastmem" "$text"
 # with 16 KB pages.
 for options in "--host-page 16384" "--host-page 16384 $app_mode"; do
     for test in memory faults calls descriptors threads cxx "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
-        text=$(on "$runner --sysroot $sysroot $options $dir/$test")
+        text=$(on "$runner --sysroot $sysroot $options $(program "$test")")
         echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
         result "$code" "${test%% *} $options" "$text"
     done
@@ -171,6 +188,64 @@ result "$code" "threads at the limit" "$text"
 text=$(on "$runner --sysroot $sysroot $app_mode --code-cache 5 $dir/cache")
 echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
 result "$code" "a full code cache" "$text"
+
+# Translations kept from one run for the next, as an app keeps them in its code_cache folder (codecache): the first run of
+# a program keeps them, the second takes them, and the third translates every block again and finds it the same as the one
+# kept. A file cut short, one with bytes changed in its header or among its blocks, and one of other settings are left
+# out, and the program passes with each. A host that translates anew at every start (x86-64) says so, and skips this.
+kept=$dir/kept
+text=$(on "rm -rf $kept && mkdir $kept && $runner --sysroot $sysroot $app_mode --keep-blocks $kept $dir/basic")
+if echo "$text" | grep -q "code cache: not on this host"; then
+    echo "SKIP kept translations (this host translates anew at every start)"
+else
+    # Every run here may take code kept by an earlier one.
+    threads_kept=" kept"
+    for test in basic faults atomics coherence threads neon calls; do
+        # basic's first run is the one above.
+        [ "$test" = basic ] || text=$(on "$runner --sysroot $sysroot $app_mode --keep-blocks $kept $(program "$test")")
+        echo "$text" | grep -q "code cache: empty, " && echo "$text" | grep -q "code cache: used 0 blocks of earlier starts, kept [1-9]" &&
+            echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "$test, keeping its translations" "$text"
+        text=$(on "$runner --sysroot $sysroot $app_mode --keep-blocks $kept $(program "$test")")
+        echo "$text" | grep -q "code cache: used [1-9][0-9]* blocks of earlier starts" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "$test, with those kept" "$text"
+        text=$(on "ARM32ON64_CODECACHE=check $runner --sysroot $sysroot $app_mode --keep-blocks $kept $(program "$test")")
+        echo "$text" | grep -q "code cache: checked [1-9][0-9]* blocks of earlier starts: [0-9]* the same, 0 different" &&
+            echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "$test, those kept the same as translated anew" "$text"
+    done
+    # basic's file after its three runs (the second merged the first one's log into it), set aside: each case below starts
+    # from it alone, with no log beside it whose blocks would come first.
+    name=$(on "cd $kept && ls basic*.blocks" | head -n 1)
+    if [ -z "$name" ]; then
+        result 1 "a file of kept translations" "$(on "ls -l $kept")"
+    else
+        on "cp $kept/$name $dir/kept-basic" >/dev/null
+        size=$(on "wc -c < $dir/kept-basic" | tr -d ' ')
+        # basic from that file, changed by the command given; under another name and with other options when they are given.
+        changed() { on "rm -f $kept/basic* && cp $dir/kept-basic $kept/${2:-$name} && $1 && $runner --sysroot $sysroot ${3:-$app_mode} --keep-blocks $kept $dir/basic"; }
+        text=$(changed "truncate -s $((size / 2)) $kept/$name")
+        echo "$text" | grep -q "code cache: left out a damaged file" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "kept translations, the file cut short" "$text"
+        text=$(changed "printf XXXXXXXX | dd of=$kept/$name bs=1 seek=16 conv=notrunc 2>/dev/null")
+        echo "$text" | grep -q "code cache: left out a damaged file" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "kept translations, the header changed" "$text"
+        # Among the blocks, which come after the index: bytes in four places, each in a block that basic runs again.
+        flips=
+        for at in $((size / 2)) $((size * 5 / 8)) $((size * 3 / 4)) $((size * 7 / 8)); do
+            flips="$flips && printf XXXXXXXX | dd of=$kept/$name bs=1 seek=$at conv=notrunc 2>/dev/null"
+        done
+        text=$(changed "true $flips")
+        echo "$text" | grep -q "code cache: used [1-9][0-9]* blocks of earlier starts, .*left out [1-9][0-9]* damaged" &&
+            echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "kept translations, blocks changed" "$text"
+        # The file by the name of a run that keeps the float flags and has none of the speed-ups: other settings.
+        text=$(changed true basic.fpflags.blocks --fp-flags)
+        echo "$text" | grep -q "code cache: left out the blocks of another build or other settings" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        result "$code" "kept translations of other settings" "$text"
+    fi
+    on "rm -rf $kept $dir/kept-basic" >/dev/null
+fi
 
 # The app bridge: four host threads become guest threads and call into a guest library.
 text=$(on "$runner --sysroot $sysroot $app_mode --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
@@ -341,5 +416,6 @@ for options in "default:$app_mode" "exact:--fp-flags"; do
 done
 
 echo "$passed passed"
+[ -z "${KEEP_BLOCKS:-}" ] || echo "$taken runs took translations kept by earlier ones"
 [ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $failed

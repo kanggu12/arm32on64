@@ -187,7 +187,7 @@ public final class SettingsTest {
         for (Model.Tile t : plain.tiles()) {
             names.add(t.name(false) + "(" + t.parts.size() + ")");
         }
-        same(names, Arrays.asList("Frame rate(1)", "Frame pacing(2)", "Picture(7)", "CPU accuracy(1)", "Performance HUD(1)",
+        same(names, Arrays.asList("Frame rate(1)", "Frame pacing(2)", "Picture(7)", "CPU accuracy(2)", "Performance HUD(1)",
                 "Statistics(1)", "Trace log(1)"), "the tiles of an app of no known engine");
         Model unity = new Model();
         unity.engine = "unity 2021.3";

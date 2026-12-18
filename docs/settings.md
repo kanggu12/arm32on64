@@ -16,6 +16,7 @@ the phone itself.
 | [Anti-aliasing](#picture)<br>`antialias` | smooths the stairs on slanted edges | `off`, `fxaa`, `smaa` | `off` |
 | [Brightness, contrast, saturation](#picture)<br>`brightness`, `contrast`, `saturation` | change the colors, in percent of what the app draws | `0` to `200` | `100` |
 | [CPU accuracy](#cpu-accuracy)<br>`accuracy` | `exact` turns off the shortcuts in the CPU | `fast`, `exact` | `fast` |
+| [Code cache](#code-cache)<br>`codecache` | keeps the app's translated code for its next start | `on`, `off` | `on` |
 | [Performance HUD](#performance-hud)<br>`hud` | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
 | [Statistics](#logs)<br>`stats` | logs performance every five seconds | `on`, `off` | `off` |
 | [Trace log](#logs)<br>`trace` | logs signals, library loads and calls to the phone | `on`, `off` | `off` |
@@ -126,6 +127,21 @@ and what took another's place.
 floating-point mode, atomic instructions count the writes to each address in place of a lock that all threads share, and
 the floating-point exception flags, which few programs read, are not kept. `exact` does all four as a 32-bit CPU would,
 and is slower. It is the first thing to try when an app computes something wrong or crashes in its own code.
+
+## Code cache
+
+The runtime translates an app's 32-bit code into the phone's own as the app runs it, and a start spends a good part of
+its time on that. With `codecache=on` the translations are kept, and the next start takes them in place of translating
+the same code again, which saves most of that time. The first start writes them down, which costs it a few percent.
+
+They are kept in the app's private folder for caches, `code_cache`, which Android empties when the app or Android is
+updated and which backups leave out, `backup` and `move` too. `refresh`, a runtime of another version and other
+settings for the CPU each start them anew. They take at most 256 MB, and those that the app has not run for a while are
+dropped. Each translation is checked before it is used: one that is cut off or damaged is left out and made anew, and the
+app runs as it would without it. The [session log](#logs) says at each start how many translations came from earlier
+starts, and how many new ones were kept.
+
+The interface has it behind the CPU accuracy tile. On an x86-64 emulator the runtime translates anew at every start.
 
 ## Performance HUD
 

@@ -189,6 +189,7 @@ const (
 	KeySaturation  = "saturation"  // percent, 0 for greys alone
 	KeyHUD         = "hud"         // "on" or "off": draw frame rate and frame times on the app's screen
 	KeyAccuracy    = "accuracy"    // "fast" (default) or "exact": exact turns the CPU shortcuts off
+	KeyCodeCache   = "codecache"   // "on" (default) or "off": keep translated code for the app's next start
 	KeyStats       = "stats"       // "on" or "off": log performance every five seconds
 	KeyTrace       = "trace"       // "on" or "off": log signals, library loads, calls to the phone and hang dumps
 	KeyRaiseTarget = "raisetarget" // packing only: "on" (default) raises a target SDK too low to install

@@ -83,6 +83,8 @@ func brief(c setting, v string) string {
 		return c.valueWords(v)
 	case core.KeyAccuracy:
 		return clean(v) + " CPU"
+	case core.KeyCodeCache:
+		return "no cache"
 	case core.KeyHUD:
 		return "HUD"
 	case core.KeyStats:
@@ -593,7 +595,12 @@ func (m model) appDetails(w int) (title []string, sections [][]string, tight []s
 		}
 		// With where it comes from, quieter, when the column has room.
 		val := bold(t.ink).Render(trunc(words, max(8, w-nameW-4))) + " " + fg(t.brand).Render("•")
-		if word := sourceWords[a.Sources[c.key]]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
+		from := a.Sources[c.key]
+		if c.parts != nil && tileGroups[c.name].plain == "" && valueOf(a.Settings, c.parts[0]) != c.parts[0].def() {
+			// A tile of several that says its first one's value first: where that comes from.
+			from = a.Sources[c.parts[0].key]
+		}
+		if word := sourceWords[from]; word != "" && nameW+2+lipgloss.Width(val)+1+len(word) <= w {
 			val += " " + fg(t.muted).Italic(true).Render(word)
 		}
 		changed = append(changed, name+val)

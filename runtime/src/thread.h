@@ -250,6 +250,14 @@ private:
 
 // The exclusive monitor shared by every thread (LDREX/STREX across threads).
 Dynarmic::ExclusiveMonitor& exclusive_monitor();
+// The translations kept from one start for the next (codecache=on, code_cache.h): opens them in the folder `dir`, the
+// files named after `name`, for the threads made after. With `check`, a test aid, every block found is translated again
+// and compared. Only on an arm64 host; on another it says so in the log. Call once, before the first thread.
+void open_kept_blocks(const Process& proc, const std::string& dir, const std::string& name, bool check);
+// Writes what this start has kept and not written yet: before the process ends on its own.
+void flush_kept_blocks();
+// What blocks are kept for: the runtime's build (its GNU build id), the settings that change translations, the processor.
+std::string kept_blocks_key(const Process& proc, const std::string& build);
 // A free processor slot in the monitor, and giving it back.
 // One of the C library's string functions (strings.cpp), when an svc with this number in the instruction asks for one:
 // false, and nothing is changed, when it does not.

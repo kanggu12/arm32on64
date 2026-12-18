@@ -2,8 +2,10 @@
 // registers, system calls, and the run loop.
 #include "thread.h"
 
+#include "code_cache.h"
 #include "thread_id.h"
 
+#include <dynarmic/interface/A32/block_file.h>
 #include <dynarmic/interface/optimization_flags.h>
 
 #include <algorithm>
@@ -11,7 +13,9 @@
 #include <csignal>
 #include <cstring>
 #include <ctime>
+#include <link.h>
 #include <linux/futex.h>
+#include <sys/auxv.h>
 #include <thread>
 #include <unistd.h>
 
@@ -175,6 +179,156 @@ Dynarmic::A32::SharedBlocks& shared_blocks() {
     return blocks;
 }
 
+namespace {
+
+// The blocks of earlier starts, for Dynarmic to take, and the ones of this start, for it to keep (codecache=on).
+class KeptBlocks final : public Dynarmic::A32::BlockFile {
+public:
+    KeptBlocks(BlockStore::Options options, bool check) : store(std::move(options)), check_(check) {}
+
+    std::span<const std::uint8_t> Find(std::uint64_t location) override { return store.find(location); }
+    void Keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes) override { store.keep(location, std::move(bytes)); }
+    void Taken(std::uint64_t location) override { store.taken(location); }
+    // codecache=check: every block found is translated again and compared, and the translation runs.
+    bool Check() const override { return check_; }
+    void Mismatch(std::uint64_t) override { mismatches.fetch_add(1, std::memory_order_relaxed); }
+
+    BlockStore store;
+    std::atomic<std::uint64_t> mismatches{0};
+
+private:
+    const bool check_;
+};
+
+// Opened before the first thread and kept to the end of the process: threads find blocks in its mapped files.
+KeptBlocks* g_kept = nullptr;
+
+// The GNU build id of the library (or program) this code is in: another build, even of the same version, translates in
+// other ways, and the blocks of one are good for it alone. "" when it was linked without one.
+std::string build_id() {
+    struct Search {
+        std::uintptr_t self;
+        std::string id;
+    } search{reinterpret_cast<std::uintptr_t>(&build_id), {}};
+    dl_iterate_phdr(
+        [](dl_phdr_info* info, std::size_t, void* data) {
+            auto& search = *static_cast<Search*>(data);
+            // The object whose loaded segments hold this function.
+            bool mine = false;
+            for (int i = 0; i < info->dlpi_phnum && !mine; ++i) {
+                const ElfW(Phdr)& ph = info->dlpi_phdr[i];
+                const std::uintptr_t start = info->dlpi_addr + ph.p_vaddr;
+                mine = ph.p_type == PT_LOAD && search.self >= start && search.self < start + ph.p_memsz;
+            }
+            if (!mine) return 0;
+            // Its notes: the one of type 3 (NT_GNU_BUILD_ID) by "GNU" holds the id.
+            for (int i = 0; i < info->dlpi_phnum; ++i) {
+                const ElfW(Phdr)& ph = info->dlpi_phdr[i];
+                if (ph.p_type != PT_NOTE) continue;
+                const auto* p = reinterpret_cast<const std::uint8_t*>(info->dlpi_addr + ph.p_vaddr);
+                const std::uint8_t* end = p + ph.p_memsz;
+                while (end - p >= 12) {
+                    std::uint32_t namesz, descsz, type;
+                    std::memcpy(&namesz, p, 4);
+                    std::memcpy(&descsz, p + 4, 4);
+                    std::memcpy(&type, p + 8, 4);
+                    // Name and description each padded to four bytes.
+                    const std::size_t name_at = 12, desc_at = name_at + ((namesz + 3) & ~3u), next = desc_at + ((descsz + 3) & ~3u);
+                    if (next > static_cast<std::size_t>(end - p)) break;
+                    if (type == 3 && namesz == 4 && !std::memcmp(p + name_at, "GNU", 4)) {
+                        static const char hex[] = "0123456789abcdef";
+                        for (std::uint32_t k = 0; k < descsz; ++k) {
+                            search.id += hex[p[desc_at + k] >> 4];
+                            search.id += hex[p[desc_at + k] & 15];
+                        }
+                        return 1;
+                    }
+                    p += next;
+                }
+            }
+            return 1;
+        },
+        &search);
+    return search.id;
+}
+
+// "1.2 MB", "34 KB": sizes for the session log.
+std::string size_text(std::uint64_t bytes) {
+    char text[32];
+    if (bytes >= 1 << 20) std::snprintf(text, sizeof text, "%.1f MB", static_cast<double>(bytes) / (1 << 20));
+    else std::snprintf(text, sizeof text, "%llu KB", static_cast<unsigned long long>((bytes + 1023) >> 10));
+    return text;
+}
+
+// What a start used and kept, for the session log: when it has gone quiet, and when it ends on its own.
+std::string kept_summary(const BlockStore& s, bool check, std::uint64_t mismatches) {
+    std::string line = check ? "checked " + std::to_string(s.taken_count() + mismatches) + " blocks of earlier starts: " +
+                                   std::to_string(s.taken_count()) + " the same, " + std::to_string(mismatches) + " different"
+                             : "used " + std::to_string(s.taken_count()) + " blocks of earlier starts";
+    line += ", kept " + std::to_string(s.kept_count()) + " new (" + size_text(s.kept_bytes()) + ")";
+    if (s.damaged_count()) line += ", left out " + std::to_string(s.damaged_count()) + " damaged";
+    if (s.dropped_count()) line += ", " + std::to_string(s.dropped_count()) + " more did not fit";
+    return line;
+}
+
+}  // namespace
+
+std::string kept_blocks_key(const Process& proc, const std::string& build) {
+    // The runtime's version and build, which hold Dynarmic's; every setting that changes what a translation emits; and
+    // what the processor and the pages are, though the arm64 back end asks neither (ARMv8.0 code, any page size).
+    std::string key = "arm32on64 " ARM32ON64_VERSION " build " + build;
+    key += std::string(" fastmem ") + (proc.fastmem ? "1" : "0") + " fpflags " + (proc.fp_flags ? "1" : "0") + " atomics " +
+           (proc.fast_atomics ? "1" : "0") + " neon " + (proc.fast_neon ? "1" : "0") + " fastfp " + (proc.fast_fp ? "1" : "0");
+    char cpu[96];
+    std::snprintf(cpu, sizeof cpu, " hwcap %lx %lx page %ld", getauxval(AT_HWCAP), getauxval(AT_HWCAP2), sysconf(_SC_PAGESIZE));
+    return key + cpu;
+}
+
+void open_kept_blocks(const Process& proc, const std::string& dir, const std::string& name, bool check) {
+#if defined(__aarch64__)
+    const std::string build = build_id();
+    // Without an id two builds could not be told apart.
+    if (build.empty()) {
+        log("arm32: code cache: off, the runtime has no build id");
+        return;
+    }
+    BlockStore::Options options;
+    options.dir = dir;
+    options.name = name;
+    options.key = kept_blocks_key(proc, build);
+    // When the start has gone quiet: how much it used and kept.
+    options.quiet_report = [check](const BlockStore& s) { log("arm32: code cache: %s", kept_summary(s, check, g_kept->mismatches.load()).c_str()); };
+    auto* kept = new KeptBlocks(std::move(options), check);
+    const BlockStore& store = kept->store;
+    if (store.found() == BlockStore::Found::NoFolder) {
+        log("arm32: code cache: off, no folder %s: %s", dir.c_str(), std::strerror(errno));
+        delete kept;
+        return;
+    }
+    // What was left out, and what there is: a file may be gone while the logs beside it are good.
+    std::string line = store.found() == BlockStore::Found::OtherKey ? "left out the blocks of another build or other settings"
+                       : store.found() == BlockStore::Found::Damaged ? "left out a damaged file"
+                                                                    : "";
+    if (store.blocks_found()) {
+        line += (line.empty() ? "" : "; ") + std::to_string(store.blocks_found()) + " blocks (" + size_text(store.bytes_found()) + ") from earlier starts";
+    } else if (line.empty()) {
+        line = "empty, this start's translations are kept";
+    }
+    log("arm32: code cache: %s", line.c_str());
+    g_kept = kept;
+#else
+    (void)proc, (void)dir, (void)name, (void)check;
+    // The x86-64 back end, of the test builds for an emulator, writes addresses of the process into its code.
+    log("arm32: code cache: not on this host, which translates anew at every start");
+#endif
+}
+
+void flush_kept_blocks() {
+    if (!g_kept) return;
+    g_kept->store.flush();
+    log("arm32: code cache: %s", kept_summary(g_kept->store, g_kept->Check(), g_kept->mismatches.load()).c_str());
+}
+
 Thread* current_thread() { return g_current; }
 
 Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id), processor_id_(processor_id) {
@@ -224,6 +378,8 @@ Thread::Thread(Process& p, int id, std::size_t processor_id) : proc(p), tid(id),
     config.code_cache_size = proc.code_cache;
     // What two threads have translated the others take over.
     config.shared_blocks = &shared_blocks();
+    // And what earlier starts have translated (codecache=on).
+    config.block_file = g_kept;
     jit_ = std::make_unique<Dynarmic::A32::Jit>(config);
     take_bus_errors();
     // Not listed in proc.threads yet: publish() does that once the caller has set the state.

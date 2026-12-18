@@ -7,8 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Packed apps have their settings on the phone itself, a long press away on their icon, and games made for older GPUs
-show their compressed textures on phones that lack those formats.
+Packed apps have their settings on the phone itself, a long press away on their icon, start sooner from their
+second start on, and games made for older GPUs show their compressed textures on phones that lack those formats.
 
 ### Added
 
@@ -20,6 +20,11 @@ show their compressed textures on phones that lack those formats.
   GPU does not take them, so that games made for those GPUs show them instead of black. A decoded texture takes more of
   the GPU's memory, eight times as much for PVRTC 4bpp, DXT1 and ATC RGB
   ([which formats, and what it costs](docs/compatibility.md#compressed-textures)).
+- Apps start sooner from their second start on: the runtime keeps the code it translated, and the next start takes it in
+  place of translating the same code again ([`codecache`](docs/settings.md#code-cache), on by default). It is kept in
+  the app's own folder for caches, which Android empties when the app or Android is updated and backups leave out. The
+  interface has it behind the CPU accuracy tile, and the session log says how much each start took from it. Phones keep
+  it; an x86-64 emulator translates anew at every start.
 
 ### Fixed
 

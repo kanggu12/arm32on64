@@ -327,6 +327,10 @@ final class Model {
         if (k.equals("latency")) {
             return v.equals("low") ? Words.text("lowlatency", korean) : korean ? "지연 시간 " + v : v + " latency";
         }
+        // The interface's word for translations not kept, as on its CPU tile.
+        if (k.equals("codecache")) {
+            return Words.text("nocache", korean);
+        }
         if (k.equals("framerate") || k.equals("scale") || k.equals("upscale") || k.equals("antialias")) {
             return words(item, v, korean);
         }

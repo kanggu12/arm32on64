@@ -19,6 +19,7 @@
 #include "unity.h"
 
 #include <algorithm>
+#include <cctype>
 #include <android/native_activity.h>
 #include <climits>
 #include <dlfcn.h>
@@ -98,6 +99,36 @@ std::string app_name(const std::string& host) {
     return host;
 }
 
+// The app's code_cache folder, /data/user/<user>/<package>/code_cache (or /data/data/..., user 0's older name): Android
+// empties it when the app or the system is updated, and leaves it out of backups. "" when there is none.
+std::string app_code_cache() {
+    const std::string& package = app_package();
+    if (package.empty()) return {};
+    for (const std::string& data : {"/data/user/" + std::to_string(getuid() / 100000), std::string("/data/data")}) {
+        const std::string folder = data + "/" + package + "/code_cache";
+        struct stat st {};
+        if (stat(folder.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return folder;
+    }
+    return {};
+}
+
+// This process's name as a file name: an app's second process ("<package>:<name>") runs other code than its first.
+std::string process_file_name() {
+    char buffer[256] = {};
+    const int fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        // The first argument, up to its zero.
+        (void)!read(fd, buffer, sizeof buffer - 1);
+        close(fd);
+    }
+    std::string name = buffer;
+    // Only letters, digits, dots, dashes and underscores: no slash, and no colon either.
+    for (char& c : name) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-' && c != '_') c = '_';
+    }
+    return name.empty() ? app_package() : name;
+}
+
 // Starts the runtime once, from the first proxy called: settings, the guest, the bridges. True when the guest runs.
 bool start(JavaVM* vm) {
     std::call_once(g_start_once, [&] {
@@ -132,6 +163,17 @@ bool start(JavaVM* vm) {
         if (exact || !g.proc.fastmem || !g.proc.fast_neon || !g.proc.fast_atomics) {
             log("arm32: accuracy: fastmem %s, fast NEON %s, fast atomics %s, FPSCR flags %s", g.proc.fastmem ? "on" : "off",
                 g.proc.fast_neon ? "on" : "off", g.proc.fast_atomics ? "on" : "off", g.proc.fp_flags ? "exact" : "ignored");
+        }
+        // Translations kept from the earlier starts of this process, before the guest's own start translates the first
+        // (codecache=on; check is a test aid).
+        const bool check = setting("codecache") == "check";
+        if (check || setting_on("codecache", true)) {
+            const std::string folder = app_code_cache();
+            if (!folder.empty()) open_kept_blocks(g.proc, folder + "/arm32on64", process_file_name(), check);
+            // The session log says why a start translated everything anew.
+            else log("arm32: code cache: off, the app has no code_cache folder");
+        } else {
+            log("arm32: code cache: off (codecache=off)");
         }
         std::string error;
         g_started = g.start(g_dir, "/system/bin/arm32-agent",

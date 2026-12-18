@@ -43,6 +43,7 @@ type setting struct {
 const (
 	groupPacing  = "Frame pacing"
 	groupPicture = "Picture"
+	groupCPU     = "CPU accuracy"
 )
 
 // tileGroups are the tiles that stand for several settings, by name: what they
@@ -51,6 +52,7 @@ const (
 var tileGroups = map[string]struct{ about, plain string }{
 	groupPacing:  {about: "Times each frame to the display, and to your touches."},
 	groupPicture: {about: "Its size, sharpness, edges and colors.", plain: "As the app draws"},
+	groupCPU:     {about: "Shortcuts, and translated code kept for the next start."},
 }
 
 // onOff is the two choices of a switch.
@@ -88,8 +90,10 @@ var catalogue = []setting{
 	{key: core.KeyContrast, name: "Contrast", about: "Sets light and dark further apart, or closer.", group: groupPicture, choices: percents("50", "75", "90", "100", "110", "125", "150")},
 	{key: core.KeySaturation, name: "Saturation", about: "Makes the colors stronger or paler.", more: "0 % is gray.", group: groupPicture,
 		choices: percents("0", "50", "75", "100", "125", "150", "200")},
-	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with.", more: "Exact takes none.",
+	{key: core.KeyAccuracy, name: "CPU accuracy", about: "Fast takes shortcuts almost every app is fine with.", more: "Exact takes none.", group: groupCPU,
 		choices: []choice{{"fast", "Fast"}, {"exact", "Exact"}}},
+	{key: core.KeyCodeCache, name: "Code cache", about: "Keeps the app's translated code for its next start.", more: "The next start is then sooner.", group: groupCPU,
+		choices: onOff},
 	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and frame times drawn over the app.", choices: onOff},
 	{key: core.KeyStats, name: "Statistics", about: "Logs performance every five seconds, kept for a report.", choices: onOff},
 	{key: core.KeyTrace, name: "Trace log", about: "Logs signals, loads and calls, kept for a report.", choices: onOff},

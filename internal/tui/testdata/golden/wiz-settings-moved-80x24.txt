@@ -13,7 +13,7 @@
     Statistics                Trace log                 Target SDK              
     Off                       Off                       At least 24             
                                                                                 
-  Fast takes shortcuts almost every app is fine with.                           
+  Shortcuts, and translated code kept for the next start.                       
                                                                                 
     Pack and install                                                            
                                                                                 

@@ -170,6 +170,7 @@ shortcut at the app's start, in a thread of its own. Whatever goes wrong in the 
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |
 | `hud.cpp`, `hud_layout.cpp` | the performance HUD |
 | `settings.cpp`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |
+| `code_cache.cpp`, `own_fds.h` | the translations kept for the next start, and the descriptors the app's code cannot close |
 
 The scripts in `runtime/tools` write what is too long to write by hand, and change the Android 6.0 libraries:
 
@@ -192,6 +193,36 @@ at all: that is why `check_symbols.py` runs in the build, and a test loads libra
 **Frame pacing** looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
 between swaps can be half a refresh off while every frame still gets its own refresh.
 
+### Translations kept for the next start
+
+With `codecache=on`, Dynarmic's arm64 back end hands each block it translates to `code_cache.cpp` as bytes
+(`dynarmic-written-blocks.patch`): the code, the places in it that are linked, and every read the translation made, of
+instructions, of whether memory is constant and of constants, each with its answer. They go to `code_cache/arm32on64/`
+in the app's data folder, which Android empties when the app or Android is updated and keeps out of backups.
+
+- **The file.** `NAME.blocks`, one for each process name, has a header with a CRC-32C of its own, a key, an index sorted
+  by guest address, and the blocks, each with a CRC-32C over its address and its bytes. The key is the runtime's
+  version, the GNU build id of `libarm32.so`, which holds Dynarmic, every setting that changes the code that is emitted,
+  the processor's features and the page size. A file of another key, or one whose header is wrong, is removed when it is
+  opened.
+- **Taking a block.** A start maps the file. A block is taken when its bounds and its CRC are right and every read,
+  asked again, gets the same answer; then it is linked as a block copied from another thread is
+  ([how](../runtime/patches/dynarmic/README.md#blocks-that-threads-copy-from-one-another)). A block reaches what belongs
+  to the process (the dispatcher, other blocks, the page table, the counts of exclusive stores) through its links and
+  the registers the prelude sets, and linking writes the links anew. A block that holds such an address anywhere else, a
+  coprocessor's, a host function's or a fallback of the emitter's, is not kept. Whatever is not taken is translated, so
+  a damaged block is a miss and nothing else.
+- **Writing.** A thread of the cache's own, at a lower priority, appends the new blocks to a log of this process,
+  `NAME.PID.N.log`, every half second, and which of the file's blocks were taken. When the start has been quiet for ten
+  seconds with enough new blocks, or a start finds eight logs, one process merges the file and the logs into a new file,
+  under a lock, and renames it into place: the newest blocks first, those that went unused in the last eight merges
+  dropped, at most 256 MB. A process that ends leaves its log behind, and the next merge takes it in. The guest's
+  `exit_group` writes what waits.
+- **Descriptors.** The app's code uses the process's descriptors and may close any of them. The cache's are moved above
+  1000, opened for each write, and the guest's `close`, `dup2` and `dup3` refuse those and the session log's.
+
+`codecache=check` translates every block anyway and compares it with the one in the file, byte for byte.
+
 ## Tests
 
 | Where | What it shows |
@@ -199,7 +230,7 @@ between swaps can be half a refresh off while every frame still gets its own ref
 | `go test ./...` | every package, with a stand-in for adb that the test binary plays itself; packed apps are read with Android's own tools where the SDK is there |
 | `internal/tui` | each screen against its picture in `testdata/golden`, in two sizes |
 | `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, run by the runtime on Linux and on the emulator |
-| `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate |
+| `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate and the file of kept translations |
 | `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, and the drawing app with the performance HUD |
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report |
 

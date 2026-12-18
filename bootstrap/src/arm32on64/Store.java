@@ -55,6 +55,7 @@ final class Store {
         {"saturation", "[0-9]|[1-9][0-9]|1[0-9]{2}|200"},
         {"hud", "on|off"},
         {"accuracy", "fast|exact"},
+        {"codecache", "on|off"},
         {"stats", "on|off"},
         {"trace", "on|off"},
     };

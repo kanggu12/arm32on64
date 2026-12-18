@@ -1318,6 +1318,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t nr) {
     case 248:  // exit_group
         p.exit_code = static_cast<int>(a0 & 0xff);
         p.exiting = true;
+        // The translations this start kept and has not written yet, for the next one.
+        flush_kept_blocks();
         exit_now(static_cast<int>(a0 & 0xff));
 
     // ----------------------------------------------------------------- files

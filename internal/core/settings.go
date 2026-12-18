@@ -9,7 +9,7 @@ import (
 
 // SettingKeys are the settings keys in the order people read them.
 var SettingKeys = []string{KeyFrameRate, KeyPacing, KeyLatency, KeyUnityFPS, KeyScale, KeyUpscale, KeySharpness, KeyAntialias,
-	KeyBrightness, KeyContrast, KeySaturation, KeyHUD, KeyAccuracy, KeyStats, KeyTrace, KeyRaiseTarget}
+	KeyBrightness, KeyContrast, KeySaturation, KeyHUD, KeyAccuracy, KeyCodeCache, KeyStats, KeyTrace, KeyRaiseTarget}
 
 // SettingInfo describes one setting for help text and the interface.
 type SettingInfo struct {
@@ -38,6 +38,7 @@ var settingInfo = map[string]SettingInfo{
 	KeySaturation:  {Default: "100", Max: 200, Help: "percent of what the app draws, 0 is gray"},
 	KeyHUD:         {Default: "off", Values: []string{"on", "off"}, Help: "frame rate and times over the app"},
 	KeyAccuracy:    {Default: "fast", Values: []string{"fast", "exact"}, Help: "exact turns the CPU shortcuts off"},
+	KeyCodeCache:   {Default: "on", Values: []string{"on", "off"}, Help: "keep translations for the next start"},
 	KeyStats:       {Default: "off", Values: []string{"on", "off"}, Help: "log performance every 5 seconds"},
 	KeyTrace:       {Default: "off", Values: []string{"on", "off"}, Help: "log signals, loads and calls to the phone"},
 	KeyRaiseTarget: {Default: "on", Values: []string{"on", "off"}, Packing: true, Help: "raise a target below 24"},

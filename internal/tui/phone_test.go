@@ -142,6 +142,12 @@ func TestPhoneSaysWhatTheInterfaceSays(t *testing.T) {
 	if text["lowlatency"] != brief(want[2], "low") {
 		t.Errorf("low latency: %q on the phone, %q here", text["lowlatency"], brief(want[2], "low"))
 	}
+	// The code cache turned off, as the CPU tile says it.
+	for _, c := range catalogue {
+		if c.key == core.KeyCodeCache && text["nocache"] != brief(c, "off") {
+			t.Errorf("no cache: %q on the phone, %q here", text["nocache"], brief(c, "off"))
+		}
+	}
 }
 
 // mapsEqual reports whether two maps of strings hold the same, nil and empty alike.

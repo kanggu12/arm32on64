@@ -1,0 +1,496 @@
+// Checks the files of the kept translations (src/code_cache.cpp) on the build machine:
+//   c++ -std=c++20 -Isrc tests/host/code_cache_test.cpp src/code_cache.cpp -o code_cache_test && ./code_cache_test
+// It makes, damages and removes files in a folder of its own under TMPDIR (or /tmp), which it removes at the end.
+#include "code_cache.h"
+#include "own_fds.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <fcntl.h>
+#include <random>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+namespace {
+
+int g_checks = 0, g_failures = 0;
+void check(bool ok, const std::string& what) {
+    ++g_checks;
+    if (ok) return;
+    ++g_failures;
+    std::printf("FAIL %s\n", what.c_str());
+}
+
+std::string g_dir;
+const std::string kKey = "runtime test build 1, fastmem neon atomics";
+
+// A block's bytes as Dynarmic would give them: anything, of a size, made from the location and a version.
+std::vector<std::uint8_t> bytes_of(std::uint64_t location, int version = 0, std::size_t size = 0) {
+    if (!size) size = 40 + location % 200;
+    std::vector<std::uint8_t> b(size);
+    for (std::size_t i = 0; i < size; ++i) b[i] = static_cast<std::uint8_t>(location * 31 + i * 7 + version * 13);
+    return b;
+}
+
+bool same(std::span<const std::uint8_t> got, const std::vector<std::uint8_t>& want) {
+    return got.size() == want.size() && std::memcmp(got.data(), want.data(), want.size()) == 0;
+}
+
+arm32::BlockStore::Options options(std::string key = kKey) {
+    arm32::BlockStore::Options o;
+    o.dir = g_dir;
+    o.name = "com.example.game";
+    o.key = std::move(key);
+    o.threads = false;
+    return o;
+}
+
+std::string path_of(const std::string& file) { return g_dir + "/" + file; }
+bool exists(const std::string& file) { return access(path_of(file).c_str(), F_OK) == 0; }
+
+std::vector<std::string> files() {
+    std::vector<std::string> out;
+    if (DIR* d = opendir(g_dir.c_str())) {
+        while (const dirent* e = readdir(d)) {
+            if (std::strcmp(e->d_name, ".") && std::strcmp(e->d_name, "..")) out.push_back(e->d_name);
+        }
+        closedir(d);
+    }
+    return out;
+}
+
+// The logs there are now.
+std::vector<std::string> logs() {
+    std::vector<std::string> out;
+    for (const std::string& f : files()) {
+        if (f.size() > 4 && f.compare(f.size() - 4, 4, ".log") == 0) out.push_back(f);
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> read_file(const std::string& file) {
+    std::vector<std::uint8_t> out;
+    if (FILE* f = std::fopen(path_of(file).c_str(), "rb")) {
+        int c;
+        while ((c = std::fgetc(f)) != EOF) out.push_back(static_cast<std::uint8_t>(c));
+        std::fclose(f);
+    }
+    return out;
+}
+
+void write_file(const std::string& file, const std::vector<std::uint8_t>& data) {
+    if (FILE* f = std::fopen(path_of(file).c_str(), "wb")) {
+        if (!data.empty()) std::fwrite(data.data(), 1, data.size(), f);
+        std::fclose(f);
+    }
+}
+
+void clear() {
+    for (const std::string& f : files()) unlink(path_of(f).c_str());
+}
+
+// What a log takes of a run of blocks: a log is written by one store, then read and merged by the next.
+void write_blocks(std::uint64_t first, std::uint64_t count, int version = 0) {
+    arm32::BlockStore s(options());
+    for (std::uint64_t l = first; l < first + count; ++l) s.keep(l, bytes_of(l, version));
+    s.flush();
+}
+
+void crc() {
+    // The check value of CRC-32C.
+    check(arm32::crc32c("123456789", 9) == 0xE3069283u, "CRC-32C of 123456789");
+    // In parts as at once.
+    check(arm32::crc32c("56789", 5, arm32::crc32c("1234", 4)) == 0xE3069283u, "CRC-32C in two parts");
+    std::vector<std::uint8_t> big(100000);
+    for (std::size_t i = 0; i < big.size(); ++i) big[i] = static_cast<std::uint8_t>(i * 131 + 7);
+    check(arm32::crc32c(big.data(), big.size()) == arm32::crc32c(big.data() + 3, big.size() - 3, arm32::crc32c(big.data(), 3)), "CRC-32C of a long run in parts");
+}
+
+void first_starts() {
+    clear();
+    {
+        arm32::BlockStore s(options());
+        check(s.found() == arm32::BlockStore::Found::Nothing, "an empty folder has nothing");
+        check(s.find(0x1000).empty(), "nothing is found in an empty folder");
+        for (std::uint64_t l = 0x1000; l < 0x1000 + 300; l += 4) s.keep(l, bytes_of(l));
+        // The same again, as another thread translates them: not kept twice.
+        for (std::uint64_t l = 0x1000; l < 0x1000 + 300; l += 4) s.keep(l, bytes_of(l));
+        check(s.kept_count() == 75, "75 blocks kept, each once");
+        s.flush();
+    }
+    check(logs().size() == 1 && !exists("com.example.game.blocks"), "the first start leaves a log alone");
+    {
+        // The second finds them in the log, uses some, and translates others.
+        arm32::BlockStore s(options());
+        check(s.found() == arm32::BlockStore::Found::Blocks && s.blocks_found() == 75, "the second start finds 75 blocks in the log");
+        bool all = true;
+        for (std::uint64_t l = 0x1000; l < 0x1000 + 300; l += 4) all = all && same(s.find(l), bytes_of(l));
+        check(all, "each block of the log as it was kept");
+        check(s.find(0x1002).empty(), "no block where none was kept");
+        s.taken(0x1000);
+        s.keep(0x9000, bytes_of(0x9000));
+        s.merge();
+        check(exists("com.example.game.blocks"), "the merge writes the file");
+        check(logs().empty(), "the merge removes the log it took in");
+        // Still found after the merge: this start keeps what it read.
+        check(same(s.find(0x1004), bytes_of(0x1004)), "a block of the merged log is still found by the start that merged it");
+        s.flush();
+    }
+    check(logs().size() == 1, "the second start leaves its own log");
+    {
+        arm32::BlockStore s(options());
+        check(s.blocks_found() == 76, "the third start finds 75 blocks in the file and 1 in the log");
+        bool all = true;
+        for (std::uint64_t l = 0x1000; l < 0x1000 + 300; l += 4) all = all && same(s.find(l), bytes_of(l));
+        check(all, "each block of the file as it was kept");
+        check(same(s.find(0x9000), bytes_of(0x9000)), "the block of the newer log");
+        s.merge();
+    }
+    {
+        arm32::BlockStore s(options());
+        check(s.blocks_found() == 76 && logs().empty(), "the fourth start finds all 76 in the file");
+        check(same(s.find(0x9000), bytes_of(0x9000)) && same(s.find(0x1000), bytes_of(0x1000)), "both kinds after two merges");
+    }
+}
+
+void newer_wins() {
+    clear();
+    write_blocks(0x2000, 10, 0);
+    { arm32::BlockStore s(options()); s.merge(); }
+    // A later start translated a location again: its code had changed.
+    write_blocks(0x2004, 1, 5);
+    {
+        arm32::BlockStore s(options());
+        check(same(s.find(0x2004), bytes_of(0x2004, 5)), "the newer translation of a location, from the log, before the file's");
+        check(same(s.find(0x2003), bytes_of(0x2003, 0)), "the others from the file");
+        s.merge();
+    }
+    arm32::BlockStore s(options());
+    check(same(s.find(0x2004), bytes_of(0x2004, 5)) && s.blocks_found() == 10, "the newer one alone after the merge");
+}
+
+void other_key() {
+    clear();
+    write_blocks(0x3000, 20);
+    { arm32::BlockStore s(options()); s.merge(); }
+    write_blocks(0x3100, 5);
+    arm32::BlockStore s(options("runtime test build 2, fastmem neon atomics"));
+    check(s.found() == arm32::BlockStore::Found::OtherKey, "a file of another build is told apart");
+    check(s.find(0x3000).empty() && s.find(0x3100).empty(), "and nothing of it, or of its logs, is given");
+    check(!exists("com.example.game.blocks") && logs().empty(), "the files of the other build are removed");
+    // Logs alone, of another build whose key is as long: told apart too, and from a log whose head is damaged.
+    write_blocks(0x3200, 5);
+    {
+        arm32::BlockStore t(options("runtime test build 2, fastmem neon atomics"));
+        check(t.found() == arm32::BlockStore::Found::OtherKey, "a log of another build is told apart, its key as long");
+    }
+    write_blocks(0x3300, 5);
+    {
+        const std::string log = logs().at(0);
+        std::vector<std::uint8_t> head = read_file(log);
+        // A byte of the key: the head's CRC fails.
+        head[20] ^= 1;
+        write_file(log, head);
+        arm32::BlockStore t(options());
+        check(t.found() == arm32::BlockStore::Found::Damaged, "a log whose head fails its CRC is damaged, not another build's");
+    }
+}
+
+// Every place of a file of 100 blocks damaged and cut, one at a time: each block is found as it was, or not at all.
+void damage() {
+    clear();
+    write_blocks(0x4000, 100);
+    { arm32::BlockStore s(options()); s.merge(); }
+    const std::vector<std::uint8_t> whole = read_file("com.example.game.blocks");
+    check(!whole.empty(), "a file to damage");
+    int wrong = 0, found = 0, damaged_files = 0;
+    std::mt19937 random(7);
+    const auto try_file = [&](const std::vector<std::uint8_t>& file) {
+        write_file("com.example.game.blocks", file);
+        arm32::BlockStore s(options());
+        if (s.found() == arm32::BlockStore::Found::Damaged) ++damaged_files;
+        for (std::uint64_t l = 0x4000; l < 0x4000 + 100; ++l) {
+            const auto got = s.find(l);
+            if (got.empty()) continue;
+            ++found;
+            if (!same(got, bytes_of(l))) ++wrong;
+        }
+    };
+    // Every byte of the head, the key and the index flipped; bytes of the records at random places.
+    const std::size_t index_end = 64 + ((kKey.size() + 7) & ~std::size_t{7}) + 100 * 24;
+    for (std::size_t at = 0; at < whole.size(); at += at < index_end ? 1 : 1 + random() % 97) {
+        std::vector<std::uint8_t> file = whole;
+        file[at] ^= static_cast<std::uint8_t>(1 + random() % 255);
+        try_file(file);
+    }
+    // Cut at every length up to the records, and at some within them.
+    for (std::size_t size = 0; size < whole.size(); size += size < index_end ? 7 : 1 + random() % 211) {
+        try_file(std::vector<std::uint8_t>(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(size)));
+    }
+    check(wrong == 0, "no damaged or cut file gives a block other than the one kept (" + std::to_string(found) + " found right)");
+    check(damaged_files > 0, "damage in the head leaves the whole file out");
+    // One block's record damaged: that one is not given, the others are, and the next merge leaves it out.
+    {
+        std::vector<std::uint8_t> file = whole;
+        file[whole.size() - 3] ^= 0x40;
+        write_file("com.example.game.blocks", file);
+        arm32::BlockStore s(options());
+        int good = 0;
+        for (std::uint64_t l = 0x4000; l < 0x4000 + 100; ++l) good += same(s.find(l), bytes_of(l));
+        check(good == 99 && s.damaged_count() == 1, "a damaged record is left out alone");
+        s.keep(0x5000, bytes_of(0x5000));
+        s.flush();
+    }
+    {
+        arm32::BlockStore s(options());
+        s.merge();
+    }
+    arm32::BlockStore s(options());
+    check(s.blocks_found() == 100, "the merge writes the file again without the damaged record");
+}
+
+// A log cut within a record, or damaged in one: the records before it count, none after.
+void damaged_log() {
+    clear();
+    write_blocks(0x6000, 50);
+    const std::string log = logs().at(0);
+    const std::vector<std::uint8_t> whole = read_file(log);
+    int wrong = 0;
+    std::size_t last_count = 0;
+    bool grows = true;
+    for (std::size_t size = 0; size <= whole.size(); size += 1 + size % 13) {
+        write_file(log, std::vector<std::uint8_t>(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(size)));
+        arm32::BlockStore s(options());
+        std::size_t count = 0;
+        for (std::uint64_t l = 0x6000; l < 0x6000 + 50; ++l) {
+            const auto got = s.find(l);
+            if (got.empty()) continue;
+            ++count;
+            if (!same(got, bytes_of(l))) ++wrong;
+        }
+        grows = grows && count >= last_count;
+        last_count = count;
+        // The store removes a log whose head is damaged: it is written again for the next length.
+        if (!exists(log)) write_file(log, whole);
+    }
+    check(wrong == 0 && grows && last_count == 50, "a cut log gives the whole records before the cut, the uncut one all 50");
+    std::vector<std::uint8_t> flipped = whole;
+    flipped[whole.size() / 2] ^= 0x10;
+    write_file(log, flipped);
+    arm32::BlockStore s(options());
+    std::size_t count = 0;
+    for (std::uint64_t l = 0x6000; l < 0x6000 + 50; ++l) {
+        const auto got = s.find(l);
+        if (got.empty()) continue;
+        count += same(got, bytes_of(l));
+        wrong += !same(got, bytes_of(l));
+    }
+    check(wrong == 0 && count > 0 && count < 50, "a damaged log record ends what is read of it there");
+}
+
+void size_and_age() {
+    clear();
+    // 200 blocks of 1000 bytes and a limit of 100 KB: the first ones translated stay.
+    {
+        arm32::BlockStore s(options());
+        for (std::uint64_t l = 0; l < 200; ++l) s.keep(0x7000 + l, bytes_of(0x7000 + l, 0, 1000));
+        s.flush();
+    }
+    arm32::BlockStore::Options small = options();
+    small.most_bytes = 100 * 1024;
+    {
+        arm32::BlockStore s(small);
+        s.merge();
+    }
+    struct stat st {};
+    stat(path_of("com.example.game.blocks").c_str(), &st);
+    {
+        arm32::BlockStore s(small);
+        check(s.bytes_found() <= small.most_bytes && s.blocks_found() > 90 && s.blocks_found() < 102, "the file holds what fits: " + std::to_string(s.blocks_found()) + " blocks");
+        check(!s.find(0x7000).empty() && s.find(0x7000 + 199).empty(), "the blocks translated first are the ones kept");
+    }
+    // Blocks that no start uses go after `ages` merges; one that is used stays.
+    clear();
+    write_blocks(0x8000, 10);
+    arm32::BlockStore::Options o = options();
+    o.ages = 3;
+    for (int merge = 0; merge < 5; ++merge) {
+        arm32::BlockStore s(o);
+        if (merge > 0) s.taken(0x8000);
+        // Something new each time, for there to be a log to merge.
+        s.keep(0x8100 + static_cast<std::uint64_t>(merge), bytes_of(0x8100));
+        s.merge();
+        s.flush();
+    }
+    arm32::BlockStore s(o);
+    check(!s.find(0x8000).empty(), "a block used at every start stays");
+    check(s.find(0x8005).empty(), "a block not used for three merges goes");
+}
+
+// A start that has gone quiet merges its own log when it added enough, and the next start reads no log.
+void quiet_merge() {
+    clear();
+    {
+        arm32::BlockStore s(options());
+        for (std::uint64_t l = 0; l < 2000; ++l) s.keep(0xd000 + l * 4, bytes_of(0xd000 + l * 4));
+        s.went_quiet();
+        check(s.merge_count() == 1 && exists("com.example.game.blocks") && logs().empty(), "the quiet start merged its own log");
+        // What comes after goes to a new log.
+        s.keep(0x20000, bytes_of(0x20000));
+        s.flush();
+        check(logs().size() == 1, "a new log after the merge");
+    }
+    {
+        arm32::BlockStore s(options());
+        check(s.blocks_found() == 2001 && same(s.find(0xd000), bytes_of(0xd000)) && same(s.find(0x20000), bytes_of(0x20000)), "the next start finds all");
+        // Too little that is new for a merge: the file stays as it was.
+        s.keep(0x20004, bytes_of(0x20004));
+        s.went_quiet();
+        check(s.merge_count() == 0, "no merge for one block");
+    }
+    // Logs too large to read at the start are merged, not read; the start after finds their blocks in the file.
+    arm32::BlockStore::Options o = options();
+    o.most_logs_at_start = 100;
+    {
+        arm32::BlockStore s(o);
+        check(s.find(0x20000).empty() && same(s.find(0xd000), bytes_of(0xd000)), "logs too large are not read at the start");
+        s.merge();
+    }
+    arm32::BlockStore s(o);
+    check(logs().empty() && same(s.find(0x20000), bytes_of(0x20000)) && same(s.find(0x20004), bytes_of(0x20004)), "but merged into the file");
+}
+
+// Which blocks a start used is told by location, so it counts also when another start has rewritten the file meanwhile.
+void used_across_merges() {
+    clear();
+    write_blocks(0xf000, 10);
+    arm32::BlockStore::Options o = options();
+    o.ages = 2;
+    { arm32::BlockStore s(o); s.merge(); }  // the file, made by merge 1
+    {
+        arm32::BlockStore first(o);
+        first.taken(0xf000);
+        {
+            // Another start of the same app merges in between: merge 2.
+            write_blocks(0xf100, 1);
+            arm32::BlockStore second(o);
+            second.merge();
+        }
+        first.flush();
+    }
+    // Merge 3: 0xf000 was used, the others of the file not since merge 1.
+    { arm32::BlockStore s(o); s.merge(); }
+    arm32::BlockStore s(o);
+    check(!s.find(0xf000).empty(), "a block used is kept, though the file it was used from was replaced");
+    check(s.find(0xf001).empty() && !s.find(0xf100).empty(), "the unused ones of two merges ago go, the newer one stays");
+}
+
+// The cache holds no descriptor while the app runs, and none it holds is a low number.
+void descriptors() {
+    clear();
+    const auto open_count = [] {
+        int n = 0;
+        if (DIR* d = opendir("/proc/self/fd")) {
+            while (readdir(d)) ++n;
+            closedir(d);
+        }
+        return n;
+    };
+    const int before = open_count();
+    arm32::BlockStore s(options());
+    for (std::uint64_t l = 0; l < 100; ++l) s.keep(0x30000 + l, bytes_of(0x30000 + l));
+    s.flush();
+    s.merge();
+    s.keep(0x40000, bytes_of(0x40000));
+    s.flush();
+    bool none = true;
+    for (int fd = 0; fd < 1024; ++fd) none = none && !arm32::is_own_fd(fd);
+    check(none && open_count() == before, "no descriptor held between writes");
+}
+
+// A log left by an earlier process of the same id as this one: this start writes beside it, and both count.
+void same_process_id() {
+    clear();
+    write_blocks(0xb000, 30);
+    const std::string mine = "com.example.game." + std::to_string(getpid()) + ".0.log";
+    rename(path_of(logs().at(0)).c_str(), path_of(mine).c_str());
+    {
+        arm32::BlockStore s(options());
+        check(s.blocks_found() == 30, "the leftover log is read");
+        s.keep(0xc000, bytes_of(0xc000));
+        s.flush();
+        // The leftover's blocks are still there to read: its file was not cut.
+        check(same(s.find(0xb010), bytes_of(0xb010)), "a block of the leftover log after this start wrote its own");
+    }
+    check(logs().size() == 2, "this start's log is another file");
+    arm32::BlockStore s(options());
+    check(same(s.find(0xb000), bytes_of(0xb000)) && same(s.find(0xc000), bytes_of(0xc000)), "both logs read by the next start");
+}
+
+void writer_thread() {
+    clear();
+    int reports = 0;
+    std::uint64_t reported_kept = 0;
+    {
+        arm32::BlockStore::Options o = options();
+        o.threads = true;
+        o.quiet = std::chrono::milliseconds(300);
+        o.quiet_report = [&](const arm32::BlockStore& s) {
+            ++reports;
+            reported_kept = s.kept_count();
+        };
+        arm32::BlockStore s(o);
+        for (std::uint64_t l = 0; l < 5000; ++l) s.keep(0xa000 + l * 4, bytes_of(0xa000 + l * 4));
+        // Quiet for long enough to be reported once, and only once.
+        usleep(2000 * 1000);
+    }
+    check(reports == 1 && reported_kept == 5000, "one report when the start went quiet, with what it kept");
+    {
+        arm32::BlockStore::Options o = options();
+        o.threads = true;
+        arm32::BlockStore s(o);
+        bool all = true;
+        for (std::uint64_t l = 0; l < 5000; ++l) all = all && same(s.find(0xa000 + l * 4), bytes_of(0xa000 + l * 4));
+        check(all, "5000 blocks written by the writer's thread, found by the next start");
+    }
+    // That second start's thread merged the first one's log.
+    check(exists("com.example.game.blocks"), "the writer's thread merges the earlier log");
+}
+
+}  // namespace
+
+int main() {
+    const char* tmp = std::getenv("TMPDIR");
+    std::string pattern = std::string(tmp && *tmp ? tmp : "/tmp") + "/code_cache_test.XXXXXX";
+    std::vector<char> name(pattern.begin(), pattern.end());
+    name.push_back('\0');
+    if (!mkdtemp(name.data())) {
+        std::printf("no folder for the test\n");
+        return 1;
+    }
+    // The store's own folder, which it makes itself.
+    const std::string top = name.data();
+    g_dir = top + "/arm32on64";
+    crc();
+    first_starts();
+    newer_wins();
+    other_key();
+    damage();
+    damaged_log();
+    size_and_age();
+    same_process_id();
+    descriptors();
+    quiet_merge();
+    used_across_merges();
+    writer_thread();
+    clear();
+    rmdir(g_dir.c_str());
+    rmdir(top.c_str());
+    std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
+    return g_failures != 0;
+}

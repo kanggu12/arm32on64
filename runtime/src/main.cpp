@@ -1,6 +1,7 @@
 // arm32run: runs a 32-bit ARM Android executable on a 64-bit host.
 //
-//   arm32run --sysroot DIR [--env NAME=VALUE]... [--fast-fp] [--fp-flags] [--fastmem] [--host-page BYTES] PROGRAM [ARGS]...
+//   arm32run --sysroot DIR [--env NAME=VALUE]... [--fast-fp] [--fp-flags] [--fastmem] [--host-page BYTES] [--keep-blocks DIR]
+//            PROGRAM [ARGS]...
 //   arm32run --sysroot DIR --agent AGENT --call LIBRARY SYMBOL [--threads N] [--stagger MS] [INT]...
 //
 // DIR holds the guest's bin/linker and lib/*.so (32-bit bionic). PROGRAM is a host path; the
@@ -8,12 +9,16 @@
 // N host threads each become guest threads, load LIBRARY and call SYMBOL with the integers.
 // With --stagger, host thread n starts n * MS milliseconds after the first, so later ones become
 // guest threads while earlier ones already run guest code (creating threads, for one).
+// With --keep-blocks the translations are kept in DIR for the next run of the same program with the same speed-ups, as an
+// app keeps them in its code_cache folder (ARM32ON64_CODECACHE=off or check as for an app).
 #include "guest.h"
 #include "own_fds.h"
 #include "settings.h"
 
 #include <chrono>
+#include <string>
 #include <thread>
+#include <utility>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -92,7 +97,7 @@ int main(int argc, char** argv) {
     // The settings from the environment (ARM32ON64_TRACE=on and the rest) and, on Android, the system properties.
     settings_load("");
     Process proc;
-    std::string agent;
+    std::string agent, keep_blocks;
     std::size_t host_page = 0;
     int i = 1;
     for (; i < argc && argv[i][0] == '-'; ++i) {
@@ -110,6 +115,8 @@ int main(int argc, char** argv) {
         // In MB, for a test of what happens when it is full.
         else if (!std::strcmp(argv[i], "--code-cache") && i + 1 < argc) proc.code_cache = std::strtoul(argv[++i], nullptr, 10) << 20;
         else if (!std::strcmp(argv[i], "--agent") && i + 1 < argc) agent = argv[++i];
+        // The folder of the translations kept from one run for the next.
+        else if (!std::strcmp(argv[i], "--keep-blocks") && i + 1 < argc) keep_blocks = argv[++i];
         else if (!std::strcmp(argv[i], "--call")) {
             ++i;
             break;
@@ -139,6 +146,18 @@ int main(int argc, char** argv) {
     proc.mem.host_guards = proc.fastmem;
     if (!proc.mem.init(host_page)) return 1;
     proc.mem.on_code_change = &invalidate_code;
+    // Before the first thread, which translates the loader. Named after the program, as an app's after its process, and
+    // after the speed-ups and the page size, which an app has one of: runs with others keep files of their own.
+    const bool check = setting("codecache") == "check";
+    if (!keep_blocks.empty() && (check || setting_on("codecache", true))) {
+        std::string name = proc.exe_path.substr(proc.exe_path.rfind('/') + 1);
+        for (const auto& [on, word] : {std::pair{proc.fastmem, ".fastmem"}, {proc.fast_neon, ".neon"}, {proc.fast_atomics, ".atomics"},
+                                       {proc.fast_fp, ".fastfp"}, {proc.fp_flags, ".fpflags"}}) {
+            if (on) name += word;
+        }
+        if (host_page) name += ".page" + std::to_string(host_page);
+        open_kept_blocks(proc, keep_blocks, name, check);
+    }
     EntryState entry;
     std::string error;
     if (!load_program(proc, entry, error)) {

@@ -150,7 +150,9 @@ int main(int argc, char** argv) {
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;
     sigaction(SIGUSR1, &sa, NULL);
-    if (argc > 1) {
+    // "kept": the runner may take this program's code from the translations of an earlier run (test.sh with --keep-blocks).
+    const int kept = argc > 1 && strcmp(argv[1], "kept") == 0;
+    if (argc > 1 && !kept) {
         at_the_limit(atoi(argv[1]));
         printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
         return failures ? 1 : 7;
@@ -184,12 +186,14 @@ int main(int argc, char** argv) {
     CHECK("the same work gives the same in every thread", same == 300);
     // The first has everything to translate, the others next to nothing: a twentieth of that, and here a third at the most.
     // The one in the middle of the others stands for them: on a machine with other work some wait for a processor longer
-    // than any of them works.
+    // than any of them works. Code kept by an earlier run the first takes instead, at a fourth to a fifth of what
+    // translating it costs: the others then stay under two thirds of the first, where each taking it all again would cost
+    // as much as the first.
     const double slow = took[0];
     qsort(took + 1, 299, sizeof *took, by_time);
     const double each = took[150];
     printf("     the first took %.2f ms, one of the others %.2f ms\n", slow, each);
-    CHECK("and the later ones do not translate it again", each < slow / 3);
+    CHECK("and the later ones do not translate it again", each < slow / (kept ? 1.5 : 3));
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;
 }

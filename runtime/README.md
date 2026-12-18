@@ -117,6 +117,7 @@ which tells from it what waits for the app's next start.
 | `brightness`, `contrast`, `saturation` | 0 to 200 | `100` | Change the frame's colors, in percent of what the app draws |
 | `hud` | `on`, `off` | `off` | Draw the performance HUD (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
+| `codecache` | `on`, `off` | `on` | Keep translated blocks in `code_cache/arm32on64/` of the app's data folder for its next start, and take those of earlier starts (arm64 only; [how](../docs/internals.md#translations-kept-for-the-next-start)) |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
 
@@ -125,8 +126,11 @@ speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe
 to try the frame rate's steps down), `slowgpu` (the same, counted as the GPU's work and less with fewer pixels, to try
 `scale=auto`), `ownframe` (`on`: the frames go through the runtime's buffer with no other setting asking for it, which
 must not change a pixel), `glcheck` (`on`, with `hud` or a picture setting: compare the copy of the app's GL state
-with the driver's before and after the runtime draws, and log the count every 1200 checks) and `texdecode` (`all`:
-decode PVRTC, ATC and S3TC textures where the GPU takes them too, to compare the two pictures; `off`: decode none).
+with the driver's before and after the runtime draws, and log the count every 1200 checks), `texdecode` (`all`:
+decode PVRTC, ATC and S3TC textures where the GPU takes them too, to compare the two pictures; `off`: decode none) and
+`codecache=check` (translate every block anew and compare it with the one kept from an earlier start, byte for byte; the
+session log counts those that are the same and those that are different). The command-line runner keeps blocks with
+`--keep-blocks DIR`, in a file named after the program.
 
 ## Reports
 
@@ -159,11 +163,15 @@ runtime/test.sh host            # the host unit tests (tests/host)
 runtime/test.sh linux           # the guest tests on this machine, in the build's container
 runtime/test.sh linux-arm64     # the guest tests on an arm64 Linux, with the folders that build.sh linux-arm64 made
 SIGNAL_RUNS=50 runtime/test.sh  # everything on the device adb sees (an x86_64 emulator, or a phone)
+ABI=arm64-v8a runtime/test.sh   # the same with the arm64 runner, on an x86_64 emulator that runs arm64 programs
+KEEP_BLOCKS=/data/local/tmp/kept runtime/test.sh  # every run keeps its translations there: run it twice
 runtime/test_apps.sh            # the packed GLES test app on that device (tests/apps/build.sh first)
 ```
 
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page
-under fast memory, the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
+under fast memory, the translations kept from one run for the next (a first run, a second that takes them, a third that
+translates them again and compares, and files cut short, changed or kept with other settings, where the arm64 back end
+keeps them), the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
 with app_process under a package name) with the settings file, the properties, the saved settings, the report
 folder, the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged) and the picture in a
 window of an ImageReader (`tests/jni/picture.c`: what the app draws, reads, copies and asks for, and the frames handed
