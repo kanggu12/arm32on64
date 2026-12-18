@@ -76,9 +76,13 @@ final class Launcher {
             }
             boolean korean = Words.korean(context);
             String wanted = Words.text("title", korean);
-            // The launcher screen the app's own dynamic shortcuts belong to unless they name another.
+            // The launcher screen the app's own dynamic shortcuts belong to unless they name another. An app without one
+            // has no icon to long-press, and Android takes no shortcut of it.
             Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
             ComponentName main = launch == null ? null : launch.getComponent();
+            if (main == null) {
+                return;
+            }
             ShortcutInfo ours = null;
             int others = 0, highest = -1;
             List<ShortcutInfo> all = new ArrayList<ShortcutInfo>(sm.getDynamicShortcuts());
@@ -86,7 +90,7 @@ final class Launcher {
             for (ShortcutInfo s : all) {
                 if (Shortcut.ID.equals(s.getId())) {
                     ours = s;
-                } else if (main == null || main.equals(s.getActivity())) {
+                } else if (main.equals(s.getActivity())) {
                     // Those that share the launcher screen with ours count against the room there.
                     others++;
                     if (s.isDynamic()) {
@@ -130,9 +134,7 @@ final class Launcher {
                     .setIntent(open)
                     .setRank(Shortcut.RANK)
                     .setExtras(extras);
-            if (main != null) {
-                b.setActivity(main);
-            }
+            b.setActivity(main);
             return b.build();
         }
     }

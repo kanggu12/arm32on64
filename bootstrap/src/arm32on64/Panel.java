@@ -579,6 +579,8 @@ public final class Panel extends Activity {
         row.setMinimumHeight(dp(60));
         int waiting = now.differences(start);
         boolean running = Live.app(this) != null;
+        // An app without a launcher screen is started by another app, with what it needs: the panel cannot.
+        boolean startable = getPackageManager().getLaunchIntentForPackage(getPackageName()) != null;
         String said;
         int color;
         if (failed != null) {
@@ -595,7 +597,7 @@ public final class Panel extends Activity {
         t.setLineSpacing(0, 1.1f);
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         // Where the app runs, to start it again for what waits; where it does not, to start it.
-        if (waiting > 0 || !running) {
+        if (startable && (waiting > 0 || !running)) {
             TextView go = pill(Words.text(running ? "restart" : "start", korean), look.brand, new Click(this, RESTART, null, null));
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) go.getLayoutParams();
             lp.leftMargin = dp(8);
