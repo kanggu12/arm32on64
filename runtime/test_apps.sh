@@ -48,10 +48,10 @@ $adb install -r "$packed" >/dev/null 2>&1 || { $adb uninstall $package >/dev/nul
 log_since() { $adb logcat -d -T "$1" -s a32test:I threaded_app:V arm32:I | tr -d '\r'; }
 # Lines that came since `since` matching `pattern`, counted.
 count() { log_since "$1" | grep -c -E "$2" || true; }
-# Waits until `count` is $3 or more, for at most 20 seconds.
+# Waits until `count` is $3 or more, for at most $4 seconds (20 when not given).
 await() {
     tries=0
-    while [ "$(count "$1" "$2")" -lt "$3" ] && [ $tries -lt 20 ]; do
+    while [ "$(count "$1" "$2")" -lt "$3" ] && [ $tries -lt "${4:-20}" ]; do
         sleep 1
         tries=$((tries + 1))
     done
@@ -114,20 +114,22 @@ result "$code" alive "$crashes crash lines"
 $adb shell am force-stop $package
 
 # The performance overlay, set for the app as properties (cleared again on the way out): drawn every frame, costing
-# under 0.3 ms a frame on the swapping thread (the stats line every 600 frames; the second one, past the first frame's
-# set-up, counts), and with the test aid glcheck the copy of the app's GL state equal to the driver's before and after
-# every frame.
+# under 0.3 ms a frame on the swapping thread (the stats line every 600 frames; the lowest of those past the first, which
+# has the first frame's set-up, counts: one second of a busy computer must not fail it), and with the test aid glcheck the
+# copy of the app's GL state equal to the driver's before and after every frame.
 props=debug.arm32on64.$package
 clear_props() { $adb shell "setprop $props.hud ''; setprop $props.stats ''; setprop $props.glcheck ''" >/dev/null 2>&1 || true; }
 trap clear_props EXIT
 $adb shell "setprop $props.hud on; setprop $props.stats on; setprop $props.glcheck on"
 t4=$(now)
 $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
-sleep 22
+# Three stats lines and two of glcheck's, which come every ten seconds at 60 frames a second; longer on a busy computer.
+await "$t4" "stats: hud " 3 60
+await "$t4" "arm32: glcheck: 1200 checks" 2 30
 renderer=$(log_since "$t4" | grep "arm32: hud: drawing with" | tail -n 1 | sed 's/.*drawing with //')
 checks=$(log_since "$t4" | grep -c "arm32: glcheck: 1200 checks, 0 with" || true)
 unlike=$(log_since "$t4" | grep "arm32: glcheck:" | grep -v -c ": 1200 checks, 0 with" || true)
-cost=$(log_since "$t4" | grep "stats: hud " | sed -n 's/.*stats: hud \([0-9.]*\) ms.*/\1/p' | tail -n 1)
+cost=$(log_since "$t4" | grep "stats: hud " | sed -n 's/.*stats: hud \([0-9.]*\) ms.*/\1/p' | sed 1d | sort -n | head -n 1)
 $adb shell am force-stop $package
 clear_props
 [ -n "$renderer" ] && [ "$checks" -ge 2 ] && [ "$unlike" = 0 ] && awk -v c="$cost" 'BEGIN { exit !(c != "" && c < 0.3) }' && code=0 || code=1
