@@ -804,6 +804,8 @@ public final class Bootstrap extends ContentProvider {
         try {
             // Every key and value is checked there before anything is written.
             Log.i(TAG, "settings set over adb: " + Store.set(context, wanted));
+            // A settings panel open now shows it.
+            Panel.changed();
             return uri;
         } catch (IOException e) {
             // The caller is told; the app goes on.
@@ -835,6 +837,7 @@ public final class Bootstrap extends ContentProvider {
             // settings alone: all of them; settings/KEY: that one.
             int count = Store.unset(context, seg.size() == 1 ? null : seg.get(1));
             Log.i(TAG, "settings set over adb: " + Store.read(Store.file(context)));
+            Panel.changed();
             return count;
         } catch (IOException e) {
             throw new IllegalStateException("cannot write the settings: " + e.getMessage());

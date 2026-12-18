@@ -88,6 +88,10 @@ public final class Panel extends Activity {
     private Object follow;
     /** What takes Back to the page under the one shown where the app has the back gesture's preview (Api33), or null. */
     private Object up;
+    /** Whether the panel has been in front before: back in front, it reads the settings again. */
+    private boolean resumed;
+    /** The panel open now, which a change from the computer has read the settings again. */
+    private static WeakReference<Panel> open = new WeakReference<Panel>(null);
 
     @Override
     protected void onCreate(Bundle state) {
@@ -114,6 +118,35 @@ public final class Panel extends Activity {
         } catch (Throwable t) {
             gone(t);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        open = new WeakReference<Panel>(this);
+        // Back in front: the computer may have changed a setting meanwhile. Right after onCreate it has just read them.
+        if (resumed) {
+            refresh();
+        }
+        resumed = true;
+    }
+
+    /** Reads the settings again and shows them where they were, from a change made elsewhere. */
+    void refresh() {
+        if (now == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+        try {
+            reread();
+            show(at());
+        } catch (Throwable t) {
+            gone(t);
+        }
+    }
+
+    /** A setting changed over adb, in the provider's thread: the panel open shows it, in its own. */
+    static void changed() {
+        new Handler(Looper.getMainLooper()).post(new Changed());
     }
 
     /** Ends the panel after something went wrong in it, which the log keeps. */
@@ -885,6 +918,17 @@ public final class Panel extends Activity {
         @Override
         public void run() {
             view.scrollTo(0, y);
+        }
+    }
+
+    /** Has the panel open read the settings again. */
+    private static final class Changed implements Runnable {
+        @Override
+        public void run() {
+            Panel p = open.get();
+            if (p != null) {
+                p.refresh();
+            }
         }
     }
 
