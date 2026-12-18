@@ -668,7 +668,8 @@ public final class Panel extends Activity {
             return;
         }
         restarting = true;
-        boolean end = Live.app(this) != null || runtimeLoaded();
+        boolean running = Live.app(this) != null;
+        boolean end = running || runtimeLoaded();
         try {
             ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
             List<ActivityManager.RunningAppProcessInfo> procs = am == null ? null : am.getRunningAppProcesses();
@@ -682,12 +683,28 @@ public final class Panel extends Activity {
             Log.w(TAG, "ending the app's other processes", t);
         }
         Log.i(TAG, end ? "starting the app again for its settings" : "starting the app");
-        // Its first screen, in its task emptied of the screens there.
-        startActivity(Intent.makeRestartActivityTask(launch.getComponent()));
+        Intent go;
+        if (isTaskRoot() && !running) {
+            // Opened alone, the panel is the first screen of a task of the app's, which would keep the panel's intent
+            // with the app's screens in it: out of Recents, and taken for the panel by its shortcut. The task goes, and
+            // the app starts as its icon starts it, in a task of its own.
+            go = new Intent(launch);
+            go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            finishAndRemoveTask();
+        } else {
+            // Its first screen, in its task emptied of the screens there; a panel in a task of its own above an app's
+            // that keeps one to itself takes its task along.
+            go = Intent.makeRestartActivityTask(launch.getComponent());
+            if (isTaskRoot()) {
+                finishAndRemoveTask();
+            }
+        }
+        // From the app rather than the panel, which may be ending already.
+        getApplicationContext().startActivity(go);
         if (end) {
             // Android starts that screen in a new process, which reads the settings afresh.
             Process.killProcess(Process.myPid());
-        } else {
+        } else if (!isFinishing()) {
             finish();
         }
     }
