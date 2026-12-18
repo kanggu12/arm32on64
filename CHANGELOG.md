@@ -28,8 +28,8 @@ sooner.
   tile, Picture. With none of them set an app draws as before.
 - `scale=auto`: the render scale goes down by itself while the GPU holds the frames up or the phone is hot, before the
   frame rate does, and up again when there is room.
-- `latency=low` shows touches sooner: each frame begins as late as it can and still be ready
-  ([how](docs/settings.md#latency)).
+- `latency=low` shows touches sooner where an app's frames wait for the display: each frame begins as late as it can
+  and still be ready ([how](docs/settings.md#latency)).
 - `stats` logs what the GPU takes for a frame, and how long after its start a frame reaches the screen.
 - `update` brings arm32on64 itself to the newest release: it downloads it, checks it against the release's checksums and
   puts it in place of the one that runs. A command in a terminal and the interface, where it is <kbd>u</kbd>, say once a

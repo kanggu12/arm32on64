@@ -46,7 +46,9 @@ other: what the screen shows is that much older. With `latency=low` the runtime 
 none wait in line and the next one begins as late as it can and still be ready: by what the last few hundred frames
 took, and one refresh of the display before it is due at the latest. A frame that takes much longer than those before
 it then shows late, where `normal` often has another one waiting that covers for it. After such a frame the next ones
-begin at once, for longer each time it happens, and so do those of an app with no time to spare.
+begin at once, for longer each time it happens, and so do those of an app with no time to spare. Where frames do not
+wait, it changes nothing: on a Galaxy S26 Ultra a light test app showed touches within a millisecond or two as soon with
+`normal`.
 
 It takes `pacing`, under which the interface has it, and works where the app's 32-bit code shows its frames itself, as
 the [picture settings](#picture) do.
@@ -87,7 +89,9 @@ settings at their defaults there is no buffer, and the app draws straight to the
 
 - `scale` is the buffer's width and height in percent of the screen's. At `50` the GPU has a quarter of the pixels to
   draw, which helps a game that the GPU holds up and changes nothing where the CPU does. Above `100` the picture is
-  drawn larger and averaged down, which smooths all of it, and takes more work: `200` is four times the pixels.
+  drawn larger and averaged down, which smooths all of it, and takes more work: `200` is four times the pixels. On a
+  Galaxy S26 Ultra a light test app's own GPU time for a frame went down to a third at `50` and up to almost five times
+  at `200`, and it kept 60 frames a second with every picture setting.
 - `scale=auto` starts at `100` and goes by the GPU. Where frames come late because the GPU takes too long for them, or
   the phone reports that it is hot, it goes down a step at a time, to `85`, `75`, `67` and `50`, and up again once the
   GPU has had room for ten seconds. Where the CPU holds the game up it stays as it is. With `unityfps=auto` the scale
