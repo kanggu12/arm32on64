@@ -101,6 +101,16 @@ func edited(t *testing.T) []byte {
 	if err := d.AddProvider("org.example.Boot", "org.example.sample.boot", "android.permission.DUMP", 1000000); err != nil {
 		t.Fatal(err)
 	}
+	// A screen of the packer's own, over the app's: the activity the packer declares for its settings.
+	screen := Activity{Theme: 0x01030010, Permission: "android.permission.DUMP", Orientation: 3, Changes: 0x50007ffc,
+		NoHistory: true, NoRecents: true, Accelerated: true}
+	if err := d.AddActivity("org.example.Screen", screen); err != nil {
+		t.Fatal(err)
+	}
+	// Again, as a second pack of a packed app does: the one there takes the values, and there is still one.
+	if err := d.AddActivity("org.example.Screen", screen); err != nil {
+		t.Fatal(err)
+	}
 	if err := d.AddMetaData("org.example.marker", "0.1.0"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,9 +164,64 @@ func TestEdits(t *testing.T) {
 	if auth, _ := d.String(provs[0], AttrAuthorities); auth != "org.example.sample.boot" {
 		t.Fatalf("authority %q", auth)
 	}
-	// The activity is still there, after the new children.
-	if len(d.Children(app, "activity")) != 1 {
-		t.Fatal("the activity went missing")
+	// The app's activity is still there, after the new children, and the packer's is there once.
+	acts := d.Children(app, "activity")
+	if len(acts) != 2 {
+		t.Fatalf("%d activities, want the app's and the packer's", len(acts))
+	}
+	screen := acts[0]
+	if name, _ := d.String(screen, AttrName); name != "org.example.Screen" {
+		t.Fatalf("the first activity is %q", name)
+	}
+	if name, _ := d.String(acts[1], AttrName); name == "org.example.Screen" {
+		t.Fatal("the app's activity became the packer's")
+	}
+	if theme, ok := d.Ref(screen, AttrTheme); !ok || theme != 0x01030010 {
+		t.Fatalf("theme %08x, %v", theme, ok)
+	}
+	if p, _ := d.String(screen, AttrPermission); p != "android.permission.DUMP" {
+		t.Fatalf("permission %q", p)
+	}
+	for _, want := range []struct {
+		id uint32
+		v  int64
+	}{
+		{AttrExported, -1}, {AttrExcludeRecents, -1}, {AttrOrientation, 3}, {AttrConfigChanges, 0x50007ffc},
+		{AttrNoHistory, -1}, {AttrHardwareAccel, -1},
+	} {
+		if v, ok := d.Int(screen, want.id); !ok || v != want.v {
+			t.Errorf("attribute %08x is %d, %v; want %d", want.id, v, ok, want.v)
+		}
+	}
+	// Its attributes in resource ID order too, which Android's parser expects.
+	last = 0
+	for _, a := range screen.Attrs {
+		if id := d.AttrID(a); id <= last {
+			t.Fatalf("the activity's attributes out of order at %08x", id)
+		} else {
+			last = id
+		}
+	}
+}
+
+// TestActivityWithoutPermission checks that an activity with no permission is kept from other apps.
+func TestActivityWithoutPermission(t *testing.T) {
+	d, err := Parse(sample(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddActivity("org.example.Screen", Activity{}); err != nil {
+		t.Fatal(err)
+	}
+	e := d.Children(d.First("application"), "activity")[0]
+	if v, ok := d.Int(e, AttrExported); !ok || v != 0 {
+		t.Fatalf("exported %d, %v", v, ok)
+	}
+	if _, ok := d.String(e, AttrPermission); ok {
+		t.Fatal("a permission no one asked for")
+	}
+	if _, ok := d.Ref(e, AttrTheme); ok {
+		t.Fatal("a theme no one asked for")
 	}
 }
 
@@ -221,6 +286,13 @@ func TestAapt2Reads(t *testing.T) {
 		"android:exported(0x01010010)=true",
 		`android:value(0x01010024)="0.1.1"`,
 		"E: activity",
+		`android:name(0x01010003)="org.example.Screen"`,
+		"android:theme(0x01010000)=@0x01030010",
+		"android:screenOrientation(0x0101001e)=3",
+		"android:configChanges(0x0101001f)=0x50007ffc",
+		"android:noHistory(0x0101022d)=true",
+		"android:excludeFromRecents(0x01010017)=true",
+		"android:hardwareAccelerated(0x010102d3)=true",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("aapt2 does not show %s:\n%s", want, text)

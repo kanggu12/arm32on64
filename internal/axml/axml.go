@@ -44,6 +44,7 @@ const (
 
 // The resource IDs of the android: attributes this tool reads or writes.
 const (
+	AttrTheme             = 0x01010000
 	AttrLabel             = 0x01010001
 	AttrIcon              = 0x01010002
 	AttrName              = 0x01010003
@@ -51,14 +52,19 @@ const (
 	AttrHasCode           = 0x0101000c
 	AttrDebuggable        = 0x0101000f
 	AttrExported          = 0x01010010
+	AttrExcludeRecents    = 0x01010017
 	AttrAuthorities       = 0x01010018
 	AttrInitOrder         = 0x0101001a
+	AttrOrientation       = 0x0101001e
+	AttrConfigChanges     = 0x0101001f
 	AttrValue             = 0x01010024
 	AttrMinSdkVersion     = 0x0101020c
 	AttrVersionCode       = 0x0101021b
 	AttrVersionName       = 0x0101021c
 	AttrTargetSdkVersion  = 0x01010270
+	AttrNoHistory         = 0x0101022d
 	AttrBackupAgent       = 0x0101027f
+	AttrHardwareAccel     = 0x010102d3
 	AttrFullBackupOnly    = 0x01010473
 	AttrMultiArch         = 0x0101048e
 	AttrExtractNativeLibs = 0x010104ea
@@ -79,6 +85,8 @@ var attrNames = map[uint32]string{
 	AttrTargetSdkVersion: "targetSdkVersion", AttrMultiArch: "multiArch",
 	AttrExtractNativeLibs: "extractNativeLibs", AttrUse32bitAbi: "use32bitAbi",
 	AttrRoundIcon: "roundIcon", AttrBackupAgent: "backupAgent", AttrFullBackupOnly: "fullBackupOnly",
+	AttrTheme: "theme", AttrExcludeRecents: "excludeFromRecents", AttrOrientation: "screenOrientation",
+	AttrConfigChanges: "configChanges", AttrNoHistory: "noHistory", AttrHardwareAccel: "hardwareAccelerated",
 }
 
 // Attr is one attribute of an element.
@@ -674,6 +682,16 @@ func (d *Document) SetBool(e *Node, id uint32, v bool) {
 // SetInt sets a decimal android: attribute.
 func (d *Document) SetInt(e *Node, id uint32, v int32) {
 	d.set(e, id, TypeIntDec, uint32(v), NoIndex)
+}
+
+// SetFlags sets an android: attribute of flags, as aapt writes those: in hexadecimal.
+func (d *Document) SetFlags(e *Node, id, v uint32) {
+	d.set(e, id, TypeIntHex, v, NoIndex)
+}
+
+// SetRef sets an android: attribute to a resource, such as a theme of Android's own.
+func (d *Document) SetRef(e *Node, id, ref uint32) {
+	d.set(e, id, TypeReference, ref, NoIndex)
 }
 
 // SetString sets a text android: attribute.

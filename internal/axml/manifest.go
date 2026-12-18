@@ -156,3 +156,51 @@ func (d *Document) AddProvider(class, authority, permission string, initOrder in
 	}
 	return d.AddChild(app, p)
 }
+
+// Activity is what AddActivity declares of an activity besides its class.
+type Activity struct {
+	Theme       uint32 // the theme, a resource of Android's own; 0 for the app's
+	Permission  string // what a caller from another app must hold; "" for an activity no other app may start
+	Orientation int32  // android:screenOrientation, such as 3 for "behind"
+	Changes     uint32 // android:configChanges: the changes it takes without being started again
+	NoHistory   bool   // ends once it is left
+	NoRecents   bool   // never listed among the recent apps by itself
+	Accelerated bool   // drawn on the GPU, whatever the application says
+}
+
+// AddActivity adds an activity as the first child of <application>, with the values a. With a permission it is exported
+// to callers that hold that permission, and the app itself starts it all the same; without one it is not exported. An
+// activity of that class already there gets these values.
+func (d *Document) AddActivity(class string, a Activity) error {
+	app := d.First("application")
+	if app == nil {
+		return errors.New("the manifest has no <application> element")
+	}
+	var e *Node
+	for _, q := range d.Children(app, "activity") {
+		if n, _ := d.String(q, AttrName); n == class {
+			e = q
+		}
+	}
+	there := e != nil
+	if !there {
+		e = d.NewElement("activity")
+		d.SetString(e, AttrName, class)
+	}
+	if a.Theme != 0 {
+		d.SetRef(e, AttrTheme, a.Theme)
+	}
+	if a.Permission != "" {
+		d.SetString(e, AttrPermission, a.Permission)
+	}
+	d.SetBool(e, AttrExported, a.Permission != "")
+	d.SetInt(e, AttrOrientation, a.Orientation)
+	d.SetFlags(e, AttrConfigChanges, a.Changes)
+	d.SetBool(e, AttrNoHistory, a.NoHistory)
+	d.SetBool(e, AttrExcludeRecents, a.NoRecents)
+	d.SetBool(e, AttrHardwareAccel, a.Accelerated)
+	if there {
+		return nil
+	}
+	return d.AddChild(app, e)
+}
