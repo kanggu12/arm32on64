@@ -24,7 +24,7 @@ if [ "${1:-}" = host ]; then
     # Each test, a colon, and the source file it checks beside its own, if what it checks is not a header alone.
     for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp scale_follow_test:src/scale_follow.cpp just_in_time_test:src/just_in_time.cpp \
         memory_test:src/memory.cpp thread_id_test: growing_table_test: trap_code_test: tzdata_test:src/tzdata.cpp frame_scale_test: \
-        shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp; do
+        shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp texture_decode_test:src/texture_decode.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src
@@ -38,6 +38,20 @@ if [ "${1:-}" = host ]; then
             status=1
         fi
     done
+    # The texture decoders once more, built to stop at the first read or write outside a buffer or undefined arithmetic,
+    # and fed random blocks at random sizes. A compiler without these checks leaves them out.
+    if ${CXX:-c++} -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$here/src" -o "$out/host/texture_decode_fuzz" \
+        "$here/tests/host/texture_decode_test.cpp" "$here/src/texture_decode.cpp" 2> "$out/host/texture_decode_fuzz.build.log"; then
+        if TEXTURE_FUZZ=100000 "$out/host/texture_decode_fuzz" > "$out/host/texture_decode_fuzz.log" 2>&1; then
+            echo "PASS texture_decode_fuzz ($(grep " checks$" "$out/host/texture_decode_fuzz.log"))"
+        else
+            echo "FAIL texture_decode_fuzz"
+            sed 's/^/    /' "$out/host/texture_decode_fuzz.log"
+            status=1
+        fi
+    else
+        echo "SKIP texture_decode_fuzz (no -fsanitize=address,undefined here)"
+    fi
     exit $status
 fi
 runs=${SIGNAL_RUNS:-5}
