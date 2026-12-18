@@ -304,10 +304,11 @@ public final class Panel extends Activity {
         root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Object page = pages.isEmpty() ? null : pages.get(pages.size() - 1);
         sheet.addView(header(page), wide());
-        scroll = new ScrollView(this);
+        scroll = new Rows(this, Look.alpha(look.onGlass, 0.5f), dp(3), dp(4));
         // Where it was, once its rows have their places.
         scroll.post(new ScrollTo(scroll, y));
         scroll.setFillViewport(true);
+        // Android's own bar is that of its oldest look in this theme: Rows draws one of the panel's.
         scroll.setVerticalScrollBarEnabled(false);
         // Rows that go on under the head or the foot fade out there, rather than end at a cut.
         scroll.setVerticalFadingEdgeEnabled(true);
@@ -995,6 +996,45 @@ public final class Panel extends Activity {
                     p.gone(t);
                 }
             }
+        }
+    }
+
+    /**
+     * The rows, with a thin bar at their side while they go on beyond what shows: where it lies and how long it is say
+     * how much more there is, above and below. It stays, as a side sheet's first view may end at a card's edge.
+     */
+    private static final class Rows extends ScrollView {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF bar = new android.graphics.RectF();
+        /** The bar's width, and how far it lies from the sheet's edge and the rows' top and bottom. */
+        private final float width, inset;
+
+        Rows(Panel p, int color, float width, float inset) {
+            super(p);
+            this.width = width;
+            this.inset = inset;
+            paint.setColor(color);
+        }
+
+        @Override
+        public void onDrawForeground(android.graphics.Canvas c) {
+            // Over the rows' fading edges, which would fade the bar's ends too.
+            super.onDrawForeground(c);
+            View rows = getChildCount() > 0 ? getChildAt(0) : null;
+            int all = rows == null ? 0 : rows.getHeight(), shown = getHeight();
+            if (all <= shown) {
+                // Everything shows: no bar.
+                return;
+            }
+            float track = shown - 2 * inset;
+            // As long against the track as what shows against all of it, and never too short to see.
+            float length = Math.max(4 * width, track * shown / all);
+            float from = (track - length) * getScrollY() / (all - shown);
+            // The canvas moves with the rows: the bar stays where the view is.
+            float top = getScrollY() + inset + from;
+            float right = getWidth() - inset;
+            bar.set(right - width, top, right, top + length);
+            c.drawRoundRect(bar, width / 2, width / 2, paint);
         }
     }
 
