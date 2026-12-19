@@ -65,6 +65,16 @@ final class Soft extends Drawable {
         return Math.round(pad);
     }
 
+    /**
+     * How far past the view's edge the shadows reach, in pixels: their offset and three times the blur's spread (the
+     * sigma Android takes for a shadow's radius), less the margin. What holds the view gives it that much room, and
+     * does not cut it off at the view's edge, so that the shadows fade out whole.
+     */
+    int room() {
+        float sigma = blur * 0.57735f + 0.5f;
+        return Math.max(0, (int) Math.ceil(depth + 3 * sigma - pad));
+    }
+
     @Override
     public boolean isStateful() {
         // A raised one shows a finger on it.

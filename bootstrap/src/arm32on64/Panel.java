@@ -311,6 +311,8 @@ public final class Panel extends Activity {
         showsChanged = false;
         FrameLayout root = new FrameLayout(this);
         LinearLayout sheet = column();
+        // The pills' shadows go past the head's edge, which the rows below leave room for.
+        sheet.setClipChildren(false);
         root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Object page = pages.isEmpty() ? null : pages.get(pages.size() - 1);
         sheet.addView(header(page), wide());
@@ -325,7 +327,10 @@ public final class Panel extends Activity {
         scroll.setFadingEdgeLength(dp(20));
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body = column();
-        body.setPadding(dp(8), 0, dp(8), dp(8));
+        // Room above the first card and below the last for their shadows, which are drawn past each card's edge.
+        int room = card().room();
+        body.setPadding(dp(8), room, dp(8), room);
+        body.setClipChildren(false);
         scroll.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         if (!runtime) {
@@ -358,7 +363,10 @@ public final class Panel extends Activity {
         // The icon and the pills' faces 16 dp from the sheet's edges, as the surfaces under them; a pill's shadow
         // takes its margin inside that.
         int pad = dp(PILL_PAD);
-        row.setPadding(page == null ? dp(16) : dp(16) - pad, dp(16) - pad, dp(16) - pad, dp(8));
+        // The first card 16 dp below, as far as the room its shadow takes at its top allows.
+        row.setPadding(page == null ? dp(16) : dp(16) - pad, dp(16) - pad, dp(16) - pad, Math.max(0, dp(8) - card().room()));
+        // The pills' shadows reach past their views: the head does not cut them off.
+        row.setClipChildren(false);
         if (page == null) {
             ImageView icon = new ImageView(this);
             try {
@@ -703,6 +711,8 @@ public final class Panel extends Activity {
         LinearLayout row = row();
         row.setBackground(new Foot(look, Math.max(1, dp(1) / 2)));
         row.setPadding(dp(16), dp(10), dp(16) - dp(PILL_PAD), dp(10));
+        // Restart's shadow reaches past its view, within the foot.
+        row.setClipChildren(false);
         row.setMinimumHeight(dp(60));
         int waiting = now.differences(start);
         // The app's screen under the panel, or its game in a process of its own.
@@ -976,11 +986,16 @@ public final class Panel extends Activity {
 
     /** An opaque surface raised from the glass, which holds rows. */
     private LinearLayout surface() {
-        Soft back = new Soft(look, Soft.RAISED, look.surface, dp(20), dp(8), dp(3), dp(8));
+        Soft back = card();
         LinearLayout s = column();
         s.setBackground(back);
         s.setPadding(back.pad(), back.pad() + dp(2), back.pad(), back.pad() + dp(2));
         return s;
+    }
+
+    /** A card's face and shadows: raised 3 dp from the glass, its shadows 8 dp soft, in a margin of 8 dp. */
+    private Soft card() {
+        return new Soft(look, Soft.RAISED, look.surface, dp(20), dp(8), dp(3), dp(8));
     }
 
     /** What a row shows under a finger: pressed into the surface. */
