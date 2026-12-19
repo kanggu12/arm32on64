@@ -88,9 +88,14 @@ std::string saved_settings_text() {
     return {};
 }
 
-// The app's private data folder, /data/user/<user>/<package> as Android names it since 4.2, or /data/data/<package>, the
-// older name of user 0's; "" when neither can be written.
+// The app's private data folder that can be written: the one Android gave the bootstrap first (app_data_folders, which
+// finds an app on a volume adopted as internal storage too), then /data/user/<user>/<package> as Android names it since
+// 4.2, or /data/data/<package>, the older name of user 0's; "" when none can be written.
 std::string data_folder(const std::string& package) {
+    for (const std::string& base : app_data_folders()) {
+        if (access(base.c_str(), W_OK) == 0) return base;
+    }
+    // The package asked for, where the runtime has none of its own yet.
     for (const std::string& base : {"/data/user/" + std::to_string(getuid() / 100000) + "/" + package, "/data/data/" + package}) {
         if (access(base.c_str(), W_OK) == 0) return base;
     }
