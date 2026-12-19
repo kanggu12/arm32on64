@@ -70,6 +70,22 @@ public final class SettingsTest {
         return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
     }
 
+    /** A file of these bytes, one a character of text (ISO-8859-1), as someone may write it in any encoding. */
+    private static void putBytes(File f, String latin) throws IOException {
+        f.getParentFile().mkdirs();
+        FileOutputStream out = new FileOutputStream(f);
+        try {
+            out.write(latin.getBytes(StandardCharsets.ISO_8859_1));
+        } finally {
+            out.close();
+        }
+    }
+
+    /** A file's bytes, one a character of text. */
+    private static String getBytes(File f) throws IOException {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.ISO_8859_1);
+    }
+
     private static Map<String, String> map(String... kv) {
         Map<String, String> m = new LinkedHashMap<String, String>();
         for (int i = 0; i + 1 < kv.length; i += 2) {
@@ -150,6 +166,32 @@ public final class SettingsTest {
         put(file, "# mine\nhud=on\nfoo=bar\n");
         same(Store.unset(app, null), 1, "unset all, beside a key of a later version");
         same(get(file), "# mine\nfoo=bar\n", "the key the bootstrap does not know stays");
+    }
+
+    /**
+     * The lines a choice does not change keep their bytes: words in another encoding than UTF-8, Windows and old Mac
+     * line ends, a last line without one; and a file left with comments of someone's own only stays.
+     */
+    private static void testBytesKept() throws Exception {
+        Context app = app("bytes", null);
+        File file = Store.file(app);
+        String mine = "# caf\u00e9 note\n\u00ff\u00fe\nhud=on\n";
+        putBytes(file, mine);
+        Store.set(app, map("hud", "off"));
+        same(getBytes(file), mine.replace("hud=on", "hud=off"), "bytes that are not UTF-8 stay as they were");
+        putBytes(file, "a=1\r\nhud=on # mine\r\n");
+        Store.set(app, map("hud", "off", "stats", "on"));
+        same(getBytes(file), "a=1\r\nhud=off # mine\r\nstats=on\r\n", "Windows line ends, and a new line with one");
+        putBytes(file, "a=1\rhud=on");
+        Store.set(app, map("stats", "on"));
+        same(getBytes(file), "a=1\rhud=on\rstats=on\r", "old Mac line ends, and the last line given one before the new");
+        putBytes(file, "# only a note of mine\nhud=on\n");
+        same(Store.unset(app, "hud"), 1, "the last setting taken out");
+        same(getBytes(file), "# only a note of mine\n", "the note stays, and so does the file");
+        file.delete();
+        Store.set(app, map("hud", "on"));
+        Store.unset(app, null);
+        expect(!file.exists(), "a file of the bootstrap's own first line alone goes");
     }
 
     /**
@@ -399,6 +441,7 @@ public final class SettingsTest {
         testStore();
         testHandWritten();
         testAnyCase();
+        testBytesKept();
         testStarted();
         testTiles();
         testWords();

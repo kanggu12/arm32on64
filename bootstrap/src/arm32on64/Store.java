@@ -5,12 +5,14 @@ import android.content.pm.ApplicationInfo;
 import android.util.Log;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -171,21 +173,68 @@ final class Store {
         return v;
     }
 
-    /** A file's lines as they are; none when there is no file. */
-    private static List<String> lines(File file) throws IOException {
-        List<String> out = new ArrayList<String>();
-        if (file.isFile()) {
-            BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
-            try {
-                String line;
-                while ((line = in.readLine()) != null) {
-                    out.add(line);
-                }
-            } finally {
-                in.close();
+    /**
+     * The bytes of a file the runtime reads, as text of one character a byte (ISO-8859-1): keys and values are ASCII,
+     * and whatever else someone wrote, in any encoding, goes back into the file byte for byte. Closes the stream.
+     */
+    static String text(InputStream in) throws IOException {
+        try {
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0;) {
+                all.write(buf, 0, n);
             }
+            return new String(all.toByteArray(), StandardCharsets.ISO_8859_1);
+        } finally {
+            in.close();
+        }
+    }
+
+    /** A file's text, as text(InputStream) reads it; "" when there is no file. */
+    private static String text(File file) throws IOException {
+        return file.isFile() ? text(new FileInputStream(file)) : "";
+    }
+
+    /**
+     * A text's lines, each with its own line end as it was (a line feed, a carriage return and a line feed, or a
+     * carriage return alone), the last one without when the text ends without; written one after the other they give
+     * the text again.
+     */
+    static List<String> lines(String text) {
+        List<String> out = new ArrayList<String>();
+        int start = 0;
+        while (start < text.length()) {
+            int end = start;
+            while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') {
+                end++;
+            }
+            // The line end with it: \r\n as one.
+            if (end < text.length()) {
+                end += text.startsWith("\r\n", end) ? 2 : 1;
+            }
+            out.add(text.substring(start, end));
+            start = end;
         }
         return out;
+    }
+
+    /** A line's end: what lines() left after its words, "" for the last line of a text without one. */
+    static String ending(String line) {
+        int at = line.length();
+        while (at > 0 && (line.charAt(at - 1) == '\n' || line.charAt(at - 1) == '\r')) {
+            at--;
+        }
+        return line.substring(at);
+    }
+
+    /** The line end a file uses: that of its first line with one, else a line feed. */
+    private static String ending(List<String> lines) {
+        for (String l : lines) {
+            if (!ending(l).isEmpty()) {
+                return ending(l);
+            }
+        }
+        return "\n";
     }
 
     /**
@@ -195,7 +244,7 @@ final class Store {
      */
     static Map<String, String> read(File file) throws IOException {
         Map<String, String> found = new LinkedHashMap<String, String>();
-        for (String line : lines(file)) {
+        for (String line : lines(text(file))) {
             String key = keyOf(line);
             if (!key.isEmpty()) {
                 found.put(key, valueOf(line));
@@ -223,9 +272,9 @@ final class Store {
     }
 
     /**
-     * Gives a key a value among a file's lines, the others left as they were: the line the runtime goes by, the last of
-     * the key, takes the value and keeps a comment after it; earlier ones of the key, which the runtime reads past, go;
-     * with none, a line is added at the end.
+     * Gives a key a value among a file's lines, the others left as they were, byte for byte: the line the runtime goes
+     * by, the last of the key, takes the value and keeps a comment after it and its line end; earlier ones of the key,
+     * which the runtime reads past, go; with none, a line is added at the end, with the line end the file uses.
      */
     static void put(List<String> lines, String key, String value) {
         int at = -1;
@@ -242,29 +291,40 @@ final class Store {
         }
         String line = key + "=" + value;
         if (at < 0) {
-            lines.add(line);
+            String end = ending(lines);
+            int last = lines.size() - 1;
+            if (last >= 0 && ending(lines.get(last)).isEmpty()) {
+                // The last line ended the file without a line end: it gets one before the new line.
+                lines.set(last, lines.get(last) + end);
+            }
+            lines.add(line + end);
             return;
         }
-        String old = lines.get(at);
-        int hash = old.indexOf('#');
-        lines.set(at, hash >= 0 ? line + " " + old.substring(hash) : line);
+        String old = lines.get(at), end = ending(old);
+        String words = old.substring(0, old.length() - end.length());
+        int hash = words.indexOf('#');
+        lines.set(at, (hash >= 0 ? line + " " + words.substring(hash) : line) + end);
     }
 
-    /** Writes a settings file's lines; with no setting left in them, there is no file, and the packed settings apply. */
+    /**
+     * Writes a settings file's lines, byte for byte as they are. With nothing left in them but the first line the
+     * bootstrap writes, there is no file, and the packed settings apply; a comment of someone's own keeps it.
+     */
     private static void write(File file, List<String> lines) throws IOException {
-        boolean any = false;
+        boolean keep = false;
         StringBuilder text = new StringBuilder();
         for (String l : lines) {
-            any |= !keyOf(l).isEmpty();
-            text.append(l).append('\n');
+            String words = l.trim();
+            keep |= !words.isEmpty() && !words.equals(HEADER);
+            text.append(l);
         }
-        if (!any) {
+        if (!keep) {
             if (file.exists() && !file.delete()) {
                 throw new IOException("cannot remove " + file);
             }
             return;
         }
-        Bootstrap.replace(file, text.toString());
+        Bootstrap.replace(file, text.toString().getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /**
@@ -285,9 +345,9 @@ final class Store {
             }
         }
         File file = file(context);
-        List<String> lines = lines(file);
+        List<String> lines = lines(text(file));
         if (lines.isEmpty()) {
-            lines.add(HEADER);
+            lines.add(HEADER + "\n");
         }
         for (String[] s : SETTINGS) {
             // In the table's order, so a new file reads the same way every time.
@@ -306,7 +366,7 @@ final class Store {
     static synchronized int unset(Context context, String key) throws IOException {
         File file = file(context);
         int before = read(file).size();
-        List<String> lines = lines(file);
+        List<String> lines = lines(text(file));
         for (int i = lines.size() - 1; i >= 0; i--) {
             String k = keyOf(lines.get(i));
             if (key == null ? pattern(k) != null : k.equals(key)) {
@@ -375,28 +435,23 @@ final class Store {
      * comments packing writes (app, packer, runtime, engine) as "about" rows. Closes the file.
      */
     static void addLines(InputStream file, String source, List<String[]> out) throws IOException {
-        BufferedReader in = new BufferedReader(new InputStreamReader(file, "UTF-8"));
-        try {
-            String line;
-            while ((line = in.readLine()) != null) {
-                line = line.trim();
-                if (line.startsWith("#")) {
-                    // "# app: Name": the facts packing wrote down; other comments are words for people.
-                    int colon = line.indexOf(':');
-                    String name = colon > 0 ? line.substring(1, colon).trim() : "";
-                    if (name.equals("app") || name.equals("packer") || name.equals("runtime") || name.equals("engine")) {
-                        out.add(new String[] {name, line.substring(colon + 1).trim(), "about"});
-                    }
-                    continue;
+        for (String line : lines(text(file))) {
+            line = line.trim();
+            if (line.startsWith("#")) {
+                // "# app: Name": the facts packing wrote down, in UTF-8; other comments are words for people.
+                int colon = line.indexOf(':');
+                String name = colon > 0 ? line.substring(1, colon).trim() : "";
+                if (name.equals("app") || name.equals("packer") || name.equals("runtime") || name.equals("engine")) {
+                    String fact = line.substring(colon + 1).trim();
+                    out.add(new String[] {name, new String(fact.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8), "about"});
                 }
-                // As the runtime reads it: a line without = is none, a comment after a value is not part of it, and yes is on.
-                String key = keyOf(line);
-                if (!key.isEmpty()) {
-                    out.add(new String[] {key, taken(key, valueOf(line)), source});
-                }
+                continue;
             }
-        } finally {
-            in.close();
+            // As the runtime reads it: a line without = is none, a comment after a value is not part of it, and yes is on.
+            String key = keyOf(line);
+            if (!key.isEmpty()) {
+                out.add(new String[] {key, taken(key, valueOf(line)), source});
+            }
         }
     }
 

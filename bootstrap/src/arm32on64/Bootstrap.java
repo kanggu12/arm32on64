@@ -769,6 +769,11 @@ public final class Bootstrap extends ContentProvider {
 
     /** Writes a file of the bootstrap's own whole, through a new file renamed over it: never half written. */
     static void replace(File file, String text) throws IOException {
+        replace(file, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The same with the bytes as given, for a file someone may have written by hand in any encoding. */
+    static void replace(File file, byte[] bytes) throws IOException {
         File dir = file.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("cannot make " + dir);
@@ -776,7 +781,7 @@ public final class Bootstrap extends ContentProvider {
         File tmp = new File(file.getPath() + ".new");
         FileOutputStream out = new FileOutputStream(tmp);
         try {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.write(bytes);
             // On the disk before the rename, so that a power cut leaves the old file or the new.
             out.getFD().sync();
         } finally {

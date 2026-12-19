@@ -29,8 +29,9 @@ second start on, and games made for older GPUs show their compressed textures on
 ### Fixed
 
 - `set` changes only its own lines of an app's settings file on the phone: comments and values someone wrote there by
-  hand stay, and the settings list reads the file as the runtime does, a comment after a value and `yes` for `on`
-  included. Apps packed before get it with `refresh`.
+  hand stay, byte for byte in any encoding and with their line ends, and so does a file left with comments only. The
+  settings list reads the file as the runtime does, a comment after a value and `yes` for `on` included. Apps packed
+  before get it with `refresh`.
 - A setting's value in capitals, written by hand in the settings file or set as a system property (`accuracy=Exact`,
   `framerate=OFF`), runs as the settings panel, `list` and the interface show it: the runtime takes every value in any
   case.

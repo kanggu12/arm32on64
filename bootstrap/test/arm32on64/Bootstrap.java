@@ -7,7 +7,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-/** The two methods of the bootstrap that AppData uses, word for word without the rest, which needs a phone. */
+/** The methods of the bootstrap that AppData and Store use, word for word without the rest, which needs a phone. */
 final class Bootstrap {
     private Bootstrap() {
     }
@@ -17,6 +17,10 @@ final class Bootstrap {
     }
 
     static void replace(File file, String text) throws IOException {
+        replace(file, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static void replace(File file, byte[] bytes) throws IOException {
         File dir = file.getParentFile();
         if (!dir.isDirectory() && !dir.mkdirs()) {
             throw new IOException("cannot make " + dir);
@@ -24,7 +28,7 @@ final class Bootstrap {
         File tmp = new File(file.getPath() + ".new");
         FileOutputStream out = new FileOutputStream(tmp);
         try {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.write(bytes);
             out.getFD().sync();
         } finally {
             out.close();
