@@ -192,6 +192,15 @@ public final class SettingsTest {
         Store.set(app, map("hud", "on"));
         Store.unset(app, null);
         expect(!file.exists(), "a file of the bootstrap's own first line alone goes");
+        // The facts packing writes, in UTF-8, read back as they were.
+        Context named = app("named", "# app: Caf\u00e9 \ud55c\uae00\nframerate=30\n");
+        String name = null;
+        for (String[] r : Store.rows(named)) {
+            if (r[0].equals("app") && r[2].equals("about")) {
+                name = r[1];
+            }
+        }
+        same(name, "Caf\u00e9 \ud55c\uae00", "an app's name outside ASCII");
     }
 
     /**
