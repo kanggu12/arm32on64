@@ -480,7 +480,9 @@ void BlockStore::open_logs() {
     }
     // Too much to read before the guest starts, which would wait for it: merged when this start has gone quiet, and the
     // next start has them in NAME.blocks.
-    if (total > options_.most_logs_at_start) {
+    // The room a log of this start has: what those leave of the logs' share.
+    log_room_ = options_.most_log_bytes - std::min(total, options_.most_log_bytes);
+    if (total > options_.most_log_bytes) {
         for (Mapping& m : logs_) unmap(m);
         logs_.clear();
         merge_wanted_ = true;
@@ -551,8 +553,8 @@ void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes)
             if (it->second == crc) return;
             it->second = crc;
         }
-        // Not more than a log holds, nor than the writer has to catch up with.
-        if (queued_bytes_ + bytes.size() > kMostQueued || log_bytes_ + queued_bytes_ + bytes.size() > options_.most_bytes) {
+        // Not more than the log has room for, nor than the writer has to catch up with.
+        if (queued_bytes_ + bytes.size() > kMostQueued || log_bytes_ + queued_bytes_ + kRecordHead + bytes.size() > log_room_) {
             dropped_.fetch_add(1, std::memory_order_relaxed);
             return;
         }
@@ -626,6 +628,8 @@ void BlockStore::went_quiet() {
         merge_wanted_ = false;
         earlier_new_bytes_ = earlier_block_logs_ = 0;
         used_only_logs_.clear();
+        // Their room is the next log's.
+        log_room_ = options_.most_log_bytes;
         // Written no more, it is any merge's to take, also when this one could not (another process held the lock).
         std::lock_guard<std::mutex> writing(write_lock_);
         if (const auto it = std::find(own_logs_.begin(), own_logs_.end(), done); it != own_logs_.end()) own_logs_.erase(it);
@@ -874,9 +878,12 @@ void BlockStore::merge(const std::string& done) {
     sorted.reserve(items.size());
     chosen.reserve(items.size());
     std::uint64_t data_size = 0;
+    // The file as a whole at most most_bytes: the header and the key, an entry of the index for each block, the blocks.
+    const std::uint64_t head = align8(sizeof(Header) + options_.key.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
         const Item& item = items[i];
-        if (item.generation + static_cast<std::uint32_t>(options_.ages) <= now || data_size + 8 + item.size > options_.most_bytes) {
+        const std::uint64_t whole = head + (sorted.size() + 1) * sizeof(IndexEntry) + data_size + 8 + item.size;
+        if (item.generation + static_cast<std::uint32_t>(options_.ages) <= now || whole > options_.most_bytes) {
             changed = true;
             continue;
         }

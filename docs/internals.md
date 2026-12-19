@@ -218,11 +218,15 @@ in the app's data folder, which Android empties when the app or Android is updat
   `NAME.PID.N.log`, every half second, and which of the file's blocks were taken. Nothing is merged while the app
   starts. Once the start has been quiet for ten seconds, and the logs it read and its own hold enough new blocks, or
   eight logs hold some, one process merges the file and the logs into a new file, under a lock, and renames it into
-  place: the newest blocks first, those that went unused in the last eight merges dropped, at most 256 MB. Logs that only
-  say which blocks were used wait for such a merge, the newest eight of them, and a merge that would add, replace or drop
-  no block writes nothing. A process that ends leaves its log behind, and the next merge takes it in; a log that a running process of
-  the app still writes, this one's included, is left to a later merge. The guest's
-  `exit_group` writes what waits.
+  place: the newest blocks first, those that went unused in the last eight merges dropped, at most 256 MB with the
+  header and the index. The new file is written beside the old one (`NAME.blocks.PID.tmp`), and a process keeps the file
+  it started with mapped, so a file that a merge replaced keeps its room until the processes that read it end. A start's
+  log takes no more blocks once the logs there come to 64 MB together, so that a start can read them all; two processes
+  of the app writing at once can each take that room, and a start that finds more reads none of them. Logs that only say
+  which blocks were used wait for such a merge, the newest eight of them, and a merge that would add, replace or drop no
+  block writes nothing. A process that ends leaves its log behind, and the next merge takes it in; a log that a running
+  process of the app still writes, this one's included, is left to a later merge. The guest's `exit_group` writes what
+  waits.
 - **Descriptors.** The app's code uses the process's descriptors and may close any of them. The cache's are moved above
   1000, opened for each write, and the guest's `close`, `dup2` and `dup3` refuse those and the session log's.
 

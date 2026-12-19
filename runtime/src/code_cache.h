@@ -43,9 +43,11 @@ public:
         std::string dir;                    // the folder of the files, made when missing
         std::string name;                   // the process's name, as the files start
         std::string key;                    // what the blocks are good for: another key, and they are not given out
-        std::size_t most_bytes = 256 << 20; // the most that NAME.blocks holds, and a log
-        int ages = 8;                       // a block that so many merges in a row found unused goes
-        std::size_t most_logs_at_start = 64 << 20;  // logs larger together are merged first, not read
+        std::size_t most_bytes = 256 << 20;     // the most that NAME.blocks is, its header and index included
+        int ages = 8;                           // a block that so many merges in a row found unused goes
+        std::size_t most_log_bytes = 64 << 20;  // the most the logs are together: a start's log takes no block beyond,
+                                                // and a start reads them all (more, as two processes can write, it
+                                                // does not read, but merges)
         bool threads = true;                // a thread of its own merges and writes; without (tests), the calls below do
         // Called on that thread when nothing was found, used or kept for `quiet` after something was: the start is
         // done, or a part of the app is, and the counts say how it went.
@@ -143,8 +145,10 @@ private:
     std::string log_path_;
     // Every log this start made: a merge takes none of them in but the one it is told is done. Under write_lock_.
     std::vector<std::string> own_logs_;
-    // What the log holds: the writer adds to it, keep looks at it.
+    // What the log holds: the writer adds to it, keep looks at it. And what it may hold: the room the logs that were
+    // there at the start left, and all of it once a merge took them in.
     std::atomic<std::size_t> log_bytes_{0};
+    std::atomic<std::size_t> log_room_{0};
     // What this start kept since its last merge.
     std::atomic<std::size_t> unmerged_bytes_{0};
     std::thread writer_;

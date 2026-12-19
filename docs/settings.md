@@ -135,11 +135,13 @@ its time on that. With `codecache=on` the translations are kept, and the next st
 the same code again, which saves most of that time. The first start writes them down, which costs it a few percent.
 
 They are kept in the app's private folder for caches, `code_cache`, which Android empties when the app or Android is
-updated and which backups leave out, `backup` and `move` too. `refresh`, a runtime of another version and other
-settings for the CPU each start them anew. They take at most 256 MB, and those that the app has not run for a while are
-dropped. Each translation is checked before it is used: one that is cut off or damaged is left out and made anew, and the
-app runs as it would without it. The [session log](#logs) says at each start how many translations came from earlier
-starts, and how many new ones were kept.
+updated and which backups leave out, `backup` and `move` too. `refresh`, a runtime of another version and other settings
+for the CPU each start them anew. They take up to 256 MB in one file, its index included, and up to 64 MB more in the
+logs of the starts since that file was written; those that the app has not run for a while are dropped. A new file is
+written beside the old one, which keeps its room until the app's process that read it ends. Each translation is checked
+before it is used: one that is cut off or damaged is left out and made anew, and the app runs as it would without it.
+The [session log](#logs) says at each start how many translations came from earlier starts, and how many new ones were
+kept.
 
 The interface has it behind the CPU accuracy tile. On an x86-64 emulator the runtime translates anew at every start.
 

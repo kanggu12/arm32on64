@@ -443,6 +443,35 @@ void logs_still_written() {
     check(!exists(gone), "a headless log of a process that ended goes");
 }
 
+// The logs together take no more than their share: a start's log stops taking blocks at the room those before it left,
+// and has all of it again once a merge took them in.
+void log_room() {
+    clear();
+    arm32::BlockStore::Options o = options();
+    o.most_log_bytes = 100 * 1024;
+    {
+        arm32::BlockStore s(o);
+        for (std::uint64_t l = 0; l < 200; ++l) s.keep(0x80000 + l * 2, bytes_of(0x80000 + l * 2, 0, 1000));
+        s.flush();
+        check(s.kept_count() > 90 && s.kept_count() <= 100 && s.kept_count() + s.dropped_count() == 200,
+              "a log takes what its room holds: " + std::to_string(s.kept_count()) + " blocks");
+    }
+    std::size_t total = 0;
+    for (const std::string& log : logs()) total += read_file(log).size();
+    check(total <= o.most_log_bytes, "the logs within their share: " + std::to_string(total) + " bytes");
+    {
+        arm32::BlockStore s(o);
+        s.keep(0x90000, bytes_of(0x90000, 0, 1000));
+        s.flush();
+        check(s.kept_count() == 0 && s.dropped_count() == 1, "no room for a log beside a full one");
+        // The quiet moment merges that log: its room is this start's again.
+        s.went_quiet();
+        s.keep(0x90004, bytes_of(0x90004, 0, 1000));
+        s.flush();
+        check(s.merge_count() == 1 && s.kept_count() == 1, "room again once the logs are merged");
+    }
+}
+
 // The file's (inode) number, which a rewrite changes.
 ino_t file_number() {
     struct stat st {};
@@ -541,9 +570,11 @@ void size_and_age() {
     }
     struct stat st {};
     stat(path_of("com.example.game.blocks").c_str(), &st);
+    // The whole file, its header and index too, within the limit.
+    check(st.st_size > 0 && static_cast<std::size_t>(st.st_size) <= small.most_bytes, "the file within its limit: " + std::to_string(st.st_size) + " bytes");
     {
         arm32::BlockStore s(small);
-        check(s.bytes_found() <= small.most_bytes && s.blocks_found() > 90 && s.blocks_found() < 102, "the file holds what fits: " + std::to_string(s.blocks_found()) + " blocks");
+        check(s.blocks_found() > 90 && s.blocks_found() < 100, "the file holds what fits: " + std::to_string(s.blocks_found()) + " blocks");
         check(!s.find(0x7000).empty() && s.find(0x7000 + 199).empty(), "the blocks translated first are the ones kept");
     }
     // Blocks that no start uses go after `ages` merges; one that is used stays.
@@ -587,7 +618,7 @@ void quiet_merge() {
     }
     // Logs too large to read at the start are merged, not read; the start after finds their blocks in the file.
     arm32::BlockStore::Options o = options();
-    o.most_logs_at_start = 100;
+    o.most_log_bytes = 100;
     {
         arm32::BlockStore s(o);
         check(s.find(0x20000).empty() && same(s.find(0xd000), bytes_of(0xd000)), "logs too large are not read at the start");
@@ -736,6 +767,7 @@ int main() {
     descriptors();
     quiet_merge();
     merges_with_something_new();
+    log_room();
     used_across_merges();
     writer_thread();
     clear();
