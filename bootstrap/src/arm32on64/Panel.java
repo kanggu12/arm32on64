@@ -64,6 +64,8 @@ public final class Panel extends Activity {
 
     /** The margin a pill keeps around its face for its shadow, in dp. */
     private static final int PILL_PAD = 5;
+    /** How far a switch's track lies inside its view, in dp: the arrows of the rows that open a page end as far in. */
+    private static final int TRACK_INSET = 4;
     /** What a tap does: close, go back a page, open a page, choose a value, start the app again. */
     private static final int CLOSE = 0, BACK = 1, OPEN = 2, CHOOSE = 3, RESTART = 4;
 
@@ -510,7 +512,7 @@ public final class Panel extends Activity {
         v.setPadding(0, dp(2), 0, 0);
         words.addView(v, wide());
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(text("›", 22, look.muted, false));
+        row.addView(arrow());
         opens(row, item, name + ", " + Model.words(item, value, korean) + state(changed, custom));
         return row;
     }
@@ -532,7 +534,7 @@ public final class Panel extends Activity {
         v.setPadding(0, dp(2), 0, 0);
         words.addView(v, wide());
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(text("›", 22, look.muted, false));
+        row.addView(arrow());
         opens(row, t, t.name(korean) + ", " + said + state(changed, custom));
         return row;
     }
@@ -601,7 +603,7 @@ public final class Panel extends Activity {
      */
     private View segments(String[] item, List<String[]> choices, String value, String name) {
         // The track 4 dp in from the view's edges, where the thumb's shadow falls.
-        Soft track = new Soft(look, Soft.SUNKEN, look.sunken, -1, dp(4), dp(2), dp(3));
+        Soft track = new Soft(look, Soft.SUNKEN, look.sunken, -1, dp(TRACK_INSET), dp(2), dp(3));
         Segments s = new Segments(this, track);
         s.setPadding(track.pad(), 0, track.pad(), 0);
         int side = side();
@@ -1186,6 +1188,62 @@ public final class Panel extends Activity {
             super.onLayout(changed, l, t, r, b);
             View c = chosen >= 0 && chosen < getChildCount() ? getChildAt(chosen) : null;
             track.thumb(c == null ? 0 : c.getLeft(), c == null ? 0 : c.getRight());
+        }
+    }
+
+    /**
+     * The arrow of a row that opens a page, drawn, so that its ink ends at its view's right edge whatever the phone's
+     * font, and the view as far in as a switch's track: the arrows and the switches of the first page end flush.
+     */
+    private View arrow() {
+        View v = new View(this);
+        v.setBackground(new Chevron(look.muted, dp(1.5f)));
+        // About the size the arrow character had at 22 sp.
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(5), dp(10));
+        lp.leftMargin = dp(12);
+        lp.rightMargin = dp(TRACK_INSET);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** A chevron pointing right, its point at the right edge, round at its ends and point. */
+    private static final class Chevron extends Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+
+        Chevron(int color, float stroke) {
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(stroke);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            // Half a stroke in from every edge, as the round ends and point reach that far past the lines.
+            float h = paint.getStrokeWidth() / 2;
+            path.reset();
+            path.moveTo(b.left + h, b.top + h);
+            path.lineTo(b.right - h, b.exactCenterY());
+            path.lineTo(b.left + h, b.bottom - h);
+            c.drawPath(path, paint);
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter filter) {
+            paint.setColorFilter(filter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
         }
     }
 
