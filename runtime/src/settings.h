@@ -14,6 +14,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace arm32 {
 
@@ -33,5 +34,12 @@ bool setting_on(const char* key, bool fallback);
 // The app's package name, from the process's own name (a package's process is named after it, a second process of it
 // "<package>:<name>"); "" in a process that is no app's, such as the command-line runner or app_process.
 const std::string& app_package();
+
+// The app's private data folder, where its saved settings are and its code_cache: first the one Android gave the packed
+// app's bootstrap, which tells it in ARM32ON64_APP_DATA before the app's code loads a library (an app moved to an SD card
+// used as internal storage has it under /mnt/expand/<volume>); then /data/user/<user>/<package> and /data/data/<package>,
+// where it is for every other app, for a process that the bootstrap did not start in (a second process of the app). The
+// ones there are, in that order; none in a process that is no app's.
+std::vector<std::string> app_data_folders();
 
 }  // namespace arm32

@@ -90,6 +90,8 @@ public final class Bootstrap extends ContentProvider {
     private static final String TAG = "arm32on64";
     /** The meta-data packing adds with the target SDK the app had, when it raised it. */
     private static final String TARGET_KEY = "arm32on64.target";
+    /** The variable in which the runtime finds the app's data folder (runtime/src/settings.h). */
+    private static final String DATA_ENV = "ARM32ON64_APP_DATA";
     /** The folder under the app's external files folder that the runtime writes to. */
     private static final String REPORT_DIR = "arm32on64";
     /** The preferences file that remembers that the permissions were asked for. */
@@ -136,6 +138,8 @@ public final class Bootstrap extends ContentProvider {
             if (context == null) {
                 return true;
             }
+            // Before the app's code loads a library, which starts the runtime.
+            tellDataFolder(context);
             // Before anything else looks at the app's data.
             AppData.finish(context);
             makeReportFolder(context);
@@ -177,6 +181,23 @@ public final class Bootstrap extends ContentProvider {
             Launcher.publish(context, runtime);
         } catch (Throwable t) {
             Log.w(TAG, "settings screen", t);
+        }
+    }
+
+    /**
+     * Tells the runtime where the app's data folder is, as Android gives it: its saved settings and its code_cache are
+     * there. On a volume adopted as internal storage it is under /mnt/expand, where the runtime would not look on its own.
+     * The runtime reads it from this process's environment when the app first calls into it.
+     */
+    private static void tellDataFolder(Context context) {
+        try {
+            // The folder of the app's own files, credential or device protected as the app has it.
+            String dir = context.getApplicationInfo().dataDir;
+            if (dir != null) {
+                android.system.Os.setenv(DATA_ENV, dir, true);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "data folder", t);
         }
     }
 

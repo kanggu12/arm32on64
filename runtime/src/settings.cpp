@@ -77,15 +77,15 @@ std::string find_package() {
 // key=value lines into `out`, by the rules of settings_text.h.
 void parse(const std::string& text, std::map<std::string, std::string>& out) { settings_parse(text, out); }
 
-// The app's saved settings file, in its private data folder: /data/user/<user>/<package>, the user being the app's uid
-// divided by 100000 as Android numbers them, or /data/data/<package>, the older name of user 0's. The app's own
-// process can read it and the device's shell user cannot, so it is written for the app (the packed app's bootstrap
-// does, on `arm32on64 set`) and kept across starts and updates, unlike a property, which a restart clears.
-std::string saved_settings_text(const std::string& package) {
-    const std::string tail = "/" + package + "/files/arm32on64/settings";
-    std::string text = read_file("/data/user/" + std::to_string(getuid() / 100000) + tail);
-    if (text.empty()) text = read_file("/data/data" + tail);
-    return text;
+// The app's saved settings file, in its private data folder (app_data_folders). The app's own process can read it and
+// the device's shell user cannot, so it is written for the app (the packed app's bootstrap does, on `arm32on64 set`) and
+// kept across starts and updates, unlike a property, which a restart clears.
+std::string saved_settings_text() {
+    for (const std::string& folder : app_data_folders()) {
+        std::string text = read_file(folder + "/files/arm32on64/settings");
+        if (!text.empty()) return text;
+    }
+    return {};
 }
 
 // The app's private data folder, /data/user/<user>/<package> as Android names it since 4.2, or /data/data/<package>, the
@@ -173,6 +173,27 @@ const std::string& app_package() {
     return package;
 }
 
+std::vector<std::string> app_data_folders() {
+    std::vector<std::string> folders;
+    const std::string& package = app_package();
+    if (package.empty()) return folders;
+    // The folder the bootstrap was given, when it names one of this package's: a whole path, ending in the package.
+    const char* given = std::getenv("ARM32ON64_APP_DATA");
+    const std::string told = given ? given : "";
+    const bool ours = told.size() > package.size() + 1 && told[0] == '/' &&
+                      told.compare(told.size() - package.size() - 1, std::string::npos, "/" + package) == 0;
+    // Then where Android keeps it on internal storage: the user is the app's uid divided by 100000, and /data/data is the
+    // older name of user 0's.
+    for (const std::string& folder : {ours ? told : std::string(), "/data/user/" + std::to_string(getuid() / 100000) + "/" + package, "/data/data/" + package}) {
+        struct stat st {};
+        if (!folder.empty() && stat(folder.c_str(), &st) == 0 && S_ISDIR(st.st_mode) &&
+            std::find(folders.begin(), folders.end(), folder) == folders.end()) {
+            folders.push_back(folder);
+        }
+    }
+    return folders;
+}
+
 std::string setting(const char* key) {
     const char* from = nullptr;
     return lookup(key, &from);
@@ -190,7 +211,7 @@ void settings_load(const std::string& lib_dir) {
     // Both files only in an app (a library folder given): the command-line runner reads the environment alone.
     if (!lib_dir.empty()) {
         parse(read_file(lib_dir + "/libarm32on64-settings.so"), g_file);
-        if (!app_package().empty()) parse(saved_settings_text(app_package()), g_saved);
+        if (!app_package().empty()) parse(saved_settings_text(), g_saved);
     }
     // The switches that diagnostics read as globals at every call, set from the settings now that the file is known.
     g_trace = setting_on("trace", false);

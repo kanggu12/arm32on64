@@ -38,6 +38,7 @@ second start on, and games made for older GPUs show their compressed textures on
 - The runtime, the settings panel and `list` read a settings file by one rule: a carriage return alone ends a line too,
   control bytes at the ends of a key or value are left out, and only the first 64 KB is read. A file longer than that
   is not changed by `set` or the panel.
+- Settings set on the phone with `set` now apply also to an app moved to an SD card that is used as internal storage.
 
 ## [0.3.0] - 2026-12-18
 

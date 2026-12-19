@@ -22,6 +22,7 @@
 #include <cctype>
 #include <android/native_activity.h>
 #include <climits>
+#include <cstdlib>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <mutex>
@@ -99,13 +100,11 @@ std::string app_name(const std::string& host) {
     return host;
 }
 
-// The app's code_cache folder, /data/user/<user>/<package>/code_cache (or /data/data/..., user 0's older name): Android
-// empties it when the app or the system is updated, and leaves it out of backups. "" when there is none.
+// The app's code_cache folder, in its data folder (app_data_folders): Android empties it when the app or the system is
+// updated, and leaves it out of backups. "" when there is none.
 std::string app_code_cache() {
-    const std::string& package = app_package();
-    if (package.empty()) return {};
-    for (const std::string& data : {"/data/user/" + std::to_string(getuid() / 100000), std::string("/data/data")}) {
-        const std::string folder = data + "/" + package + "/code_cache";
+    for (const std::string& data : app_data_folders()) {
+        const std::string folder = data + "/code_cache";
         struct stat st {};
         if (stat(folder.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return folder;
     }
@@ -129,6 +128,38 @@ std::string process_file_name() {
     return name.empty() ? app_package() : name;
 }
 
+// A variable of the process's environment as Java has it, copied into this library's environment. They are one and the
+// same, but not under a translator (an arm64 runtime on an x86-64 phone): there this library has a C library of its own,
+// whose environment was copied from the process's when it began, before the bootstrap set the variable with Os.setenv.
+void copy_java_env(JavaVM* vm, const char* name) {
+    JNIEnv* env = nullptr;
+    // A thread that Java does not know has none to ask: the guesses of app_data_folders stand.
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return;
+    // android.system.Os.getenv reads the C library that Os.setenv wrote to; System.getenv keeps what the process began with.
+    jclass os = env->FindClass("android/system/Os");
+    jmethodID get = os ? env->GetStaticMethodID(os, "getenv", "(Ljava/lang/String;)Ljava/lang/String;") : nullptr;
+    if (!get) {
+        env->ExceptionClear();
+        if (os) env->DeleteLocalRef(os);
+        return;
+    }
+    jstring key = env->NewStringUTF(name);
+    auto value = static_cast<jstring>(env->CallStaticObjectMethod(os, get, key));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        value = nullptr;
+    }
+    if (value) {
+        if (const char* text = env->GetStringUTFChars(value, nullptr)) {
+            setenv(name, text, 1);
+            env->ReleaseStringUTFChars(value, text);
+        }
+        env->DeleteLocalRef(value);
+    }
+    env->DeleteLocalRef(key);
+    env->DeleteLocalRef(os);
+}
+
 // Starts the runtime once, from the first proxy called: settings, the guest, the bridges. True when the guest runs.
 bool start(JavaVM* vm) {
     std::call_once(g_start_once, [&] {
@@ -140,6 +171,8 @@ bool start(JavaVM* vm) {
         // The session's file in the app's report folder first, so that it holds every line from here on, then the
         // settings, which the rest of the start reads.
         log_reports_start();
+        // Where the app's data is, as the bootstrap was told by Android (settings.h), before the settings read it.
+        copy_java_env(vm, "ARM32ON64_APP_DATA");
         settings_load(g_dir);
         Guest& g = Guest::get();
         g.proc.path_hook = app_path;

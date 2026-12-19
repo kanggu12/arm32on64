@@ -92,8 +92,10 @@ Each setting is read, the first found winning, from:
 
 1. the system property `debug.arm32on64.<package>.<key>` (one app),
 2. the system property `debug.arm32on64.<key>` (every app on the device),
-3. the app's saved settings, `files/arm32on64/settings` in its private data folder (`/data/user/<user>/<package>`),
-   which the packed app's bootstrap writes on `arm32on64 set`,
+3. the app's saved settings, `files/arm32on64/settings` in its private data folder, which the packed app's bootstrap
+   writes on `arm32on64 set`; the bootstrap also tells the runtime where that folder is (`ARM32ON64_APP_DATA`), as an
+   app moved to an SD card used as internal storage has it under `/mnt/expand`, and a process the bootstrap did not
+   start in looks in `/data/user/<user>/<package>`,
 4. the settings file the packer baked into the app, `lib/<abi>/libarm32on64-settings.so`,
 5. the default.
 
