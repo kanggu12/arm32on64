@@ -404,6 +404,45 @@ void kept_counts() {
           "blocks the log did not take are not counted as kept: " + std::to_string(s.kept_count()) + " kept, " + std::to_string(s.dropped_count()) + " not");
 }
 
+// A merge never takes in a log that is still written: not one of the start's own but the one it was told is done, nor one of
+// another process that is there (the parent of this test stands for one), which a start also leaves when its head is not
+// written yet.
+void logs_still_written() {
+    clear();
+    write_blocks(0x3a00, 10);
+    const std::string live = "com.example.game." + std::to_string(getppid()) + ".0.log";
+    rename(path_of(logs().at(0)).c_str(), path_of(live).c_str());
+    {
+        arm32::BlockStore s(options());
+        check(same(s.find(0x3a00), bytes_of(0x3a00)), "a log of a process that is there is read");
+        // This start's own log, and the quiet moment that merges it as done.
+        for (std::uint64_t l = 0; l < 2000; ++l) s.keep(0x3b000 + l * 4, bytes_of(0x3b000 + l * 4));
+        s.went_quiet();
+        check(s.merge_count() == 1 && exists(live), "the quiet merge takes the start's log in, not the other process's");
+        // A second log of this start's, which a merge not told it is done leaves.
+        s.keep(0x50000, bytes_of(0x50000));
+        s.flush();
+        const std::size_t before = logs().size();
+        write_blocks(0x3d00, 5);
+        s.merge();
+        check(s.merge_count() == 2 && logs().size() == before, "a merge leaves the log the start still writes, and the other process's");
+    }
+    {
+        arm32::BlockStore s(options());
+        check(same(s.find(0x3d00), bytes_of(0x3d00)) && same(s.find(0x3b000), bytes_of(0x3b000)), "what was merged is in the file");
+    }
+    // A log of that process with no head yet, as it is between being made and written: left where it is.
+    clear();
+    write_file(live, {});
+    { arm32::BlockStore s(options()); }
+    check(exists(live), "a start leaves a log of a process that is there whose head is not written yet");
+    // The same name with no process of that id is a log left by one that ended: it goes.
+    const std::string gone = "com.example.game.999999999.0.log";
+    rename(path_of(live).c_str(), path_of(gone).c_str());
+    { arm32::BlockStore s(options()); }
+    check(!exists(gone), "a headless log of a process that ended goes");
+}
+
 // A log cut within a record, or damaged in one: the records before it count, none after.
 void damaged_log() {
     clear();
@@ -634,6 +673,7 @@ int main() {
     hostile_headers();
     special_files();
     kept_counts();
+    logs_still_written();
     damaged_log();
     size_and_age();
     same_process_id();

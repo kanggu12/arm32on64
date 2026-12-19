@@ -10,6 +10,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
@@ -283,6 +284,24 @@ std::vector<std::string> find_logs(const std::string& dir, const std::string& na
     return paths;
 }
 
+// Whether another process still writes a log: the process of the id in its name (NAME.<process id>.<n>.log) is there and
+// of this app's user, which is all kill with no signal tells. Such a log is read, but neither merged nor removed: what
+// that process writes after would be lost, and a log just made has no head yet. A log of this process's own id that the
+// store did not make was left by an earlier process of that id, which has ended. A process of another app's user that
+// has the id now says nothing of the log, which is taken as left.
+bool written_by_another(const std::string& path, const std::string& name) {
+    const std::size_t at = path.rfind('/') + 1 + name.size() + 1;
+    const std::size_t dot = path.find('.', at);
+    if (dot == std::string::npos || dot == at || dot - at > 9) return false;
+    // At most nine digits: a number of a process, never 0 or below, which kill would take for a group or all of them.
+    long id = 0;
+    for (std::size_t i = at; i < dot; ++i) {
+        if (path[i] < '0' || path[i] > '9') return false;
+        id = id * 10 + (path[i] - '0');
+    }
+    return id > 0 && id != static_cast<long>(getpid()) && kill(static_cast<pid_t>(id), 0) == 0;
+}
+
 }  // namespace
 
 std::uint32_t crc32c(const void* data, std::size_t size, std::uint32_t crc) {
@@ -444,10 +463,12 @@ void BlockStore::open_logs() {
     std::size_t total = 0, new_bytes = 0;
     for (const std::string& path : paths) {
         Mapping m = map_file(path);
-        // A log of another key, or with a damaged head, has nothing for this start: it goes.
+        // A log of another key, or with a damaged head, has nothing for this start: it goes, unless another process is
+        // still making it (its head may not be written yet).
         if (!log_head_good(m, options_.key)) {
             const bool other = log_head_other(m, options_.key);
             unmap(m);
+            if (written_by_another(path, options_.name)) continue;
             unlink(path.c_str());
             if (found_ == Found::Nothing) found_ = other ? Found::OtherKey : Found::Damaged;
             continue;
@@ -579,15 +600,21 @@ void BlockStore::went_quiet() {
     // This start's own blocks into the file now, when there are enough: the next start then finds them there, without
     // reading a log first.
     if (merge_is_worth(unmerged_bytes_.load(), 0)) {
+        std::string done;
         {
-            // A new log for what comes after, should anything.
+            // A new log for what comes after, should anything: one that a thread ending the process (exit_group) writes
+            // while this merges is not this one.
             std::lock_guard<std::mutex> writing(write_lock_);
+            done = log_path_;
             if (log_state_ != -2) log_state_ = -1;
             log_path_.clear();
             log_bytes_ = 0;
         }
-        merge();
+        merge(done);
         unmerged_bytes_ = 0;
+        // Written no more, it is any merge's to take, also when this one could not (another process held the lock).
+        std::lock_guard<std::mutex> writing(write_lock_);
+        if (const auto it = std::find(own_logs_.begin(), own_logs_.end(), done); it != own_logs_.end()) own_logs_.erase(it);
     }
     if (options_.quiet_report) options_.quiet_report(*this);
 }
@@ -634,8 +661,11 @@ bool BlockStore::write_records(const std::deque<Record>& records, const std::vec
         for (int n = 0; fd < 0; ++n) {
             const std::string path = options_.dir + "/" + options_.name + "." + std::to_string(getpid()) + "." + std::to_string(n) + ".log";
             fd = open_own(path, O_WRONLY | O_APPEND | O_CREAT | O_EXCL | kOwnFileFlags);
-            if (fd >= 0) log_path_ = path;
-            else if (errno != EEXIST || n >= 100) {
+            if (fd >= 0) {
+                log_path_ = path;
+                // A merge leaves it alone while this start may write to it.
+                own_logs_.push_back(path);
+            } else if (errno != EEXIST || n >= 100) {
                 log_state_ = -2;
                 return false;
             }
@@ -689,7 +719,7 @@ bool BlockStore::write_records(const std::deque<Record>& records, const std::vec
     return written;
 }
 
-void BlockStore::merge() {
+void BlockStore::merge(const std::string& done) {
     // One process at a time: another one of the same name may be merging the same logs.
     const std::string lock_path = options_.dir + "/" + options_.name + ".lock";
     const int lock_fd = open_own(lock_path, O_RDWR | O_CREAT | kOwnFileFlags);
@@ -711,14 +741,23 @@ void BlockStore::merge() {
         closedir(d);
     }
 
-    // The file and the logs as they are now, which another process may have changed since this one started; but not the
-    // log this start is still writing.
+    // The file and the logs as they are now, which another process may have changed since this one started; but none
+    // that a process still writes. The logs are listed before this start's own are looked at, under the lock that its
+    // writes hold: a log this start makes after that, while this merges, is not in the list.
     const std::string path = options_.dir + "/" + options_.name + ".blocks";
     BlocksFile file(path, options_.key);
+    const std::vector<std::string> found = find_logs(options_.dir, options_.name);
+    std::vector<std::string> own;
+    {
+        std::lock_guard<std::mutex> writing(write_lock_);
+        own = own_logs_;
+    }
     std::vector<std::string> log_paths;
     std::vector<Mapping> logs;
-    for (const std::string& log : find_logs(options_.dir, options_.name)) {
-        if (log == log_path_) continue;
+    for (const std::string& log : found) {
+        // This start's, but the one it is done with; and another process's.
+        if (log != done && std::find(own.begin(), own.end(), log) != own.end()) continue;
+        if (written_by_another(log, options_.name)) continue;
         Mapping m = map_file(log);
         if (!log_head_good(m, options_.key)) {
             unmap(m);

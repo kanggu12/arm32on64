@@ -72,7 +72,8 @@ public:
     // The work of the thread, for tests without it: what is queued into the log; the logs into a new NAME.blocks; and what
     // is done when the start has gone quiet, which merges this start's own log too when it added enough.
     void flush();
-    void merge();
+    // `done`: a log of this start's that it writes no more and the merge takes in, as the others of this start are not.
+    void merge(const std::string& done = "");
     void went_quiet();
 
     Found found() const { return found_; }
@@ -135,6 +136,8 @@ private:
     // read by keep on any thread.
     std::atomic<int> log_state_{-1};
     std::string log_path_;
+    // Every log this start made: a merge takes none of them in but the one it is told is done. Under write_lock_.
+    std::vector<std::string> own_logs_;
     // What the log holds: the writer adds to it, keep looks at it.
     std::atomic<std::size_t> log_bytes_{0};
     // What this start kept since its last merge.

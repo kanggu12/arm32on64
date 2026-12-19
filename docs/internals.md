@@ -218,7 +218,8 @@ in the app's data folder, which Android empties when the app or Android is updat
   `NAME.PID.N.log`, every half second, and which of the file's blocks were taken. When the start has been quiet for ten
   seconds with enough new blocks, or a start finds eight logs, one process merges the file and the logs into a new file,
   under a lock, and renames it into place: the newest blocks first, those that went unused in the last eight merges
-  dropped, at most 256 MB. A process that ends leaves its log behind, and the next merge takes it in. The guest's
+  dropped, at most 256 MB. A process that ends leaves its log behind, and the next merge takes it in; a log that a running process of
+  the app still writes, this one's included, is left to a later merge. The guest's
   `exit_group` writes what waits.
 - **Descriptors.** The app's code uses the process's descriptors and may close any of them. The cache's are moved above
   1000, opened for each write, and the guest's `close`, `dup2` and `dup3` refuse those and the session log's.
