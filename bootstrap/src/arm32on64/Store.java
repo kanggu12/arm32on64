@@ -14,7 +14,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -128,7 +127,7 @@ final class Store {
         int hash = line.indexOf('#');
         String l = hash >= 0 ? line.substring(0, hash) : line;
         int eq = l.indexOf('=');
-        return eq < 0 ? "" : l.substring(0, eq).trim().toLowerCase(Locale.ROOT);
+        return eq < 0 ? "" : lower(l.substring(0, eq).trim());
     }
 
     /** A line's value as the runtime reads it: after the =, up to a # that starts a comment, without the spaces around it. */
@@ -139,22 +138,37 @@ final class Store {
         return eq < 0 ? "" : l.substring(eq + 1).trim();
     }
 
+    /** Text with the letters A to Z in lower case and every other character as it is, as the runtime lowers them. */
+    static String lower(String s) {
+        char[] c = s.toCharArray();
+        for (int i = 0; i < c.length; i++) {
+            if (c[i] >= 'A' && c[i] <= 'Z') {
+                c[i] = (char) (c[i] - 'A' + 'a');
+            }
+        }
+        return new String(c);
+    }
+
     /**
-     * A value as the runtime takes it: for a setting of on and off, on, yes, true and 1 are on and off, no, false and 0
-     * off, in any case, as the runtime's setting_on takes them; any other value as it is.
+     * A value as the runtime takes it from any source (runtime/src/settings_text.h): trimmed and in lower case, so that
+     * Exact is exact; for a setting of on and off, also yes, true and 1 as on and no, false and 0 as off, as the
+     * runtime's setting_on takes them.
      */
     static String taken(String key, String value) {
-        if (value == null || !"on|off".equals(pattern(key))) {
-            return value;
+        if (value == null) {
+            return null;
         }
-        String v = value.trim().toLowerCase(Locale.ROOT);
+        String v = lower(value.trim());
+        if (!"on|off".equals(pattern(key))) {
+            return v;
+        }
         if (v.equals("on") || v.equals("yes") || v.equals("true") || v.equals("1")) {
             return "on";
         }
         if (v.equals("off") || v.equals("no") || v.equals("false") || v.equals("0")) {
             return "off";
         }
-        return value;
+        return v;
     }
 
     /** A file's lines as they are; none when there is no file. */
@@ -401,7 +415,7 @@ final class Store {
                 // The one for this app first; an empty property is none.
                 String value = one != null && !one.isEmpty() ? one : every;
                 if (value != null && !value.isEmpty()) {
-                    out.put(s[0], value.trim().toLowerCase(Locale.ROOT));
+                    out.put(s[0], taken(s[0], value));
                 }
             }
         } catch (Throwable t) {

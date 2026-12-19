@@ -44,6 +44,37 @@ var settingInfo = map[string]SettingInfo{
 	KeyRaiseTarget: {Default: "on", Values: []string{"on", "off"}, Packing: true, Help: "raise a target below 24"},
 }
 
+// TakenValue is a setting's value as the runtime takes it from any source
+// (runtime/src/settings_text.h): without the white space at its ends, the letters A to Z
+// in lower case, so that "Exact" is exact; for a setting of on and off, also yes, true and
+// 1 as on and no, false and 0 as off, as the runtime's setting_on reads them. Settings that
+// list, the interface and the settings panel on the phone show go through it, so all three
+// show what the runtime runs.
+func TakenValue(key, value string) string {
+	v := lowerASCII(strings.TrimSpace(value))
+	if info, ok := settingInfo[key]; ok && len(info.Values) == 2 && info.Values[0] == "on" && info.Values[1] == "off" {
+		switch v {
+		case "on", "yes", "true", "1":
+			return "on"
+		case "off", "no", "false", "0":
+			return "off"
+		}
+	}
+	return v
+}
+
+// lowerASCII is s with the letters A to Z in lower case and every other byte as it is, as
+// the runtime lowers keys and values: a letter outside ASCII is no word a setting takes.
+func lowerASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c - 'A' + 'a'
+		}
+	}
+	return string(b)
+}
+
 // Setting returns the description of a key, and whether the key exists.
 func Setting(key string) (SettingInfo, bool) {
 	s, ok := settingInfo[key]

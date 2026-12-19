@@ -3,6 +3,7 @@
 #include "settings.h"
 
 #include "runtime.h"
+#include "settings_text.h"
 
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -29,15 +30,6 @@ constexpr const char* kKeys[] = {"framerate", "pacing", "latency", "unityfps", "
                                  "contrast", "saturation", "hud", "accuracy", "codecache", "stats", "trace",
                                  // test aids
                                  "adpf", "slowframe", "slowgpu", "fastmem", "fastneon", "fastatomics", "glcheck", "ownframe", "texdecode"};
-
-// Spaces and tabs off both ends: a hand-written file may have them around the = or at a line's end, and a carriage
-// return too when it was written on Windows.
-std::string trim(const std::string& s) {
-    std::size_t a = 0, b = s.size();
-    while (a < b && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
-    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
-    return s.substr(a, b - a);
-}
 
 // A file's whole text through open and read, which an app's library folder allows; "" when it cannot be read.
 std::string read_file(const std::string& path) {
@@ -78,23 +70,8 @@ std::string find_package() {
     return name;
 }
 
-// key=value lines into `out`: a comment runs from # to the line's end; a line without = is ignored, as is an empty key.
-// Keys are matched without case, as a hand-written file may spell them otherwise.
-void parse(const std::string& text, std::map<std::string, std::string>& out) {
-    std::size_t start = 0;
-    while (start < text.size()) {
-        std::size_t end = text.find('\n', start);
-        if (end == std::string::npos) end = text.size();
-        std::string line = text.substr(start, end - start);
-        start = end + 1;
-        line = trim(line.substr(0, line.find('#')));
-        const std::size_t eq = line.find('=');
-        if (eq == std::string::npos) continue;
-        std::string key = trim(line.substr(0, eq));
-        for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (!key.empty()) out[key] = trim(line.substr(eq + 1));
-    }
-}
+// key=value lines into `out`, by the rules of settings_text.h.
+void parse(const std::string& text, std::map<std::string, std::string>& out) { settings_parse(text, out); }
 
 // The app's saved settings file, in its private data folder: /data/user/<user>/<package>, the user being the app's uid
 // divided by 100000 as Android numbers them, or /data/data/<package>, the older name of user 0's. The app's own
@@ -116,34 +93,41 @@ std::string data_folder(const std::string& package) {
     return {};
 }
 
-// A setting and where it came from, for the log: "env", "app", "device", "saved", "file", or "" for none.
+// A setting and where it came from, for the log: "env", "app", "device", "saved", "file", or "" for none. Each source's
+// value as the setting takes it (settings_value): trimmed and in lower case, as the settings screen and the tool show
+// it; one that is blank then says nothing, and the next source is asked.
 std::string lookup(const char* key, const char** from) {
     std::string upper = "ARM32ON64_";
     for (const char* k = key; *k; ++k) upper += static_cast<char>(std::toupper(static_cast<unsigned char>(*k)));
-    if (const char* e = std::getenv(upper.c_str()); e && *e) {
-        *from = "env";
-        return e;
+    if (const char* e = std::getenv(upper.c_str()); e) {
+        if (std::string v = settings_value(e); !v.empty()) {
+            *from = "env";
+            return v;
+        }
     }
     const std::string& package = app_package();
     if (!package.empty()) {
-        std::string v = property("debug.arm32on64." + package + "." + key);
-        if (!v.empty()) {
+        if (std::string v = settings_value(property("debug.arm32on64." + package + "." + key)); !v.empty()) {
             *from = "app";
             return v;
         }
     }
-    std::string v = property(std::string("debug.arm32on64.") + key);
-    if (!v.empty()) {
+    if (std::string v = settings_value(property(std::string("debug.arm32on64.") + key)); !v.empty()) {
         *from = "device";
         return v;
     }
-    if (auto it = g_saved.find(key); it != g_saved.end() && !it->second.empty()) {
-        *from = "saved";
-        return it->second;
+    // The files' values are kept as written (parse), and taken here the same way.
+    if (auto it = g_saved.find(key); it != g_saved.end()) {
+        if (std::string v = settings_value(it->second); !v.empty()) {
+            *from = "saved";
+            return v;
+        }
     }
-    if (auto it = g_file.find(key); it != g_file.end() && !it->second.empty()) {
-        *from = "file";
-        return it->second;
+    if (auto it = g_file.find(key); it != g_file.end()) {
+        if (std::string v = settings_value(it->second); !v.empty()) {
+            *from = "file";
+            return v;
+        }
     }
     *from = "";
     return {};

@@ -153,6 +153,33 @@ public final class SettingsTest {
     }
 
     /**
+     * Values in capitals, written by hand or set as a property, are read as the runtime takes them since it lowers
+     * every value: Exact is exact, OFF is off, Low is low, NIS is nis; the panel and the rows the tool lists agree.
+     */
+    private static void testAnyCase() throws Exception {
+        Context app = app("case", "upscale=NIS\n");
+        File file = Store.file(app);
+        put(file, "accuracy=Exact\nframerate=OFF\nlatency=Low\nhud=Yes\n");
+        same(Store.read(file), map("framerate", "off", "latency", "low", "hud", "on", "accuracy", "exact"), "what the runtime takes");
+        List<String> rows = new ArrayList<String>();
+        for (String[] r : Store.rows(app)) {
+            if (!r[2].equals("about")) {
+                rows.add(r[0] + "=" + r[1] + " " + r[2]);
+            }
+        }
+        same(rows, Arrays.asList("upscale=nis packed", "accuracy=exact device", "framerate=off device", "latency=low device", "hud=on device"),
+                "the rows the tool lists");
+        Map<String, String> props = new LinkedHashMap<String, String>();
+        props.put("antialias", "SMAA");
+        Model m = Model.of(Store.rows(app), props);
+        same(m.value(Words.item("accuracy")), "exact", "the panel's CPU accuracy");
+        same(m.value(Words.item("framerate")), "0", "the panel's frame rate: off, which it holds as 0, the app's own pace");
+        same(m.value(Words.item("antialias")), "smaa", "a property in capitals");
+        same(Store.taken("scale", "  Auto "), "auto", "a value trimmed and lowered");
+        same(Store.lower("CAF\u00c9"), "caf\u00c9", "only the letters A to Z");
+    }
+
+    /**
      * What waits for the app's next start goes by what the runtime read at this process's start, which it writes down,
      * not by what was set when the process began: the computer may have changed a setting between the two.
      */
@@ -371,6 +398,7 @@ public final class SettingsTest {
         base = new File(args[0]);
         testStore();
         testHandWritten();
+        testAnyCase();
         testStarted();
         testTiles();
         testWords();

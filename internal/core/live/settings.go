@@ -62,6 +62,9 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 		source string
 	}{{st.packed, core.SourcePacked}, {st.device, core.SourceDevice}, {st.global, core.SourceProperty}, {st.props, core.SourceProperty}} {
 		for k, v := range layer.values {
+			// As the runtime takes it, whatever case it was written or set in, and whatever bootstrap
+			// read it: an app packed before reads its file without lowering the values.
+			v = core.TakenValue(k, v)
 			// Only the runtime's settings: a packing-only key in the packed file changes nothing.
 			if info, ok := core.Setting(k); ok && !info.Packing && v != "" {
 				out[k], from[k] = v, layer.source

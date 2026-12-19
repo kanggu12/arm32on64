@@ -71,3 +71,24 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("%v", d)
 	}
 }
+
+// TestTakenValue checks values as the runtime takes them: in any case, trimmed, and the
+// other words for on and off where a setting takes those.
+func TestTakenValue(t *testing.T) {
+	for _, c := range []struct{ key, in, want string }{
+		{KeyAccuracy, "Exact", "exact"},
+		{KeyFrameRate, "OFF", "off"},
+		{KeyLatency, " Low\t", "low"},
+		{KeyUpscale, "NIS", "nis"},
+		{KeyHUD, "Yes", "on"},
+		{KeyStats, "0", "off"},
+		{KeyFrameRate, "1", "1"},
+		{KeyAccuracy, "CAF\xc9", "caf\xc9"},
+		{"foo", "BAR", "bar"},
+		{KeyHUD, "", ""},
+	} {
+		if got := TakenValue(c.key, c.in); got != c.want {
+			t.Errorf("TakenValue(%q, %q) = %q, want %q", c.key, c.in, got, c.want)
+		}
+	}
+}

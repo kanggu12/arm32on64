@@ -3,7 +3,6 @@ package arm32on64;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -67,7 +66,7 @@ final class Model {
 
     /** A value as the interface compares it: in lower case, without spaces around it. */
     private static String low(String v) {
-        return v == null ? "" : v.trim().toLowerCase(Locale.ROOT);
+        return v == null ? "" : Store.lower(v.trim());
     }
 
     /** Whether the runtime reads a setting: only those, as a packing-only key in the packed file changes nothing. */
