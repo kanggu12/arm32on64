@@ -68,7 +68,7 @@ public:
     // A block translated in this start, written to the log. The bytes are the block's whole description: find gives them
     // back as they were.
     void keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes);
-    // A block that find gave was used: it stays for the next merges.
+    // A block that find gave was used: it stays for the next merges, and counts once however many threads take it.
     void taken(std::uint64_t location);
 
     // The work of the thread, for tests without it: what is queued into the log; the logs into a new NAME.blocks; and what
@@ -128,7 +128,13 @@ private:
     std::size_t index_count_ = 0;
     std::size_t data_size_ = 0;
     std::vector<Mapping> logs_;
-    std::unordered_map<std::uint64_t, std::span<const std::uint8_t>> logged_;
+    struct Logged {
+        std::span<const std::uint8_t> bytes;
+        std::size_t bit;  // its bit in logged_used_
+    };
+    std::unordered_map<std::uint64_t, Logged> logged_;
+    // Which of the logs' blocks this start used, a bit each, set by any thread: each counted once.
+    std::unique_ptr<std::atomic<std::uint64_t>[]> logged_used_;
     // Which of the file's blocks this start used, a bit each, set by any thread; and those already written to the log.
     std::unique_ptr<std::atomic<std::uint64_t>[]> used_;
     std::vector<std::uint64_t> used_written_;

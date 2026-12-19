@@ -497,7 +497,9 @@ void BlockStore::open_logs() {
         each_record(logs_[i], log_head_size(options_.key), [&](std::uint8_t type, std::uint64_t location, std::span<const std::uint8_t> bytes) {
             if (type == kRecordBlock && !bytes.empty()) {
                 // A later log's block of a location in place of an earlier one's.
-                if (logged_.insert_or_assign(location, bytes).second) ++blocks_found_;
+                // Each location a bit of its own, for counting it as used once (taken).
+                if (const auto [it, added] = logged_.try_emplace(location, Logged{bytes, logged_.size()}); added) ++blocks_found_;
+                else it->second.bytes = bytes;
                 bytes_found_ += bytes.size();
                 earlier_new_bytes_ += bytes.size();
                 blocks = true;
@@ -510,6 +512,9 @@ void BlockStore::open_logs() {
         else if (!written_by_another(paths[i], options_.name)) used_only_logs_.push_back(paths[i]);
     }
     if (!logged_.empty() && found_ == Found::Nothing) found_ = Found::Blocks;
+    const std::size_t words = (logged_.size() + 63) / 64;
+    logged_used_ = std::make_unique<std::atomic<std::uint64_t>[]>(words);
+    for (std::size_t i = 0; i < words; ++i) logged_used_[i].store(0, std::memory_order_relaxed);
 }
 
 bool BlockStore::merge_is_worth(std::size_t new_bytes, std::size_t logs) const {
@@ -519,7 +524,7 @@ bool BlockStore::merge_is_worth(std::size_t new_bytes, std::size_t logs) const {
 
 std::span<const std::uint8_t> BlockStore::find(std::uint64_t location) {
     // The logs are newer than the file.
-    if (const auto it = logged_.find(location); it != logged_.end()) return it->second;
+    if (const auto it = logged_.find(location); it != logged_.end()) return it->second.bytes;
     if (!index_count_) return {};
     const IndexEntry* end = index_ + index_count_;
     const IndexEntry* e = std::lower_bound(index_, end, location, [](const IndexEntry& a, std::uint64_t l) { return a.location < l; });
@@ -614,18 +619,27 @@ void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes)
 }
 
 void BlockStore::taken(std::uint64_t location) {
+    // The bit of the block that find gave, a log's before the file's, as find looks: set by the first thread that takes
+    // it, without a lock. The writer collects the file's bits; a log's blocks are new, and the next merge keeps them as such.
+    bool first = false;
+    if (const auto it = logged_.find(location); it != logged_.end()) {
+        const std::size_t i = it->second.bit;
+        const std::uint64_t bit = std::uint64_t{1} << (i % 64);
+        first = !(logged_used_[i / 64].fetch_or(bit, std::memory_order_relaxed) & bit);
+    } else if (index_count_) {
+        const IndexEntry* end = index_ + index_count_;
+        const IndexEntry* e = std::lower_bound(index_, end, location, [](const IndexEntry& a, std::uint64_t l) { return a.location < l; });
+        if (e == end || e->location != location) return;
+        const std::size_t i = static_cast<std::size_t>(e - index_);
+        const std::uint64_t bit = std::uint64_t{1} << (i % 64);
+        first = !(used_[i / 64].fetch_or(bit, std::memory_order_relaxed) & bit);
+    }
+    // A block counts once, however many threads take it: the session log tells blocks.
+    if (!first) return;
     // Counted before asleep_ is looked at, as the writer sets asleep_ before it looks at the counts: one of the two sees
     // the other.
     taken_count_.fetch_add(1);
     if (asleep_.load()) wake_writer();
-    // Only the file's blocks: a log's are new, and the next merge keeps them as such anyway.
-    if (!index_count_) return;
-    const IndexEntry* end = index_ + index_count_;
-    const IndexEntry* e = std::lower_bound(index_, end, location, [](const IndexEntry& a, std::uint64_t l) { return a.location < l; });
-    if (e == end || e->location != location) return;
-    const std::size_t i = static_cast<std::size_t>(e - index_);
-    // Without a lock: any thread, at any rate. The writer collects the bits.
-    used_[i / 64].fetch_or(std::uint64_t{1} << (i % 64), std::memory_order_relaxed);
 }
 
 std::uint64_t BlockStore::activity() const { return taken_count_.load() + kept_count_.load() + dropped_.load() + damaged_.load(); }

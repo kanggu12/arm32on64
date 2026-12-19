@@ -113,3 +113,6 @@ back (`BlockFile::Find`). The rules of the copies between threads hold, and thes
    caller keeps blocks of one configuration apart from the others' (the runtime keys its file by them).
 4. With `BlockFile::Check`, a block is translated anyway and compared with the one given, byte for byte: `Taken` when
    they are the same, `Mismatch` and the new one kept when not.
+5. A block taken from the bytes is offered to the other threads as a block translated by this one is, once a second
+   thread has asked for its location (`SharedBlocks::Keep`): they copy it from memory and do not read the bytes again.
+   Its offsets are counted from the start of the code, which `TakeOver` handles for both kinds.

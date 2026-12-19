@@ -533,6 +533,21 @@ void kept_table() {
     clear();
 }
 
+// A block counts as used once however many threads take it, the file's and a log's alike: the session log tells blocks.
+void taken_counts() {
+    clear();
+    write_blocks(0x3e00, 10);
+    { arm32::BlockStore s(options()); s.merge(); }
+    write_blocks(0x3f00, 10);
+    arm32::BlockStore s(options());
+    for (int thread = 0; thread < 4; ++thread) {
+        for (std::uint64_t l : {0x3e00, 0x3e01, 0x3f00}) {
+            if (!s.find(l).empty()) s.taken(l);
+        }
+    }
+    check(s.taken_count() == 3, "three blocks taken by four threads count three: " + std::to_string(s.taken_count()));
+}
+
 // The file's (inode) number, which a rewrite changes.
 ino_t file_number() {
     struct stat st {};
@@ -831,6 +846,7 @@ int main() {
     log_room();
     writer_sleeps();
     kept_table();
+    taken_counts();
     used_across_merges();
     writer_thread();
     clear();

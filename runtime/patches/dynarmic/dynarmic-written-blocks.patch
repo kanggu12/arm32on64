@@ -11,7 +11,7 @@ index 999b2fc6..ee0c5497 100644
          ir/opt/a32_constant_memory_reads_pass.cpp
          ir/opt/a32_get_set_elimination_pass.cpp
 diff --git a/src/dynarmic/backend/arm64/a32_address_space.cpp b/src/dynarmic/backend/arm64/a32_address_space.cpp
-index bb611d20..bb76b221 100644
+index bb611d20..31cf42ce 100644
 --- a/src/dynarmic/backend/arm64/a32_address_space.cpp
 +++ b/src/dynarmic/backend/arm64/a32_address_space.cpp
 @@ -9,6 +9,7 @@
@@ -145,13 +145,17 @@ index bb611d20..bb76b221 100644
  private:
      struct Read {
          u64 answer;
-@@ -356,6 +456,108 @@ struct A32AddressSpace::KeptBlock final : A32::SharedBlocks::Block {
+@@ -356,6 +456,113 @@ struct A32AddressSpace::KeptBlock final : A32::SharedBlocks::Block {
                + info.block_relocations.size() * sizeof(BlockRelocation) + info.fastmem_patch_info.size() * sizeof(info.fastmem_patch_info[0]);
      }
  
 +    // One read from a file: its code is not in a code cache, and the place where a fault goes on is counted from its start.
++    // Its memory is counted as the other's, for SharedBlocks, which keeps it too once another thread has asked for it.
 +    KeptBlock(TranslationReads reads, IR::LocationDescriptor end_location, const EmittedBlockInfo& info, std::vector<std::byte> code)
-+            : reads(std::move(reads)), end_location(end_location), info(info), code(std::move(code)) {}
++            : reads(std::move(reads)), end_location(end_location), info(info), code(std::move(code)) {
++        bytes = sizeof(*this) + this->reads.Bytes() + this->code.size() + info.relocations.size() * sizeof(Relocation)
++              + info.block_relocations.size() * sizeof(BlockRelocation) + info.fastmem_patch_info.size() * sizeof(info.fastmem_patch_info[0]);
++    }
 +
 +    // A block as UserConfig::block_file keeps it: the end location; the reads; the code's size; the relocations, the links to
 +    // blocks and the places of fastmem accesses, each list with its length first; and the code. Where Link writes, the code
@@ -195,17 +199,18 @@ index bb611d20..bb76b221 100644
 +    }
 +
 +    // The block of such bytes, or none when they are not one: every count and place has to fit in them and in the code.
-+    static std::optional<KeptBlock> FromBytes(std::span<const u8> bytes) {
++    // Shared, as SharedBlocks keeps blocks, so that the other threads can take it from there.
++    static std::shared_ptr<const KeptBlock> FromBytes(std::span<const u8> bytes) {
 +        ByteReader in{bytes};
 +        u64 end_value = 0;
 +        if (!in.Get(end_value)) {
-+            return std::nullopt;
++            return nullptr;
 +        }
 +        std::optional<TranslationReads> reads = TranslationReads::Get(in);
 +        u32 size = 0, count = 0;
 +        // No translation comes near a megabyte: TakeOver keeps that much room.
 +        if (!reads || !in.Get(size) || size == 0 || size >= 1024 * 1024 || !in.Get(count)) {
-+            return std::nullopt;
++            return nullptr;
 +        }
 +        EmittedBlockInfo info{};
 +        info.size = size;
@@ -214,12 +219,12 @@ index bb611d20..bb76b221 100644
 +            u8 target = 0;
 +            if (!in.Get(offset) || !in.Get(target) || target > static_cast<u8>(LinkTarget::WriteCounts)
 +                || u64{offset} + RelocationSize(static_cast<LinkTarget>(target)) > size) {
-+                return std::nullopt;
++                return nullptr;
 +            }
 +            info.relocations.push_back({static_cast<std::ptrdiff_t>(offset), static_cast<LinkTarget>(target)});
 +        }
 +        if (!in.Get(count)) {
-+            return std::nullopt;
++            return nullptr;
 +        }
 +        for (u32 i = 0; i < count; ++i) {
 +            u64 target = 0;
@@ -227,34 +232,34 @@ index bb611d20..bb76b221 100644
 +            u8 type = 0;
 +            if (!in.Get(target) || !in.Get(offset) || !in.Get(type) || type > static_cast<u8>(BlockRelocationType::MoveToScratch1)
 +                || u64{offset} + BlockRelocationSize(static_cast<BlockRelocationType>(type)) > size) {
-+                return std::nullopt;
++                return nullptr;
 +            }
 +            info.block_relocations.push_back({IR::LocationDescriptor{target}, static_cast<std::ptrdiff_t>(offset), static_cast<BlockRelocationType>(type)});
 +        }
 +        if (!in.Get(count)) {
-+            return std::nullopt;
++            return nullptr;
 +        }
 +        for (u32 i = 0; i < count; ++i) {
 +            u32 offset = 0, index = 0, call = 0;
 +            u64 location = 0;
 +            u8 recompile = 0;
 +            if (!in.Get(offset) || !in.Get(location) || !in.Get(index) || !in.Get(call) || !in.Get(recompile) || offset >= size || call > size || recompile > 1) {
-+                return std::nullopt;
++                return nullptr;
 +            }
 +            info.fastmem_patch_info.emplace_back(offset, FastmemPatchInfo{{IR::LocationDescriptor{location}, index}, FakeCall{call}, recompile != 0});
 +        }
 +        const std::span<const u8> code = in.Take(size);
 +        if (code.size() != size || !in.AtEnd()) {
-+            return std::nullopt;
++            return nullptr;
 +        }
 +        const auto* first = reinterpret_cast<const std::byte*>(code.data());
-+        return KeptBlock{std::move(*reads), IR::LocationDescriptor{end_value}, info, std::vector<std::byte>(first, first + size)};
++        return std::make_shared<const KeptBlock>(std::move(*reads), IR::LocationDescriptor{end_value}, info, std::vector<std::byte>(first, first + size));
 +    }
 +
      const TranslationReads reads;
      const IR::LocationDescriptor end_location;
      const EmittedBlockInfo info;
-@@ -364,7 +566,7 @@ struct A32AddressSpace::KeptBlock final : A32::SharedBlocks::Block {
+@@ -364,7 +571,7 @@ struct A32AddressSpace::KeptBlock final : A32::SharedBlocks::Block {
  
  CodePtr A32AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
      // A block in which an access of this Jit's does not go through fastmem is not as the others'.
@@ -263,7 +268,7 @@ index bb611d20..bb76b221 100644
          return AddressSpace::GetOrEmit(descriptor);
      }
      if (CodePtr block_entry = Get(descriptor)) {
-@@ -372,14 +574,30 @@ CodePtr A32AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
+@@ -372,14 +579,36 @@ CodePtr A32AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
      }
  
      bool seen = false;
@@ -286,12 +291,18 @@ index bb611d20..bb76b221 100644
 +    if (conf.block_file) {
 +        from_file = conf.block_file->Find(descriptor.Value());
 +        if (!from_file.empty()) {
-+            const std::optional<KeptBlock> kept = KeptBlock::FromBytes(from_file);
++            std::shared_ptr<const KeptBlock> kept = KeptBlock::FromBytes(from_file);
 +            if (!kept || !kept->reads.AreTheSame(*conf.callbacks)) {
 +                from_file = {};
 +            } else if (!conf.block_file->Check()) {
 +                conf.block_file->Taken(descriptor.Value());
-+                return TakeOver(descriptor, *kept);
++                const CodePtr entry = TakeOver(descriptor, *kept);
++                // Offered to the other threads as a block translated here is, once another one has asked for the location:
++                // they copy it from memory, as TakeOver links it alike, and do not read and check the file again.
++                if (seen && conf.shared_blocks) {
++                    conf.shared_blocks->Keep(descriptor.Value(), std::move(kept));
++                }
++                return entry;
 +            }
          }
      }
@@ -300,7 +311,7 @@ index bb611d20..bb76b221 100644
          return AddressSpace::GetOrEmit(descriptor);
      }
  
-@@ -388,9 +606,24 @@ CodePtr A32AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
+@@ -388,9 +617,24 @@ CodePtr A32AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
      IR::Block ir_block = GenerateIR(descriptor, &callbacks);
      const IR::LocationDescriptor end_location = ir_block.EndLocation();
      // Coprocessors may have the address of something that belongs to one thread in the code.
