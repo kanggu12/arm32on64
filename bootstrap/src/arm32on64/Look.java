@@ -26,6 +26,11 @@ final class Look {
      * in the surface's color on it.
      */
     final int surface, sunken, thumb, onThumb;
+    /**
+     * The thin bar beside rows that go on beyond what shows, on the glass: the quieter text level, as solid, which
+     * stands out from the glass over any app by more than the 3 to 1 a sign a person needs to see takes.
+     */
+    final int bar;
     /** The soft shadows of neumorphism: the lit side, and the side away from the light. */
     final int lit, shade;
     /** Lines between rows. */
@@ -49,6 +54,7 @@ final class Look {
             sunken = 0xFFE4E8ED;
             thumb = muted;
             onThumb = surface;
+            bar = muted;
             lit = 0xE6FFFFFF;
             shade = 0x8C9AA6B5;
             rule = 0xFFDCE0E5;
@@ -67,6 +73,7 @@ final class Look {
             sunken = 0xFF1E2127;
             thumb = muted;
             onThumb = surface;
+            bar = muted;
             lit = 0x14FFFFFF;
             shade = 0xB3000000;
             rule = 0xFF353A42;

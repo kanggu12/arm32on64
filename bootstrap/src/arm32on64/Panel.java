@@ -314,7 +314,7 @@ public final class Panel extends Activity {
         root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Object page = pages.isEmpty() ? null : pages.get(pages.size() - 1);
         sheet.addView(header(page), wide());
-        scroll = new Rows(this, Look.alpha(look.onGlass, 0.5f), dp(3), dp(4));
+        scroll = new Rows(this, look.bar, dp(3), dp(4));
         // Where it was, once its rows have their places.
         scroll.post(new ScrollTo(scroll, y));
         scroll.setFillViewport(true);

@@ -477,6 +477,9 @@ public final class SettingsTest {
                         double c = Look.contrast(w, glass);
                         expect(c >= 4.5, mode + " words on the glass over " + Integer.toHexString(app) + (blurred ? ", blurred" : "") + ": " + c);
                     }
+                    // The bar that shows more rows follow: a sign a person needs to see, 3 to 1.
+                    double bar = Look.contrast(l.bar, glass);
+                    expect(bar >= 3, mode + " the bar on the glass over " + Integer.toHexString(app) + (blurred ? ", blurred" : "") + ": " + bar);
                 }
             }
             // The glass, with and without the blur, keeps the app in sight: neither clear nor opaque.
