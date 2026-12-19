@@ -122,8 +122,9 @@ void first_starts() {
         for (std::uint64_t l = 0x1000; l < 0x1000 + 300; l += 4) s.keep(l, bytes_of(l));
         // The same again, as another thread translates them: not kept twice.
         for (std::uint64_t l = 0x1000; l < 0x1000 + 300; l += 4) s.keep(l, bytes_of(l));
-        check(s.kept_count() == 75, "75 blocks kept, each once");
+        check(s.kept_count() == 0, "nothing counted as kept before it is written");
         s.flush();
+        check(s.kept_count() == 75, "75 blocks kept, each once");
     }
     check(logs().size() == 1 && !exists("com.example.game.blocks"), "the first start leaves a log alone");
     {
@@ -385,6 +386,24 @@ void special_files() {
     unlink(path_of("elsewhere").c_str());
 }
 
+// What a start says it kept is what reached its log: once the log is gone (another process's merge took it, the folder
+// was emptied), the blocks after are told as not written, and none of them is counted as kept.
+void kept_counts() {
+    clear();
+    arm32::BlockStore s(options());
+    for (std::uint64_t l = 0; l < 100; ++l) s.keep(0x3800 + l * 4, bytes_of(0x3800 + l * 4));
+    s.flush();
+    check(s.kept_count() == 100 && s.dropped_count() == 0, "100 blocks kept and written");
+    clear();
+    for (std::uint64_t l = 0; l < 1000; ++l) s.keep(0x9800 + l * 4, bytes_of(0x9800 + l * 4));
+    s.flush();
+    // And after the log has stopped, at once.
+    for (std::uint64_t l = 0; l < 50; ++l) s.keep(0xf800 + l * 4, bytes_of(0xf800 + l * 4));
+    s.flush();
+    check(s.kept_count() == 100 && s.kept_bytes() < 100 * 240 && s.dropped_count() == 1050 && files().empty(),
+          "blocks the log did not take are not counted as kept: " + std::to_string(s.kept_count()) + " kept, " + std::to_string(s.dropped_count()) + " not");
+}
+
 // A log cut within a record, or damaged in one: the records before it count, none after.
 void damaged_log() {
     clear();
@@ -614,6 +633,7 @@ int main() {
     damage();
     hostile_headers();
     special_files();
+    kept_counts();
     damaged_log();
     size_and_age();
     same_process_id();

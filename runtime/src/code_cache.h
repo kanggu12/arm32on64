@@ -103,7 +103,8 @@ private:
     void open_logs();
     bool merge_is_worth(std::size_t new_bytes, std::size_t logs) const;
     void writer_loop();
-    void write_records(const std::deque<Record>& records, const std::vector<std::uint64_t>& used);
+    // True when all of it went into the log.
+    bool write_records(const std::deque<Record>& records, const std::vector<std::uint64_t>& used);
 
     const Options options_;
     Found found_ = Found::Nothing;
@@ -130,8 +131,9 @@ private:
     // The locations kept in this start, and the CRC of what was kept for each.
     std::unordered_map<std::uint64_t, std::uint32_t> kept_crcs_;
     bool merge_wanted_ = false, stopping_ = false;
-    // This start's log, opened for each write: -1 before the first, -2 once it took no more.
-    int log_state_ = -1;
+    // This start's log, opened for each write: -1 before the first, -2 once it took no more. Written under write_lock_,
+    // read by keep on any thread.
+    std::atomic<int> log_state_{-1};
     std::string log_path_;
     // What the log holds: the writer adds to it, keep looks at it.
     std::atomic<std::size_t> log_bytes_{0};

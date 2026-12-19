@@ -267,7 +267,8 @@ std::string kept_summary(const BlockStore& s, bool check, std::uint64_t mismatch
                              : "used " + std::to_string(s.taken_count()) + " blocks of earlier starts";
     line += ", kept " + std::to_string(s.kept_count()) + " new (" + size_text(s.kept_bytes()) + ")";
     if (s.damaged_count()) line += ", left out " + std::to_string(s.damaged_count()) + " damaged";
-    if (s.dropped_count()) line += ", " + std::to_string(s.dropped_count()) + " more did not fit";
+    // Those the log did not take: beyond its size, faster than the storage, or after it could not be written.
+    if (s.dropped_count()) line += ", " + std::to_string(s.dropped_count()) + " more not written";
     return line;
 }
 

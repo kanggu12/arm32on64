@@ -506,6 +506,12 @@ std::span<const std::uint8_t> BlockStore::find(std::uint64_t location) {
 
 void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes) {
     if (bytes.empty() || bytes.size() > kMostRecord) return;
+    // A log that takes no more (the folder gone, the storage full): nothing of this start reaches the next one, and the
+    // session log says so.
+    if (log_state_.load(std::memory_order_relaxed) == -2) {
+        dropped_.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     // Outside the lock: what tells one translation from another.
     const std::uint32_t crc = crc32c(bytes.data(), bytes.size());
     bool wake = false;
@@ -522,10 +528,8 @@ void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes)
             dropped_.fetch_add(1, std::memory_order_relaxed);
             return;
         }
+        // Counted as kept once it is written (flush).
         queued_bytes_ += kRecordHead + bytes.size();
-        kept_count_.fetch_add(1, std::memory_order_relaxed);
-        kept_bytes_.fetch_add(bytes.size(), std::memory_order_relaxed);
-        unmerged_bytes_.fetch_add(bytes.size(), std::memory_order_relaxed);
         queue_.push_back({kRecordBlock, location, std::move(bytes)});
         wake = queued_bytes_ >= kWakeBytes;
     }
@@ -605,11 +609,23 @@ void BlockStore::flush() {
         used_written_[w] |= bits;
         for (; bits; bits &= bits - 1) used.push_back(index_[w * 64 + static_cast<std::size_t>(__builtin_ctzll(bits))].location);
     }
-    if (!records.empty() || !used.empty()) write_records(records, used);
+    if (records.empty() && used.empty()) return;
+    const bool written = write_records(records, used);
+    // Kept is what reached the log, which the next start reads; the rest is told as not kept.
+    for (const Record& r : records) {
+        if (r.type != kRecordBlock) continue;
+        if (!written) {
+            dropped_.fetch_add(1, std::memory_order_relaxed);
+            continue;
+        }
+        kept_count_.fetch_add(1, std::memory_order_relaxed);
+        kept_bytes_.fetch_add(r.bytes.size(), std::memory_order_relaxed);
+        unmerged_bytes_.fetch_add(r.bytes.size(), std::memory_order_relaxed);
+    }
 }
 
-void BlockStore::write_records(const std::deque<Record>& records, const std::vector<std::uint64_t>& used) {
-    if (log_state_ == -2) return;
+bool BlockStore::write_records(const std::deque<Record>& records, const std::vector<std::uint64_t>& used) {
+    if (log_state_ == -2) return false;
     std::vector<std::uint8_t> out;
     int fd = -1;
     if (log_state_ == -1) {
@@ -621,7 +637,7 @@ void BlockStore::write_records(const std::deque<Record>& records, const std::vec
             if (fd >= 0) log_path_ = path;
             else if (errno != EEXIST || n >= 100) {
                 log_state_ = -2;
-                return;
+                return false;
             }
         }
         log_state_ = 0;
@@ -641,7 +657,7 @@ void BlockStore::write_records(const std::deque<Record>& records, const std::vec
         }
         if (fd < 0) {
             log_state_ = -2;
-            return;
+            return false;
         }
     }
     const auto put = [&out](std::uint8_t type, std::uint64_t location, const std::uint8_t* data, std::uint32_t size) {
@@ -664,10 +680,13 @@ void BlockStore::write_records(const std::deque<Record>& records, const std::vec
             before = 0;
         }
     }
-    // A full storage: what is in the log stays good up to its last whole record, and nothing more is written.
-    if (write_all(fd, out.data(), out.size())) log_bytes_ += out.size();
+    // A full storage: what is in the log stays good up to its last whole record, and nothing more is written. Those
+    // whole records are not counted as kept: what counts is what surely went in.
+    const bool written = write_all(fd, out.data(), out.size());
+    if (written) log_bytes_ += out.size();
     else log_state_ = -2;
     close_own(fd);
+    return written;
 }
 
 void BlockStore::merge() {
