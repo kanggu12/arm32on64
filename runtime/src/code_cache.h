@@ -87,6 +87,8 @@ public:
     std::uint64_t damaged_count() const { return damaged_.load(); }
     std::uint64_t dropped_count() const { return dropped_.load(); }
     std::uint64_t merge_count() const { return merges_.load(); }
+    // How often the writer's thread woke, for the tests: it sleeps when there is nothing to write.
+    std::uint64_t writer_wakes() const { return writer_wakes_.load(); }
 
     struct Mapping {
         const std::uint8_t* data = nullptr;
@@ -107,6 +109,9 @@ private:
     bool merge_is_worth(std::size_t new_bytes, std::size_t logs) const;
     void prune_used_logs();
     void writer_loop();
+    // What moves while the start is busy: blocks taken, kept, not written, damaged.
+    std::uint64_t activity() const;
+    void wake_writer();
     // True when all of it went into the log.
     bool write_records(const std::deque<Record>& records, const std::vector<std::uint64_t>& used);
 
@@ -135,6 +140,10 @@ private:
     // The locations kept in this start, and the CRC of what was kept for each.
     std::unordered_map<std::uint64_t, std::uint32_t> kept_crcs_;
     bool merge_wanted_ = false, stopping_ = false;
+    // The writer sleeps without a time when the start is quiet and reported (asleep_, read without the lock by taken and
+    // keep); woken_ is set by a take that wakes it.
+    std::atomic<bool> asleep_{false};
+    bool woken_ = false;
     // What the earlier logs that this start read hold for a merge: the bytes of their blocks, how many have blocks, and
     // the names of those that only say which blocks were used, oldest first. The writer's alone after the constructor.
     std::size_t earlier_new_bytes_ = 0, earlier_block_logs_ = 0;
@@ -153,7 +162,7 @@ private:
     std::atomic<std::size_t> unmerged_bytes_{0};
     std::thread writer_;
 
-    std::atomic<std::uint64_t> taken_count_{0}, kept_count_{0}, kept_bytes_{0}, damaged_{0}, dropped_{0}, merges_{0};
+    std::atomic<std::uint64_t> taken_count_{0}, kept_count_{0}, kept_bytes_{0}, damaged_{0}, dropped_{0}, merges_{0}, writer_wakes_{0};
 };
 
 }  // namespace arm32

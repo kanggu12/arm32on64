@@ -97,7 +97,8 @@ constexpr std::uint8_t kRecordBlock = 1, kRecordUsed = 2;
 constexpr std::size_t kRecordHead = 4 + 1 + 8 + 4;
 // The most bytes that wait for the writer: a translator that outruns the storage drops what comes beyond.
 constexpr std::size_t kMostQueued = 32 << 20;
-// The writer wakes when this much waits, else twice a second.
+// The writer wakes when this much waits, else twice a second while the start is busy; once it is quiet and reported,
+// when something comes.
 constexpr std::size_t kWakeBytes = 1 << 20;
 // No record has bytes this large: a size above says that it is damaged.
 constexpr std::uint32_t kMostRecord = 1 << 20;
@@ -561,13 +562,17 @@ void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes)
         // Counted as kept once it is written (flush).
         queued_bytes_ += kRecordHead + bytes.size();
         queue_.push_back({kRecordBlock, location, std::move(bytes)});
-        wake = queued_bytes_ >= kWakeBytes;
+        // Enough to write, or a writer that sleeps until something comes.
+        wake = queued_bytes_ >= kWakeBytes || asleep_.load();
     }
     if (wake) wake_.notify_one();
 }
 
 void BlockStore::taken(std::uint64_t location) {
-    taken_count_.fetch_add(1, std::memory_order_relaxed);
+    // Counted before asleep_ is looked at, as the writer sets asleep_ before it looks at the counts: one of the two sees
+    // the other.
+    taken_count_.fetch_add(1);
+    if (asleep_.load()) wake_writer();
     // Only the file's blocks: a log's are new, and the next merge keeps them as such anyway.
     if (!index_count_) return;
     const IndexEntry* end = index_ + index_count_;
@@ -576,6 +581,14 @@ void BlockStore::taken(std::uint64_t location) {
     const std::size_t i = static_cast<std::size_t>(e - index_);
     // Without a lock: any thread, at any rate. The writer collects the bits.
     used_[i / 64].fetch_or(std::uint64_t{1} << (i % 64), std::memory_order_relaxed);
+}
+
+std::uint64_t BlockStore::activity() const { return taken_count_.load() + kept_count_.load() + dropped_.load() + damaged_.load(); }
+
+void BlockStore::wake_writer() {
+    std::lock_guard<std::mutex> g(lock_);
+    woken_ = true;
+    wake_.notify_one();
 }
 
 void BlockStore::writer_loop() {
@@ -589,11 +602,22 @@ void BlockStore::writer_loop() {
     for (;;) {
         {
             std::unique_lock<std::mutex> lock(lock_);
-            wake_.wait_for(lock, std::chrono::milliseconds(500), [this] { return stopping_ || queued_bytes_ >= kWakeBytes; });
+            if (reported == last && queue_.empty()) {
+                // Quiet and reported, and nothing since: asleep until keep or taken wakes it, not twice a second for the
+                // life of the process. A count that moved before asleep_ was set woke nobody, so the counts are looked at
+                // once more after.
+                asleep_ = true;
+                if (activity() == last) wake_.wait(lock, [this] { return stopping_ || woken_ || !queue_.empty(); });
+                asleep_ = false;
+                woken_ = false;
+            } else {
+                wake_.wait_for(lock, std::chrono::milliseconds(500), [this] { return stopping_ || queued_bytes_ >= kWakeBytes; });
+            }
             if (stopping_) return;
         }
+        writer_wakes_.fetch_add(1, std::memory_order_relaxed);
         flush();
-        const std::uint64_t now = taken_count_.load() + kept_count_.load() + dropped_.load() + damaged_.load();
+        const std::uint64_t now = activity();
         const auto at = std::chrono::steady_clock::now();
         if (now != last) {
             last = now;

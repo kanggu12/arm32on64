@@ -5,6 +5,7 @@
 #include "own_fds.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -472,6 +473,42 @@ void log_room() {
     }
 }
 
+// The bytes of all logs there are.
+std::size_t log_bytes() {
+    std::size_t total = 0;
+    for (const std::string& log : logs()) total += read_file(log).size();
+    return total;
+}
+
+// Once a start is quiet and reported, the writer's thread sleeps until a block is kept or taken: it does not wake twice a
+// second for the life of the process.
+void writer_sleeps() {
+    clear();
+    write_blocks(0xe000, 100);
+    { arm32::BlockStore s(options()); s.merge(); }
+    std::atomic<int> reports{0};
+    arm32::BlockStore::Options o = options();
+    o.threads = true;
+    o.quiet = std::chrono::milliseconds(300);
+    o.quiet_report = [&](const arm32::BlockStore&) { ++reports; };
+    arm32::BlockStore s(o);
+    s.keep(0xe800, bytes_of(0xe800));
+    usleep(1500 * 1000);
+    const std::uint64_t wakes = s.writer_wakes();
+    usleep(2000 * 1000);
+    check(reports == 1 && s.writer_wakes() <= wakes + 1, "asleep once quiet: woke " + std::to_string(s.writer_wakes() - wakes) + " times in 2 s");
+    // A block kept wakes it: written, and reported once quiet again.
+    s.keep(0xe900, bytes_of(0xe900));
+    usleep(1500 * 1000);
+    check(s.kept_count() == 2 && reports == 2, "a block kept wakes it");
+    // So does a block taken: which of the file's blocks were used reaches the log.
+    const std::size_t before = log_bytes();
+    check(same(s.find(0xe010), bytes_of(0xe010)), "a block of the file");
+    s.taken(0xe010);
+    usleep(1500 * 1000);
+    check(reports == 3 && log_bytes() > before, "a block taken wakes it");
+}
+
 // The file's (inode) number, which a rewrite changes.
 ino_t file_number() {
     struct stat st {};
@@ -768,6 +805,7 @@ int main() {
     quiet_merge();
     merges_with_something_new();
     log_room();
+    writer_sleeps();
     used_across_merges();
     writer_thread();
     clear();
