@@ -579,12 +579,15 @@ public final class Panel extends Activity {
         return s;
     }
 
-    /** A dot in a color, as marked() draws it, and what it means. */
+    /**
+     * A dot in a color, as marked() draws it, and what it means, joined by spaces a line does not break at: an entry
+     * that does not fit moves to the next line whole, its dot with it.
+     */
     private static void dot(SpannableStringBuilder s, int color, String meaning) {
         int at = s.length();
         s.append("•");
         s.setSpan(new ForegroundColorSpan(color), at, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.append(" ").append(meaning);
+        s.append('\u00a0').append(meaning.replace(' ', '\u00a0'));
     }
 
     /** Makes a row open a page, with a soft press under the finger. */
