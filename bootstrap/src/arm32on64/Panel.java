@@ -976,6 +976,10 @@ public final class Panel extends Activity {
         t.setTextColor(color);
         t.setTypeface(medium ? Typeface.create("sans-serif-medium", Typeface.NORMAL) : Typeface.create("sans-serif", Typeface.NORMAL));
         t.setIncludeFontPadding(false);
+        if (korean && Build.VERSION.SDK_INT >= 33) {
+            // Korean lines end between words, not inside one; Android 12 and before end them between any two syllables.
+            Api33.phrases(t);
+        }
         return t;
     }
 
@@ -1478,6 +1482,11 @@ public final class Panel extends Activity {
 
     @TargetApi(33)
     private static final class Api33 {
+        /** Lines that end between phrases, as Korean is read, rather than between any two syllables. */
+        static void phrases(TextView t) {
+            t.setLineBreakWordStyle(android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE);
+        }
+
         /**
          * Has Back go up a page while wanted, by a callback of the panel's ahead of Android's own; returns it, or null
          * once it is let go of. Android calls it only for an app with the back gesture's preview, which gets no
