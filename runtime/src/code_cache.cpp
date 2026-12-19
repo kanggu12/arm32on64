@@ -339,9 +339,15 @@ struct BlocksFile {
             std::memcmp(map.data + sizeof h, key.data(), h.key_size) != 0) {
             return State::OtherKey;
         }
-        // Every part inside the file, the index before the records.
-        if (h.index_offset != align8(sizeof h + h.key_size) || h.count > (map.size - h.index_offset) / sizeof(BlockStore::IndexEntry) ||
-            h.data_offset < h.index_offset + h.count * sizeof(BlockStore::IndexEntry) || h.data_offset > map.size ||
+        // Every part inside the file, the index before the records. Each bound is a subtraction of what an earlier one
+        // proved smaller, never a sum or a product of numbers from the file, so none of them can wrap: the count of blocks,
+        // which sizes what a start allocates for them, is no more than the bytes of the index can hold.
+        if (h.index_offset != align8(sizeof h + h.key_size) || h.index_offset > map.size ||
+            // The records begin inside the file and behind the index.
+            h.data_offset > map.size || h.data_offset < h.index_offset ||
+            // As many entries as there is room for between the two.
+            h.count > (h.data_offset - h.index_offset) / sizeof(BlockStore::IndexEntry) ||
+            // The records end inside the file.
             h.data_size > map.size - h.data_offset) {
             return State::Damaged;
         }
@@ -415,7 +421,7 @@ void BlockStore::open_blocks() {
     blocks_found_ = file.count;
     bytes_found_ = file.data_size;
     found_ = Found::Blocks;
-    // A bit for each of its blocks, for the ones this start uses.
+    // A bit for each of its blocks, for the ones this start uses: no more than the file's size over 24 (BlocksFile::check).
     const std::size_t words = (index_count_ + 63) / 64;
     used_ = std::make_unique<std::atomic<std::uint64_t>[]>(words);
     for (std::size_t i = 0; i < words; ++i) used_[i].store(0, std::memory_order_relaxed);

@@ -4,6 +4,8 @@
 #include "code_cache.h"
 #include "own_fds.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -254,6 +256,89 @@ void damage() {
     check(s.blocks_found() == 100, "the merge writes the file again without the damaged record");
 }
 
+// NAME.blocks's header, as code_cache.cpp lays it out.
+struct Header {
+    char magic[8];
+    std::uint32_t format, key_size;
+    std::uint64_t index_offset, count, data_offset, data_size;
+    std::uint32_t generation, header_crc;
+    std::uint64_t unused;
+};
+static_assert(sizeof(Header) == 64);
+
+// A file whose header passes its CRC and has the key, with the numbers given: what someone with the app's rights could
+// write, as random damage does not pass the CRC.
+void write_header(std::uint64_t index_offset, std::uint64_t count, std::uint64_t data_offset, std::uint64_t data_size, std::size_t file_size) {
+    Header h{};
+    std::memcpy(h.magic, "a32o64bk", 8);
+    h.format = 1;
+    h.key_size = static_cast<std::uint32_t>(kKey.size());
+    h.index_offset = index_offset;
+    h.count = count;
+    h.data_offset = data_offset;
+    h.data_size = data_size;
+    h.generation = 1;
+    h.header_crc = arm32::crc32c(&h, offsetof(Header, header_crc));
+    std::vector<std::uint8_t> file(reinterpret_cast<const std::uint8_t*>(&h), reinterpret_cast<const std::uint8_t*>(&h) + sizeof h);
+    file.insert(file.end(), kKey.begin(), kKey.end());
+    // Zeros after the key, as far as the file goes.
+    file.resize(std::max(file.size(), file_size), 0);
+    write_file("com.example.game.blocks", file);
+}
+
+// Headers right in themselves whose numbers point outside the file or wrap when added: the start leaves the file out as
+// damaged, allocates nothing by them, and gives no block.
+void hostile_headers() {
+    // The key's length is not a multiple of 8, so the index starts past the end of a file just as long as header and key.
+    const std::uint64_t key_end = sizeof(Header) + kKey.size();
+    const std::uint64_t index = (key_end + 7) & ~std::uint64_t{7};
+    check(index > key_end, "the test's key leaves room before the index");
+    // A count whose 24-byte entries, added to the index's place, wrap around to a small number: the place given for the
+    // records then passes a bound that adds them (a 77-byte file that stopped a start, made for this key).
+    std::uint64_t wrap = 0, wraps_to = 0;
+    for (std::uint64_t t = 0; t < 24; ++t) {
+        if ((std::uint64_t{0} - index + t) % 24 == 0) {
+            wraps_to = t;
+            wrap = (std::uint64_t{0} - index + t) / 24;
+            break;
+        }
+    }
+    check(index + wrap * 24 == wraps_to, "a count that wraps");
+    const std::uint64_t big[] = {0, 1, 8, index, key_end, 1000, std::uint64_t{1} << 32, std::uint64_t{1} << 63, ~std::uint64_t{0}, wrap, wrap + 1};
+    int cases = 0, given = 0, not_damaged = 0;
+    const auto try_header = [&](std::uint64_t io, std::uint64_t count, std::uint64_t doff, std::uint64_t dsize, std::size_t size) {
+        clear();
+        write_header(io, count, doff, dsize, size);
+        ++cases;
+        arm32::BlockStore s(options());
+        // A file of a header and nothing else is no good file either way.
+        if (s.found() != arm32::BlockStore::Found::Damaged) ++not_damaged;
+        for (std::uint64_t l = 0; l < 64; ++l) given += !s.find(l).empty();
+        // The merge reads the file too.
+        s.keep(0x1000, bytes_of(0x1000));
+        s.flush();
+        s.merge();
+    };
+    // That file: header and key alone, the index past its end, the count wrapping, the records where it wraps to.
+    try_header(index, wrap, wraps_to, 0, key_end);
+    check(not_damaged == 0 && given == 0, "a header whose count wraps past the file is damage, and gives nothing");
+    // Every mix of those numbers for count, records and their size, at the index's right place, in a file of the header and
+    // the key and in one somewhat longer.
+    for (std::size_t size : {static_cast<std::size_t>(key_end), static_cast<std::size_t>(index + 48)}) {
+        for (std::uint64_t count : big) {
+            for (std::uint64_t doff : big) {
+                for (std::uint64_t dsize : big) try_header(index, count, doff, dsize, size);
+            }
+        }
+    }
+    // And the index out of its place.
+    for (std::uint64_t io : big) try_header(io, 1, index + 24, 0, static_cast<std::size_t>(index + 48));
+    check(given == 0, "no block from " + std::to_string(cases) + " hostile headers");
+    // The merges after them wrote a good file of the one block kept.
+    arm32::BlockStore s(options());
+    check(s.found() == arm32::BlockStore::Found::Blocks && same(s.find(0x1000), bytes_of(0x1000)), "and a good file written after them");
+}
+
 // A log cut within a record, or damaged in one: the records before it count, none after.
 void damaged_log() {
     clear();
@@ -481,6 +566,7 @@ int main() {
     newer_wins();
     other_key();
     damage();
+    hostile_headers();
     damaged_log();
     size_and_age();
     same_process_id();
