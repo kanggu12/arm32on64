@@ -315,6 +315,7 @@ public final class Panel extends Activity {
         LinearLayout sheet = column();
         // The pills' shadows go past the head's edge, which the rows below leave room for.
         sheet.setClipChildren(false);
+        sheet.setClipToPadding(false);
         root.addView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Object page = pages.isEmpty() ? null : pages.get(pages.size() - 1);
         sheet.addView(header(page), wide());
@@ -332,7 +333,9 @@ public final class Panel extends Activity {
         // Room above the first card and below the last for their shadows, which are drawn past each card's edge.
         int room = card().room();
         body.setPadding(dp(8), room, dp(8), room);
+        // Neither the cards' edges nor the rows' padding cut them off.
         body.setClipChildren(false);
+        body.setClipToPadding(false);
         scroll.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         if (!runtime) {
@@ -367,8 +370,9 @@ public final class Panel extends Activity {
         int pad = dp(PILL_PAD);
         // The first card 16 dp below, as far as the room its shadow takes at its top allows.
         row.setPadding(page == null ? dp(16) : dp(16) - pad, dp(16) - pad, dp(16) - pad, Math.max(0, dp(8) - card().room()));
-        // The pills' shadows reach past their views: the head does not cut them off.
+        // The pills' shadows reach past their views and into the head's padding: the head does not cut them off.
         row.setClipChildren(false);
+        row.setClipToPadding(false);
         if (page == null) {
             ImageView icon = new ImageView(this);
             try {
@@ -716,8 +720,9 @@ public final class Panel extends Activity {
         LinearLayout row = row();
         row.setBackground(new Foot(look, Math.max(1, dp(1) / 2)));
         row.setPadding(dp(16), dp(10), dp(16) - dp(PILL_PAD), dp(10));
-        // Restart's shadow reaches past its view, within the foot.
+        // Restart's shadow reaches past its view, into the foot's padding.
         row.setClipChildren(false);
+        row.setClipToPadding(false);
         row.setMinimumHeight(dp(60));
         int waiting = now.differences(start);
         // The app's screen under the panel, or its game in a process of its own.
