@@ -77,6 +77,10 @@ public:
     // `done`: a log of this start's that it writes no more and the merge takes in, as the others of this start are not.
     void merge(const std::string& done = "");
     void went_quiet();
+    // What the quiet moment does with the files, without its report: writes what waits, merges the logs when that is
+    // worth it, else lets go of old logs that only say which blocks were used. For a process that ends before it goes quiet
+    // (the command-line runner's programs) too.
+    void merge_if_due();
 
     Found found() const { return found_; }
     std::size_t blocks_found() const { return blocks_found_; }
@@ -142,6 +146,8 @@ private:
     // What waits to be written to this start's log, and the log. write_lock_ is held while writing, lock_ while queuing.
     std::mutex write_lock_;
     std::mutex lock_;
+    // Held through merge_if_due, whose state (merge_wanted_, the earlier logs') is the writer's and an ending thread's.
+    std::mutex due_lock_;
     std::condition_variable wake_;
     std::deque<Record> queue_;
     std::size_t queued_bytes_ = 0;
@@ -155,7 +161,7 @@ private:
     std::atomic<bool> asleep_{false};
     bool woken_ = false;
     // What the earlier logs that this start read hold for a merge: the bytes of their blocks, how many have blocks, and
-    // the names of those that only say which blocks were used, oldest first. The writer's alone after the constructor.
+    // the names of those that only say which blocks were used, oldest first. Under due_lock_ after the constructor.
     std::size_t earlier_new_bytes_ = 0, earlier_block_logs_ = 0;
     std::vector<std::string> used_only_logs_;
     // This start's log, opened for each write: -1 before the first, -2 once it took no more. Written under write_lock_,

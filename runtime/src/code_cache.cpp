@@ -689,6 +689,13 @@ void BlockStore::writer_loop() {
 }
 
 void BlockStore::went_quiet() {
+    merge_if_due();
+    if (options_.quiet_report) options_.quiet_report(*this);
+}
+
+void BlockStore::merge_if_due() {
+    // One at a time: the writer's quiet moment, and a thread that ends the process.
+    std::lock_guard<std::mutex> due(due_lock_);
     flush();
     // The new blocks of the earlier starts' logs and this one's into the file now, when there are enough: the next start
     // then finds them there, without reading logs first. Logs that only say which blocks were used are no reason to write
@@ -719,7 +726,6 @@ void BlockStore::went_quiet() {
     } else {
         prune_used_logs();
     }
-    if (options_.quiet_report) options_.quiet_report(*this);
 }
 
 void BlockStore::prune_used_logs() {

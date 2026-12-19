@@ -156,7 +156,8 @@ int main(int argc, char** argv) {
             if (on) name += word;
         }
         if (host_page) name += ".page" + std::to_string(host_page);
-        open_kept_blocks(proc, keep_blocks, name, check);
+        // A program run here ends before ten quiet seconds: what an app's quiet moment merges is merged when it ends.
+        open_kept_blocks(proc, keep_blocks, name, check, true);
     }
     EntryState entry;
     std::string error;

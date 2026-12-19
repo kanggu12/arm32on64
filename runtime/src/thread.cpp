@@ -285,7 +285,11 @@ std::string kept_blocks_key(const Process& proc, const std::string& build) {
     return key + cpu;
 }
 
-void open_kept_blocks(const Process& proc, const std::string& dir, const std::string& name, bool check) {
+// Whether the end of the process merges what is due (open_kept_blocks).
+static bool g_merge_at_end = false;
+
+void open_kept_blocks(const Process& proc, const std::string& dir, const std::string& name, bool check, bool merge_at_end) {
+    g_merge_at_end = merge_at_end;
 #if defined(__aarch64__)
     const std::string build = build_id();
     // Without an id two builds could not be told apart.
@@ -318,7 +322,7 @@ void open_kept_blocks(const Process& proc, const std::string& dir, const std::st
     log("arm32: code cache: %s", line.c_str());
     g_kept = kept;
 #else
-    (void)proc, (void)dir, (void)name, (void)check;
+    (void)proc, (void)dir, (void)name, (void)check, (void)merge_at_end;
     // The x86-64 back end, of the test builds for an emulator, writes addresses of the process into its code.
     log("arm32: code cache: not on this host, which translates anew at every start");
 #endif
@@ -326,7 +330,9 @@ void open_kept_blocks(const Process& proc, const std::string& dir, const std::st
 
 void flush_kept_blocks() {
     if (!g_kept) return;
-    g_kept->store.flush();
+    // What waits, and for the command-line runner, whose programs end before they go quiet, the merge that is due.
+    if (g_merge_at_end) g_kept->store.merge_if_due();
+    else g_kept->store.flush();
     log("arm32: code cache: %s", kept_summary(g_kept->store, g_kept->Check(), g_kept->mismatches.load()).c_str());
 }
 

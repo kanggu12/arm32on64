@@ -252,9 +252,11 @@ private:
 Dynarmic::ExclusiveMonitor& exclusive_monitor();
 // The translations kept from one start for the next (codecache=on, code_cache.h): opens them in the folder `dir`, the
 // files named after `name`, for the threads made after. With `check`, a test aid, every block found is translated again
-// and compared. Only on an arm64 host; on another it says so in the log. Call once, before the first thread.
-void open_kept_blocks(const Process& proc, const std::string& dir, const std::string& name, bool check);
-// Writes what this start has kept and not written yet: before the process ends on its own.
+// and compared. With `merge_at_end`, the end of the process merges what is due, as an app's quiet moment does: for the
+// command-line runner, whose programs end before they go quiet. Only on an arm64 host; on another it says so in the log.
+// Call once, before the first thread.
+void open_kept_blocks(const Process& proc, const std::string& dir, const std::string& name, bool check, bool merge_at_end = false);
+// Writes what this start has kept and not written yet, and merges with merge_at_end: before the process ends on its own.
 void flush_kept_blocks();
 // What blocks are kept for: the runtime's build (its GNU build id), the settings that change translations, the processor.
 std::string kept_blocks_key(const Process& proc, const std::string& build);

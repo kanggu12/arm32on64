@@ -136,7 +136,8 @@ with the driver's before and after the runtime draws, and log the count every 12
 decode PVRTC, ATC and S3TC textures where the GPU takes them too, to compare the two pictures; `off`: decode none) and
 `codecache=check` (translate every block anew and compare it with the one kept from an earlier start, byte for byte; the
 session log counts those that are the same and those that are different). The command-line runner keeps blocks with
-`--keep-blocks DIR`, in a file named after the program.
+`--keep-blocks DIR`, in a file named after the program; as its programs end before they go quiet, it merges what is due
+when they end.
 
 ## Reports
 
