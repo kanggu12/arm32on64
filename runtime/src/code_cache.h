@@ -89,6 +89,8 @@ public:
     std::uint64_t merge_count() const { return merges_.load(); }
     // How often the writer's thread woke, for the tests: it sleeps when there is nothing to write.
     std::uint64_t writer_wakes() const { return writer_wakes_.load(); }
+    // The memory of the table of blocks kept, for the tests: it has a most.
+    std::size_t kept_table_bytes() const { return kept_table_bytes_.load(); }
 
     struct Mapping {
         const std::uint8_t* data = nullptr;
@@ -137,8 +139,10 @@ private:
     std::condition_variable wake_;
     std::deque<Record> queue_;
     std::size_t queued_bytes_ = 0;
-    // The locations kept in this start, and the CRC of what was kept for each.
-    std::unordered_map<std::uint64_t, std::uint32_t> kept_crcs_;
+    // The blocks kept in this start, each by a key of its location and the CRC of its bytes: a slot of 8 bytes each, 0 when
+    // empty; at most kMostKeptSlots of them (code_cache.cpp). Under lock_.
+    std::vector<std::uint64_t> kept_slots_;
+    std::size_t kept_used_ = 0;
     bool merge_wanted_ = false, stopping_ = false;
     // The writer sleeps without a time when the start is quiet and reported (asleep_, read without the lock by taken and
     // keep); woken_ is set by a take that wakes it.
@@ -158,6 +162,7 @@ private:
     // there at the start left, and all of it once a merge took them in.
     std::atomic<std::size_t> log_bytes_{0};
     std::atomic<std::size_t> log_room_{0};
+    std::atomic<std::size_t> kept_table_bytes_{4096 * sizeof(std::uint64_t)};
     // What this start kept since its last merge.
     std::atomic<std::size_t> unmerged_bytes_{0};
     std::thread writer_;

@@ -100,6 +100,9 @@ constexpr std::size_t kMostQueued = 32 << 20;
 // The writer wakes when this much waits, else twice a second while the start is busy; once it is quiet and reported,
 // when something comes.
 constexpr std::size_t kWakeBytes = 1 << 20;
+// The most slots of the table of blocks kept in a start (8 bytes each, 8 MB): beyond three quarters of them, a block is
+// kept without looking whether it was kept before.
+constexpr std::size_t kMostKeptSlots = std::size_t{1} << 20;
 // No record has bytes this large: a size above says that it is damaged.
 constexpr std::uint32_t kMostRecord = 1 << 20;
 // A merge rewrites the whole file: not for less new than this, or than a sixteenth of the file.
@@ -401,7 +404,7 @@ struct BlocksFile {
 
 }  // namespace
 
-BlockStore::BlockStore(Options options) : options_(std::move(options)) {
+BlockStore::BlockStore(Options options) : options_(std::move(options)), kept_slots_(4096, 0) {
     // The layouts on disk, the same for every build.
     static_assert(sizeof(Header) == 64 && sizeof(IndexEntry) == 24);
     // The folder may be new: the app's code_cache is made with the app, the folder in it by the first start.
@@ -535,6 +538,32 @@ std::span<const std::uint8_t> BlockStore::find(std::uint64_t location) {
     return {record + 8, e->size};
 }
 
+namespace {
+
+// splitmix64's finish: every bit of x moves every bit of the result.
+std::uint64_t mix(std::uint64_t x) {
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ull;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebull;
+    return x ^ (x >> 31);
+}
+
+// A block's key in the table of blocks kept: 64 bits of a mix of its location and the CRC of its bytes, never 0, which
+// marks an empty slot. Its low bits place it in the table.
+std::uint64_t kept_key(std::uint64_t location, std::uint32_t crc) {
+    const std::uint64_t key = mix(location ^ mix(crc));
+    return key ? key : 1;
+}
+
+// The slot of a key (its own, or the empty one where it would go): linear probing from its low bits.
+std::uint64_t* kept_slot(std::vector<std::uint64_t>& slots, std::uint64_t key) {
+    const std::size_t mask = slots.size() - 1;
+    for (std::size_t i = static_cast<std::size_t>(key) & mask;; i = (i + 1) & mask) {
+        if (!slots[i] || slots[i] == key) return &slots[i];
+    }
+}
+
+}  // namespace
+
 void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes) {
     if (bytes.empty() || bytes.size() > kMostRecord) return;
     // A log that takes no more (the folder gone, the storage full): nothing of this start reaches the next one, and the
@@ -549,15 +578,31 @@ void BlockStore::keep(std::uint64_t location, std::vector<std::uint8_t>&& bytes)
     {
         std::lock_guard<std::mutex> g(lock_);
         // Each thread translates for itself, and the same block comes again from the next one: kept once. A location's
-        // other translation, of code that changed, is kept as well, and the newest wins.
-        if (const auto [it, added] = kept_crcs_.try_emplace(location, crc); !added) {
-            if (it->second == crc) return;
-            it->second = crc;
-        }
-        // Not more than the log has room for, nor than the writer has to catch up with.
+        // other translation, of code that changed, is another block, and kept as well; the newest wins in the merge. Two
+        // blocks of one key would look like one, and the second would not be kept: in a start of the table's most
+        // blocks, about once in fifty million.
+        const std::uint64_t key = kept_key(location, crc);
+        std::uint64_t* slot = kept_slot(kept_slots_, key);
+        if (*slot) return;
+        // Not more than the log has room for, nor than the writer has to catch up with; and not recorded then.
         if (queued_bytes_ + bytes.size() > kMostQueued || log_bytes_ + queued_bytes_ + kRecordHead + bytes.size() > log_room_) {
             dropped_.fetch_add(1, std::memory_order_relaxed);
             return;
+        }
+        if ((kept_used_ + 1) * 4 > kept_slots_.size() * 3 && kept_slots_.size() < kMostKeptSlots) {
+            // Three quarters full: twice the slots, each placed again by its key.
+            std::vector<std::uint64_t> grown(kept_slots_.size() * 2, 0);
+            for (const std::uint64_t old : kept_slots_) {
+                if (old) *kept_slot(grown, old) = old;
+            }
+            kept_slots_.swap(grown);
+            kept_table_bytes_ = kept_slots_.size() * sizeof(std::uint64_t);
+            slot = kept_slot(kept_slots_, key);
+        }
+        // Recorded where there is room; a full table at its most keeps the block without a record of it.
+        if ((kept_used_ + 1) * 4 <= kept_slots_.size() * 3) {
+            *slot = key;
+            ++kept_used_;
         }
         // Counted as kept once it is written (flush).
         queued_bytes_ += kRecordHead + bytes.size();

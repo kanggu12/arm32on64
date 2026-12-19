@@ -509,6 +509,30 @@ void writer_sleeps() {
     check(reports == 3 && log_bytes() > before, "a block taken wakes it");
 }
 
+// The table of the blocks a start kept, which keeps a block from being kept twice, has a most however many are kept:
+// beyond it a block is kept without a record. Those recorded are kept once, and another translation of one is kept.
+void kept_table() {
+    clear();
+    arm32::BlockStore::Options o = options();
+    o.most_log_bytes = std::size_t{256} << 20;
+    arm32::BlockStore s(o);
+    const std::uint64_t n = 1200000;
+    for (std::uint64_t l = 0; l < n; ++l) {
+        s.keep(0x1000000 + l * 4, {static_cast<std::uint8_t>(l), 1});
+        if (l % 100000 == 99999) s.flush();
+    }
+    s.flush();
+    check(s.kept_count() == n && s.dropped_count() == 0, "1200000 blocks kept");
+    check(s.kept_table_bytes() <= (std::size_t{8} << 20), "the table of them at most 8 MB: " + std::to_string(s.kept_table_bytes()) + " bytes");
+    s.keep(0x1000000, {0, 1});
+    s.flush();
+    check(s.kept_count() == n, "one of the first again is not kept twice");
+    s.keep(0x1000000, {9, 1});
+    s.flush();
+    check(s.kept_count() == n + 1, "another translation of it is kept");
+    clear();
+}
+
 // The file's (inode) number, which a rewrite changes.
 ino_t file_number() {
     struct stat st {};
@@ -806,6 +830,7 @@ int main() {
     merges_with_something_new();
     log_room();
     writer_sleeps();
+    kept_table();
     used_across_merges();
     writer_thread();
     clear();
