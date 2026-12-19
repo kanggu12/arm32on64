@@ -1,7 +1,6 @@
 package pack
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"strings"
@@ -56,14 +55,23 @@ func oneLine(s string) string {
 	}, s)
 }
 
+// settingsMost is the most of a settings file the runtime reads, 64 KB
+// (runtime/src/settings_text.h): what lies past it is not read here either.
+const settingsMost = 65536
+
 // ParseSettingsFile reads a settings file back: its facts and its settings. It reads the
-// file as the runtime does: # starts a comment, a line without = is ignored.
+// file as the runtime does (runtime/src/settings_text.h): its first 64 KB, a line ending at
+// a line feed or a carriage return, # starting a comment, the bytes up to the space off the
+// ends of keys and values, keys in any case, a line without = ignored, the last line of a
+// key winning. Values are as written; core.TakenValue takes them as the runtime does.
 func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 	var f Facts
 	s := core.Settings{}
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+	if len(data) > settingsMost {
+		data = data[:settingsMost]
+	}
+	for _, line := range strings.FieldsFunc(string(data), func(r rune) bool { return r == '\n' || r == '\r' }) {
+		line = core.TrimBlank(line)
 		// A comment line: a fact when it reads "name: value", else just words.
 		if rest, ok := strings.CutPrefix(line, "#"); ok {
 			k, v, ok := strings.Cut(rest, ":")
@@ -89,11 +97,11 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 		}
 		k, v, ok := strings.Cut(line, "=")
 		// A line the runtime would skip is skipped here too.
-		if !ok || strings.TrimSpace(k) == "" {
+		if !ok || core.TrimBlank(k) == "" {
 			continue
 		}
 		// Keys in any case, as the runtime compares them.
-		s[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
+		s[core.LowerASCII(core.TrimBlank(k))] = core.TrimBlank(v)
 	}
 	return f, s
 }

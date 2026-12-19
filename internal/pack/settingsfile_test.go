@@ -30,3 +30,25 @@ func TestSettingsFileRoundTrip(t *testing.T) {
 		t.Fatalf("hand-edited: %v", s)
 	}
 }
+
+// TestParseSettingsFileAsTheRuntime reads the files runtime/tests/host/settings_test.cpp and
+// the bootstrap's SettingsTest read, and gets what they get.
+func TestParseSettingsFileAsTheRuntime(t *testing.T) {
+	x := strings.Repeat("x", 65524)
+	for _, c := range []struct {
+		name, file string
+		want       core.Settings
+	}{
+		{"carriage returns alone end lines", "hud=on\rstats=on\r", core.Settings{"hud": "on", "stats": "on"}},
+		{"Windows line ends", "hud=on\r\nstats=on\r\n", core.Settings{"hud": "on", "stats": "on"}},
+		{"control bytes at the ends", "hud=on\x00\n\x01stats=on\nfps\x01x=1\n", core.Settings{"hud": "on", "stats": "on", "fps\x01x": "1"}},
+		{"values as written", "accuracy=Exact\nHUD = Yes # mine\n", core.Settings{"accuracy": "Exact", "hud": "Yes"}},
+		{"a file past 64 KB read to its 64th KB", x + "\nframerate=120\nhud=on\n", core.Settings{"framerate": "1"}},
+		{"a file of exactly 64 KB read whole", x + "\nframerate=1", core.Settings{"framerate": "1"}},
+		{"bytes that are not UTF-8", "# caf\xe9\n\xff\xfe\naccuracy=exact\n", core.Settings{"accuracy": "exact"}},
+	} {
+		if _, got := ParseSettingsFile([]byte(c.file)); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}

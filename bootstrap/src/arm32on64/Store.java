@@ -34,6 +34,11 @@ final class Store {
     private static final String STARTED_FILE = "started";
     /** The settings file packing baked into the app's library folder. */
     static final String PACKED_FILE = "libarm32on64-settings.so";
+    /**
+     * The most of a settings file the runtime reads, 64 KB (runtime/src/settings_text.h): the rows and the panel read
+     * no further, and a file longer than that is not written, as a change past it would not be read.
+     */
+    static final int MOST = 65536;
     /** What the system properties that go over a value start with: debug.arm32on64.KEY, or with the package before KEY. */
     static final String PROPERTY = "debug.arm32on64.";
 
@@ -122,8 +127,9 @@ final class Store {
     private static final String HEADER = "# Settings set on this device with arm32on64; the runtime reads them before the packed ones.";
 
     /**
-     * A line's key as the runtime reads it (runtime/src/settings.cpp): before the =, up to a # that starts a comment,
-     * without the spaces around it, in lower case; "" for a line that has none.
+     * A line's key as the runtime reads it (runtime/src/settings_text.h): before the =, up to a # that starts a comment,
+     * without the characters up to the space around it (String.trim: spaces, NUL and the other control characters, as
+     * the runtime trims them), the letters in lower case; "" for a line that has none.
      */
     static String keyOf(String line) {
         int hash = line.indexOf('#');
@@ -195,10 +201,23 @@ final class Store {
         return file.isFile() ? text(new FileInputStream(file)) : "";
     }
 
+    /** What the runtime reads of a text: its first 64 KB. */
+    static String head(String text) {
+        return text.length() > MOST ? text.substring(0, MOST) : text;
+    }
+
+    /** A file's text to change, refused when the runtime would read only part of it, before the change or after. */
+    private static String changeable(String text) throws IOException {
+        if (text.length() > MOST) {
+            throw new IOException("the settings file is over 64 KB, more than the runtime reads");
+        }
+        return text;
+    }
+
     /**
      * A text's lines, each with its own line end as it was (a line feed, a carriage return and a line feed, or a
      * carriage return alone), the last one without when the text ends without; written one after the other they give
-     * the text again.
+     * the text again. A line ends where the runtime ends one, at either byte.
      */
     static List<String> lines(String text) {
         List<String> out = new ArrayList<String>();
@@ -244,7 +263,7 @@ final class Store {
      */
     static Map<String, String> read(File file) throws IOException {
         Map<String, String> found = new LinkedHashMap<String, String>();
-        for (String line : lines(text(file))) {
+        for (String line : lines(head(text(file)))) {
             String key = keyOf(line);
             if (!key.isEmpty()) {
                 found.put(key, valueOf(line));
@@ -324,7 +343,7 @@ final class Store {
             }
             return;
         }
-        Bootstrap.replace(file, text.toString().getBytes(StandardCharsets.ISO_8859_1));
+        Bootstrap.replace(file, changeable(text.toString()).getBytes(StandardCharsets.ISO_8859_1));
     }
 
     /**
@@ -345,7 +364,7 @@ final class Store {
             }
         }
         File file = file(context);
-        List<String> lines = lines(text(file));
+        List<String> lines = lines(changeable(text(file)));
         if (lines.isEmpty()) {
             lines.add(HEADER + "\n");
         }
@@ -366,7 +385,7 @@ final class Store {
     static synchronized int unset(Context context, String key) throws IOException {
         File file = file(context);
         int before = read(file).size();
-        List<String> lines = lines(text(file));
+        List<String> lines = lines(changeable(text(file)));
         for (int i = lines.size() - 1; i >= 0; i--) {
             String k = keyOf(lines.get(i));
             if (key == null ? pattern(k) != null : k.equals(key)) {
@@ -435,7 +454,7 @@ final class Store {
      * comments packing writes (app, packer, runtime, engine) as "about" rows. Closes the file.
      */
     static void addLines(InputStream file, String source, List<String[]> out) throws IOException {
-        for (String line : lines(text(file))) {
+        for (String line : lines(head(text(file)))) {
             line = line.trim();
             if (line.startsWith("#")) {
                 // "# app: Name": the facts packing wrote down, in UTF-8; other comments are words for people.

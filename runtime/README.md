@@ -97,8 +97,10 @@ Each setting is read, the first found winning, from:
 4. the settings file the packer baked into the app, `lib/<abi>/libarm32on64-settings.so`,
 5. the default.
 
-Both files hold `key=value` lines; `#` starts a comment. Keys and values are taken in any case, a value from any source
-in lower case (`src/settings_text.h`): `accuracy=Exact` runs exact, as the settings panel and `arm32on64 list` show it.
+Both files hold `key=value` lines; `#` starts a comment. A line ends at a line feed or a carriage return, spaces and
+control bytes at the ends of a key or value are left out, and only a file's first 64 KB is read. Keys and values are
+taken in any case, a value from any source in lower case: `accuracy=Exact` runs exact. The settings panel and `arm32on64
+list` read a file by the same rules (`src/settings_text.h`), so they show what the runtime runs.
 The command-line runner also reads the environment variable
 `ARM32ON64_<KEY>` before all of these. Every source is read once, when the app starts: a property set with
 `adb shell setprop` or a saved setting applies at the app's next start; `adb shell "setprop <name> ''"` removes a

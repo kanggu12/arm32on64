@@ -8,6 +8,7 @@
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
@@ -37,8 +38,11 @@ std::string read_file(const std::string& path) {
     int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return text;
     char buf[4096];
-    // Capped at 64 KB: a settings file has a few lines, and a wrong file named so must not fill the memory.
-    for (ssize_t n; text.size() < 65536 && (n = read(fd, buf, sizeof buf)) > 0;) text.append(buf, static_cast<std::size_t>(n));
+    // The first 64 KB and no more (settings_text.h): a settings file has a few lines, and a wrong file named so must not
+    // fill the memory. The bootstrap and the tool stop at the same byte.
+    for (ssize_t n; text.size() < kSettingsMax && (n = read(fd, buf, std::min(sizeof buf, kSettingsMax - text.size()))) > 0;) {
+        text.append(buf, static_cast<std::size_t>(n));
+    }
     close(fd);
     return text;
 }

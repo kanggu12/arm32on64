@@ -51,7 +51,7 @@ var settingInfo = map[string]SettingInfo{
 // list, the interface and the settings panel on the phone show go through it, so all three
 // show what the runtime runs.
 func TakenValue(key, value string) string {
-	v := lowerASCII(strings.TrimSpace(value))
+	v := LowerASCII(TrimBlank(value))
 	if info, ok := settingInfo[key]; ok && len(info.Values) == 2 && info.Values[0] == "on" && info.Values[1] == "off" {
 		switch v {
 		case "on", "yes", "true", "1":
@@ -63,9 +63,9 @@ func TakenValue(key, value string) string {
 	return v
 }
 
-// lowerASCII is s with the letters A to Z in lower case and every other byte as it is, as
+// LowerASCII is s with the letters A to Z in lower case and every other byte as it is, as
 // the runtime lowers keys and values: a letter outside ASCII is no word a setting takes.
-func lowerASCII(s string) string {
+func LowerASCII(s string) string {
 	b := []byte(s)
 	for i, c := range b {
 		if c >= 'A' && c <= 'Z' {
@@ -73,6 +73,12 @@ func lowerASCII(s string) string {
 		}
 	}
 	return string(b)
+}
+
+// TrimBlank is s without the bytes up to the space at its ends, spaces, tabs, NUL and the
+// other control bytes, as the runtime trims a key and a value (runtime/src/settings_text.h).
+func TrimBlank(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return r <= ' ' })
 }
 
 // Setting returns the description of a key, and whether the key exists.

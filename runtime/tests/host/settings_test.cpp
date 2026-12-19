@@ -45,6 +45,22 @@ int main() {
     check(none.empty(), "a comment, a line without =, an empty key");
     const Map empty = taken("hud=on\nhud=\n");
     check(empty.at("hud").empty(), "an empty value is the key's last line, and says nothing");
+    // Line ends of every kind make lines: Windows, and old Mac's carriage return alone.
+    const Map cr = taken("hud=on\rstats=on\r");
+    check(cr.size() == 2 && cr.at("hud") == "on" && cr.at("stats") == "on", "carriage returns alone end lines");
+    const Map crlf = taken("hud=on\r\nstats=on\r\n");
+    check(crlf.size() == 2 && crlf.at("hud") == "on" && crlf.at("stats") == "on", "Windows line ends");
+    // A NUL or another control byte at an end is trimmed, as a space is; one inside stays.
+    static const char kControls[] = "hud=on\0\n\x01stats=on\nfps\x01x=1\n";
+    const Map nul = taken(std::string(kControls, sizeof kControls - 1));
+    check(nul.at("hud") == "on" && nul.at("stats") == "on", "control bytes at the ends of a key and a value");
+    check(nul.count("fps\x01x") == 1, "a control byte inside a key stays in it");
+    check(arm32::settings_value("\v\fOn\x7f") == "on\x7f", "vertical tab and form feed off, DEL kept");
+    // Past 64 KB nothing is read: a line that runs over the end is cut there.
+    const std::string longer = std::string(65524, 'x') + "\nframerate=120\nhud=on\n";
+    const Map cut = taken(longer);
+    check(cut.at("framerate") == "1" && cut.count("hud") == 0, "a file past 64 KB is read to its 64th KB");
+    check(taken(std::string(65524, 'x') + "\nframerate=1").at("framerate") == "1", "a file of exactly 64 KB is read whole");
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return g_failures ? 1 : 0;
 }

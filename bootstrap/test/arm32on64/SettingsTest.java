@@ -195,6 +195,49 @@ public final class SettingsTest {
     }
 
     /**
+     * A file is read as the runtime reads it (runtime/tests/host/settings_test.cpp has the same files): a carriage
+     * return alone ends a line, a NUL or another control byte at the ends of a key or value is trimmed, and nothing past
+     * 64 KB is read, which no change is written to.
+     */
+    private static void testSameReading() throws Exception {
+        Context app = app("reading", "# packed\n");
+        File file = Store.file(app);
+        putBytes(file, "hud=on\rstats=on\r");
+        same(Store.read(file), map("hud", "on", "stats", "on"), "carriage returns alone end lines");
+        putBytes(file, "hud=on\u0000\n\u0001stats=on\n");
+        same(Store.read(file), map("hud", "on", "stats", "on"), "control bytes at the ends of a key and a value");
+        StringBuilder x = new StringBuilder();
+        for (int i = 0; i < 65524; i++) {
+            x.append('x');
+        }
+        String longer = x + "\nframerate=120\nhud=on\n";
+        putBytes(file, longer);
+        same(Store.read(file), map("framerate", "1"), "a file past 64 KB is read to its 64th KB");
+        List<String> rows = new ArrayList<String>();
+        for (String[] r : Store.rows(app)) {
+            if (r[2].equals("device")) {
+                rows.add(r[0] + "=" + r[1]);
+            }
+        }
+        same(rows, Arrays.asList("framerate=1"), "the rows the tool lists, the same");
+        try {
+            Store.set(app, map("framerate", "60"));
+            expect(false, "a change to a file past 64 KB");
+        } catch (IOException e) {
+            expect(e.getMessage().contains("64 KB"), "refused: " + e.getMessage());
+        }
+        same(getBytes(file), longer, "the file as it was");
+        putBytes(file, x + "\nframerate=1");
+        same(Store.read(file), map("framerate", "1"), "a file of exactly 64 KB is read whole");
+        try {
+            Store.set(app, map("framerate", "60"));
+            expect(false, "a change that would take a file past 64 KB");
+        } catch (IOException e) {
+            expect(e.getMessage().contains("64 KB"), "refused: " + e.getMessage());
+        }
+    }
+
+    /**
      * Values in capitals, written by hand or set as a property, are read as the runtime takes them since it lowers
      * every value: Exact is exact, OFF is off, Low is low, NIS is nis; the panel and the rows the tool lists agree.
      */
@@ -442,6 +485,7 @@ public final class SettingsTest {
         testHandWritten();
         testAnyCase();
         testBytesKept();
+        testSameReading();
         testStarted();
         testTiles();
         testWords();
