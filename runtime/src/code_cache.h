@@ -103,6 +103,7 @@ private:
     void open_blocks();
     void open_logs();
     bool merge_is_worth(std::size_t new_bytes, std::size_t logs) const;
+    void prune_used_logs();
     void writer_loop();
     // True when all of it went into the log.
     bool write_records(const std::deque<Record>& records, const std::vector<std::uint64_t>& used);
@@ -132,6 +133,10 @@ private:
     // The locations kept in this start, and the CRC of what was kept for each.
     std::unordered_map<std::uint64_t, std::uint32_t> kept_crcs_;
     bool merge_wanted_ = false, stopping_ = false;
+    // What the earlier logs that this start read hold for a merge: the bytes of their blocks, how many have blocks, and
+    // the names of those that only say which blocks were used, oldest first. The writer's alone after the constructor.
+    std::size_t earlier_new_bytes_ = 0, earlier_block_logs_ = 0;
+    std::vector<std::string> used_only_logs_;
     // This start's log, opened for each write: -1 before the first, -2 once it took no more. Written under write_lock_,
     // read by keep on any thread.
     std::atomic<int> log_state_{-1};

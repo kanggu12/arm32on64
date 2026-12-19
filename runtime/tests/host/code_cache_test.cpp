@@ -443,6 +443,49 @@ void logs_still_written() {
     check(!exists(gone), "a headless log of a process that ended goes");
 }
 
+// The file's (inode) number, which a rewrite changes.
+ino_t file_number() {
+    struct stat st {};
+    return stat(path_of("com.example.game.blocks").c_str(), &st) == 0 ? st.st_ino : 0;
+}
+
+// Starts that only use blocks of the file write the file no more: their logs wait for a merge with something new, the
+// newest seven of them beside the start's own. Eight logs with new blocks, or enough new, are merged at the quiet moment.
+void merges_with_something_new() {
+    clear();
+    write_blocks(0x60000, 2000);
+    { arm32::BlockStore s(options()); s.merge(); }
+    const ino_t first = file_number();
+    bool kept = true, few = true;
+    for (int start = 0; start < 12; ++start) {
+        arm32::BlockStore s(options());
+        for (std::uint64_t l = 0; l < 2000; l += 3) {
+            if (!s.find(0x60000 + l).empty()) s.taken(0x60000 + l);
+        }
+        s.went_quiet();
+        kept = kept && s.merge_count() == 0 && file_number() == first;
+        few = few && logs().size() <= 8;
+    }
+    check(kept, "starts that only use blocks write the file no more");
+    check(few && logs().size() == 8, "the logs of what they used stay, eight of them at most");
+    // A merge with nothing new to put in leaves the file as it is too, and is done with those logs.
+    {
+        arm32::BlockStore s(options());
+        s.merge();
+        check(s.merge_count() == 0 && file_number() == first && logs().empty(), "a merge with nothing new writes nothing");
+    }
+    // Eight logs of a few new blocks each: merged when the start that finds them has gone quiet.
+    for (int start = 0; start < 8; ++start) write_blocks(0x70000 + static_cast<std::uint64_t>(start) * 16, 2);
+    {
+        arm32::BlockStore s(options());
+        check(file_number() == first, "not at the start");
+        s.went_quiet();
+        check(s.merge_count() == 1 && file_number() != first && logs().empty(), "eight logs of new blocks merged at the quiet moment");
+    }
+    arm32::BlockStore s(options());
+    check(same(s.find(0x70000 + 7 * 16), bytes_of(0x70000 + 7 * 16)) && same(s.find(0x60000), bytes_of(0x60000)), "with all their blocks");
+}
+
 // A log cut within a record, or damaged in one: the records before it count, none after.
 void damaged_log() {
     clear();
@@ -642,13 +685,26 @@ void writer_thread() {
     {
         arm32::BlockStore::Options o = options();
         o.threads = true;
+        o.quiet = std::chrono::milliseconds(300);
         arm32::BlockStore s(o);
         bool all = true;
         for (std::uint64_t l = 0; l < 5000; ++l) all = all && same(s.find(0xa000 + l * 4), bytes_of(0xa000 + l * 4));
         check(all, "5000 blocks written by the writer's thread, found by the next start");
     }
-    // That second start's thread merged the first one's log.
-    check(exists("com.example.game.blocks"), "the writer's thread merges the earlier log");
+    // A log worth merging, of a start that ended before it went quiet: not merged while the next start starts, but once
+    // that start has gone quiet.
+    clear();
+    write_blocks(0xa000, 5000);
+    {
+        arm32::BlockStore::Options o = options();
+        o.threads = true;
+        o.quiet = std::chrono::milliseconds(300);
+        arm32::BlockStore s(o);
+        usleep(100 * 1000);
+        check(!exists("com.example.game.blocks"), "no merge at the start");
+        usleep(1500 * 1000);
+        check(exists("com.example.game.blocks") && logs().empty(), "the writer's thread merges the earlier log when the start has gone quiet");
+    }
 }
 
 }  // namespace
@@ -679,6 +735,7 @@ int main() {
     same_process_id();
     descriptors();
     quiet_merge();
+    merges_with_something_new();
     used_across_merges();
     writer_thread();
     clear();

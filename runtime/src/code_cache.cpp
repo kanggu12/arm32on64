@@ -459,9 +459,10 @@ void BlockStore::open_blocks() {
 }
 
 void BlockStore::open_logs() {
-    std::vector<std::string> paths = find_logs(options_.dir, options_.name);
-    std::size_t total = 0, new_bytes = 0;
-    for (const std::string& path : paths) {
+    // The good logs' names, in the order of logs_.
+    std::vector<std::string> paths;
+    std::size_t total = 0;
+    for (const std::string& path : find_logs(options_.dir, options_.name)) {
         Mapping m = map_file(path);
         // A log of another key, or with a damaged head, has nothing for this start: it goes, unless another process is
         // still making it (its head may not be written yet).
@@ -475,32 +476,38 @@ void BlockStore::open_logs() {
         }
         total += m.size;
         logs_.push_back(m);
+        paths.push_back(path);
     }
-    // Too much to read before the guest starts, which would wait for it: the writer merges them, and the next start has
-    // them in NAME.blocks.
+    // Too much to read before the guest starts, which would wait for it: merged when this start has gone quiet, and the
+    // next start has them in NAME.blocks.
     if (total > options_.most_logs_at_start) {
         for (Mapping& m : logs_) unmap(m);
         logs_.clear();
         merge_wanted_ = true;
         return;
     }
-    for (const Mapping& m : logs_) {
-        each_record(m, log_head_size(options_.key), [&](std::uint8_t type, std::uint64_t location, std::span<const std::uint8_t> bytes) {
+    for (std::size_t i = 0; i < logs_.size(); ++i) {
+        bool blocks = false;
+        each_record(logs_[i], log_head_size(options_.key), [&](std::uint8_t type, std::uint64_t location, std::span<const std::uint8_t> bytes) {
             if (type == kRecordBlock && !bytes.empty()) {
                 // A later log's block of a location in place of an earlier one's.
                 if (logged_.insert_or_assign(location, bytes).second) ++blocks_found_;
                 bytes_found_ += bytes.size();
-                new_bytes += bytes.size();
+                earlier_new_bytes_ += bytes.size();
+                blocks = true;
             }
             return type == kRecordBlock || type == kRecordUsed;
         });
+        // A log with blocks counts towards a merge; one that only says which of the file's blocks were used is kept for
+        // the next merge, a few of them (prune_used_logs), when its process has ended.
+        if (blocks) ++earlier_block_logs_;
+        else if (!written_by_another(paths[i], options_.name)) used_only_logs_.push_back(paths[i]);
     }
     if (!logged_.empty() && found_ == Found::Nothing) found_ = Found::Blocks;
-    merge_wanted_ = !logs_.empty() && merge_is_worth(new_bytes, logs_.size());
 }
 
 bool BlockStore::merge_is_worth(std::size_t new_bytes, std::size_t logs) const {
-    // A first file whatever its size; then enough new blocks, or enough logs that say which blocks are still used.
+    // A first file whatever its size; then enough new blocks, or enough logs of new blocks, which every start reads.
     return (new_bytes && !index_count_) || new_bytes >= std::max(kLeastMerge, data_size_ / 16) || logs >= kLogsForMerge;
 }
 
@@ -572,9 +579,10 @@ void BlockStore::taken(std::uint64_t location) {
 void BlockStore::writer_loop() {
     // Below the app's threads: this is work for when the processor has time.
     setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
-    if (merge_wanted_) merge();
-    // The counts when they last changed, and when that was: a start that has gone quiet is reported once.
-    std::uint64_t last = 0, reported = 0;
+    // No merge before the start has gone quiet (went_quiet): it would read and write the whole file while the app loads.
+    // The counts when they last changed, and when that was: a start that has gone quiet is reported once. The first quiet
+    // moment comes also to a start whose counts never moved, for the earlier logs it may have to merge.
+    std::uint64_t last = 0, reported = ~std::uint64_t{0};
     auto changed = std::chrono::steady_clock::now();
     for (;;) {
         {
@@ -597,9 +605,11 @@ void BlockStore::writer_loop() {
 
 void BlockStore::went_quiet() {
     flush();
-    // This start's own blocks into the file now, when there are enough: the next start then finds them there, without
-    // reading a log first.
-    if (merge_is_worth(unmerged_bytes_.load(), 0)) {
+    // The new blocks of the earlier starts' logs and this one's into the file now, when there are enough: the next start
+    // then finds them there, without reading logs first. Logs that only say which blocks were used are no reason to write
+    // the file again; they wait for a merge that has something new.
+    const std::size_t own = unmerged_bytes_.load();
+    if (merge_wanted_ || merge_is_worth(earlier_new_bytes_ + own, earlier_block_logs_ + (own ? 1 : 0))) {
         std::string done;
         {
             // A new log for what comes after, should anything: one that a thread ending the process (exit_group) writes
@@ -612,11 +622,28 @@ void BlockStore::went_quiet() {
         }
         merge(done);
         unmerged_bytes_ = 0;
+        // The earlier logs are in the file now, or in the hands of another process's merge.
+        merge_wanted_ = false;
+        earlier_new_bytes_ = earlier_block_logs_ = 0;
+        used_only_logs_.clear();
         // Written no more, it is any merge's to take, also when this one could not (another process held the lock).
         std::lock_guard<std::mutex> writing(write_lock_);
         if (const auto it = std::find(own_logs_.begin(), own_logs_.end(), done); it != own_logs_.end()) own_logs_.erase(it);
+    } else {
+        prune_used_logs();
     }
     if (options_.quiet_report) options_.quiet_report(*this);
+}
+
+void BlockStore::prune_used_logs() {
+    // The newest few stay, beside this start's own: they tell the next merge which blocks the latest starts used. The
+    // older ones go, unless a process of the id in their name is there now (it may have made one of that name since).
+    if (used_only_logs_.size() < kLogsForMerge) return;
+    const std::size_t old = used_only_logs_.size() - (kLogsForMerge - 1);
+    for (std::size_t i = 0; i < old; ++i) {
+        if (!written_by_another(used_only_logs_[i], options_.name)) unlink(used_only_logs_[i].c_str());
+    }
+    used_only_logs_.erase(used_only_logs_.begin(), used_only_logs_.begin() + static_cast<std::ptrdiff_t>(old));
 }
 
 void BlockStore::flush() {
@@ -775,33 +802,51 @@ void BlockStore::merge(const std::string& done) {
         std::uint32_t size;
         std::uint32_t generation;
         std::uint64_t order;
+        std::uint32_t crc;
     };
     std::vector<Item> items;
     std::unordered_map<std::uint64_t, std::size_t> at;
     const std::uint32_t now = file.generation + 1;
+    // Whether the new file would hold other blocks than the old one: a block added, replaced or dropped. A merge that
+    // would only note which blocks were used writes nothing.
+    bool changed = false;
     items.reserve(file.count);
     at.reserve(file.count);
     for (std::size_t i = 0; i < file.count; ++i) {
         const IndexEntry& e = file.index[i];
-        // A damaged one stays out.
+        // A damaged one stays out, and so does a location the index has twice.
         const std::uint8_t* bytes = file.bytes(e);
-        if (!bytes || at.count(e.location)) continue;
+        if (!bytes || at.count(e.location)) {
+            changed = true;
+            continue;
+        }
         // The records lie in the order in which they mattered: their place keeps it.
         at[e.location] = items.size();
-        items.push_back({e.location, bytes, e.size, e.generation, e.offset});
+        items.push_back({e.location, bytes, e.size, e.generation, e.offset, e.crc});
     }
     // The logs' blocks belong to this merge, in the order they were translated, after the file's of the same merge.
     std::uint64_t order = std::uint64_t{1} << 32;
     for (const Mapping& m : logs) {
         each_record(m, log_head_size(options_.key), [&](std::uint8_t type, std::uint64_t location, std::span<const std::uint8_t> bytes) {
             if (type == kRecordBlock && !bytes.empty()) {
-                const Item item{location, bytes.data(), static_cast<std::uint32_t>(bytes.size()), now, order++};
-                // A newer translation of a location in place of the older.
-                if (const auto it = at.find(location); it != at.end()) items[it->second] = item;
-                else {
+                const Item item{location, bytes.data(), static_cast<std::uint32_t>(bytes.size()), now, order++, record_crc(location, bytes.data(), bytes.size())};
+                if (const auto it = at.find(location); it != at.end()) {
+                    Item& old = items[it->second];
+                    // The very block there is already (another start kept it too): it was used, and that is all.
+                    if (old.size == item.size && old.crc == item.crc && std::memcmp(old.bytes, item.bytes, item.size) == 0) {
+                        if (old.generation != now) {
+                            old.generation = now;
+                            old.order = item.order;
+                        }
+                        return true;
+                    }
+                    // A newer translation of a location in place of the older.
+                    old = item;
+                } else {
                     at[location] = items.size();
                     items.push_back(item);
                 }
+                changed = true;
                 return true;
             }
             if (type == kRecordUsed) {
@@ -831,12 +876,25 @@ void BlockStore::merge(const std::string& done) {
     std::uint64_t data_size = 0;
     for (std::size_t i = 0; i < items.size(); ++i) {
         const Item& item = items[i];
-        if (item.generation + static_cast<std::uint32_t>(options_.ages) <= now || data_size + 8 + item.size > options_.most_bytes) continue;
-        sorted.push_back({item.location, static_cast<std::uint32_t>(data_size), item.size, record_crc(item.location, item.bytes, item.size), item.generation});
+        if (item.generation + static_cast<std::uint32_t>(options_.ages) <= now || data_size + 8 + item.size > options_.most_bytes) {
+            changed = true;
+            continue;
+        }
+        sorted.push_back({item.location, static_cast<std::uint32_t>(data_size), item.size, item.crc, item.generation});
         chosen.push_back(i);
         data_size += 8 + item.size;
     }
     std::sort(sorted.begin(), sorted.end(), [](const IndexEntry& a, const IndexEntry& b) { return a.location < b.location; });
+
+    // Nothing to add, replace or drop: the file stays as it is, and the logs are done with, though what they say of the
+    // blocks that were used is lost to the ages of those blocks (a merge with nothing new is rare: see went_quiet).
+    if (!changed) {
+        for (const std::string& log : log_paths) unlink(log.c_str());
+        unmap(file.map);
+        for (Mapping& m : logs) unmap(m);
+        close_own(lock_fd);
+        return;
+    }
 
     Header h{};
     std::memcpy(h.magic, kBlocksMagic, 8);
