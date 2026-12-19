@@ -339,6 +339,52 @@ void hostile_headers() {
     check(s.found() == arm32::BlockStore::Found::Blocks && same(s.find(0x1000), bytes_of(0x1000)), "and a good file written after them");
 }
 
+// Files under the cache's names that are no plain files: a FIFO, which an open for reading would wait at for a writer for
+// ever, and a link. The start and the merge go on past them; an alarm ends the test where they would wait.
+void special_files() {
+    clear();
+    write_blocks(0x3400, 10);
+    // The file and a log as FIFOs, beside a good log.
+    check(mkfifo(path_of("com.example.game.blocks").c_str(), 0600) == 0, "a FIFO for the file");
+    check(mkfifo(path_of("com.example.game.77.0.log").c_str(), 0600) == 0, "a FIFO for a log");
+    alarm(60);
+    {
+        arm32::BlockStore s(options());
+        check(same(s.find(0x3400), bytes_of(0x3400)), "a start beside FIFOs reads the good log");
+        s.keep(0x3500, bytes_of(0x3500));
+        s.flush();
+        s.merge();
+    }
+    {
+        // The merge put a file in the FIFO's place.
+        arm32::BlockStore s(options());
+        check(s.found() == arm32::BlockStore::Found::Blocks && same(s.find(0x3400), bytes_of(0x3400)) && same(s.find(0x3500), bytes_of(0x3500)),
+              "a merge beside FIFOs writes the file in their place");
+    }
+    // The lock a FIFO: no merge, and no wait.
+    unlink(path_of("com.example.game.lock").c_str());
+    check(mkfifo(path_of("com.example.game.lock").c_str(), 0600) == 0, "a FIFO for the lock");
+    write_blocks(0x3600, 5);
+    {
+        const std::size_t before = logs().size();
+        arm32::BlockStore s(options());
+        check(same(s.find(0x3600), bytes_of(0x3600)), "a start beside a FIFO for the lock");
+        s.merge();
+        check(s.merge_count() == 0 && logs().size() == before, "a lock that is no file stops the merge, not the start");
+    }
+    unlink(path_of("com.example.game.lock").c_str());
+    // The file a link to a good file elsewhere: not followed, so not read.
+    { arm32::BlockStore s(options()); s.merge(); }
+    rename(path_of("com.example.game.blocks").c_str(), path_of("elsewhere").c_str());
+    check(symlink(path_of("elsewhere").c_str(), path_of("com.example.game.blocks").c_str()) == 0, "a link for the file");
+    {
+        arm32::BlockStore s(options());
+        check(s.find(0x3400).empty(), "a link in the file's place is not followed");
+    }
+    alarm(0);
+    unlink(path_of("elsewhere").c_str());
+}
+
 // A log cut within a record, or damaged in one: the records before it count, none after.
 void damaged_log() {
     clear();
@@ -567,6 +613,7 @@ int main() {
     other_key();
     damage();
     hostile_headers();
+    special_files();
     damaged_log();
     size_and_age();
     same_process_id();

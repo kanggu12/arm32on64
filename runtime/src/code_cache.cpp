@@ -182,9 +182,20 @@ std::uint32_t log_record_crc(std::uint32_t size, std::uint8_t type, std::uint64_
     return crc32c(bytes, size, crc32c(head, sizeof head));
 }
 
+// The flags of every open of a file of the cache: a FIFO of its name would have an open wait for the other end for ever,
+// and a link of its name points at what is no file of the cache. Neither is followed or waited for, and what is opened is
+// read or written only once fstat says that it is a plain file.
+constexpr int kOwnFileFlags = O_NONBLOCK | O_NOFOLLOW;
+
+// Whether a descriptor is of a plain file.
+bool plain_file(int fd) {
+    struct stat st {};
+    return fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+}
+
 BlockStore::Mapping map_file(const std::string& path) {
     BlockStore::Mapping m;
-    const int fd = open_own(path, O_RDONLY);
+    const int fd = open_own(path, O_RDONLY | kOwnFileFlags);
     if (fd < 0) return m;
     struct stat st {};
     if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
@@ -606,7 +617,7 @@ void BlockStore::write_records(const std::deque<Record>& records, const std::vec
         // id may be there, mapped by this one, and a file that is cut while mapped faults where it was.
         for (int n = 0; fd < 0; ++n) {
             const std::string path = options_.dir + "/" + options_.name + "." + std::to_string(getpid()) + "." + std::to_string(n) + ".log";
-            fd = open_own(path, O_WRONLY | O_APPEND | O_CREAT | O_EXCL);
+            fd = open_own(path, O_WRONLY | O_APPEND | O_CREAT | O_EXCL | kOwnFileFlags);
             if (fd >= 0) log_path_ = path;
             else if (errno != EEXIST || n >= 100) {
                 log_state_ = -2;
@@ -621,8 +632,13 @@ void BlockStore::write_records(const std::deque<Record>& records, const std::vec
         out.insert(out.end(), options_.key.begin(), options_.key.end());
         append(out, crc32c(out.data(), out.size()));
     } else {
-        // Open only while writing: the cache holds no descriptor while the app runs.
-        fd = open_own(log_path_, O_WRONLY | O_APPEND);
+        // Open only while writing: the cache holds no descriptor while the app runs. Something else in its place (a FIFO,
+        // a link) ends the log as a missing one does.
+        fd = open_own(log_path_, O_WRONLY | O_APPEND | kOwnFileFlags);
+        if (fd >= 0 && !plain_file(fd)) {
+            close_own(fd);
+            fd = -1;
+        }
         if (fd < 0) {
             log_state_ = -2;
             return;
@@ -657,9 +673,10 @@ void BlockStore::write_records(const std::deque<Record>& records, const std::vec
 void BlockStore::merge() {
     // One process at a time: another one of the same name may be merging the same logs.
     const std::string lock_path = options_.dir + "/" + options_.name + ".lock";
-    const int lock_fd = open_own(lock_path, O_RDWR | O_CREAT);
+    const int lock_fd = open_own(lock_path, O_RDWR | O_CREAT | kOwnFileFlags);
     if (lock_fd < 0) return;
-    if (flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
+    // A lock of another kind than a plain file is none: no merge, rather than one beside another process's.
+    if (!plain_file(lock_fd) || flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
         close_own(lock_fd);
         return;
     }
@@ -776,7 +793,8 @@ void BlockStore::merge() {
 
     // Written beside the file, then renamed: whoever opens NAME.blocks gets the old one or the new one, each whole.
     const std::string tmp = options_.dir + "/" + options_.name + ".blocks." + std::to_string(getpid()) + ".tmp";
-    const int fd = open_own(tmp, O_WRONLY | O_CREAT | O_TRUNC);
+    // A new file: whatever had the name was removed above, and anything there now is not written into.
+    const int fd = open_own(tmp, O_WRONLY | O_CREAT | O_EXCL | kOwnFileFlags);
     bool ok = fd >= 0;
     std::vector<std::uint8_t> out;
     out.reserve(1 << 20);
