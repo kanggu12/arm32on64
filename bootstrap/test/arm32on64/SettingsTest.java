@@ -272,16 +272,23 @@ public final class SettingsTest {
         Context app = app("started", "framerate=30\n");
         File file = Store.startedFile(app);
         same(file, new File(new File(app.getFilesDir(), "arm32on64"), "started"), "the runtime's file");
-        same(Store.started(file, 4273, 0), null, "nothing written yet");
+        same(Store.started(file), null, "nothing written yet");
         put(file, "4273\nframerate=30\nhud=on\n");
         long written = file.lastModified();
-        same(Store.started(file, 4273, written - 1000), map("framerate", "30", "hud", "on"), "what the runtime read");
-        same(Store.started(file, 4274, 0), null, "another process's");
-        same(Store.started(file, 4273, written + 60000), null, "older than the process, of an earlier boot");
+        Store.Started s = Store.started(file);
+        same(s.values, map("framerate", "30", "hud", "on"), "what the runtime read");
+        same(s.pid, 4273, "in which process");
+        expect(s.of(4273, written), "of the process that started as it wrote it");
+        expect(s.of(4273, written + 900), "a second's leeway, as the clocks differ");
+        expect(!s.of(4274, 0), "not of another process");
+        expect(!s.of(4273, written + 60000), "not of a process that started later with the same id");
+        put(file, "not a pid\nhud=on\n");
+        same(Store.started(file), null, "a file the runtime did not write");
+        put(file, "4273\nframerate=30\nhud=on\n");
         // Set on the computer before the game started in that process: the game runs with it, so nothing waits.
         Store.set(app, map("hud", "on"));
         Model now = Model.of(Store.rows(app), new LinkedHashMap<String, String>());
-        Model ran = Model.ran(Store.started(file, 4273, 0));
+        Model ran = Model.ran(Store.started(file).values);
         same(now.differences(ran), 0, "a value the game read already");
         // Then turned off here: that waits, and is counted.
         Store.set(app, map("hud", "off", "framerate", "60"));

@@ -4,13 +4,11 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.util.Log;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -79,36 +77,55 @@ final class Store {
         return Bootstrap.ownFile(context, STARTED_FILE);
     }
 
+    /** What the runtime wrote at a process's start: the process's id, when it wrote it, and what it read, by key. */
+    static final class Started {
+        final int pid;
+        final long time;
+        final Map<String, String> values;
+
+        Started(int pid, long time, Map<String, String> values) {
+            this.pid = pid;
+            this.time = time;
+            this.values = values;
+        }
+
+        /**
+         * Whether it is of the process pid that started at start (milliseconds of the wall clock): not older than that,
+         * give or take a second, as one of an earlier process that had the same id would be.
+         */
+        boolean of(int process, long start) {
+            return pid == process && time >= start - 1000;
+        }
+    }
+
     /**
-     * What the runtime read at the start of the process pid, by key, from the file it writes then: its first line is
-     * the process's id, each other one key=value. Null when the file is not there, is of another process, or is older
-     * than since (milliseconds of the wall clock), as one of an earlier boot with the same id would be.
+     * What the runtime read at the start of the process it ran in, from the file it writes then: its first line is the
+     * process's id, each other one key=value. Null when the file is not there or cannot be read.
      */
-    static Map<String, String> started(File file, int pid, long since) {
-        if (!file.isFile() || file.lastModified() < since) {
+    static Started started(File file) {
+        if (!file.isFile()) {
             return null;
         }
         try {
-            BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"));
-            try {
-                String first = in.readLine();
-                if (first == null || !first.trim().equals(String.valueOf(pid))) {
-                    return null;
-                }
-                Map<String, String> out = new LinkedHashMap<String, String>();
-                String line;
-                while ((line = in.readLine()) != null) {
-                    int eq = line.indexOf('=');
-                    if (eq > 0) {
-                        out.put(line.substring(0, eq), line.substring(eq + 1));
-                    }
-                }
-                return out;
-            } finally {
-                in.close();
+            List<String> lines = lines(text(file));
+            if (lines.isEmpty()) {
+                return null;
             }
+            int pid = Integer.parseInt(lines.get(0).trim());
+            Map<String, String> out = new LinkedHashMap<String, String>();
+            for (String line : lines.subList(1, lines.size())) {
+                String l = line.trim();
+                int eq = l.indexOf('=');
+                if (eq > 0) {
+                    out.put(l.substring(0, eq), l.substring(eq + 1));
+                }
+            }
+            return new Started(pid, file.lastModified(), out);
         } catch (IOException e) {
             Log.w(TAG, "reading what the runtime started with", e);
+            return null;
+        } catch (NumberFormatException e) {
+            // Not a file the runtime wrote.
             return null;
         }
     }

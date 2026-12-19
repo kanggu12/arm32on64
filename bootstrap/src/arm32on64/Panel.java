@@ -72,6 +72,11 @@ public final class Panel extends Activity {
     private Soft.Glass glass;
     /** The settings set now, and those the app runs with since its start; start is now while the runtime has read none. */
     private Model now, start;
+    /**
+     * The process the runtime runs the app's game in where that is another one than the panel's (an app whose game
+     * screen names a process of its own), while it runs; 0 when there is none.
+     */
+    private int game;
     /** Whether the runtime runs the app here: else Android runs its 32-bit code itself, and no setting does anything. */
     private boolean runtime;
     /** The pages open, the first on top of the list at the end: a tile's (Model.Tile) or a setting's (String[]). */
@@ -172,11 +177,16 @@ public final class Panel extends Activity {
      */
     private void reread() {
         now = read();
-        // This process's start on the wall clock, which the runtime's file must not be older than.
-        long since = System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime());
-        java.util.Map<String, String> ran = Store.started(Store.startedFile(this), Process.myPid(), since - 1000);
-        if (ran != null) {
-            start = Model.ran(ran);
+        game = 0;
+        int self = Process.myPid();
+        Store.Started ran = Store.started(Store.startedFile(this));
+        if (ran != null && ran.of(self, startOf(self))) {
+            // The runtime in this process.
+            start = Model.ran(ran.values);
+        } else if (ran != null && ran.pid != self && ours(ran.pid) && ran.of(ran.pid, startOf(ran.pid))) {
+            // The runtime in another process of the app's, which runs its game: what waits is what that one did not read.
+            start = Model.ran(ran.values);
+            game = ran.pid;
         } else if (runtimeLoaded()) {
             // Loaded, and nothing written down: what was set when the process started, as far as the bootstrap knows.
             Model began = atStart;
@@ -695,7 +705,8 @@ public final class Panel extends Activity {
         row.setPadding(dp(16), dp(10), dp(16) - dp(PILL_PAD), dp(10));
         row.setMinimumHeight(dp(60));
         int waiting = now.differences(start);
-        boolean running = Live.app(this) != null;
+        // The app's screen under the panel, or its game in a process of its own.
+        boolean running = Live.app(this) != null || game != 0;
         // An app without a launcher screen is started by another app, with what it needs: the panel cannot.
         boolean startable = getPackageManager().getLaunchIntentForPackage(getPackageName()) != null;
         String said;
@@ -804,8 +815,9 @@ public final class Panel extends Activity {
             return;
         }
         restarting = true;
-        boolean running = Live.app(this) != null;
-        boolean end = running || runtimeLoaded();
+        boolean running = Live.app(this) != null || game != 0;
+        // This process ends where it runs the app's code; a game in another one ends with the app's other processes.
+        boolean end = Live.app(this) != null || runtimeLoaded();
         try {
             ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
             List<ActivityManager.RunningAppProcessInfo> procs = am == null ? null : am.getRunningAppProcesses();
@@ -861,6 +873,51 @@ public final class Panel extends Activity {
     }
 
     /** Whether the runtime is loaded in this process: then it has read its settings already. */
+    /** Whether a process runs now, and is one of this app's. */
+    private boolean ours(int pid) {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            List<ActivityManager.RunningAppProcessInfo> procs = am == null ? null : am.getRunningAppProcesses();
+            for (ActivityManager.RunningAppProcessInfo p : procs == null ? new ArrayList<ActivityManager.RunningAppProcessInfo>() : procs) {
+                if (p.pid == pid && p.uid == Process.myUid()) {
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "the app's processes", t);
+        }
+        return false;
+    }
+
+    /**
+     * When a process of the app's started, in milliseconds of the wall clock: this one as Android says, another from
+     * /proc/PID/stat, whose 22nd field is its start in clock ticks since the boot, the clock elapsedRealtime counts
+     * too. 0 where that cannot be read, which takes the runtime's file as it is.
+     */
+    private static long startOf(int pid) {
+        long since;
+        if (pid == Process.myPid()) {
+            since = Process.getStartElapsedRealtime();
+        } else {
+            try {
+                BufferedReader in = new BufferedReader(new FileReader("/proc/" + pid + "/stat"));
+                String stat;
+                try {
+                    stat = in.readLine();
+                } finally {
+                    in.close();
+                }
+                // After the name in parentheses, which may hold spaces: the 3rd field on, so the 22nd is the 20th.
+                String[] f = stat.substring(stat.lastIndexOf(')') + 2).split(" ");
+                since = Long.parseLong(f[19]) * 1000 / android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK);
+            } catch (Throwable t) {
+                Log.w(TAG, "when process " + pid + " started", t);
+                return 0;
+            }
+        }
+        return System.currentTimeMillis() - (android.os.SystemClock.elapsedRealtime() - since);
+    }
+
     private static boolean runtimeLoaded() {
         try {
             BufferedReader in = new BufferedReader(new FileReader("/proc/self/maps"));
