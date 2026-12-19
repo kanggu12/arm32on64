@@ -193,12 +193,12 @@ saves it, and `arm32on64 list` shows it.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/panel-dark.png">
-    <img alt="A packed game on a phone held sideways, with the settings panel over its right half. The game, its performance HUD at the top left, stays in sight and dimmed beside the panel. The panel has the app's icon and name with arm32on64 settings under them, a Close button, and rows of settings: Frame rate, 30 fps, with a gray dot; Frame pacing, On; Picture, As the app draws; then CPU accuracy and its switch fading under the foot, with a thin bar at the side that shows more rows follow. At its foot it says that changes apply from the app's next start, and under that, after a gray dot, Not the default." src="assets/panel-light.png" width="100%">
+    <img alt="A packed game on a phone held sideways, with the settings panel over its right half. The game, its performance HUD at the top left, stays in sight and dimmed beside the panel. The panel has the app's icon and name with arm32on64 settings under them, a Close button, and rows of settings: Frame rate, 30 fps, with a gray dot; Frame pacing, On; Picture, As the app draws; then CPU accuracy, whose arrow opens a page of its own, fading under the foot, with a thin bar at the side that shows more rows follow. At its foot it says that changes apply from the app's next start, and under that, after a gray dot, Not the default." src="assets/panel-light.png" width="100%">
   </picture>
 </p>
 
 <p>
-  <img alt="The same panel on a phone set to Korean: the app's name, arm32on64 설정, 닫기, and the rows 프레임 레이트, 30 fps, with a gray dot; 프레임 페이싱, 켬; 화면, 앱이 그리는 그대로; then CPU 정확도 fading under the foot. At its foot: 바꾼 설정은 앱을 다음에 시작할 때부터 적용됩니다, and under that, after a gray dot, 기본값과 다름." src="assets/panel-ko.png" width="100%">
+  <img alt="The same panel on a phone set to Korean: the app's name, arm32on64 설정, 닫기, and the rows 프레임 레이트, 30 fps, with a gray dot; 프레임 페이싱, 켬; 화면, 앱이 그리는 그대로; then CPU 정확도, whose arrow opens a page of its own, fading under the foot. At its foot: 바꾼 설정은 앱을 다음에 시작할 때부터 적용됩니다, and under that, after a gray dot, 기본값과 다름." src="assets/panel-ko.png" width="100%">
 </p>
 
 Every setting is read once, when the app starts, so a choice applies from the app's next start. The foot of the panel
