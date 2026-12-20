@@ -2311,3 +2311,37 @@ func TestUpdateGoesOnBesideEverythingElse(t *testing.T) {
 		t.Errorf("still offered:\n%s", ansi.Strip(m.render()))
 	}
 }
+
+// TestATileOfSeveralSaysWhereItsValueComesFrom holds that a tile that
+// stands for several settings names where those that are not the default
+// come from, whichever of them it is, and names nothing where they come
+// from different places.
+func TestATileOfSeveralSaysWhereItsValueComesFrom(t *testing.T) {
+	tile := func(name string) setting {
+		for _, c := range tilesFor(appSettings(core.InstalledApp{})) {
+			if c.name == name {
+				return c
+			}
+		}
+		t.Fatalf("no tile %s", name)
+		return setting{}
+	}
+	for _, c := range []struct {
+		tile     string
+		settings core.Settings
+		sources  map[string]string
+		want     string
+	}{
+		{groupCPU, core.Settings{"codecache": "off"}, map[string]string{"codecache": core.SourceDevice}, core.SourceDevice},
+		{groupCPU, core.Settings{"accuracy": "exact"}, map[string]string{"accuracy": core.SourcePacked}, core.SourcePacked},
+		{groupCPU, core.Settings{"accuracy": "exact", "codecache": "off"}, map[string]string{"accuracy": core.SourcePacked, "codecache": core.SourceDevice}, ""},
+		{groupCPU, core.Settings{"accuracy": "exact", "codecache": "off"}, map[string]string{"accuracy": core.SourceDevice, "codecache": core.SourceDevice}, core.SourceDevice},
+		{groupPacing, core.Settings{"latency": "low"}, map[string]string{"latency": core.SourceProperty}, core.SourceProperty},
+		{groupPicture, core.Settings{"scale": "75", "sharpness": "50"}, map[string]string{"scale": core.SourcePacked, "sharpness": core.SourceDevice}, core.SourcePacked},
+		{"Performance HUD", core.Settings{"hud": "on"}, map[string]string{"hud": core.SourcePacked}, core.SourcePacked},
+	} {
+		if got := tile(c.tile).source(core.InstalledApp{Settings: c.settings, Sources: c.sources}); got != c.want {
+			t.Errorf("%s with %v from %v: %q, want %q", c.tile, c.settings, c.sources, got, c.want)
+		}
+	}
+}

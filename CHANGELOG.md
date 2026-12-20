@@ -70,6 +70,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - `list`, `report` and the interface show the values of an app packed by 0.1.0 to 0.3.0 as its runtime takes them: it
   compares most words as they are written, so `accuracy=Exact` runs as `fast` there, and they showed `exact`. `refresh`
   gives such an app the runtime that takes them in any case.
+- The interface's app details name where a tile of several settings has its value from by all of those that are not the
+  default: CPU accuracy with `codecache=off` alone set on the phone said nothing, and with `accuracy=exact` packed and
+  `codecache=off` set on the phone *from packing*. Where they come from different places it names none.
 
 ### Security
 

@@ -361,6 +361,25 @@ var sourceWords = map[string]string{core.SourcePacked: "from packing", core.Sour
 // propertyWords say how long a property goes over what the app has itself.
 const propertyWords = ", until the device restarts or it is changed here"
 
+// source is where a tile's value comes from in an app: of a tile of several,
+// where those that are not the default come from, and none when they come
+// from different places.
+func (c setting) source(a core.InstalledApp) string {
+	from, seen := "", false
+	for _, p := range c.each() {
+		if valueOf(a.Settings, p) == p.def() {
+			continue
+		}
+		// Two places are no one place to name.
+		src := a.Sources[p.key]
+		if seen && src != from {
+			return ""
+		}
+		from, seen = src, true
+	}
+	return from
+}
+
 // sourceLines say, under the settings, where the chosen one's value comes
 // from; none for the default, which comes from nowhere, and for one changed
 // here and not applied yet.
