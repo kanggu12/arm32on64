@@ -79,6 +79,11 @@ import java.util.Map;
  *   content write  --uri content://PACKAGE.arm32on64/data            takes such a zip in, beside the app's data
  *   content call   --uri content://PACKAGE.arm32on64 --method data-done --extra id:s:ID --extra files:l:COUNT
  *                  --extra bytes:l:BYTES                             has it replace the data at the app's next start
+ *   content read   --uri content://PACKAGE.arm32on64/controller      reads the controller's mapping (Pad), empty for none
+ *   content call   --uri content://PACKAGE.arm32on64 --method controller --arg TEXT
+ *                                                                    keeps a mapping, its text as in a URI, after it is
+ *                                                                    checked whole
+ *   content delete --uri content://PACKAGE.arm32on64/controller      removes the mapping
  *
  * Whatever goes wrong here is logged and ignored: this must never stop its app.
  *
@@ -148,6 +153,10 @@ public final class Bootstrap extends ContentProvider {
             // write down what it read.
             boolean runtime = android.os.Process.is64Bit();
             panel(context, runtime);
+            // A controller's mapping, where the runtime runs the app, as every setting is read only there.
+            if (runtime) {
+                Pad.follow(context);
+            }
             nameArm32();
             drawWithOpenGL(context);
             int originalTarget = originalTarget(context);
@@ -572,6 +581,9 @@ public final class Bootstrap extends ContentProvider {
                     return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                 }
             }
+            if ("controller".equals(seg.get(0)) && seg.size() == 1 && "r".equals(mode)) {
+                return controller(context);
+            }
             if ("data".equals(seg.get(0)) && seg.size() == 1) {
                 try {
                     if ("r".equals(mode)) {
@@ -645,6 +657,9 @@ public final class Bootstrap extends ContentProvider {
             } catch (IOException e) {
                 throw new IllegalStateException(e.getMessage());
             }
+        }
+        if (context != null && "controller".equals(method)) {
+            return keepController(context, arg);
         }
         boolean done = "obb-done".equals(method);
         if (context == null || arg == null || !done && !"obb".equals(method)) {
@@ -783,6 +798,43 @@ public final class Bootstrap extends ContentProvider {
         return out;
     }
 
+    /**
+     * The controller's mapping to read: its file, or an empty pipe where there is none, which the shell reads as
+     * nothing.
+     */
+    private static ParcelFileDescriptor controller(Context context) throws FileNotFoundException {
+        File f = Pad.file(context);
+        if (f.isFile()) {
+            return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        try {
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            pipe[1].close();
+            return pipe[0];
+        } catch (IOException e) {
+            throw new FileNotFoundException(e.getMessage());
+        }
+    }
+
+    /**
+     * Keeps a mapping that the computer sends, its text escaped as in a URI so that the shell passes it as one word:
+     * read whole first, so a wrong one changes nothing and the caller hears what is wrong. Says how many places it has.
+     */
+    private static Bundle keepController(Context context, String arg) {
+        Controls m = Controls.parse(arg == null ? "" : Uri.decode(arg));
+        try {
+            Pad.write(context, m);
+        } catch (IOException e) {
+            throw new IllegalStateException("cannot write the mapping: " + e.getMessage());
+        }
+        Log.i(TAG, "controller: a mapping of " + m.count() + " places was set over adb");
+        // A settings screen open now shows it.
+        Panel.changed();
+        Bundle out = new Bundle();
+        out.putInt("places", m.count());
+        return out;
+    }
+
     /** The settings rows (Store.rows) as the shell reads them: name, value and where it comes from. */
     private Cursor settingsRows() {
         MatrixCursor out = new MatrixCursor(new String[] {"name", "value", "source"});
@@ -878,6 +930,17 @@ public final class Bootstrap extends ContentProvider {
                 throw new IllegalStateException("cannot remove " + f);
             }
             Log.i(TAG, "removed " + f);
+            return there ? 1 : 0;
+        }
+        if (context != null && seg.size() == 1 && "controller".equals(seg.get(0))) {
+            boolean there = Pad.file(context).exists();
+            try {
+                Pad.write(context, new Controls());
+            } catch (IOException e) {
+                throw new IllegalStateException(e.getMessage());
+            }
+            Log.i(TAG, "controller: the mapping was removed over adb");
+            Panel.changed();
             return there ? 1 : 0;
         }
         if (context == null || seg.isEmpty() || !"settings".equals(seg.get(0)) || seg.size() > 2) {
