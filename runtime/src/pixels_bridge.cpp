@@ -6,6 +6,7 @@
 #include "gl_bridge.h"
 #include "jni_bridge.h"
 #include "jnigraphics_numbers.h"
+#include "settings.h"
 
 #include <algorithm>
 #include <android/bitmap.h>
@@ -161,8 +162,12 @@ std::uint64_t a_ANativeWindow_unlockAndPost(Thread& t) {
         give_back(lock.copy);
     }
     std::int32_t r = ANativeWindow_unlockAndPost(win);
-    // A frame on the screen, as a buffer swap is: without it an app that never uses EGL looks hung to the stats.
-    if (r == 0) note_frame();
+    // A frame on the screen, as a buffer swap is: without it an app that never uses EGL looks hung to the stats. And this
+    // process shows the app's screen: what it started with is the one the settings panel goes by.
+    if (r == 0) {
+        note_frame();
+        settings_started();
+    }
     return static_cast<std::uint32_t>(r);
 }
 

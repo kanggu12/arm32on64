@@ -20,6 +20,10 @@ notes then say. Each release's section here is its release notes.
 - A start of an app's second process no longer removes the session log that the app's main process is still writing,
   which a report then lacked: the report folder keeps every session of a process that still runs, beside the last
   three that ended.
+- The settings panel goes by what the app's game runs with, where a second process of the app that loads 32-bit code
+  (a service started after the game) wrote its own settings over the game's: the runtime writes them from the process
+  whose 32-bit code draws to a window. A changed setting then shows as waiting for the next start until the game is
+  started again.
 
 ## [0.4.0] - 2026-12-20
 

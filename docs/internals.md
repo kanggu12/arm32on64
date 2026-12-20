@@ -144,9 +144,10 @@ process. Packing declares it with a translucent theme, the orientation of the sc
 configuration it takes itself, so that opening it neither turns the screen nor starts the app's activity again; the
 same `DUMP` permission keeps other apps out. It stores through the same code as the provider (`Store.java`), and its
 words and rules (`Words.java`, `Model.java`) follow `internal/tui`, which a test compares. What waits for the app's
-next start it tells from `files/arm32on64/started`, which the runtime writes as it starts in whichever of the app's
-processes runs the game, the panel's own or one the game's screen names. The bootstrap adds the
-shortcut at the app's start, in a thread of its own. Whatever goes wrong in the panel ends the panel, not the app.
+next start it tells from `files/arm32on64/started`, which the runtime writes in the app's process that first draws to
+a window, where the game runs: the panel's own, or another, which the panel goes by while that process runs. The
+bootstrap adds the shortcut at the app's start, in a thread of its own. Whatever goes wrong in the panel ends the
+panel, not the app.
 
 ## The runtime
 

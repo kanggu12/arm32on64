@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "own_frame.h"
 #include "pacing.h"
+#include "settings.h"
 #include "unity.h"
 
 #include <EGL/egl.h>
@@ -171,6 +172,8 @@ std::uint64_t egl_CreateWindowSurface(Thread& t) {
     if (g_trace) log("trace: eglCreateWindowSurface(window %p) -> %p, error %#x", win, s, host_error());
     // The window the app renders to: the one asked for the frame rate, and paced.
     if (s) {
+        // This process shows the app's screen: what it started with is the one the settings panel goes by.
+        settings_started();
         app_window_surface(static_cast<ANativeWindow*>(win));
         pacing_window_surface(s);
         own_frame_window_surface(d, c, s, asked);

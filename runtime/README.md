@@ -108,7 +108,9 @@ The command-line runner also reads the environment variable
 `adb shell setprop` or a saved setting applies at the app's next start; `adb shell "setprop <name> ''"` removes a
 property, and properties are gone after the phone restarts, saved settings are not. What a run read is written to
 `files/arm32on64/started` beside the saved settings, after the process's id, for the settings panel on the phone,
-which tells from it what waits for the app's next start.
+which tells from it what waits for the app's next start. The process that writes it is the one whose 32-bit code
+first draws to a window (an EGL window surface, or a frame it posts itself), where the game runs: another process of
+the app that loads a 32-bit library, or draws off the screen only, leaves it alone.
 
 | Key | Values | Default | What it does |
 | --- | --- | --- | --- |

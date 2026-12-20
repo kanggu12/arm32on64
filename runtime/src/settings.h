@@ -20,10 +20,16 @@ namespace arm32 {
 
 // Reads the baked settings file from the app's native library folder (none for the command-line runner: "") and the
 // app's saved settings, finds the app's package name, sets the switches the rest of the runtime reads as globals (g_trace, g_stats) and logs every
-// setting in effect with where it came from. In an app it also writes them to <app data folder>/files/arm32on64/started
-// for the settings screen on the phone, which tells from them what waits for the app's next start. Call once, before
+// setting in effect with where it came from. In an app it also keeps them for settings_started. Call once, before
 // any other setting is read; the properties and the environment can be read before it, the file only after.
 void settings_load(const std::string& lib_dir);
+
+// In an app, writes the settings settings_load read to <app data folder>/files/arm32on64/started, once, for the settings
+// screen on the phone, which tells from them what waits for the app's next start. Called when the app's 32-bit code first
+// draws to a window (makes an EGL window surface, or posts a frame it drew itself), so that the file is of the process
+// that shows the app's screen, where its game runs: another process of the app that loads a 32-bit library for a while,
+// or draws only off the screen, leaves it alone. Does nothing in a process that is no app's.
+void settings_started();
 
 // A setting's text by its key, from the first source above that has it; "" when none does (the default then).
 std::string setting(const char* key);

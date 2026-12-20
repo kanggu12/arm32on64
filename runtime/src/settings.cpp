@@ -142,18 +142,13 @@ std::string lookup(const char* key, const char** from) {
     return {};
 }
 
-// What the runtime started with, for the settings screen on the phone (the bootstrap's Panel): it tells from this which
-// choices made since then wait for the app's next start. Written beside the saved settings, files/arm32on64/started:
+// What the runtime started with, for the settings screen on the phone (the bootstrap's Panel), as settings_load read it:
 // the process's id on the first line, so that the screen knows it is this run's, then key=value for each setting with a
-// value, as read here. Through a file renamed over it, so that the screen never reads half of one. Nothing is said when
-// it cannot be written: the screen then goes by what the settings were when the app's process started.
-void write_started(const std::string& package) {
-    const std::string base = data_folder(package);
-    if (base.empty()) return;
-    // The folders the bootstrap makes when it first saves a setting, there already in most apps.
-    const std::string files = base + "/files", own = files + "/arm32on64";
-    mkdir(files.c_str(), 0700);
-    mkdir(own.c_str(), 0700);
+// value. settings_started writes it once the app draws to a window; "" in a process that is no app's.
+std::string g_started_text;
+
+// The text of the file above, from the settings as they are now.
+std::string started_text() {
     std::string text = std::to_string(static_cast<int>(getpid())) + "\n";
     for (const char* key : kKeys) {
         const char* from = nullptr;
@@ -161,7 +156,21 @@ void write_started(const std::string& package) {
         // A line each: a value that would run onto the next one is left out, and is the default to the screen.
         if (!v.empty() && v.find_first_of("\r\n") == std::string::npos) text += std::string(key) + "=" + v + "\n";
     }
-    const std::string part = own + "/started.part", path = own + "/started";
+    return text;
+}
+
+// The screen tells from the file which choices made since the start wait for the app's next start. Written beside the
+// saved settings, files/arm32on64/started, through a file of this process's own renamed over it, so that the screen never
+// reads half of one and two processes writing at once do not cut each other's. Nothing is said when it cannot be
+// written: the screen then goes by what the settings were when the app's process started.
+void write_started(const std::string& package, const std::string& text) {
+    const std::string base = data_folder(package);
+    if (base.empty()) return;
+    // The folders the bootstrap makes when it first saves a setting, there already in most apps.
+    const std::string files = base + "/files", own = files + "/arm32on64";
+    mkdir(files.c_str(), 0700);
+    mkdir(own.c_str(), 0700);
+    const std::string part = own + "/started." + std::to_string(static_cast<int>(getpid())) + ".part", path = own + "/started";
     // Only this app reads it: the runtime runs as the app.
     const int fd = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0) return;
@@ -230,8 +239,15 @@ void settings_load(const std::string& lib_dir) {
     }
     // The command-line runner says nothing when nothing is set: its output is what the tests read.
     if (!line.empty() || !lib_dir.empty()) log("arm32: settings: %s", line.empty() ? "all defaults" : line.c_str());
-    // In an app, for its settings screen: what this run goes by.
-    if (!lib_dir.empty() && !app_package().empty()) write_started(app_package());
+    // In an app, for its settings screen: what this run goes by, as read now, written once it draws (settings_started).
+    if (!lib_dir.empty() && !app_package().empty()) g_started_text = started_text();
+}
+
+void settings_started() {
+    // Once a process: the first window it draws to, of however many threads draw.
+    static std::atomic<bool> written{false};
+    if (g_started_text.empty() || written.exchange(true)) return;
+    write_started(app_package(), g_started_text);
 }
 
 }  // namespace arm32
