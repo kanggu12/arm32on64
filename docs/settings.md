@@ -50,8 +50,8 @@ none wait in line and the next one begins as late as it can and still be ready: 
 took, and one refresh of the display before it is due at the latest. A frame that takes much longer than those before
 it then shows late, where `normal` often has another one waiting that covers for it. After such a frame the next ones
 begin at once, for longer each time it happens, and so do those of an app with no time to spare. Where frames do not
-wait, it changes nothing: on a Galaxy S26 Ultra a light test app showed touches within a millisecond or two as soon with
-`normal`.
+wait, it changes nothing: on a Galaxy S26 Ultra a light test app showed touches with `normal` within a millisecond or two
+of `low`.
 
 It takes `pacing`, under which the interface has it, and works where the app's 32-bit code shows its frames itself, as
 the [picture settings](#picture) do.
@@ -184,7 +184,7 @@ that note for good. Back closes it for that time only: it comes again over each 
 [settings panel](#on-the-phone) too.
 
 Google Play Protect, on a phone that has it, asks about any app whose target is more than two versions below the
-phone's Android, which is 35 on Android 17. The install waits for the answer on the phone: <kbd>More details</kbd>,
+phone's Android: on Android 17 (SDK 37), a target below 35, as every target that packing raised is. The install waits for the answer on the phone: <kbd>More details</kbd>,
 then <kbd>Install anyway</kbd>, and the phone confirms that it is you. It asks once for each app; an update does not ask
 again. Raising the target that far would change how the app behaves too much to make up for.
 
@@ -209,18 +209,20 @@ saves it, and `arm32on64 list` shows it.
 Every setting is read once, when the app starts, so a choice applies from the app's next start. The foot of the panel
 says how many choices wait for it, and <kbd>Restart</kbd> starts the app again with them. Opened while the app is not
 running, the panel comes alone, and <kbd>Start</kbd> starts the app once the choices are made: started behind the panel
-at once, the app would have read the old values. Back, <kbd>Close</kbd> or a tap beside the panel closes it, and the app
-goes on as it was, in full screen if it was. While Android's note that the app was built for an older version
-([Target SDK](#target-sdk)) lies over the panel, the first Back closes the note. The panel takes the app's
-orientation, so it never turns the screen.
+at once, the app would have read the old values.
+
+Back, <kbd>Close</kbd> or a tap beside the panel closes it, and the app goes on as it was, in full screen if it was.
+While Android's note that the app was built for an older version ([Target SDK](#target-sdk)) lies over the panel, the
+first Back closes the note. The panel takes the app's orientation, so it never turns the screen.
 
 A gray dot after a setting marks a value that is not the default, and a blue one a choice that waits for the app's next
 start; the foot of the panel says so while a page shows one. A value held by a [system property](#which-value-wins)
-shows in amber: the property goes over a choice made here until
-the device restarts or `arm32on64 set` removes it. A value the runtime does not take, set as a property or written in
-the settings file by hand, shows as what the app runs with instead: the default, or for a percentage past its ends the
-nearest end. Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no setting is read; the app has no shortcut there,
-and the panel says so.
+shows in amber: the property goes over a choice made here until the device restarts or `arm32on64 set` removes it. A
+value the runtime does not take, set as a property or written in the settings file by hand, shows as what the app runs
+with instead: the default, or for a percentage past its ends the nearest end.
+
+Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no
+setting is read: the app has no shortcut there, and the panel says so.
 
 - **Android 7.0** has no shortcuts of an app's own. There, `arm32on64 set` and the interface change the settings, or
   `adb shell am start -n PACKAGE/arm32on64.Panel` opens the panel from a computer, as it does on any Android.

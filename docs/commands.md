@@ -72,8 +72,8 @@ included. An app installed before from the same key is updated and keeps its dat
 - An expansion file takes the place of the one that is there when all of it has arrived, so an `install` that is
   stopped leaves the app with the files it had. One that the phone has already, with the same contents, is not copied
   again.
-- A phone with room for the new expansion file alone has the old one removed first. One without that much room is left
-  as it is, and `install` says how many MB are missing.
+- When the phone has room for the new expansion file but not for both, the old one is removed first. When it has room
+  for neither, nothing changes, and `install` says how many MB are missing.
 
 | Flag | What it does |
 |:---|:---|
@@ -143,8 +143,8 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   folders in the shared storage that have its package name. An app that keeps a folder by another name there needs
   `--folder NAME`, for `backup` and again for `restore`.
 - **What may not**: an app can keep its own data, or some of it, out of Android's backups. `scan` says so beforehand,
-  and `backup` at its end names what is missing. Android 11 keeps what an app has in `Android/data/PACKAGE` beside the
-  folder `files` from adb, and `backup` says that too. Keys an app keeps in the phone's hardware never leave it, so an
+  and `backup` at its end names what is missing. On Android 11, adb may not read what an app that is not packed keeps
+  in `Android/data/PACKAGE` outside its folder `files`, and `backup` names that too. Keys an app keeps in the phone's hardware never leave it, so an
   app may ask you to sign in again.
 - **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
   That goes for files in the folders that come along too, also where the app itself is not there any more.

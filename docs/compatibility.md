@@ -99,7 +99,7 @@ and the layers of 2D arrays. A format the GPU takes goes to it as before.
 
 | Format | Decoded |
 |:---|:---|
-| PVRTC 1, 2 and 4 bits a pixel, with and without alpha | in 2D textures, as `GL_IMG_texture_compression_pvrtc` has them |
+| PVRTC, its first version, at 2 and 4 bits a pixel, with and without alpha | in 2D textures, as `GL_IMG_texture_compression_pvrtc` has them |
 | ATC, with explicit and with interpolated alpha | in 2D textures, 2D arrays and 3D textures |
 | S3TC: DXT1 with and without alpha, DXT3, DXT5 | in 2D textures, 2D arrays and cube map arrays |
 
