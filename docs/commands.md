@@ -291,18 +291,18 @@ The others give:
 | Command | With `--json` |
 |:---|:---|
 | `devices` | a list: the `serial`, `state`, `model`, Android version (`android`, `sdk`) and native code (`abis`) of each, whether it runs 32-bit code (`supports32`) and what `install` packs for there (`pack_abi`) |
-| `list` | a list: the `package`, `label`, version, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, `native` and `problem` |
-| `settings` | a list: the `key`, its `default`, the `values` it takes, and whether a `rate` or a percentage from `min` to `max` is one |
+| `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), and why the settings could not be read (`problem`) |
+| `settings` | a list: the `key`, its `default`, the `values` it takes, whether a `rate` or a percentage from `min` to `max` is one too, whether only packing reads it (`packing_only`), and its `help` |
 | `key show` | whether the key `exists`, its `fingerprint` and `algorithm`, when it was `created` and its `path` |
-| `pack` | the output file, the list of changes, what the packed file is, and whether a signing key was made for it |
-| `pack --dry-run` | the changes and the SDK levels |
+| `pack` | the packed file (`output`) and the APKs in it (`files`), the packed app as `inspect` gives it (`info`), the `changes`, the key's file when this pack made the key (`new_key`), and whether it wrote over a file packed before (`replaced`) |
+| `pack --dry-run` | the ABI it packs for (`host_abi`), the SDK levels (`min_sdk`, `target_sdk`) and the `changes` |
 | `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all`, `part`, `shared` or `refresh`) and the `folders` that come along |
-| `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`), and the settings given that a value on the device goes over (`shadowed`: the `key`, the value `packed`, the one it `runs` with and its `source`); `output` is empty unless `-o` kept a file |
+| `install` | what `pack` gives, under `pack` (its `output` is empty unless `-o` kept a file), the device (`serial`), whether the app was `updated`, whether it was given the shared `storage`, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`), and the settings given that a value on the device goes over (`shadowed`: the `key`, the value `packed`, the one it `runs` with and its `source`) |
 | `refresh` | a list of what `install` gives, one for each app; when one fails, the error names it, and the others are done |
 | `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the files and bytes of data, the folders, and what is `missing` |
 | `restore` | the device, what the backup says it has in it (`saved`), the `install`, whether data was put in place (`data`) and its `files` and `bytes` as the app counted them, the `folders` put in place, whether the app was given the shared storage for them (`storage`), and `notes` |
 | `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
-| `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version`, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
+| `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version` and the `page` of its notes, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
 | `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) |
 | `start` | `package` and `serial` |
 | `report`, `key export` | the `path` written |
