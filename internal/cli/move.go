@@ -322,7 +322,16 @@ func printRestored(cmd *cobra.Command, how, where string, res core.RestoreResult
 			fmt.Fprintf(w, "  copied %s\n", o)
 		}
 	}
-	printSaved(w, res.Saved)
+	// What was put in place, not what the backup says of itself: one that someone else made may say anything.
+	if res.Data && res.Files > 0 {
+		fmt.Fprintf(w, "  %s of data in %d files\n", size(res.Bytes), res.Files)
+	}
+	for _, f := range res.Folders {
+		fmt.Fprintf(w, "  with the folder %s\n", f)
+	}
+	for _, m := range res.Saved.Missing {
+		fmt.Fprintf(w, "  not in it: %s\n", m)
+	}
 	if res.Storage {
 		fmt.Fprintf(w, "  %s\n", core.StorageForFolders)
 	}

@@ -294,7 +294,7 @@ The others give:
 | `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`), and the settings given that a value on the device goes over (`shadowed`: the `key`, the value `packed`, the one it `runs` with and its `source`); `output` is empty unless `-o` kept a file |
 | `refresh` | a list of what `install` gives, one for each app; when one fails, the error names it, and the others are done |
 | `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the files and bytes of data, the folders, and what is `missing` |
-| `restore` | the device, what the backup had in it (`saved`), the `install`, whether data was put in place (`data`), the `folders`, whether the app was given the shared storage for them (`storage`), and `notes` |
+| `restore` | the device, what the backup says it has in it (`saved`), the `install`, whether data was put in place (`data`) and its `files` and `bytes` as the app counted them, the `folders` put in place, whether the app was given the shared storage for them (`storage`), and `notes` |
 | `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
 | `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version`, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
 | `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) |

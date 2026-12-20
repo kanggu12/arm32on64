@@ -157,6 +157,29 @@ func TestReplaceIsAsked(t *testing.T) {
 	}
 }
 
+// claims is the made-up service whose backups say more of themselves than they hold.
+type claims struct {
+	*fake.Service
+	files int64 // how many files of data the restore put in place
+}
+
+func (s claims) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, p func(core.Step)) (core.RestoreResult, error) {
+	res, err := s.Service.Restore(ctx, serial, file, opts, p)
+	res.Saved.Files, res.Saved.Bytes = 2, 80
+	res.Data, res.Files, res.Bytes, res.Folders = s.files > 0, s.files, s.files*1000, nil
+	return res, err
+}
+
+// TestRestoreSaysWhatItPutInPlace holds that restore says what went into the app, not what the backup said it holds.
+func TestRestoreSaysWhatItPutInPlace(t *testing.T) {
+	for files, want := range map[int64]string{0: "", 3: "  3 KB of data in 3 files\n"} {
+		code, out, errOut := runWith(t, claims{fake.New(), files}, "restore", "-s", newer, "org.example.marblerun-2026-12-17.backup.zip", "--replace")
+		if code != 0 || strings.Contains(out, "80 B") || !strings.Contains(out, want) || want == "" && strings.Contains(out, "of data") {
+			t.Errorf("%d files: %d %q %q", files, code, out, errOut)
+		}
+	}
+}
+
 // TestStoppedMove says where the half that is done is, for whoever ends a move in the middle.
 func TestStoppedMove(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())

@@ -138,7 +138,7 @@ func (s *Service) restore(ctx context.Context, serial string, saved core.Saved, 
 	info.Packed, info.PackedBy = true, "0.1.0"
 	out.Install = &core.InstallResult{Serial: serial, Updated: there >= 0, Pack: core.PackResult{Info: info,
 		Changes: []string{"added the runtime 0.1.0 for arm64-v8a, to run 2 libraries of 32-bit code", "signed with the key 1f3a5c7e9b2d4f60, in a certificate for this app alone"}}}
-	out.Data, out.Folders = true, saved.Folders
+	out.Data, out.Files, out.Bytes, out.Folders = true, saved.Files, saved.Bytes, saved.Folders
 	return out, nil
 }
 

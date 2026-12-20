@@ -805,7 +805,8 @@ func TestRestore(t *testing.T) {
 	if !ends {
 		t.Error("no step says that the rest goes on to its end")
 	}
-	if res.Install == nil || !res.Data || len(res.Folders) != 2 || len(res.Notes) != 0 {
+	// What went in, as the app counted it: the two files of data and their ten bytes, without the folders' files.
+	if res.Install == nil || !res.Data || res.Files != 2 || res.Bytes != 10 || len(res.Folders) != 2 || len(res.Notes) != 0 {
 		t.Errorf("%+v", res)
 	}
 	// What the app was fed is the data, whole.
@@ -1382,6 +1383,28 @@ func TestRestoreBeginsACopyThatStandsStillAgain(t *testing.T) {
 	f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
 	res, err := s.Restore(context.Background(), newPhone, made(t, dir, 7, true, nil), core.RestoreOptions{NoApp: true, Replace: true}, nil)
 	if err != nil || !res.Data || len(f.Stdin()) == 0 {
+		t.Errorf("%+v, %v", res, err)
+	}
+}
+
+// TestRestoreSaysWhatItPutInPlace restores a backup that says of itself that it has data, and has none: nothing is said to
+// have been put in place.
+func TestRestoreSaysWhatItPutInPlace(t *testing.T) {
+	s, dir := mover(t)
+	file := filepath.Join(dir, "says.backup.zip")
+	out, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := zip.NewWriter(out)
+	meta, _ := z.Create(backup.MetaName)
+	meta.Write([]byte(`{"format": 1, "package": "` + movedApp + `", "version_code": 7, "app": false, "files": 2, "bytes": 80}`))
+	if err := z.Close(); err != nil || out.Close() != nil {
+		t.Fatal(err)
+	}
+	adbtest.New(t, rules(nil, phone{serial: newPhone, sdk: 35, there: true, packed: true, data: "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"})...)
+	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Replace: true}, nil)
+	if err != nil || res.Data || res.Files != 0 || res.Bytes != 0 || res.Saved.Files != 2 {
 		t.Errorf("%+v, %v", res, err)
 	}
 }

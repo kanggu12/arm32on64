@@ -249,7 +249,9 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 			drop(ctx)
 			return out, err
 		}
+		// What the app took, as it counted it: not what the backup says of itself.
 		out.Data = true
+		out.Files, out.Bytes, _ = b.DataSize()
 	}
 	// With the new data in the app, the rest of it has to follow, also when the person stops this now.
 	ctx, done := finishing(ctx)

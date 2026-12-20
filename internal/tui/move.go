@@ -744,10 +744,15 @@ func (m model) cameAlong(w int) []string {
 	if s.App {
 		lines = append(lines, line(tick, "the app, version "+s.VersionName)...)
 	}
-	if s.Files > 0 {
-		lines = append(lines, line(tick, fmt.Sprintf("%s of data in %s", humanSize(s.Bytes), plural(int(s.Files), "file", "files")))...)
+	// Of a restore, what was put in place: a backup that someone else made may say anything of itself.
+	files, bytes, folders := s.Files, s.Bytes, s.Folders
+	if m.wiz.saved.Path == "" {
+		files, bytes, folders = m.wiz.back.Files, m.wiz.back.Bytes, m.wiz.back.Folders
 	}
-	for _, f := range s.Folders {
+	if files > 0 {
+		lines = append(lines, line(tick, fmt.Sprintf("%s of data in %s", humanSize(bytes), plural(int(files), "file", "files")))...)
+	}
+	for _, f := range folders {
 		lines = append(lines, line(tick, "the folder "+f+" in the shared storage")...)
 	}
 	if m.wiz.back.Storage {

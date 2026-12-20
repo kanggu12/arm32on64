@@ -140,6 +140,9 @@ type RestoreResult struct {
 	Install *InstallResult `json:"install,omitempty"`
 	// Data says whether data was put in place: a backup may have none.
 	Data bool `json:"data"`
+	// Files and Bytes are how many files of data were put in place, and their size, as the app counted them.
+	Files int64 `json:"files"`
+	Bytes int64 `json:"bytes"`
 	// Folders are the folders of the shared storage that were copied.
 	Folders []string `json:"folders,omitempty"`
 	// Storage says that an app which was there already got the shared storage now, for its folders.

@@ -73,6 +73,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - The interface's app details name where a tile of several settings has its value from by all of those that are not the
   default: CPU accuracy with `codecache=off` alone set on the phone said nothing, and with `accuracy=exact` packed and
   `codecache=off` set on the phone *from packing*. Where they come from different places it names none.
+- `restore`, `move` and the interface say how much data went into the app, as the app counted it, and the folders put in
+  place, where they said what the backup claims of itself, folders' files among them. A backup that someone else made can
+  claim anything.
 
 ### Security
 
