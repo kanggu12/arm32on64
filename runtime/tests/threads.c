@@ -88,6 +88,9 @@ static void* work(void* arg) {
     return (void*)(uintptr_t)x;
 }
 
+// A thread that does nothing: what starting and ending one costs, apart from any work.
+static void* idle(void* arg) { return arg; }
+
 static void* run(void* (*f)(void*), void* arg) {
     pthread_t t;
     void* result = (void*)-1;
@@ -173,6 +176,20 @@ int main(int argc, char** argv) {
         seen += run(call, NULL) == (void*)(intptr_t)i;
     }
     CHECK("a later thread runs the code as it is now", seen == 8);
+    // What a thread with no work costs, once the code of a thread's start and end is translated: the one in the middle of
+    // a hundred. Where that is slow it is most of the time of a thread that has little to do, and it is left out on both
+    // sides below. On the Android 8 emulator it is some 9 ms: the 32-bit C library sets a tracing property twice as a
+    // thread ends, which the shell user may do there, and Android 8 takes some 4 ms to answer each. (An app may not, and
+    // after the first refusal the runtime answers for the system.)
+    run(idle, NULL);
+    double bare[100];
+    for (int i = 0; i < 100; i++) {
+        const double began = ms_now();
+        run(idle, NULL);
+        bare[i] = ms_now() - began;
+    }
+    qsort(bare, 100, sizeof *bare, by_time);
+    const double start = bare[50];
     // The same work in three hundred threads, each alone.
     const void* first = work((void*)5);
     int same = 0;
@@ -192,8 +209,8 @@ int main(int argc, char** argv) {
     const double slow = took[0];
     qsort(took + 1, 299, sizeof *took, by_time);
     const double each = took[150];
-    printf("     the first took %.2f ms, one of the others %.2f ms\n", slow, each);
-    CHECK("and the later ones do not translate it again", each < slow / (kept ? 1.5 : 3));
+    printf("     the first took %.2f ms, one of the others %.2f ms, a thread with no work %.2f ms\n", slow, each, start);
+    CHECK("and the later ones do not translate it again", each - start < (slow - start) / (kept ? 1.5 : 3));
     printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return failures ? 1 : 7;
 }
