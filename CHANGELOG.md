@@ -7,6 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-21
+
 32-bit apps no longer close at random on x86-64 emulators of older Android versions when their threads get signals, and
 a crash of the runtime itself leaves Android's crash report.
 
@@ -428,7 +430,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.3
 [0.4.2]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.2
 [0.4.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.0
