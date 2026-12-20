@@ -565,7 +565,7 @@ func TestRestoreLeavesOutWhatTheStorageRefuses(t *testing.T) {
 	do := func(sdk int, clash string) (core.RestoreResult, *adbtest.Fake, error) {
 		own := append([]adbtest.Rule{
 			{Match: ` shell m\(\) `, Out: "done\n"}, {Match: ` shell c\(\) `, Out: clash}, {Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf `},
-			{Match: ` push `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
+			{Match: ` push `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`}, {Match: ` shell \{ \[ ! -e `},
 		}, takes(newPhone, "ok")...)
 		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: sdk, there: true, packed: true})...)
 		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true, Folders: []string{"Games"}}, nil)
@@ -576,12 +576,17 @@ func TestRestoreLeavesOutWhatTheStorageRefuses(t *testing.T) {
 		!strings.HasPrefix(res.Notes[0], `Games/a:b and 2 more stayed in the backup: from Android 11 on the shared storage takes no name with any of " * : < > ? \ |`) {
 		t.Errorf("%+v, %v", res, err)
 	}
-	if runtime.GOOS != "windows" {
-		if res, _, err = do(28, ""); err != nil || len(res.Notes) != 0 {
-			t.Errorf("Android 9: %+v, %v", res, err)
-		}
+	// Android 9 takes them all. Windows gives those names no file: they come under stand-ins, and get their names on the
+	// device.
+	res, f, err := do(28, "")
+	if err != nil || len(res.Notes) != 0 {
+		t.Errorf("Android 9: %+v, %v", res, err)
 	}
-	_, f, err := do(35, "folder:./one\r\n")
+	const fresh = `'/sdcard/\.arm32on64-new-Games/`
+	if renamed := f.Called(` shell \{ \[ ! -e ` + fresh + `arm32on64-0' \] \|\| mv ` + fresh + `arm32on64-0' ` + fresh + `a:b'; \} && \{ .*` + fresh + `odd\?'; \}$`); renamed != (runtime.GOOS == "windows") {
+		t.Errorf("Android 9: renamed %t:\n%s", renamed, strings.Join(f.Calls(), "\n"))
+	}
+	_, f, err = do(35, "folder:./one\r\n")
 	if err == nil || !strings.Contains(err.Error(), "copying the folder Games: one is a file in the backup and a folder on "+newPhone) {
 		t.Errorf("a clash: %v", err)
 	}
@@ -1165,6 +1170,37 @@ func TestARestoreClearsWhatAnEarlierOneLeft(t *testing.T) {
 		if len(inside) > 0 || !errors.Is(old, fs.ErrNotExist) || (made == nil) != slices.Contains(going, f) {
 			t.Errorf("%s: the copy has %v, made %v, the old one %v", f.name, inside, made, old)
 		}
+	}
+}
+
+// TestRenamesGiveNamesBack runs what the device's shell is told to do for a folder that came under stand-ins: each file and
+// folder has its name again, those in a folder of a stand-in too, and a second run changes nothing.
+func TestRenamesGiveNamesBack(t *testing.T) {
+	sh := phoneShell(t)
+	fresh := filepath.Join(t.TempDir(), "new one's")
+	for _, name := range []string{"arm32on64-1/arm32on64-2/y", "arm32on64-1/x", "arm32on64-0", "plain"} {
+		writeFile(t, filepath.Join(fresh, filepath.FromSlash(name)), []byte(name))
+	}
+	renames := [][2]string{{"arm32on64-1/arm32on64-2", "arm32on64-1/deep:er"}, {"arm32on64-0", "what?.txt"}, {"arm32on64-1", "odd?"}}
+	for range 2 {
+		for _, cmd := range renaming(fresh, renames) {
+			if out, err := exec.Command(sh, "-c", cmd).CombinedOutput(); err != nil {
+				t.Fatalf("%v, %s", err, out)
+			}
+		}
+	}
+	for name, was := range map[string]string{"odd?/deep:er/y": "arm32on64-1/arm32on64-2/y", "odd?/x": "arm32on64-1/x", "what?.txt": "arm32on64-0", "plain": "plain"} {
+		if got := fileText(filepath.Join(fresh, filepath.FromSlash(name))); got != was {
+			t.Errorf("%s has %q", name, got)
+		}
+	}
+	// Many go in several commands, none longer than adb of Android 7 takes.
+	var many [][2]string
+	for i := range 200 {
+		many = append(many, [2]string{fmt.Sprintf("arm32on64-%d", i), fmt.Sprintf("name %d?", i)})
+	}
+	if cmds := renaming(fresh, many); len(cmds) < 2 || slices.ContainsFunc(cmds, func(c string) bool { return len(c) > 4000 }) {
+		t.Errorf("%d commands", len(cmds))
 	}
 }
 

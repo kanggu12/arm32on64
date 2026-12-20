@@ -80,6 +80,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
   where `restore --folder NAME` names them: a backup that someone else made could put files into any folder there, and
   replace a person's photos with `--replace`. They stay in the backup otherwise, and `restore` names them. The question
   before replacing no longer calls such a folder the app's own data.
+- `restore` and `move` from Windows to a phone with Android 9 or 10 put files of the shared storage whose names Windows
+  has no file by, such as `save 12:30.dat`, `what?.txt` or `CON.txt`, on the phone under those names. They stopped the
+  restore, once the app was installed, with "this computer cannot write a file named".
 
 ### Security
 

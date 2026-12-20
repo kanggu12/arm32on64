@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,8 +111,8 @@ func TestABackupHoldsWhatWentIn(t *testing.T) {
 	}
 	dir := t.TempDir()
 	var told int64
-	if err := b.ExtractStorage(dir, func(string) bool { return false }, func(n int64) { told = n }); err != nil {
-		t.Fatal(err)
+	if here, err := b.ExtractStorage(dir, func(string) bool { return false }, func(n int64) { told = n }); err != nil || len(here) != 0 {
+		t.Fatal(here, err)
 	}
 	score := filepath.Join(dir, "com.example.game", "score")
 	data, err := os.ReadFile(score)
@@ -290,5 +292,72 @@ func TestDataFromAPackedApp(t *testing.T) {
 	}
 	if _, err := w.FromApp(appZip(t, true, "", map[string]string{"other/x": ""}), func(int64) {}); err == nil {
 		t.Error("an area that there is not went in")
+	}
+}
+
+// TestNamesWindowsGivesNoFile extracts a backup's folders whose files have names that Windows gives no file, as the shared
+// storage of Android 9 and 10 takes them: they lie here under stand-ins that no name beside them has, and the renames give
+// the copy on the device the names it had, its folders' too. On another system the same holds for Windows' rules.
+func TestNamesWindowsGivesNoFile(t *testing.T) {
+	if !windowsNames {
+		windowsNames = true
+		t.Cleanup(func() { windowsNames = false })
+	}
+	files := map[string]string{"game/save 12:30.dat": "a", "game/what?.txt": "b", "game/odd?/x": "c", "game/odd?/deep:er/y": "d", "game/CON.txt": "e",
+		"game/notes.": "f", "game/plain.txt": "g", "game/arm32on64-0": "h", "odd?/z": "i", "game/a|b<c>\"*": "j"}
+	file := write(t, core.Saved{Package: "com.example.game", Folders: []string{"game", "odd?"}}, func(w *Writer) error {
+		for _, name := range slices.Sorted(maps.Keys(files)) {
+			if err := w.Storage(name, day, strings.NewReader(files[name])); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	b, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	dir := t.TempDir()
+	here, err := b.ExtractStorage(dir, func(string) bool { return false }, func(int64) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"game", "odd?"} {
+		// What is in the folder here, by the paths it has here.
+		var got []string
+		root := filepath.Join(dir, filepath.FromSlash(here.Local(folder)))
+		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				rel, _ := filepath.Rel(root, p)
+				got = append(got, filepath.ToSlash(rel))
+			}
+			return err
+		})
+		// As the device renames them, one after another.
+		for _, r := range here.Renames(folder) {
+			for i, p := range got {
+				if p == r[0] || strings.HasPrefix(p, r[0]+"/") {
+					got[i] = r[1] + p[len(r[0]):]
+				}
+			}
+		}
+		var want []string
+		for name := range files {
+			if inside, ok := strings.CutPrefix(name, folder+"/"); ok {
+				want = append(want, inside)
+				if data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(here.Local(name)))); err != nil || string(data) != files[name] {
+					t.Errorf("%s: %q, %v", name, data, err)
+				}
+			}
+		}
+		slices.Sort(got)
+		if slices.Sort(want); !slices.Equal(got, want) {
+			t.Errorf("%s comes as %q, want %q", folder, got, want)
+		}
+	}
+	// A name Windows takes keeps it, and a stand-in takes no name that is there.
+	if here.Local("game/plain.txt") != "game/plain.txt" || here.Local("game/arm32on64-0") != "game/arm32on64-0" || here.Local("game/what?.txt") == "game/arm32on64-0" {
+		t.Errorf("%v", here)
 	}
 }

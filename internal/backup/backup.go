@@ -20,6 +20,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -455,36 +457,116 @@ func copyRaw(z *zip.Writer, f *zip.File, name string) error {
 }
 
 // ExtractStorage unpacks the folders of the shared storage into dir on this computer, but for what skip says to leave out
-// by its path. done is told the bytes.
-func (b *File) ExtractStorage(dir string, skip func(name string) bool, done func(int64)) error {
+// by its path. done is told the bytes. A name that this computer gives no file or folder, as Windows does with one of
+// " * : < > ? \ |, gets a stand-in here: the result says which, and the copy on the device takes their names again.
+func (b *File) ExtractStorage(dir string, skip func(name string) bool, done func(int64)) (Here, error) {
 	var sum int64
+	here := stand(b.entries(storageDir))
 	for _, e := range b.entries(storageDir) {
 		if skip(e.name) {
 			continue
 		}
-		// Read checked the names; a name that this system reads otherwise goes no further either.
-		local := filepath.FromSlash(strings.TrimSuffix(e.name, "/"))
-		if !filepath.IsLocal(local) || filepath.Separator != '/' && strings.ContainsRune(e.name, filepath.Separator) {
-			return fmt.Errorf("this computer cannot write a file named %q", e.name)
+		// Read checked the names, and stand-ins took the place of those this system takes no file by. Whatever this system
+		// still reads otherwise goes no further either.
+		local := filepath.FromSlash(here.Local(strings.TrimSuffix(e.name, "/")))
+		if !filepath.IsLocal(local) {
+			return nil, fmt.Errorf("this computer cannot write a file named %q", e.name)
 		}
 		local = filepath.Join(dir, local)
 		if strings.HasSuffix(e.name, "/") {
 			if err := os.MkdirAll(local, 0o700); err != nil {
-				return err
+				return nil, err
 			}
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
-			return err
+			return nil, err
 		}
 		n, err := extract(e.File, local)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		sum += n
 		done(sum)
 	}
-	return nil
+	return here, nil
+}
+
+// Here is where a backup's folders of the shared storage lie on this computer: the path, slashes between, that a name in
+// the backup has here, for those whose names or whose folders' names had to have a stand-in.
+type Here map[string]string
+
+// Local is the path that a name in the backup has here.
+func (h Here) Local(name string) string {
+	if local, ok := h[name]; ok {
+		return local
+	}
+	return name
+}
+
+// Renames are what the copy of a folder of the backup takes again on the device, in it: the path of each file or folder
+// that had a stand-in, and the name it had, deepest first, so that a folder is renamed after what is in it.
+func (h Here) Renames(folder string) [][2]string {
+	var out [][2]string
+	base := h.Local(folder) + "/"
+	for name, local := range h {
+		if inside, ok := strings.CutPrefix(local, base); ok && path.Base(local) != path.Base(name) {
+			out = append(out, [2]string{inside, path.Join(path.Dir(inside), path.Base(name))})
+		}
+	}
+	slices.SortFunc(out, func(a, b [2]string) int {
+		if d := strings.Count(b[0], "/") - strings.Count(a[0], "/"); d != 0 {
+			return d
+		}
+		return strings.Compare(a[0], b[0])
+	})
+	return out
+}
+
+// windowsNames says that this computer takes the names Windows takes, and no others. A variable, for the tests.
+var windowsNames = runtime.GOOS == "windows"
+
+// windowsDevices are the names Windows keeps for devices, which no file has whatever its extension.
+var windowsDevices = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$`)
+
+// refusedHere reports whether this computer gives no file or folder this name: on Windows one with any of " * : < > ? \ |
+// or a sign below a space in it, one that ends in a dot or a space, and the name of a device.
+func refusedHere(name string) bool {
+	return windowsNames && (strings.ContainsAny(name, `"*:<>?\|`) || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' }) ||
+		strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") || windowsDevices.MatchString(strings.TrimRight(name, " ")))
+}
+
+// stand gives a stand-in to each name of the entries, and of their folders, that this computer takes no file by.
+func stand(entries []entry) Here {
+	names := map[string]bool{}
+	for _, e := range entries {
+		names[strings.TrimSuffix(e.name, "/")] = true
+	}
+	here, n := Here{}, 0
+	for _, e := range entries {
+		parts := strings.Split(strings.TrimSuffix(e.name, "/"), "/")
+		for i := range parts {
+			name := strings.Join(parts[:i+1], "/")
+			if _, done := here[name]; done || name == "" {
+				continue
+			}
+			parent := path.Dir(name)
+			local := parts[i]
+			if refusedHere(local) {
+				// One that no name in the backup has beside it.
+				for local = ""; local == "" || names[path.Join(parent, local)]; n++ {
+					local = fmt.Sprintf("arm32on64-%d", n)
+				}
+			}
+			if parent != "." {
+				local = path.Join(here.Local(parent), local)
+			}
+			if local != name {
+				here[name] = local
+			}
+		}
+	}
+	return here
 }
 
 // extract writes one entry to a file, with its time.

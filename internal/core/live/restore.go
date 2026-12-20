@@ -616,7 +616,8 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		}
 		return true
 	}
-	if err := b.ExtractStorage(work, skip, func(int64) {}); err != nil {
+	here, err := b.ExtractStorage(work, skip, func(int64) {})
+	if err != nil {
 		return nil, nil, apk.TempRoom(err)
 	}
 	// Where one does not get there, all that was copied goes again.
@@ -633,7 +634,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		return nil, nil, notCopied(b.Package, err)
 	}
 	for i, f := range out {
-		local := filepath.Join(work, filepath.FromSlash(f.name))
+		local := filepath.Join(work, filepath.FromSlash(here.Local(f.name)))
 		if err := os.MkdirAll(local, 0o700); err != nil {
 			drop(nil)
 			return nil, nil, apk.TempRoom(err)
@@ -643,6 +644,12 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		var cut *staged
 		if err != nil {
 			cut = &f
+		}
+		// Names this computer gives no file come under stand-ins, and take their own on the device.
+		for _, cmd := range renaming(f.fresh, here.Renames(f.name)) {
+			if err == nil {
+				_, err = c.Shell(ctx, serial, cmd)
+			}
 		}
 		if err == nil && !f.own {
 			err = f.clash(ctx, c, serial)
@@ -672,6 +679,31 @@ func pushFolder(ctx context.Context, c *adb.Client, serial, local string, f stag
 		case <-time.After(placeTime << try):
 		}
 	}
+}
+
+// renameLength is about how long a command that renames may be: adb of Android 7 takes commands of 4 KB.
+const renameLength = 3000
+
+// renaming are the commands that rename what is in a folder's copy on the device, paths in it a pair each: what was
+// copied under a stand-in takes its name again. An earlier try that renamed some already is gone on from.
+func renaming(fresh string, renames [][2]string) []string {
+	var cmds []string
+	cmd := ""
+	for _, r := range renames {
+		from, to := adb.Quote(fresh+"/"+r[0]), adb.Quote(fresh+"/"+r[1])
+		one := "{ [ ! -e " + from + " ] || mv " + from + " " + to + "; }"
+		if cmd != "" && len(cmd)+len(one) > renameLength {
+			cmds, cmd = append(cmds, cmd), ""
+		}
+		if cmd != "" {
+			cmd += " && "
+		}
+		cmd += one
+	}
+	if cmd != "" {
+		cmds = append(cmds, cmd)
+	}
+	return cmds
 }
 
 // awayWords are how the device words its shared storage while the part of Android behind it is away: the file system

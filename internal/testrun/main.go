@@ -43,6 +43,9 @@ var allowed = []skip{
 	{"windows", "live.TestFoldersAreMerged", "runs a device's command line with sh, which Windows lacks"},
 	{"windows", "live.TestPlaceFolders*", "runs a device's command line with sh, which Windows lacks"},
 	{"windows", "live.TestClashes", "runs a device's command line with sh, which Windows lacks"},
+	{"windows", "live.TestACutCopyIsClearedOnceItSettles", "runs a device's command line with sh, which Windows lacks"},
+	{"windows", "live.TestARestoreClearsWhatAnEarlierOneLeft", "runs a device's command line with sh, which Windows lacks"},
+	{"windows", "live.TestRenamesGiveNamesBack", "runs a device's command line with sh, which Windows lacks"},
 	{"windows", "update.TestInstallWhereNothingMayBeWritten", "a folder's permissions are no such bits there"},
 }
 

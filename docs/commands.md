@@ -151,7 +151,9 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   a backup that someone else made may have any folder, the camera's too. Without it such a folder stays in the backup,
   and `restore` says which. `move` takes the folders it was given.
 - **Names the new phone refuses**: from Android 11 on the shared storage takes no file with any of `" * : < > ? \ |` in
-  its name. Such a file stays in the backup, and `restore` says which.
+  its name. Such a file stays in the backup, and `restore` says which. Android 9 and 10 take them, and from Windows,
+  which has no file by such a name, nor by `CON.txt` or one that ends in a dot, such a file goes to the phone under
+  another name and gets its own there.
 - **Nothing is half done.** All of the data and the folders are copied beside the old ones first. Where that fails, or
   you stop it, the app has the data it had, and the copy is cleared away. Once everything is there it goes in place.
   <kbd>ctrl</kbd>+<kbd>c</kbd>, or quitting the interface, waits for either: a few seconds, or a minute for a folder with
