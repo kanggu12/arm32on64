@@ -4,23 +4,25 @@ Each packed app has its own settings. `--set KEY=VALUE` writes them in while pac
 the phone, the interface offers them by their names, and the app's own [settings panel](#on-the-phone) changes them on
 the phone itself.
 
-| Setting | What it does | Values | Default |
-|:---|:---|:---|:---:|
-| [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0`, `off` | `auto` |
-| [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
-| [Latency](#latency)<br>`latency` | `low` can show touches sooner | `normal`, `low` | `normal` |
-| [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
-| [Render scale](#picture)<br>`scale` | how large the app draws its picture, in percent of the screen's width and height | `auto`, `50` to `200` | `100` |
-| [Upscaling](#picture)<br>`upscale` | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
-| [Sharpness](#picture)<br>`sharpness` | how much `fsr` and `nis` sharpen | `0` to `100` | `50` |
-| [Anti-aliasing](#picture)<br>`antialias` | smooths the stairs on slanted edges | `off`, `fxaa`, `smaa` | `off` |
-| [Brightness, contrast, saturation](#picture)<br>`brightness`, `contrast`, `saturation` | change the colors, in percent of what the app draws | `0` to `200` | `100` |
-| [CPU accuracy](#cpu-accuracy)<br>`accuracy` | `exact` turns off the shortcuts in the CPU | `fast`, `exact` | `fast` |
-| [Code cache](#code-cache)<br>`codecache` | keeps the app's translated code for its next start | `on`, `off` | `on` |
-| [Performance HUD](#performance-hud)<br>`hud` | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
-| [Statistics](#logs)<br>`stats` | logs performance every five seconds | `on`, `off` | `off` |
-| [Trace log](#logs)<br>`trace` | logs signals, library loads and calls to the phone | `on`, `off` | `off` |
-| [Target SDK](#target-sdk)<br>`raisetarget` | raises a target SDK that new Android refuses; only while packing | `on`, `off` | `on` |
+| Key | Setting | What it does | Values | Default |
+|:---:|:---|:---|:---:|:---:|
+| [`framerate`](#frame-rate) | Frame rate | the rate frames are paced to | `auto`, a rate, `0`, `off` | `auto` |
+| [`pacing`](#frame-rate) | Frame pacing | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
+| [`latency`](#latency) | Latency | `low` can show touches sooner | `normal`, `low` | `normal` |
+| [`unityfps`](#unity-games) | Unity frame rate | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
+| [`scale`](#picture) | Render scale | how large the app draws its picture, in percent of the screen's width and height | `auto`, `50` to `200` | `100` |
+| [`upscale`](#picture) | Upscaling | what enlarges a picture drawn under 100 % | `fsr`, `nis`, `linear` | `fsr` |
+| [`sharpness`](#picture) | Sharpness | how much `fsr` and `nis` sharpen | `0` to `100` | `50` |
+| [`antialias`](#picture) | Anti-aliasing | smooths the stairs on slanted edges | `off`, `fxaa`, `smaa` | `off` |
+| [`brightness`](#picture) | Brightness | the picture's brightness, in percent of what the app draws | `0` to `200` | `100` |
+| [`contrast`](#picture) | Contrast | the picture's contrast, in percent of what the app draws | `0` to `200` | `100` |
+| [`saturation`](#picture) | Saturation | the strength of the picture's colors, in percent of what the app draws; `0` leaves grays | `0` to `200` | `100` |
+| [`accuracy`](#cpu-accuracy) | CPU accuracy | `exact` turns off the shortcuts in the CPU | `fast`, `exact` | `fast` |
+| [`codecache`](#code-cache) | Code cache | keeps the app's translated code for its next start | `on`, `off` | `on` |
+| [`hud`](#performance-hud) | Performance HUD | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
+| [`stats`](#logs) | Statistics | logs performance every five seconds | `on`, `off` | `off` |
+| [`trace`](#logs) | Trace log | logs signals, library loads and calls to the phone | `on`, `off` | `off` |
+| [`raisetarget`](#target-sdk) | Target SDK | raises a target SDK that new Android refuses; only while packing | `on`, `off` | `on` |
 
 A rate is a whole number of frames a second, from 1 to 1000. Anything else in its place, such as `1e3` or `inf` in a
 system property, counts as not set, and the session log says so.
