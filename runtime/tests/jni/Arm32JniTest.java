@@ -10,9 +10,11 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.nio.channels.FileChannel;
 import java.util.Arrays;
 
 // Compiled but left out of the dex: stands for a class of an Android newer than the one the test runs on.
@@ -220,17 +222,24 @@ public class Arm32JniTest {
     }
 
     // More direct buffers, one after the other, than a 32-bit program has addresses for. The ones still in use keep theirs.
-    static boolean moreThanFits() throws Exception {
+    // dir is a folder the test may write.
+    static boolean moreThanFits(String dir) throws Exception {
         final int size = 64 << 20, rounds = 100;
         final ByteBuffer first = ByteBuffer.allocateDirect(8192).order(ByteOrder.nativeOrder());
         boolean right = keepThroughView(0, first);
-        // Memory of one size and the same every time, which each mapping shows at another address.
-        final android.os.SharedMemory memory = android.os.SharedMemory.create("test", size);
+        // Memory of one size and the same every time, which each mapping shows at another address: shared memory, or on
+        // Android 8.0, which has none for Java, a file of that size, its pages only as they are written.
+        final boolean shared = android.os.Build.VERSION.SDK_INT >= 27;
+        final android.os.SharedMemory memory = shared ? android.os.SharedMemory.create("test", size) : null;
+        final File file = new File(dir, "mapped.bin");
+        final RandomAccessFile bytes = shared ? null : new RandomAccessFile(file, "rw");
+        if (bytes != null) bytes.setLength(size);
         final ByteBuffer[] held = new ByteBuffer[4];
         for (int i = 0; i < rounds && right; i++) {
             // The last element is each time another's.
             final int slot = Math.min(i, held.length - 1);
-            held[slot] = memory.mapReadWrite().order(ByteOrder.nativeOrder());
+            held[slot] = (shared ? memory.mapReadWrite() : bytes.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, size))
+                    .order(ByteOrder.nativeOrder());
             keepBuffer(1 + slot, held[slot]);
             held[slot].putInt(4 * i, i);
             right = keptSwap(1 + slot, 4 * i, ~i) == i && held[0].getInt(4 * i) == ~i;
@@ -247,7 +256,13 @@ public class Arm32JniTest {
             held[slot].putInt(4096, slot);
             right = keptSwap(1 + slot, 4096, 7) == slot && held[0].getInt(4096) == 7;
         }
-        memory.close();
+        // The file's mappings stay until the collector takes them; its name goes now.
+        if (shared) {
+            memory.close();
+        } else {
+            bytes.close();
+            file.delete();
+        }
         first.putInt(0, 5);
         return right && room && keptSwap(0, 0, 6) == 5 && first.getInt(0) == 6;
     }
@@ -585,7 +600,7 @@ public class Arm32JniTest {
         check("a direct buffer's memory through an address kept from an earlier call", keptBuffers());
         boolean fits = false;
         try {
-            fits = moreThanFits();
+            fits = moreThanFits(args[0]);
         } catch (Exception e) {
             System.out.println("     " + e);
         }
