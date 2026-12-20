@@ -7,6 +7,7 @@ runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say whic
 - [Apps](#apps)
 - [Engines](#engines)
 - [System libraries](#system-libraries)
+- [Compressed textures](#compressed-textures)
 - [Not covered yet](#not-covered-yet)
 - [Signatures](#signatures)
 - [What the tests run](#what-the-tests-run)
