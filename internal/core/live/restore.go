@@ -273,11 +273,21 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	}
 	// All of it goes beside what is there first, and nothing is replaced before it is there.
 	folders, refused, err := s.copyFolders(ctx, c, to, b, progress)
-	// What was copied of the folders goes again, where the rest does not get there.
-	drop := func(ctx context.Context) {
+	// What was copied of the folders goes again, where the rest does not get there. What a device that is not back keeps of
+	// it is said with the error.
+	drop := func(ctx context.Context, err error) error {
 		ctx, done := clearing(ctx, to.there, progress)
 		defer done()
-		dropFolders(ctx, c, serial, folders, nil)
+		wait := lostWait
+		// The app's own copy of the data too, which it clears away as it starts, once a device that went away is back. One
+		// that is not back by then is not waited for once more.
+		if errors.Is(err, errLostData) && !onceBack(ctx, c, serial, wait, clearData(c, serial, pkg)) {
+			wait = 0
+		}
+		if !dropFolders(ctx, c, serial, folders, nil, wait) {
+			return staysOn(err, to.storage, folders)
+		}
+		return err
 	}
 	if err != nil {
 		return out, err
@@ -298,8 +308,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	}
 	if b.HasData() {
 		if err := s.putData(ctx, c, to, b, progress); err != nil {
-			drop(ctx)
-			return out, err
+			return out, drop(ctx, err)
 		}
 		// What the app took, as it counted it: not what the backup says of itself.
 		out.Data = true
@@ -312,7 +321,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		progress(core.Step{Name: placeStep, Ends: true})
 	}
 	if err := placeFolders(ctx, c, serial, folders); err != nil {
-		drop(ctx)
+		err = drop(ctx, err)
 		say := "not all of the app's folders are in place, so run this again: %w"
 		if out.Data {
 			say = "the data inside the app is in place, and not all of its folders are, so run this again: %w"
@@ -402,6 +411,21 @@ func clearing(ctx context.Context, keeps bool, progress func(core.Step)) (contex
 	return context.WithTimeout(context.WithoutCancel(ctx), clearTime)
 }
 
+// errLostData is a device that went away while the data was copied to the app.
+var errLostData = errors.New("the connection to the device was lost while the data was copied, and the app has the data it had: connect it again, then run this again")
+
+// clearData is what has an app clear away a copy of data that did not get there: it starts, which clears it.
+func clearData(c *adb.Client, serial, pkg string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := c.Stop(ctx, serial, pkg); err != nil {
+			return err
+		}
+		// Asked, the app starts.
+		askData(ctx, c, serial, pkg)
+		return nil
+	}
+}
+
 // putData sends the data of a backup to the app on the device, and has the app put it in place.
 func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) error {
 	serial, pkg := to.device.Serial, b.Package
@@ -447,13 +471,12 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 		}
 		return err
 	}
-	// A copy that does not get there keeps no room: the app clears it away when it starts. Also after ctrl+c.
+	// A copy that does not get there keeps no room: the app clears it away when it starts. Also after ctrl+c, and once a
+	// device that went away is back.
 	drop := func() {
 		ctx, done := clearing(ctx, to.there, progress)
 		defer done()
-		if c.Stop(ctx, serial, pkg) == nil {
-			askData(ctx, c, serial, pkg)
-		}
+		onceBack(ctx, c, serial, lostWait, clearData(c, serial, pkg))
 	}
 	tell(0, sent)
 	err = feed(stallTime)
@@ -468,7 +491,8 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 		drop()
 		return fmt.Errorf("the copy of the data stands still: connect the device again, then run this again")
 	case adb.Lost(err):
-		return errors.New("the connection to the device was lost while the data was copied, and the app has the data it had: connect it again, then run this again")
+		// Cleared away with the folders' copies, once the device is back.
+		return errLostData
 	case err != nil:
 		drop()
 		return fmt.Errorf("copying the data of %s: %w", pkg, err)
@@ -639,24 +663,26 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	if err != nil {
 		return nil, nil, apk.TempRoom(err)
 	}
-	// Where one does not get there, all that was copied goes again.
-	drop := func(cut *staged) {
+	// Where one does not get there, all that was copied goes again, and what a device that is not back keeps of it is said
+	// with the error.
+	drop := func(cut *staged, err error) error {
 		ctx, done := clearing(ctx, to.there, progress)
 		defer done()
-		dropFolders(ctx, c, serial, out, cut)
+		if !dropFolders(ctx, c, serial, out, cut, lostWait) {
+			return staysOn(err, to.storage, out)
+		}
+		return err
 	}
 	// What a copy that was cut off left goes before it, also that of the app's own folders that this backup has none of, and
 	// an old folder that it had set aside comes back. The device may have gone on writing such a copy after the command that
 	// sent it ended, so a stop that cleared it away may have come too early.
 	if _, err := c.Shell(ctx, serial, prepare(out, ownStages(to.storage, b.Package, out))); err != nil {
-		drop(nil)
-		return nil, nil, notCopied(b.Package, err)
+		return nil, nil, drop(nil, notCopied(b.Package, err))
 	}
 	for i, f := range out {
 		local := filepath.Join(work, filepath.FromSlash(here.Local(f.name)))
 		if err := os.MkdirAll(local, 0o700); err != nil {
-			drop(nil)
-			return nil, nil, apk.TempRoom(err)
+			return nil, nil, drop(nil, apk.TempRoom(err))
 		}
 		err := pushFolder(ctx, c, serial, local, f)
 		// A copy cut off on its way goes on arriving for a moment: what adb had taken of it the device still writes.
@@ -674,8 +700,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 			err = f.clash(ctx, c, serial)
 		}
 		if err != nil {
-			drop(cut)
-			return nil, nil, notCopied(f.name, err)
+			return nil, nil, drop(cut, notCopied(f.name, err))
 		}
 		tell(i + 1)
 	}
@@ -806,11 +831,62 @@ func (f staged) quoted() staged {
 // comes back. Also after ctrl+c, in a context that clearing gave. cut is the copy that was cut off on its way, if one was:
 // adb's server had taken more of it by then, and the device goes on writing that for a moment after the command that sent
 // it has ended.
-func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []staged, cut *staged) {
+// It reports whether they are gone: a device that went away is waited for as long as wait, and one that is not back keeps
+// them.
+func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []staged, cut *staged, wait time.Duration) bool {
 	if len(folders) == 0 {
-		return
+		return true
 	}
-	c.Shell(ctx, serial, dropping(folders, cut))
+	return onceBack(ctx, c, serial, wait, func(ctx context.Context) error {
+		_, err := c.Shell(ctx, serial, dropping(folders, cut))
+		return err
+	})
+}
+
+// lostWait is how long clearing away what was copied waits for a device that went away to be back, and lostLook how long
+// between two looks for it: a cable that came loose, or adb's server that connected the device again, is back in seconds.
+// Variables, for the tests.
+var lostWait, lostLook = 30 * time.Second, time.Second
+
+// onceBack runs do, and once more where the device went away while it ran and is back within wait. It reports whether do
+// went well.
+func onceBack(ctx context.Context, c *adb.Client, serial string, wait time.Duration, do func(context.Context) error) bool {
+	err := do(ctx)
+	if err == nil || !adb.Lost(err) {
+		return err == nil
+	}
+	for end := time.Now().Add(wait); time.Now().Before(end); {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(lostLook):
+		}
+		// The shortest question there is: one that the device answers is back.
+		look, done := context.WithTimeout(ctx, 5*time.Second)
+		_, err := c.Shell(look, serial, "true")
+		done()
+		if err == nil {
+			return do(ctx) == nil
+		}
+	}
+	return false
+}
+
+// staysOn says, after an error, that the copies of the folders stay on the device, in hidden folders that the next
+// restore of the app clears away: the device went away, or did not let them go.
+func staysOn(err error, storage string, folders []staged) error {
+	if err == nil || len(folders) == 0 {
+		return err
+	}
+	var names []string
+	for _, f := range folders {
+		names = append(names, strings.TrimPrefix(f.fresh, storage+"/"))
+	}
+	what := "the copy of its folder stays on the device, in the hidden folder " + names[0] + ", until the next restore of the app clears it away"
+	if len(names) > 1 {
+		what = "the copies of its folders stay on the device, in the hidden folders " + strings.Join(names, ", ") + ", until the next restore of the app clears them away"
+	}
+	return fmt.Errorf("%w; %s", err, what)
 }
 
 // blockTries is how often a copy that was cut off is kept from coming back before it counts as gone: each time an empty file

@@ -165,11 +165,13 @@ func mover(t *testing.T) (*Service, string) {
 	dir := t.TempDir()
 	rt := filepath.Join(dir, "runtime")
 	runtimetest.Write(t, rt)
-	for _, v := range []*time.Duration{&openTime, &settleTime, &doneTime} {
+	for _, v := range []*time.Duration{&openTime, &settleTime, &doneTime, &lostWait, &lostLook} {
 		was := *v
 		t.Cleanup(func() { *v = was })
 	}
 	openTime, settleTime, doneTime = 900*time.Millisecond, time.Millisecond, 600*time.Millisecond
+	// A device that went away is looked for a few times.
+	lostWait, lostLook = 300*time.Millisecond, 50*time.Millisecond
 	here := filepath.Join(dir, "here")
 	if err := os.Mkdir(here, 0o700); err != nil {
 		t.Fatal(err)
@@ -1363,6 +1365,46 @@ func TestAFolderWhoseStorageGoesAway(t *testing.T) {
 		if err == nil || err.Error() != "the device's shared storage was away while the folder "+movedApp+" was copied, and the app has the data it had: run this again" ||
 			pushes != placeTries || f.Called(`shell -T`) {
 			t.Errorf("away for good: %v, %d copies", err, pushes)
+		}
+	}
+}
+
+// TestADeviceThatGoesAwayWhileTheDataIsCopied has the device leave in the middle of the copy of the data: one that is back
+// soon has the app's copy and the folder's cleared away, and of one that is not, the error says where the folder's copy
+// stays.
+func TestADeviceThatGoesAwayWhileTheDataIsCopied(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	const gone = "adb: device '" + newPhone + "' not found\n"
+	for _, back := range []bool{true, false} {
+		own := append([]adbtest.Rule{
+			{Match: ` shell -T content write `, Code: 255},
+			// The app is stopped before the copy, and then not, as the device is away.
+			{Match: ` shell am force-stop --user current `, Times: 1}, {Match: ` shell am force-stop --user current `, Err: gone, Code: 1, Times: 2},
+			{Match: ` shell \{ \[ -e `}, {Match: ` push `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
+		}, takes(newPhone, "ok")...)
+		// Back at the first look, or never.
+		answer := adbtest.Rule{Match: ` shell (true|rm -rf .*)$`}
+		if !back {
+			answer.Err, answer.Code = gone, 1
+		}
+		own = append([]adbtest.Rule{answer}, own...)
+		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+		_, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		lost := "the connection to the device was lost while the data was copied, and the app has the data it had: connect it again, then run this again"
+		if back {
+			// Once back: stopped, asked, which clears the app's copy, and the folder's copy removed.
+			calls := f.Calls()
+			write := slices.IndexFunc(calls, func(c string) bool { return strings.Contains(c, "content write") })
+			after := strings.Join(calls[write+1:], "\n")
+			if err == nil || err.Error() != lost || !strings.Contains(after, " shell true") || !regexp.MustCompile(`(?s)force-stop.*force-stop.*--method data.*rm -rf '/sdcard/\.arm32on64-new-`).MatchString(after) {
+				t.Errorf("back: %v\n%s", err, after)
+			}
+			continue
+		}
+		want := lost + "; the copy of its folder stays on the device, in the hidden folder .arm32on64-new-" + movedApp + ", until the next restore of the app clears it away"
+		if err == nil || err.Error() != want {
+			t.Errorf("away: %v", err)
 		}
 	}
 }

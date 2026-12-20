@@ -162,6 +162,8 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   you stop it, the app has the data it had, and the copy is cleared away. Once everything is there it goes in place.
   <kbd>ctrl</kbd>+<kbd>c</kbd>, or quitting the interface, waits for either: a few seconds, or a minute for a folder with
   tens of thousands of files. Pressed once more, it ends at once, and the next restore of the app clears what is left.
+  A phone that goes away in the middle is waited for half a minute; where it is not back by then, the copy of the app's
+  folder stays on it in a hidden folder, which the error names and the next restore of the app clears away.
 - **A move that stops** after the backup keeps it in the folder the move was started in, and names the `restore` that
   goes on from there.
 

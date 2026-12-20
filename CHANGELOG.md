@@ -59,7 +59,9 @@ longer goes over a packed one, and harmful app files, backups and callers are re
   so, as <kbd>ctrl</kbd>+<kbd>c</kbd> on the command line does: it gave the clean-up five seconds, which cut off the
   removal of a big folder half way. Both give it up to five minutes, enough for a folder of tens of thousands of files.
 - A phone that goes away while `restore` or `move` copies the app's data or one of its folders is said to be gone,
-  with what to do, in place of adb's own words (`exit status 255`, `failed to read copy response`).
+  with what to do, in place of adb's own words (`exit status 255`, `failed to read copy response`). One that is back
+  within half a minute has what was copied cleared away; for one that is not, the message names the hidden folder on it
+  that keeps the copy of the app's folder until the next restore of the app.
 - A folder's copy that the phone's shared storage cut off, as it is away for some seconds when the part of Android behind
   it ends, begins again once the storage is back, up to five times, as putting the folder in place goes on. It ended the
   restore with adb's words.

@@ -122,7 +122,8 @@ Messages say what happened and what to do next; this page has the longer story, 
   again. The app has the data it had.
 - **"the connection to the device was lost while"** the data or a folder was copied: the cable came loose, or the phone
   left the network. The app has the data it had. Connect the phone and run it again, which also clears away what was
-  copied.
+  copied: a phone that was not back within half a minute keeps the copy of the app's folder in the hidden folder that
+  the message names until then.
 - **"stayed in the backup, as it is not the app's own by its name"**: the backup has a folder of the shared storage that
   is not named after the app. If you took it along with `--folder` yourself, the command the note gives puts it in
   place too, `arm32on64 restore FILE --folder NAME --no-app --replace -s SERIAL`. A backup from someone else has no
