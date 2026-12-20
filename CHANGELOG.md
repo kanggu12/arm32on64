@@ -7,6 +7,12 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+Small fixes found after 0.4.1.
+
+### Fixed
+
+- A single byte of data is counted as "1 byte", not "1 bytes".
+
 ## [0.4.1] - 2026-12-20
 
 Closes holes and fixes faults found in 0.4.0: each packed app gets a certificate of its own, another publisher's app no

@@ -61,3 +61,13 @@ func TestPackSaysItReplaced(t *testing.T) {
 		t.Fatalf("exit %d, printed %q", code, out)
 	}
 }
+
+// TestSizeWords holds the words for a byte count: a single byte alone, as the file count beside it says "1 file", and the
+// units from a kilobyte on.
+func TestSizeWords(t *testing.T) {
+	for n, want := range map[int64]string{0: "0 bytes", 1: "1 byte", 2: "2 bytes", 1023: "1023 bytes", 1024: "1 KB", 3 << 20: "3.0 MB", 5 << 30: "5.0 GB"} {
+		if got := size(n); got != want {
+			t.Errorf("size(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
