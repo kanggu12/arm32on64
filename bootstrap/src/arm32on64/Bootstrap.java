@@ -1,6 +1,5 @@
 package arm32on64;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.Application;
 import android.content.ComponentName;
@@ -16,6 +15,7 @@ import android.content.pm.PermissionInfo;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -53,9 +53,10 @@ import java.util.Map;
  * the code they may load.
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
- * manifest asks of callers) reach what Android keeps from the shell: the report folder and
- * the expansion files (from Android 11 on), and the app's own data, where the settings set
- * on the device are kept so that they last across restarts and go with the app:
+ * manifest asks of callers, and the only one of them it takes, with root and the app itself:
+ * Caller) reach what Android keeps from the shell: the report folder and the expansion files
+ * (from Android 11 on), and the app's own data, where the settings set on the device are kept
+ * so that they last across restarts and go with the app:
  *
  *   content query  --uri content://PACKAGE.arm32on64/report          lists the reports
  *   content read   --uri content://PACKAGE.arm32on64/report/NAME     reads one
@@ -519,6 +520,8 @@ public final class Bootstrap extends ContentProvider {
      */
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+        // Before anything is read: another app holding DUMP hears no more than an app without it.
+        adbOnly();
         List<String> seg = uri.getPathSegments();
         // The shell asks: a cursor with no rows tells it "nothing", an exception would not.
         if (seg.size() == 1 && "settings".equals(seg.get(0))) {
@@ -558,6 +561,8 @@ public final class Bootstrap extends ContentProvider {
     /** Opens a report to read, an expansion file of this app to write, or the app's data for either. */
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        // Before anything is opened: the app's data above all goes to the shell alone.
+        adbOnly();
         List<String> seg = uri.getPathSegments();
         Context context = getContext();
         if (context != null && !seg.isEmpty()) {
@@ -630,9 +635,11 @@ public final class Bootstrap extends ContentProvider {
      */
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        // Android leaves the permission of a call to the provider; of a read and a write it checks it itself. The caller
+        // is checked here before either, for every method.
+        adbOnly();
         Context context = getContext();
         if (context != null && ("data".equals(method) || "data-done".equals(method))) {
-            context.enforceCallingPermission(Manifest.permission.DUMP, "arm32on64");
             try {
                 return "data".equals(method) ? AppData.about(context) : AppData.done(context, extras);
             } catch (IOException e) {
@@ -643,8 +650,6 @@ public final class Bootstrap extends ContentProvider {
         if (context == null || arg == null || !done && !"obb".equals(method)) {
             return super.call(method, arg, extras);
         }
-        // Android leaves the permission of a call to the provider; of a read and a write it checks it itself.
-        context.enforceCallingPermission(Manifest.permission.DUMP, "arm32on64");
         String name = Uri.decode(arg);
         if (!isObbName(name)) {
             throw new IllegalArgumentException(name + " is not a name of an expansion file");
@@ -819,6 +824,8 @@ public final class Bootstrap extends ContentProvider {
      */
     @Override
     public Uri insert(Uri uri, ContentValues values) {
+        // Before anything is checked or written.
+        adbOnly();
         Context context = getContext();
         if (context == null || !isSettings(uri)) {
             return null;
@@ -845,6 +852,8 @@ public final class Bootstrap extends ContentProvider {
      */
     @Override
     public int delete(Uri uri, String selection, String[] args) {
+        // Before anything is removed.
+        adbOnly();
         Context context = getContext();
         List<String> seg = uri.getPathSegments();
         if (context != null && seg.size() == 2 && "obb".equals(seg.get(0)) && isObbName(seg.get(1))) {
@@ -870,7 +879,21 @@ public final class Bootstrap extends ContentProvider {
         }
     }
 
-    // The rest of a provider: no types, no rows to update in place.
+    /**
+     * Turns away every caller but adb's shell, root and the app itself (Caller), before an entry does anything. Android
+     * has let in only holders of DUMP by then; some apps that come with the phone hold it too.
+     */
+    private static void adbOnly() {
+        // The caller of the binder call this thread is in; the app's own process when there is none.
+        int uid = Binder.getCallingUid();
+        if (!Caller.allowed(uid, android.os.Process.myUid())) {
+            // Logged for whoever looks into it on the phone; the caller hears the same.
+            Log.w(TAG, Caller.refused(uid));
+            throw new SecurityException(Caller.refused(uid));
+        }
+    }
+
+    // The rest of a provider: no types, no rows to update in place. Neither reads nor writes anything, for any caller.
 
     @Override
     public String getType(Uri uri) {

@@ -50,9 +50,11 @@ var obbPattern = regexp.MustCompile(`^(?:` + obbName + `)$`)
 // app file is opened, before anything is packed or installed.
 func TakesOBB(name string) bool { return len(name) <= obbNameBytes && obbPattern.MatchString(name) }
 
-// Permission is what a caller of the provider must hold: the shell has it, apps cannot
-// get it. Over adb, the provider reads the app's reports and writes its expansion files,
-// which Android 11 and later keep from the shell.
+// Permission is what a caller of the provider must hold: the shell has it, and an app
+// from a store cannot get it. Some apps that come with the phone hold it too, which the
+// provider turns away itself: it takes calls of the shell, root and the app alone. Over
+// adb, the provider reads the app's reports and writes its expansion files, which Android
+// 11 and later keep from the shell.
 const Permission = "android.permission.DUMP"
 
 // MinSDK is the oldest Android a packed app installs on, 7.0. From there on Android starts

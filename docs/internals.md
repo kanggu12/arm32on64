@@ -155,18 +155,21 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
 ## The bootstrap
 
 It is a content provider, because Android creates those before the app's `Application.onCreate`, and adding one leaves
-the app's own classes alone. Callers need the `DUMP` permission, which adb's shell holds and apps cannot get. It runs
-before the app's code, so whatever goes wrong in it is logged and ignored.
+the app's own classes alone. Android lets in only callers that hold the `DUMP` permission, which adb's shell holds and
+an app from a store cannot get. Some apps that come with the phone hold it too, such as the system UI and the phone
+app, so the provider itself takes calls only from the shell, from root after `adb root`, and from the app itself
+(`Caller.java`), before it reads or writes anything. It runs before the app's code, so whatever goes wrong in it is
+logged and ignored.
 
 The [settings panel](settings.md#on-the-phone) is an activity of the bootstrap's, `arm32on64.Panel`, in the app's own
 process. Packing declares it with a translucent theme, the orientation of the screen behind it, and the changes of
 configuration it takes itself, so that opening it neither turns the screen nor starts the app's activity again; the
-same `DUMP` permission keeps other apps out. It stores through the same code as the provider (`Store.java`), and its
-words and rules (`Words.java`, `Model.java`) follow `internal/tui`, which a test compares. What waits for the app's
-next start it tells from `files/arm32on64/started`, which the runtime writes in the app's process that first draws to
-a window, where the game runs: the panel's own, or another, which the panel goes by while that process runs. The
-bootstrap adds the shortcut at the app's start, in a thread of its own. Whatever goes wrong in the panel ends the
-panel, not the app.
+same `DUMP` permission keeps apps from a store from opening it. It stores through the same code as the provider
+(`Store.java`), and its words and rules (`Words.java`, `Model.java`) follow `internal/tui`, which a test compares.
+What waits for the app's next start it tells from `files/arm32on64/started`, which the runtime writes in the app's
+process that first draws to a window, where the game runs: the panel's own, or another, which the panel goes by while
+that process runs. The bootstrap adds the shortcut at the app's start, in a thread of its own. Whatever goes wrong in
+the panel ends the panel, not the app.
 
 ## The runtime
 
