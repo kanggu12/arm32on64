@@ -26,6 +26,16 @@ or later.
 
 Tablets count as phones here. Phones with 16 KB memory pages are covered.
 
+### Older Android
+
+A packed app installs on Android 7.0 and later. Every ARM phone that came with Android 10 or older runs 32-bit code
+itself, so a packed app runs its own libraries there, as the original did. What differs from a newer Android:
+
+| Android | What differs |
+|:---:|:---|
+| 7.0 | no shortcut to the [settings panel](settings.md#on-the-phone) on the app's icon: `arm32on64 set`, the interface, or `adb shell am start -n PACKAGE/arm32on64.Panel` change the settings |
+| 7.0 to 8.1 | an app's data does not go in: `restore`, and `move` to such a phone, need Android 9. The content tool cannot write to an app there, so `install` copies expansion files with `adb push`, beside the app's file, and the app checks each copy's SHA-256 and puts it in place, as on a newer Android |
+
 ## Apps
 
 | App | What to do |
@@ -162,8 +172,9 @@ share, for their updates.
 The end-to-end test packs the repository's own test apps, installs them on an emulator and runs them, with Android 11,
 with Android 15, and with Android 17, the last two with 16 KB memory pages: a Java app with a JNI library for ARMv7 and
 for ARMv6, the same app as a bundle with an expansion file, and a native app that draws with OpenGL ES. It also passes on
-Android 7.0, the oldest a packed app installs on; the runtime's own tests run on Android 11 and later, as no phone before
-that needs the runtime.
+Android 7.0, the oldest a packed app installs on, and on Android 8.0 and 9; the runtime's own tests run on Android 11 and
+later, as no phone before that needs the runtime, and pass on the Android 8.0 and 9 emulators too, which run no 32-bit
+ARM code of their own.
 
 Beside those, 24 open-source 32-bit apps were packed with 0.2.0 and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its
