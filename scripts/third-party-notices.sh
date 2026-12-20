@@ -124,8 +124,10 @@ TABLE
   echo
   echo "## The logo and the figures"
   echo
-  echo "Their lettering is IBM Plex Mono 2.3 and IBM Plex Sans 3.006 (OFL-1.1, https://github.com/IBM/plex), drawn as"
-  echo "outlines: no file here holds the fonts themselves."
+  echo "Their lettering is IBM Plex Mono 2.3 and IBM Plex Sans 3.006 (OFL-1.1, https://github.com/IBM/plex). The logo"
+  echo "draws its letters as outlines. Each figure carries, as text, subsets of the faces it uses, named a32 Sans and"
+  echo "a32 Mono as the license asks of a changed font, with this notice in the file and the license in"
+  echo "\`docs/assets/IBMPlex-OFL.txt\`."
   echo
   echo '```text'
   cat "$font_license"
