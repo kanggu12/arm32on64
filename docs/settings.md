@@ -175,8 +175,9 @@ The runtime keeps the logs of an app's last three runs, at most 4 MB each, in
 
 An app says which Android version it was written for, its target SDK. Android 14 refuses to install an app that
 targets below 23, and Android 15 can refuse one below 24. Packing raises such a target to 24 and
-[makes up for what that changes](how-it-works.md#what-packing-changes). `raisetarget=off` keeps the app's own, for a
-phone that installs it. It is the one setting `arm32on64 set` does not take: pack the app again to change it.
+[makes up for what that changes](how-it-works.md#what-packing-changes), all but
+[files shared with other apps](compatibility.md#apps). `raisetarget=off` keeps the app's own, for a phone that
+installs it. It is the one setting `arm32on64 set` does not take: pack the app again to change it.
 
 At such an app's first start, newer Android still says that it was built for an older version. <kbd>OK</kbd> closes
 that note for good. Back closes it for that time only: it comes again over each of the app's screens that opens, the

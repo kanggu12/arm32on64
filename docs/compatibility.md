@@ -38,6 +38,13 @@ Tablets count as phones here. Phones with 16 KB memory pages are covered.
 Java code is the phone's own business: an app written for an old Android meets the same changes in it as any other old
 app does, packed or not.
 
+One change comes with packing itself, where it raises an app's [target SDK](settings.md#target-sdk) to 24: Android
+refuses an app of that target a file that other apps may read or write (`MODE_WORLD_READABLE`, `MODE_WORLD_WRITEABLE`,
+with which old apps shared files and settings), with a `SecurityException` the app does not expect. An app that does so
+stops there. The bootstrap cannot make up for it: Android decides by the target the app has, which the install needs,
+and keeps such an app's folder from other apps all the same, so the file would not reach them. Packed with
+`raisetarget=off`, the app keeps its own target, on a phone that installs it.
+
 ## Engines
 
 `inspect` names the engine an app was made with, from its libraries:
