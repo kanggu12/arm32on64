@@ -7,7 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-32-bit apps no longer close at random on x86-64 emulators of older Android versions when their threads get signals.
+32-bit apps no longer close at random on x86-64 emulators of older Android versions when their threads get signals, and
+a crash of the runtime itself leaves Android's crash report.
 
 ### Fixed
 
@@ -18,6 +19,9 @@ notes then say. Each release's section here is its release notes.
   setjmp, which the runtime calls to read a file's page and to translate code, had the stack pointer scrambled for a
   few instructions, and the kernel could not deliver it there. It now goes on the thread's own signal stack. Phones run
   the arm64 runtime, where setjmp leaves the stack pointer alone.
+- When the runtime itself crashes, Android writes its crash report: the tombstone, and the backtrace in the device log.
+  A signal for the crashed thread cut Android's crash handler short, which then ended the app before the report was
+  taken.
 
 ## [0.4.2] - 2026-12-21
 
