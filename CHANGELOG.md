@@ -7,7 +7,9 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Small fixes found after 0.4.1.
+## [0.4.2] - 2026-12-21
+
+An app's expansion file is copied once on Android 7 and 8, not again at every install, and one byte is said as one.
 
 ### Fixed
 
@@ -410,7 +412,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.2
 [0.4.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.3.0
