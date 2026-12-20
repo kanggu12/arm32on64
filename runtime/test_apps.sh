@@ -151,12 +151,36 @@ echo "    $cost ms a frame, $checks times 1200 checks of the state matched, on $
 # same after the screen has turned and after a pause. The screen is turned while the app shows: the home screen has a turn
 # of its own. How it turns ("free", or "lock" and a turn) is put back at the end.
 rotation="wm user-rotation"
-turns=$($adb shell "$rotation" | tr -d '\r' | grep -E '^(free|lock [0-3])$' || true)
-# Android 11 has another name for it, and does not tell how it is.
-[ -n "$turns" ] || { rotation="wm set-user-rotation" && turns=free; }
+turns=$($adb shell "$rotation" 2>/dev/null | tr -d '\r' | grep -E '^(free|lock [0-3])$' || true)
+if [ -z "$turns" ]; then
+    case "$($adb shell "wm help 2>&1" | tr -d '\r')" in
+        # Android 11 has another name for it, and does not tell how it is.
+        *set-user-rotation*) rotation="wm set-user-rotation" turns=free ;;
+        # Android 10 and older have neither: the two system settings that the screen's turn follows, whether it turns
+        # with the device and the turn it keeps otherwise, as they are now.
+        *)
+            rotation=settings
+            turns=$($adb shell "settings get system accelerometer_rotation; settings get system user_rotation" | tr -d '\r' | tr '\n' ' ')
+            ;;
+    esac
+fi
+# turn_screen "lock N" turns the screen by N quarters and keeps it so; turn_screen "$turns" puts back how it turned.
+turn_screen() {
+    [ "$rotation" = settings ] || { $adb shell "$rotation $1"; return; }
+    case "$1" in
+        "lock "*) $adb shell "settings put system accelerometer_rotation 0; settings put system user_rotation ${1#lock }" ;;
+        *)
+            # The two values as they were; one that was never set ("null") stays as the device has it now.
+            # shellcheck disable=SC2086 # the two values, each a word
+            set -- $1
+            [ "${2:-null}" = null ] || $adb shell "settings put system user_rotation $2"
+            [ "${1:-null}" = null ] || $adb shell "settings put system accelerometer_rotation $1"
+            ;;
+    esac
+}
 clear_picture() {
     for k in scale upscale antialias saturation slowgpu slowframe glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
-    $adb shell "$rotation $turns" >/dev/null 2>&1 || true
+    turn_screen "$turns" >/dev/null 2>&1 || true
 }
 trap 'clear_props; clear_picture' EXIT
 for settings in "scale=50" "scale=67 upscale=nis antialias=smaa" "scale=150 antialias=fxaa saturation=50"; do
@@ -172,7 +196,7 @@ for settings in "scale=50" "scale=67 upscale=nis antialias=smaa" "scale=150 anti
         # The log is read from a whole second on: the lines before it are not of this part.
         sleep 1
         t6=$(now)
-        $adb shell "$rotation lock $turn"
+        turn_screen "lock $turn"
         await "$t6" "$looked" 1
     done
     sleep 1
