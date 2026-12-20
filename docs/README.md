@@ -14,10 +14,10 @@ New here? The [Quick start](../README.md#quick-start) installs the command, find
 | Guide | For |
 |:---|:---|
 | [Setup](setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
-| [Commands](commands.md) | every command and flag, the interface's keys, JSON output and exit codes |
-| [Settings](settings.md) | frame rate and pacing, CPU accuracy, the performance HUD, logs, and which value wins |
-| [Compatibility](compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered |
-| [Troubleshooting](troubleshooting.md) | a phone that is not listed, an app that is not packed, not installed, or does not run well |
+| [Commands](commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
+| [Settings](settings.md) | what each setting does, the settings panel on the phone, and which value wins |
+| [Compatibility](compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered, compressed textures |
+| [Troubleshooting](troubleshooting.md) | a phone that is not listed, an app that is not packed, installed or moved, or does not run well |
 
 ## Understanding it
 

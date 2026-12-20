@@ -167,13 +167,13 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors
 
 | Guide | What it covers |
 |:---|:---|
-| [Setup](docs/setup.md) | installing, adb, connecting a phone, the signing key, uninstalling |
-| [Commands](docs/commands.md) | every command and flag, the interface's keys, using it from scripts |
-| [Settings](docs/settings.md) | what each setting does, and which one wins |
-| [How it works](docs/how-it-works.md) | what packing changes in an app, and what happens when it runs |
-| [Compatibility](docs/compatibility.md) | phones, kinds of apps and the system libraries the runtime covers |
-| [Troubleshooting](docs/troubleshooting.md) | by symptom: devices, packing, installing, running |
-| [Internals](docs/internals.md) | the code, for changing it |
+| [Setup](docs/setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
+| [Commands](docs/commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
+| [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |
+| [How it works](docs/how-it-works.md) | what packing changes in an app, how the runtime runs its code, how frames are paced |
+| [Compatibility](docs/compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered, compressed textures |
+| [Troubleshooting](docs/troubleshooting.md) | a phone that is not listed, an app that is not packed, installed or moved, or does not run well |
+| [Internals](docs/internals.md) | the packages and source files, the tests, how a release is built |
 
 ## Contributing
 
