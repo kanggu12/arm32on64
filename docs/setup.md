@@ -49,17 +49,17 @@ that way.
 
 | File | What it is |
 |:---|:---|
-| `arm32on64-0.3.0-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | Linux |
-| `arm32on64-0.3.0-macos-arm64.tar.gz`, `-macos-x64.tar.gz` | macOS on Apple silicon, and on Intel |
-| `arm32on64-0.3.0-windows-x64.zip`, `-windows-arm64.zip` | Windows |
-| `arm32on64-0.3.0-linux-installer.sh`, `-macos-installer.sh`, `-windows-installer.ps1` | the installers; the Linux and macOS ones are the same script |
-| `arm32on64-0.3.0-checksums.txt` | the SHA-256 of every file above |
+| `arm32on64-0.4.0-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | Linux |
+| `arm32on64-0.4.0-macos-arm64.tar.gz`, `-macos-x64.tar.gz` | macOS on Apple silicon, and on Intel |
+| `arm32on64-0.4.0-windows-x64.zip`, `-windows-arm64.zip` | Windows |
+| `arm32on64-0.4.0-linux-installer.sh`, `-macos-installer.sh`, `-windows-installer.ps1` | the installers; the Linux and macOS ones are the same script |
+| `arm32on64-0.4.0-checksums.txt` | the SHA-256 of every file above |
 
 Each archive holds a folder with the executable, the README, the changelog and the licenses. A release is built by
 GitHub Actions, which signs a record of where each file came from:
 
 ```sh
-gh attestation verify arm32on64-0.3.0-linux-x64.tar.gz --repo kanggu12/arm32on64
+gh attestation verify arm32on64-0.4.0-linux-x64.tar.gz --repo kanggu12/arm32on64
 ```
 
 ### From source

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.3.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.4.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="license: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
   <img alt="packs for arm64-v8a" src="docs/assets/badges/android.svg">
@@ -41,21 +41,21 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
 **1. Install the command.** On Linux:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.3.0/arm32on64-0.3.0-linux-installer.sh \
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.4.0/arm32on64-0.4.0-linux-installer.sh \
   | sh
 ```
 
 On macOS:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.3.0/arm32on64-0.3.0-macos-installer.sh \
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.4.0/arm32on64-0.4.0-macos-installer.sh \
   | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.3.0/arm32on64-0.3.0-windows-installer.ps1)
+iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.4.0/arm32on64-0.4.0-windows-installer.ps1)
 ```
 
 **2. Connect the phone** with USB debugging on, and see that it is listed:
