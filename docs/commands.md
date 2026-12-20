@@ -232,7 +232,31 @@ with. Packing goes through six pages, from the file to the installed app, and on
 fit. An app that needs no packing is installed as it is, in five, and so is one for a device that runs 32-bit code
 itself. A device the app cannot go to is listed with the reason. Moving an app starts from the phone it is on and the
 apps found there, and can end in a backup file instead of a phone; a backup is opened like an app file, and restored.
-Extra folders, settings for the new phone and a backup without the app are for the commands.
+
+| Command | In the interface |
+|:---:|:---|
+| `devices` | the first page, left; <kbd>r</kbd> reads them again |
+| `list` | the first page: the packed apps on the selected device, with the version that packed each and its settings |
+| `inspect` | <kbd>p</kbd> **Pack an app**, its second page, after the file |
+| `pack` | <kbd>p</kbd> **Pack an app**, then **Only pack it** on the device page: the packed file goes beside the app file |
+| `install` | <kbd>p</kbd> **Pack an app**, through to **Pack and install**; an app that needs no packing is installed as it is |
+| `refresh` | <kbd>f</kbd> on an app, or with the devices selected, on every app an older version packed |
+| `start` | <kbd>s</kbd> on an app, and **Start the app** at the end of packing |
+| `scan` | <kbd>m</kbd> **Move an app**, once the phone is chosen: the apps found there, and how much of their data comes along |
+| `move` | <kbd>m</kbd> **Move an app**: the phone, the app, then the phone it goes to |
+| `backup` | <kbd>m</kbd> **Move an app**, then **Only back it up**: the file goes in the folder arm32on64 was started in |
+| `restore` | <kbd>p</kbd> **Pack an app**, with a `.backup.zip` chosen as the file |
+| `settings`, `set` | <kbd>enter</kbd> on an app: its settings by their names, each with its key once opened; <kbd>a</kbd> applies |
+| `report` | <kbd>r</kbd> on an app's page: the zip goes in the folder arm32on64 was started in |
+| `key show`, `key export`, `key import` | <kbd>k</kbd>, then <kbd>e</kbd> or <kbd>i</kbd> |
+| `update` | <kbd>u</kbd>, once the top line says that a newer release is out |
+| `version` | the top line |
+
+Where the app would go over a packed app made from another publisher's app, the interface asks before it installs, as
+`--other-publisher` does on the command line. These are for the command line alone: `--folder` (`backup`, `move`,
+`restore`), `--keep` (`move`), `--no-app` (`backup`, `restore`), `--set` for `move` and `restore`, `--host-abi` (the
+interface packs for the device), `--as-is` for an app that was packed already, `install -o`, `backup -o`, `report -o`,
+`inspect --icon`, `--password-file` and `--runtime`.
 
 <p>
   <picture>
