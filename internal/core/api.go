@@ -248,6 +248,25 @@ type InstallResult struct {
 	// Storage is true when the app was given the shared storage with the install, as an app
 	// made before Android 6 expects to have it when it starts.
 	Storage bool `json:"storage"`
+	// Shadowed are the settings given for the packed file that a value on the device goes over: the app runs with that
+	// one ("Which value wins" in docs/settings.md).
+	Shadowed []Shadowed `json:"shadowed,omitempty"`
+}
+
+// Shadowed is a setting packed into an app that a value on the device goes over.
+type Shadowed struct {
+	Key    string `json:"key"`    // the setting
+	Packed string `json:"packed"` // the value packed into the app
+	Runs   string `json:"runs"`   // the value the app runs with
+	Source string `json:"source"` // where that one comes from: SourceDevice or SourceProperty
+}
+
+// Words say it in a sentence.
+func (s Shadowed) Words() string {
+	if s.Source == SourceProperty {
+		return fmt.Sprintf("%s=%s went into the app, and a system property goes over it with %s until the device restarts", s.Key, s.Packed, s.Runs)
+	}
+	return fmt.Sprintf("%s=%s went into the app, and %s, set on this device, goes over it", s.Key, s.Packed, s.Runs)
 }
 
 // InstalledApp is a packed app found on a device.

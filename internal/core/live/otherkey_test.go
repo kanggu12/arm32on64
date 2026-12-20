@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -92,6 +93,45 @@ func TestAnotherAppHasTheProvidersName(t *testing.T) {
 			_, err := New(opts).Install(context.Background(), "emulator-5554", core.PackOptions{Input: app, HostABI: "arm64-v8a"}, nil)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("%v", err)
+			}
+		})
+	}
+}
+
+// TestInstallSaysWhatTheDeviceGoesOverWith installs a setting into an app whose device has a value of its own for it, saved
+// in the app or as a property: the result says that the app runs with that one, and says nothing of one it runs with.
+func TestInstallSaysWhatTheDeviceGoesOverWith(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	app := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, app)
+	opts := Options{Version: "0.1.0", RuntimeDir: rt, KeyPath: filepath.Join(dir, "signing-key.pem")}
+	const saved = "Row: 0 name=runtime, value=0.4.0, source=about\nRow: 1 name=hud, value=on, source=device\nRow: 2 name=framerate, value=30, source=device\n"
+	for _, c := range []struct {
+		name, installed, props, settings string
+		want                             []core.Shadowed
+	}{
+		{"saved", "package:org.example.sample\n", "", saved, []core.Shadowed{{Key: "hud", Packed: "off", Runs: "on", Source: core.SourceDevice}}},
+		{"a property", "", "[debug.arm32on64.hud]: [On]\n", "Row: 0 name=runtime, value=0.4.0, source=about\n",
+			[]core.Shadowed{{Key: "hud", Packed: "off", Runs: "on", Source: core.SourceProperty}}},
+		{"nothing", "", "[ro.product.model]: [Example]\n", saved, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := adbtest.New(t, append(adbtest.DeviceRules(),
+				adbtest.Rule{Match: `pm list packages`, Out: c.installed},
+				adbtest.Rule{Match: `^-s emulator-5554 install`, Out: "Success\n"},
+				adbtest.Rule{Match: `shell getprop$`, Out: c.props},
+				adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: "    versionName=1.0\n    primaryCpuAbi=arm64-v8a\n"},
+				adbtest.Rule{Match: `shell content query .*org\.example\.sample\.arm32on64/settings$`, Out: c.settings})...)
+			res, err := New(opts).Install(context.Background(), "emulator-5554",
+				core.PackOptions{Input: app, HostABI: "arm64-v8a", Settings: core.Settings{"hud": "off", "framerate": "30", "raisetarget": "on"}}, nil)
+			if err != nil || !reflect.DeepEqual(res.Shadowed, c.want) {
+				t.Errorf("%+v, %v", res.Shadowed, err)
+			}
+			// A new app is not started to be asked.
+			if c.installed == "" && c.props == "[ro.product.model]: [Example]\n" && f.Called(`content query`) {
+				t.Errorf("the new app was asked")
 			}
 		})
 	}

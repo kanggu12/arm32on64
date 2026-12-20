@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -212,6 +213,7 @@ the file unchanged, for an app that needs no packing.`,
 			for _, o := range res.OBBsKept {
 				fmt.Fprintf(w, "  %s is on the device already\n", o)
 			}
+			printShadowed(w, res)
 			// Only when -o asked for it; otherwise the packed file went with the work folder.
 			if res.Pack.Output != "" {
 				fmt.Fprintf(w, "  kept the packed app at %s%s\n", res.Pack.Output, replacedWords(res.Pack))
@@ -438,4 +440,12 @@ left out. Attach it to a bug report.`,
 	c.Flags().StringVarP(&out, "output", "o", ".", "the folder to write the zip to, or the zip file itself (NAME.zip)")
 	addJSON(c, g)
 	return c
+}
+
+// printShadowed says which settings given for the packed file a value on the device goes over, and how to let them through.
+func printShadowed(w io.Writer, res core.InstallResult) {
+	for _, sh := range res.Shadowed {
+		// set with an empty value takes the device's own value and the properties for that key away.
+		fmt.Fprintf(w, "  %s: `arm32on64 set %s %s=` lets it through\n", sh.Words(), res.Pack.Info.Package, sh.Key)
+	}
 }

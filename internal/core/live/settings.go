@@ -356,3 +356,41 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 	}
 	return out, nil
 }
+
+// shadowed are the settings given for an app's packed file that a value on the device goes over, as Install and Refresh
+// report them. installed says that the app was there before, and may have values of its own; any app may have properties.
+// Where they cannot be read, none is reported: the install itself went well.
+func shadowed(ctx context.Context, c *adb.Client, serial, pkg string, given core.Settings, installed bool) []core.Shadowed {
+	var keys []string
+	for k, v := range given {
+		// A setting given empty goes back to its default, and one that packing alone reads has no value on the device.
+		if info, ok := core.Setting(k); ok && !info.Packing && v != "" {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	sort.Strings(keys)
+	properties, err := c.Shell(ctx, serial, "getprop")
+	if err != nil {
+		return nil
+	}
+	// A new app has no values of its own yet: the properties, which the shell reads, are all that may go over them. Asking
+	// the app would start it.
+	if !installed && !strings.Contains(properties, "["+propPrefix) {
+		return nil
+	}
+	st, err := readState(ctx, c, serial, pkg, properties)
+	if err != nil || st.native() {
+		return nil
+	}
+	runs, from := st.withSources()
+	var out []core.Shadowed
+	for _, k := range keys {
+		if src := from[k]; (src == core.SourceDevice || src == core.SourceProperty) && runs[k] != given[k] {
+			out = append(out, core.Shadowed{Key: k, Packed: given[k], Runs: runs[k], Source: src})
+		}
+	}
+	return out
+}

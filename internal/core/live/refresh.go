@@ -110,5 +110,5 @@ func (s *Service) Refresh(ctx context.Context, serial, pkg string, settings core
 	}
 	step(progress, "Installing", 1, 1)
 	// The expansion files are the device's, and stay.
-	return core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: true}, nil
+	return core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: true, Shadowed: shadowed(ctx, c, serial, pkg, settings, true)}, nil
 }

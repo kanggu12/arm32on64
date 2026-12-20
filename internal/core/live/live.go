@@ -347,6 +347,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: updated}
+	out.Shadowed = shadowed(ctx, c, serial, pkg, opts.Settings, updated)
 	// An update leaves the permissions as the person has set them since.
 	if !updated {
 		if base, err := apk.OpenPart(res.APKs[0]); err == nil {

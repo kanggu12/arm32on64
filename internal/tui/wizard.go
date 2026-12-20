@@ -1974,6 +1974,10 @@ func (m model) doneText(w, h int) []string {
 		if wz.res.Storage {
 			says = append(says, core.StorageGiven)
 		}
+		// A value on the device goes over what went into the app: the app's page changes that one.
+		for _, sh := range wz.res.Shadowed {
+			says = append(says, sh.Words())
+		}
 		switch {
 		case wz.job == jobRefresh:
 			say := "Its data and its settings stayed"

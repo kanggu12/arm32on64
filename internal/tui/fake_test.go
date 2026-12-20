@@ -21,6 +21,8 @@ import (
 // touch no file, the made-up folders being none of this computer's.
 type testService struct {
 	*fake.Service
+	// shadowed is what each install says a value on the device goes over.
+	shadowed []core.Shadowed
 	// none lists no device at all.
 	none bool
 	// devices, when set, are listed instead of the made-up ones.
@@ -198,6 +200,7 @@ func (s *testService) Install(ctx context.Context, serial string, opts core.Pack
 	if !opts.AsIs {
 		s.makeKey(ctx, &res.Pack)
 	}
+	res.Shadowed = s.shadowed
 	if err == nil {
 		err = s.cut
 	}

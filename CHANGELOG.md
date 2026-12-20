@@ -65,6 +65,8 @@ and gets its data, and app files and phones made to harm the computer are refuse
   it was.
 - An install refused as another app has a content provider named `PACKAGE.arm32on64`, the name of the packed app's own,
   names that app and says that the name is the packed app's, also where Android does not name it.
+- `install --set` and `refresh --set` name a setting that a value set on the phone, or a system property, goes over, as
+  the app runs with that one, and say how to let the packed value through. They said nothing, and the app ran as before.
 
 ### Security
 

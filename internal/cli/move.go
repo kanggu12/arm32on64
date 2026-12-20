@@ -465,6 +465,7 @@ that does not get as far as saying which version did.`,
 				for _, ch := range res.Pack.Changes {
 					fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", ch)
 				}
+				printShadowed(cmd.OutOrStdout(), res)
 				newKey(cmd, res.Pack)
 			}
 			if len(failed) > 0 {

@@ -93,6 +93,10 @@ arm32on64 0.4.0 or earlier, cannot say who signed the app it was made from, and 
 packed by 0.4.0 or earlier keep no such word, and take any update until an install of 0.4.1 or later. `install` takes a [backup](#to-another-phone) too, for the app in it without
 its data.
 
+A setting that `--set` writes into the app runs where no value set on the phone goes over it
+([which value wins](settings.md#which-value-wins)). `install` and `refresh` name a setting that one goes over, and
+`arm32on64 set PACKAGE KEY=` lets the packed value through.
+
 **`arm32on64 refresh`** gives the packed apps on a device this version's runtime. It reads each app from the device, so
 it needs no app file, and the app keeps its data and its settings. Without a package it takes every app that an older
 version packed; `--set` writes a setting into the app on the way.
@@ -287,7 +291,7 @@ The others give:
 | `pack` | the output file, the list of changes, what the packed file is, and whether a signing key was made for it |
 | `pack --dry-run` | the changes and the SDK levels |
 | `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all`, `part`, `shared` or `refresh`) and the `folders` that come along |
-| `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`); `output` is empty unless `-o` kept a file |
+| `install` | the same as `pack`, with the device, whether the app was updated, whether it was given the shared storage, the expansion files copied (`obbs`) and those the device had already (`obbs_kept`), and the settings given that a value on the device goes over (`shadowed`: the `key`, the value `packed`, the one it `runs` with and its `source`); `output` is empty unless `-o` kept a file |
 | `refresh` | a list of what `install` gives, one for each app; when one fails, the error names it, and the others are done |
 | `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the files and bytes of data, the folders, and what is `missing` |
 | `restore` | the device, what the backup had in it (`saved`), the `install`, whether data was put in place (`data`), the `folders`, whether the app was given the shared storage for them (`storage`), and `notes` |

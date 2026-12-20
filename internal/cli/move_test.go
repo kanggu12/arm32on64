@@ -232,6 +232,43 @@ func TestRefreshCommand(t *testing.T) {
 	}
 }
 
+// shadowing is the made-up service whose device has its own value of a setting given to install and refresh.
+type shadowing struct{ *fake.Service }
+
+// shadow is what that device's value does to hud=off.
+var shadow = []core.Shadowed{{Key: core.KeyHUD, Packed: "off", Runs: "on", Source: core.SourceDevice}}
+
+func (s shadowing) Install(ctx context.Context, serial string, opts core.PackOptions, p func(core.Step)) (core.InstallResult, error) {
+	res, err := s.Service.Install(ctx, serial, opts, p)
+	res.Shadowed = shadow
+	return res, err
+}
+
+func (s shadowing) Refresh(ctx context.Context, serial, pkg string, set core.Settings, p func(core.Step)) (core.InstallResult, error) {
+	res, err := s.Service.Refresh(ctx, serial, pkg, set, p)
+	res.Shadowed = shadow
+	return res, err
+}
+
+// TestASettingTheDeviceGoesOver holds that install and refresh say which setting given went into the app and runs with
+// the device's own value instead, and how to let it through.
+func TestASettingTheDeviceGoesOver(t *testing.T) {
+	s := shadowing{fake.New()}
+	apps, _ := s.List(context.Background(), newer)
+	pkg := apps[0].Package
+	for _, args := range [][]string{{"refresh", "-s", newer, pkg, "--set", "hud=off"}, {"install", "-s", newer, "space-trader.apk", "--set", "hud=off"}} {
+		code, out, errOut := runWith(t, s, args...)
+		want := "  hud=off went into the app, and on, set on this device, goes over it: `arm32on64 set "
+		if code != 0 || !strings.Contains(out, want) || !strings.Contains(out, " hud=` lets it through\n") {
+			t.Errorf("%s: %d %q %q", args[0], code, out, errOut)
+		}
+		code, out, _ = runWith(t, s, append(args, "--json")...)
+		if code != 0 || !strings.Contains(out, `"shadowed": [`) || !strings.Contains(out, `"source": "device"`) {
+			t.Errorf("%s --json: %d %s", args[0], code, out)
+		}
+	}
+}
+
 // stopsAfterOne is the made-up service whose first refresh ends well at the moment when the person stops the command.
 type stopsAfterOne struct {
 	*fake.Service

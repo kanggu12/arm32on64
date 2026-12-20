@@ -396,6 +396,17 @@ func TestAnotherPublishersAppAsksFirst(t *testing.T) {
 	asked(t, s, "install refused", "install refused")
 }
 
+// TestTheDonePageSaysWhatTheDeviceGoesOverWith holds that a setting that
+// went into the app, and that a value on the device goes over, is named.
+func TestTheDonePageSaysWhatTheDeviceGoesOverWith(t *testing.T) {
+	s := newTestService()
+	s.shadowed = []core.Shadowed{{Key: core.KeyFrameRate, Packed: "60", Runs: "30", Source: core.SourceDevice}}
+	m := press(start(s, 120, 40), strings.Fields(toSettings+toFirst+" enter down down enter p")...)
+	if page := strings.Join(strings.Fields(ansi.Strip(m.render())), " "); !strings.Contains(page, "framerate=60 went into the app, and 30, set on this device, goes over it") {
+		t.Errorf("the done page:\n%s", ansi.Strip(m.render()))
+	}
+}
+
 // TestOnlyPackingInstallsNothing holds that "Only pack it" packs without a
 // device.
 func TestOnlyPackingInstallsNothing(t *testing.T) {
