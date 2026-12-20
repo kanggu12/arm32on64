@@ -139,6 +139,16 @@ func stopped(err error) string {
 	return say
 }
 
+// lines is an error's words as they are shown: each of its lines, such as each of the failures of a refresh of several
+// apps, on a line of its own, and nothing else in them that a terminal acts on.
+func lines(s string) string {
+	parts := strings.Split(s, "\n")
+	for i, p := range parts {
+		parts[i] = shown.Line(p)
+	}
+	return strings.Join(parts, "\n")
+}
+
 // report prints what an error means and gives the exit status for it.
 func report(err error, ctx context.Context, w io.Writer) int {
 	if err == nil {
@@ -146,12 +156,12 @@ func report(err error, ctx context.Context, w io.Writer) int {
 	}
 	// Stopped by the person: whatever failed after that is a consequence, not news, but for data that is half in place.
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		fmt.Fprintln(w, "arm32on64:", shown.Line(stopped(err)))
+		fmt.Fprintln(w, "arm32on64:", lines(stopped(err)))
 		return exitInterrupted
 	}
 	// The tool's name first, as other command-line tools put theirs. The message is one sentence, and the names it quotes
 	// are anybody's.
-	fmt.Fprintln(w, "arm32on64:", shown.Line(err.Error()))
+	fmt.Fprintln(w, "arm32on64:", lines(err.Error()))
 	var ue usageError
 	msg := err.Error()
 	// Ours, and cobra's own wordings for a wrong command line, which it gives no type.

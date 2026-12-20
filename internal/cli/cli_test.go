@@ -205,6 +205,17 @@ func (s stepsService) Pack(ctx context.Context, o core.PackOptions, p func(core.
 	return s.Service.Pack(ctx, o, func(core.Step) {})
 }
 
+// TestFailuresOneALine holds that the failures of a command that did several things, as a refresh of several apps, come
+// one a line, each with nothing in it that a terminal acts on.
+func TestFailuresOneALine(t *testing.T) {
+	var out bytes.Buffer
+	err := errors.Join(errors.New("org.example.one: install failed: no room"), errors.New("org.example.two: \x1b]0;title\x07install failed: \rgone"))
+	if status := report(err, context.Background(), &out); status != exitFailed ||
+		out.String() != "arm32on64: org.example.one: install failed: no room\norg.example.two: install failed:  gone\n" {
+		t.Errorf("%d, %q", status, out.String())
+	}
+}
+
 // TestStoppedHalfWay holds that ctrl+c hides no news of data that is half in place, and hides what failed because of it.
 func TestStoppedHalfWay(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
