@@ -59,7 +59,7 @@ to itself by these names.
 ```json
 {
   "format": 1,
-  "runtime_version": "0.1.0",
+  "runtime_version": "X.Y.Z",
   "dynarmic_commit": "<40 hex digits>",
   "source_commit": "<git describe of this repository, -dirty when built from changes not committed>",
   "host_abis": ["arm64-v8a", "x86_64"],
