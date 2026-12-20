@@ -6,7 +6,7 @@ the phone itself.
 
 | Setting | What it does | Values | Default |
 |:---|:---|:---|:---:|
-| [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0` | `auto` |
+| [Frame rate](#frame-rate)<br>`framerate` | the rate frames are paced to | `auto`, a rate, `0`, `off` | `auto` |
 | [Frame pacing](#frame-rate)<br>`pacing` | holds each frame for a whole number of refreshes | `on`, `off` | `on` |
 | [Latency](#latency)<br>`latency` | `low` can show touches sooner | `normal`, `low` | `normal` |
 | [Unity frame rate](#unity-games)<br>`unityfps` | raises a Unity game's own frame cap | `off`, `auto`, a rate | `off` |
