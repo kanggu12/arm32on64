@@ -17,9 +17,9 @@
 
 #include "pacing.h"
 #include "settings.h"
+#include "settings_text.h"
 
 #include <atomic>
-#include <cstdlib>
 #include <dlfcn.h>
 
 namespace arm32 {
@@ -46,34 +46,31 @@ unsigned g_unread = 0;
 // Turns on which IL2CPP did not know the setter yet.
 unsigned g_resolve_tries = 0;
 
-// A number setting: `when_auto` for "auto" or nothing set, `when_off` for "off", the number otherwise (an unreadable
-// one counts as nothing set, and is logged once by the caller's first read).
-float number_setting(const char* key, float when_auto, float when_off) {
+// A rate setting: `when_unset` for nothing set, `when_auto` for "auto", `when_off` for "off", the rate otherwise, a whole
+// number from 0 to 1000 (settings_rate). Anything else (nan, inf, 1e3, 0x3c, -5, 59.94, 5000), which only a system
+// property can hold, counts as nothing set, and is logged once by the caller's first read.
+float number_setting(const char* key, float when_unset, float when_auto, float when_off) {
     const std::string v = setting(key);
-    if (v.empty() || v == "auto") return when_auto;
+    if (v.empty()) return when_unset;
+    if (v == "auto") return when_auto;
     if (v == "off") return when_off;
-    char* end = nullptr;
-    const float n = std::strtof(v.c_str(), &end);
-    if (end == v.c_str() || *end || n < 0) {
+    int rate = 0;
+    if (!settings_rate(v, rate)) {
         log("arm32: settings: %s=%s is not auto, off or a rate; taken as unset", key, v.c_str());
-        return when_auto;
+        return when_unset;
     }
-    return n;
+    return static_cast<float>(rate);
 }
 
-// framerate, read once: -1 for auto, else the rate (0: none).
+// framerate, read once: -1 for auto (the default), else the rate (0: none).
 float framerate_setting() {
-    static const float rate = number_setting("framerate", -1, 0);
+    static const float rate = number_setting("framerate", -1, -1, 0);
     return rate;
 }
 
-// unityfps, read once: 0 for off (the default), -1 for auto, else the rate.
+// unityfps, read once: 0 for off (the default: raising an app's own cap is the user's choice), -1 for auto, else the rate.
 float unityfps_setting() {
-    static const float rate = [] {
-        // Not set at all is off: raising an app's own cap is the user's choice.
-        if (setting("unityfps").empty()) return 0.0f;
-        return number_setting("unityfps", -1, 0);
-    }();
+    static const float rate = number_setting("unityfps", 0, -1, 0);
     return rate;
 }
 

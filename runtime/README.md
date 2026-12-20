@@ -127,6 +127,9 @@ which tells from it what waits for the app's next start.
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
 
+A rate is a whole number of frames a second up to 1000, in digits (`60`). A value of `framerate` or `unityfps` that
+is none of its words or rates (`inf`, `1e3`, `0x3c`, `59.94`) is logged and taken as unset.
+
 Test aids, read the same way, for measurements and bug hunts: `fastmem`, `fastneon`, `fastatomics` (`off` turns one
 speed-up off alone), `adpf` (`off` leaves the performance hints out), `slowframe` (milliseconds added to every frame,
 to try the frame rate's steps down), `slowgpu` (the same, counted as the GPU's work and less with fewer pixels, to try

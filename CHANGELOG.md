@@ -14,6 +14,9 @@ notes then say. Each release's section here is its release notes.
   signal for a thread that is in Java waits until that thread runs 32-bit code again, and `stats` and `trace` go
   without their watch, each said in the session log. Where the 32-bit code cannot start at all, the app is told that its
   library did not load.
+- `framerate` and `unityfps` set as a system property take a whole number up to 1000, as the settings panel and `set`
+  do. `inf`, `nan`, `1e3` and `0x3c` are logged and taken as unset, where `inf` asked the display for an endless rate
+  and left the frames unpaced, `1e3` ran at 1000 fps, and `unityfps=inf` set a Unity game's cap to an undefined value.
 
 ## [0.4.0] - 2026-12-20
 

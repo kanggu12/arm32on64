@@ -22,7 +22,8 @@ the phone itself.
 | [Trace log](#logs)<br>`trace` | logs signals, library loads and calls to the phone | `on`, `off` | `off` |
 | [Target SDK](#target-sdk)<br>`raisetarget` | raises a target SDK that new Android refuses; only while packing | `on`, `off` | `on` |
 
-A rate is a whole number of frames a second, from 1 to 1000.
+A rate is a whole number of frames a second, from 1 to 1000. Anything else in its place, such as `1e3` or `inf` in a
+system property, counts as not set, and the session log says so.
 
 ## Frame rate
 

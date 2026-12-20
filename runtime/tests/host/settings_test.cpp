@@ -61,6 +61,18 @@ int main() {
     const Map cut = taken(longer);
     check(cut.at("framerate") == "1" && cut.count("hud") == 0, "a file past 64 KB is read to its 64th KB");
     check(taken(std::string(65524, 'x') + "\nframerate=1").at("framerate") == "1", "a file of exactly 64 KB is read whole");
+    // Rates (framerate, unityfps): whole numbers from 0 to 1000 as the settings panel and the tool write them, and nothing
+    // else a reader of numbers would take.
+    int rate = -1;
+    check(arm32::settings_rate("0", rate) && rate == 0, "0 is a rate");
+    check(arm32::settings_rate("60", rate) && rate == 60 && arm32::settings_rate("1000", rate) && rate == 1000, "60 and 1000 are rates");
+    rate = 7;
+    bool refused = true;
+    for (const char* v : {"", "nan", "inf", "infinity", "-inf", "1e3", "0x3c", "-5", "+60", "59.94", "60.", ".5", "060", "00", "1001",
+                          "5000", "99999999999", "6 0", "60fps", "auto", "off"}) {
+        refused = refused && !arm32::settings_rate(v, rate);
+    }
+    check(refused && rate == 7, "no sign, fraction, exponent, hexadecimal, nan, inf, leading zero, or rate past 1000, and nothing set then");
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return g_failures ? 1 : 0;
 }

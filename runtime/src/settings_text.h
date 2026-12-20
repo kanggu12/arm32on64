@@ -64,4 +64,24 @@ inline void settings_parse(const std::string& text, std::map<std::string, std::s
     }
 }
 
+// The most a rate (framerate, unityfps) may be: what the settings panel and the tool allow.
+inline constexpr int kMostRate = 1000;
+
+// A rate as framerate and unityfps take it, into `rate`: a whole number of frames a second from 0 to 1000, in plain
+// decimal digits without a leading zero, as the settings panel and the tool write one. False for anything else, which a
+// reader of numbers would take too: a sign, a fraction, an exponent (1e3), hexadecimal (0x3c), nan, inf, or a number
+// past 1000.
+inline bool settings_rate(const std::string& value, int& rate) {
+    // One to four digits, and none before a nonzero one.
+    if (value.empty() || value.size() > 4 || (value[0] == '0' && value.size() > 1)) return false;
+    int n = 0;
+    for (char c : value) {
+        if (c < '0' || c > '9') return false;
+        n = n * 10 + (c - '0');
+    }
+    if (n > kMostRate) return false;
+    rate = n;
+    return true;
+}
+
 }  // namespace arm32
