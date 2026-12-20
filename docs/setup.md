@@ -136,6 +136,10 @@ Android takes apps with one certificate for one publisher's: they share their `s
 as the other and read its data (`sharedUserId`). With a certificate each, two apps you packed stay apart as their
 publishers made them, and the key is still all there is to keep.
 
+arm32on64 0.4.0 and earlier do not make these certificates: they cannot update an app that 0.4.1 or later installed,
+and say that it was packed with another key and should be uninstalled, which would lose its data. Use 0.4.1 or later on
+every computer that packs for that phone: `arm32on64 update` brings it.
+
 Apps packed by arm32on64 0.4.0 and earlier have the key's own certificate, which their updates need again:
 
 - `install`, `refresh`, `restore` and `move` sign an app as the one on the phone is signed, which they read from the
