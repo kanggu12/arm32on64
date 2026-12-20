@@ -8,6 +8,8 @@ Messages say what happened and what to do next; this page has the longer story, 
 - [The app does not move to the new phone](#the-app-does-not-move-to-the-new-phone)
 - [The app does not start, or stops](#the-app-does-not-start-or-stops)
 - [Motion is uneven, or the frame rate is low](#motion-is-uneven-or-the-frame-rate-is-low)
+- [Textures are black or missing](#textures-are-black-or-missing)
+- [The settings shortcut is not on the icon](#the-settings-shortcut-is-not-on-the-icon)
 - [A setting does not apply](#a-setting-does-not-apply)
 - [Sign-in or purchases fail](#sign-in-or-purchases-fail)
 - [The report is empty](#the-report-is-empty)
@@ -168,8 +170,28 @@ Turn the performance HUD on and watch where it goes wrong: `arm32on64 set com.ex
   cooler and even, and `scale=auto` gives the GPU less to draw while it lasts.
 - **Slow in scenes with much to draw, with the CPU use well under 100%**: the GPU may hold the app up. `scale=67` gives it
   less than half the pixels to draw, and `scale=auto` fewer only while it is late ([render scale](settings.md#picture)).
-- **Slow right after the start, or in a new scene**: code is translated the first time it runs.
+- **Slow right after the start, or in a new scene**: code is translated the first time it runs. From the second start
+  on, the [code cache](settings.md#code-cache) has most of it ready. A start after an update of the app, of Android or
+  of arm32on64, or with other CPU settings, translates anew, and so does every start on an x86-64 emulator.
 - **Wrong speed or timing**: try `pacing=off`, which leaves the app's own timing alone.
+
+## Textures are black or missing
+
+A game made for older GPUs may keep its textures in PVRTC, ATC or S3TC, which the runtime
+[decodes](compatibility.md#compressed-textures) where the phone's GPU does not take them. The session log names each
+format it decoded once, as `gl: decoded PVRTC 4bpp RGBA textures the GPU does not take to 8-bit RGBA`. Without such a
+line, and with the textures still wrong, the game uses a format that is not decoded, such as PVRTC 2 or an sRGB one:
+say so in an [issue](#opening-an-issue), with the report.
+
+## The settings shortcut is not on the icon
+
+- **Android 7.0** has no shortcuts of an app's own. `arm32on64 set` and the interface change the settings, or
+  `adb shell am start -n PACKAGE/arm32on64.Panel` opens the panel from a computer.
+- **The app's own shortcuts fill the long-press menu**: the settings shortcut comes only where there is room after
+  them. The same command opens the panel.
+- **The app replaced its shortcuts** since it started: the settings shortcut comes back at its next start.
+- **arm32on64 0.3.0 or older packed the app**: `arm32on64 refresh PACKAGE` gives it the panel.
+- **The phone runs the app's 32-bit code itself**: no setting applies there, and the app has no shortcut.
 
 ## A setting does not apply
 
