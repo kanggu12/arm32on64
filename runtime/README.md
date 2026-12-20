@@ -147,8 +147,9 @@ when they end.
 When the folder `/sdcard/Android/data/<package>/files/arm32on64/` exists (the packed app's bootstrap makes it), each
 start writes `session-<date>-<time>-<pid>.log` there: every line the runtime logs, with the stats and hang dumps when
 they are on. A session keeps at most 4 MB (two parts of 2 MB, the older named `.log.1`); the folder keeps the last
-three sessions. Each part starts with the runtime version, the host ABI, the Android release and the phone model; the
-runtime writes nothing there that names a person or a device (no account, serial or IMEI).
+three sessions of processes that have ended, and every session that a process of the app still writes. Each part
+starts with the runtime version, the host ABI, the Android release and the phone model; the runtime writes nothing
+there that names a person or a device (no account, serial or IMEI).
 
 ## Build
 

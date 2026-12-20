@@ -1,6 +1,7 @@
 // Diagnostics: stderr for the command-line runner, the Android log in an app, and in an app whose report folder exists
 // a file there for each session, which a user can hand over with a bug report.
 #include "own_fds.h"
+#include "report_sessions.h"
 #include "runtime.h"
 #include "settings.h"
 
@@ -114,12 +115,11 @@ void log_reports_start() {
         sessions.insert(name.substr(0, name.find(".log")));
     }
     closedir(d);
-    // Room for this one: every session but the newest kReportSessions - 1 goes, with both its parts.
-    while (sessions.size() > static_cast<std::size_t>(kReportSessions - 1)) {
-        const std::string old = dir + "/" + *sessions.begin();
-        unlink((old + ".log").c_str());
-        unlink((old + ".log.1").c_str());
-        sessions.erase(sessions.begin());
+    // Room for this one: every session of an ended process but the newest kReportSessions - 1 goes, with both its parts.
+    // A session that another process of the app still writes stays, the app's main process's while a second one starts.
+    for (const std::string& old : sessions_to_remove(sessions, static_cast<std::size_t>(kReportSessions - 1), session_still_written)) {
+        unlink((dir + "/" + old + ".log").c_str());
+        unlink((dir + "/" + old + ".log.1").c_str());
     }
     const std::time_t now = std::time(nullptr);
     tm local{};
