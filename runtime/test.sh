@@ -193,11 +193,15 @@ result "$code" "a full code cache" "$text"
 # Translations kept from one run for the next, as an app keeps them in its code_cache folder (codecache): the first run of
 # a program keeps them, the second takes them, and the third translates every block again and finds it the same as the one
 # kept. A file cut short, one with bytes changed in its header or among its blocks, and one of other settings are left
-# out, and the program passes with each. A host that translates anew at every start (x86-64) says so, and skips this.
+# out, and the program passes with each. A host that translates anew at every start (x86-64) says so, which is then the
+# check: the arm64 back end, which phones have, must keep them, and every other must say it does not.
 kept=$dir/kept
 text=$(on "rm -rf $kept && mkdir $kept && $runner --sysroot $sysroot $app_mode --keep-blocks $kept $dir/basic")
+# The runner is the arm64 one on an arm64 Linux machine and on a device or emulator whose ABI is arm64-v8a.
+case "$mode/${abi:-}" in linux-arm64/* | adb/arm64-v8a) keeps=1 ;; *) keeps=0 ;; esac
 if echo "$text" | grep -q "code cache: not on this host"; then
-    echo "SKIP kept translations (this host translates anew at every start)"
+    [ "$keeps" = 0 ] && code=0 || code=1
+    result "$code" "kept translations: none on this host, which translates anew at every start" "$text"
 else
     # Every run here may take code kept by an earlier one.
     threads_kept=" kept"
