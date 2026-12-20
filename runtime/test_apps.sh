@@ -57,6 +57,14 @@ await() {
     done
 }
 now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
+# Waits until the app has no process left, for at most 10 seconds.
+gone() {
+    tries=0
+    while $adb shell pidof $package >/dev/null 2>&1 && [ $tries -lt 50 ]; do
+        sleep 0.2
+        tries=$((tries + 1))
+    done
+}
 
 # Start: the scene's first line, then a frame line every 120 frames (two seconds at 60 Hz).
 $adb shell am force-stop $package
@@ -151,6 +159,8 @@ clear_picture() {
 trap 'clear_props; clear_picture' EXIT
 for settings in "scale=50" "scale=67 upscale=nis antialias=smaa" "scale=150 antialias=fxaa saturation=50"; do
     for s in $settings glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
+    # The run before gone first, so that none of its last lines count as this one's.
+    gone
     t5=$(now)
     looked="a32test.*window .*: (as drawn|WRONG)"
     $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
@@ -188,6 +198,9 @@ done
 # it left them, and with a slow CPU (slowframe) it stays. A device that does not tell when its GPU is done says so.
 for slow in slowgpu slowframe; do
     for s in scale=auto upscale=linear $slow=40 glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
+    # The run before is ended, and its process gone, before this one's lines are counted: a process that force-stop is
+    # ending can still log for a moment, and its last step down was once counted as this run's.
+    gone
     t7=$(now)
     $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
     await "$t7" "$looked" 1
@@ -219,6 +232,8 @@ trap 'clear_props; clear_picture; clear_latency' EXIT
 for settings in latency=normal latency=low "framerate=30 latency=normal" "framerate=30 latency=low"; do
     latency=${settings##*=}
     for s in $settings stats=on glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
+    # The run before gone first, so that none of its last lines count as this one's.
+    gone
     t8=$(now)
     $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
     # The statistics come every five seconds; the first are those of the start.
