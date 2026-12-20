@@ -115,7 +115,8 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
   before all of it is in its place. `bootstrap/test.sh` has each step fail, each pair of steps fail, and the app end
   before each step.
 - **One at a time**: `restore` and `move` lock the app they put data into, so a second one for the same app and phone
-  stops with a word about the first. The lock is a byte of a file in the temporary folder, and ends with its process.
+  stops with a word about the first. The lock is a byte of a file in the user's own cache folder, where no other user of
+  the computer can take it or hold it, and ends with its process.
 - **Folders of the shared storage** are copied by adb beside the ones there, before the app is told to take its data.
   Then they take their places by renames too. A folder that is not the app's by its name may have files of others, so
   what comes is moved into it, over files of the same names. The part of Android behind that storage ends at times when

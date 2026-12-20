@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
-	busyFile = func() string { return filepath.Join(dir, "lock") }
+	busyFile = func() (string, error) { return filepath.Join(dir, "lock"), nil }
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
