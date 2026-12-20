@@ -17,7 +17,8 @@ longer goes over a packed one, and harmful app files, backups and callers are re
   publisher: any of them got the `signature` permissions of the others, and could ask to run as another and read its data
   (`sharedUserId`), whoever made them. Apps packed by 0.4.0 and earlier keep the key's own certificate for their updates:
   `install`, `refresh`, `restore` and `move` sign an app as the app on the phone is signed, and `pack` does so for a file
-  packed with it before, and for a newer version packed in place of such a file. You keep and export one key as before.
+  packed with it before, and for a newer version packed in place of such a file, where that file's signature by your
+  key holds. You keep and export one key as before.
 
 ### Fixed
 

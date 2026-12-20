@@ -256,7 +256,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		}
 	}
 	// The certificate, once the key is there to say whose it is.
-	o.Cert, o.CertWhy = p.cert(o, o.Output, replaced)
+	o.Cert, o.CertWhy = p.cert(ctx, o, o.Output, replaced)
 	signer := o.Key
 	if o.Cert == CertOwn {
 		if signer, err = o.Key.ForPackage(base.Info.Package); err != nil {
@@ -463,21 +463,21 @@ func (p *plan) summary(o Options) []string {
 
 // cert is the certificate the app is to be signed with, and why when it is the key's own, shared one. replaced says the
 // output replaces a packed file.
-func (p *plan) cert(o *Options, output string, replaced bool) (Cert, string) {
+func (p *plan) cert(ctx context.Context, o *Options, output string, replaced bool) (Cert, string) {
 	switch {
 	case o.Cert != CertFromFiles:
 		return o.Cert, o.CertWhy
 	case o.Key == nil:
 		// No app can have the certificate of a key that is not there yet.
 		return CertOwn, ""
-	case p.before != nil && signedShared(p.in, o.Key):
+	case p.before != nil && signedShared(ctx, p.in, o.Key):
 		// An app packed before that is packed again, to renew its runtime, updates itself.
 		return CertShared, "the packed file has it"
 	case replaced:
 		// A newer version packed in place of the one packed before updates that one, wherever it went.
 		if earlier, err := apk.Open(output); err == nil {
 			defer earlier.Close()
-			if earlier.Base().Info.Package == p.in.Base().Info.Package && signedShared(earlier, o.Key) {
+			if earlier.Base().Info.Package == p.in.Base().Info.Package && signedShared(ctx, earlier, o.Key) {
 				return CertShared, "the packed file it replaces has it"
 			}
 		}
@@ -485,10 +485,12 @@ func (p *plan) cert(o *Options, output string, replaced bool) (Cert, string) {
 	return CertOwn, ""
 }
 
-// signedShared reports whether an app was signed with the key's own certificate.
-func signedShared(in *apk.Input, k *sign.Key) bool {
-	cert, err := in.Base().Certificate()
-	return err == nil && k.Shared(cert)
+// signedShared reports whether an app was signed with the key's own certificate, and by the key: its signature holds, as
+// Android checks it, for every byte of every APK of it. The certificate is in every app packed before 0.4.1, and anybody
+// can put it in a signing block of theirs: what it signs counts, not that it is there.
+func signedShared(ctx context.Context, in *apk.Input, k *sign.Key) bool {
+	s, err := in.Signer(ctx)
+	return err == nil && len(s.Certs) == 1 && k.Shared(s.Certs[0])
 }
 
 // staysBehind names the expansion files beside a plain APK that is packed into another folder, and "" when there are
@@ -573,7 +575,7 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 		output = DefaultOutput(o.Input, o.HostABI, in.Bundle)
 	}
 	replaced, _ := replaceable(output)
-	o.Cert, o.CertWhy = p.cert(&o, output, replaced)
+	o.Cert, o.CertWhy = p.cert(ctx, &o, output, replaced)
 	return core.PackPlan{HostABI: o.HostABI, MinSDK: minSDK, TargetSDK: edited.TargetSDK,
 		Changes: core.Planned(p.summary(o))}, nil
 }

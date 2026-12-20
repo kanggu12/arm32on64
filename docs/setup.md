@@ -141,8 +141,9 @@ Apps packed by arm32on64 0.4.0 and earlier have the key's own certificate, which
 - `install`, `refresh`, `restore` and `move` sign an app as the one on the phone is signed. Once it is uninstalled, the
   next install gives it a certificate of its own.
 - `pack`, which sees no phone, keeps the key's own certificate for a file packed with it, packed again, and for a newer
-  version written over such a packed file (`-o` naming it, or the default name beside the app). To update such an app
-  from any other file, install it with `arm32on64 install`.
+  version written over such a packed file (`-o` naming it, or the default name beside the app), as long as that file's
+  signature by your key holds: the certificate itself is in every app you packed, and anybody can copy it. To update
+  such an app from any other file, install it with `arm32on64 install`.
 
 The changes that `pack` and `install` list end with the certificate the app was signed in.
 

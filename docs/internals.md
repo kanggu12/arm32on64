@@ -87,7 +87,8 @@ the other.
   need it again: `install` asks the package manager which certificate the app on the device has (`dumpsys package` gives
   a hash of each, Java's `Arrays.hashCode` of its bytes, on every Android since 4), or reads it from the APK there where
   it does not say; `refresh` takes what the APKs it reads from the device have; `pack` takes what the file it packs again,
-  or the packed file it replaces, has.
+  or the packed file it replaces, has, once its signature holds (`Input.Signer`): the certificate is in every app packed
+  with it, and a signing block of one put on another signs nothing there.
 
 ## Talking to a device
 
