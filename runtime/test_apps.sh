@@ -44,8 +44,19 @@ if ! (cd "$repo" && ARM32ON64_KEY="$out/test-key.pem" go run ./cmd/arm32on64 --r
 fi
 # A copy signed with another key (an earlier test key, a store build) is replaced: install refuses to update it.
 $adb install -r "$packed" >/dev/null 2>&1 || { $adb uninstall $package >/dev/null 2>&1 || true; $adb install "$packed" >/dev/null; }
-# The app's lines (its own tag and the glue's) and the runtime's, since `since` (a logcat -T time).
-log_since() { $adb logcat -d -T "$1" -s a32test:I threaded_app:V arm32:I | tr -d '\r'; }
+now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
+# The app's lines (its own tag and the glue's) and the runtime's, kept in a file as they come from now on: the device's
+# log may have dropped the first of them by the time they are read. The GL library of the Android 8 emulator logs every
+# state query it does not know, a thousand lines a second while glcheck compares the state, and the log then keeps less
+# than a minute of the app's lines.
+lines=$out/apps-log.txt
+$adb logcat -v threadtime -T "$(now)" -s a32test:I threaded_app:V arm32:I >"$lines" 2>/dev/null &
+logger=$!
+# It ends with the test, however the test ends.
+stop_log() { kill "$logger" 2>/dev/null || true; }
+trap stop_log EXIT
+# The app's lines and the runtime's since `since` (a logcat -T time: "12-21 02:22:16.000"), which leads each line.
+log_since() { tr -d '\r' <"$lines" | awk -v since="$1" 'substr($0, 1, 18) >= since'; }
 # Lines that came since `since` matching `pattern`, counted.
 count() { log_since "$1" | grep -c -E "$2" || true; }
 # Waits until `count` is $3 or more, for at most $4 seconds (20 when not given).
@@ -56,7 +67,6 @@ await() {
         tries=$((tries + 1))
     done
 }
-now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
 # Waits until the app has no process left, for at most 10 seconds, and then for the next second: now gives whole
 # seconds, so a line the process logged in the second it ended would be after a start time taken in that same second.
 gone() {
@@ -129,7 +139,7 @@ $adb shell am force-stop $package
 # copy of the app's GL state equal to the driver's before and after every frame.
 props=debug.arm32on64.$package
 clear_props() { $adb shell "setprop $props.hud ''; setprop $props.stats ''; setprop $props.glcheck ''" >/dev/null 2>&1 || true; }
-trap clear_props EXIT
+trap 'stop_log; clear_props' EXIT
 $adb shell "setprop $props.hud on; setprop $props.stats on; setprop $props.glcheck on"
 t4=$(now)
 $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
@@ -182,7 +192,7 @@ clear_picture() {
     for k in scale upscale antialias saturation slowgpu slowframe glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
     turn_screen "$turns" >/dev/null 2>&1 || true
 }
-trap 'clear_props; clear_picture' EXIT
+trap 'stop_log; clear_props; clear_picture' EXIT
 for settings in "scale=50" "scale=67 upscale=nis antialias=smaa" "scale=150 antialias=fxaa saturation=50"; do
     for s in $settings glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
     # The run before gone first, so that none of its last lines count as this one's.
@@ -254,7 +264,7 @@ clear_picture
 clear_latency() {
     for k in latency framerate stats glcheck; do $adb shell "setprop $props.$k ''"; done >/dev/null 2>&1 || true
 }
-trap 'clear_props; clear_picture; clear_latency' EXIT
+trap 'stop_log; clear_props; clear_picture; clear_latency' EXIT
 for settings in latency=normal latency=low "framerate=30 latency=normal" "framerate=30 latency=low"; do
     latency=${settings##*=}
     for s in $settings stats=on glcheck=on; do $adb shell "setprop $props.${s%%=*} ${s#*=}"; done
