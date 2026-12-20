@@ -74,7 +74,10 @@ final class Model {
         return Store.pattern(key) != null;
     }
 
-    /** What the runtime runs with: a property, else the value set on the device, else the packed one; "" for none. */
+    /**
+     * What the runtime runs with: a property, else the value set on the device, else the packed one, as Store.runs takes
+     * it; "" for the default, also where the first of them with a value has one the runtime does not take.
+     */
     String effective(String key) {
         if (!runtime(key)) {
             return "";
@@ -83,7 +86,8 @@ final class Model {
         for (Map<String, String> layer : order()) {
             String v = layer.get(key);
             if (v != null && !v.isEmpty()) {
-                return v;
+                // That one, and no other: a value the runtime cannot use is the default, whatever the layers below say.
+                return Store.runs(key, v);
             }
         }
         return "";
@@ -114,14 +118,18 @@ final class Model {
         return out;
     }
 
-    /** What the app keeps for a setting, whatever a property says: set on the device, else packed; "" for none. */
+    /**
+     * What the app keeps for a setting, whatever a property says: set on the device, else packed, as Store.runs takes it;
+     * "" for the default.
+     */
     String kept(String key) {
         String v = device.get(key);
         if (v != null && !v.isEmpty()) {
-            return v;
+            // As effective: the value set on the device hides the packed one, also where the runtime cannot use it.
+            return Store.runs(key, v);
         }
         v = packed.get(key);
-        return v == null ? "" : v;
+        return v == null ? "" : Store.runs(key, v);
     }
 
     /** A setting's default. */

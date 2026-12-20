@@ -107,6 +107,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - `set KEY=` puts a setting back to its packed value also where a packed app's settings file on the phone is over
   64 KB, which only root or the app itself can make, and which `set` and the panel do not change otherwise. The file
   keeps the settings that still apply, and takes changes again.
+- The settings panel on the phone shows what the app runs with where a system property or a settings file written by
+  hand gives a setting a value the runtime does not take: the default, or for a percentage past its ends the nearest
+  end, in place of the value as written.
 
 ### Security
 

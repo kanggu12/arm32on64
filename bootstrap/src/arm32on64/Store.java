@@ -10,6 +10,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -138,6 +139,46 @@ final class Store {
             }
         }
         return null;
+    }
+
+    /**
+     * The settings of whole numbers that the runtime keeps between two ends, with the ends (runtime/src/own_frame.cpp,
+     * percent_setting): a number past one runs as that end, wherever it was set.
+     */
+    private static final String[][] RANGES = {
+        {"scale", "50", "200"},
+        {"sharpness", "0", "100"},
+        {"brightness", "0", "200"},
+        {"contrast", "0", "200"},
+        {"saturation", "0", "200"},
+    };
+
+    /**
+     * What the runtime runs with for a value of a setting from any source: the value as taken() takes it where the
+     * setting's pattern does, a whole number past an end of the settings of RANGES as that end, and "" for any other,
+     * with which the runtime runs the setting's default. The runtime goes by the first source that has a value, and does
+     * not look at those below it when it cannot use that one: "" then stands for the default, whatever the others say.
+     */
+    static String runs(String key, String value) {
+        String allowed = pattern(key);
+        String v = taken(key, value);
+        // A key the runtime does not read from these sources, or no value at all.
+        if (allowed == null || v == null) {
+            return "";
+        }
+        if (v.matches(allowed)) {
+            return v;
+        }
+        for (String[] r : RANGES) {
+            // As the runtime's strtol reads it: a sign, then digits up to the end, however many.
+            if (r[0].equals(key) && v.matches("[+-]?[0-9]+")) {
+                BigInteger n = new BigInteger(v.startsWith("+") ? v.substring(1) : v);
+                // A number too long for a long is the long's own end to strtol, and past the setting's end all the same.
+                return n.max(new BigInteger(r[1])).min(new BigInteger(r[2])).toString();
+            }
+        }
+        // A word it does not know, a number of another kind, or a number with more after it.
+        return "";
     }
 
     /** The first line of a settings file the bootstrap starts, for whoever opens it. */

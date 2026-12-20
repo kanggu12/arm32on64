@@ -216,7 +216,9 @@ orientation, so it never turns the screen.
 A gray dot after a setting marks a value that is not the default, and a blue one a choice that waits for the app's next
 start; the foot of the panel says so while a page shows one. A value held by a [system property](#which-value-wins)
 shows in amber: the property goes over a choice made here until
-the device restarts or `arm32on64 set` removes it. Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no setting is read; the app has no shortcut there,
+the device restarts or `arm32on64 set` removes it. A value the runtime does not take, set as a property or written in
+the settings file by hand, shows as what the app runs with instead: the default, or for a percentage past its ends the
+nearest end. Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no setting is read; the app has no shortcut there,
 and the panel says so.
 
 - **Android 7.0** has no shortcuts of an app's own. There, `arm32on64 set` and the interface change the settings, or

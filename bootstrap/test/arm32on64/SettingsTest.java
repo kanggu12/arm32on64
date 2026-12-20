@@ -151,6 +151,8 @@ public final class SettingsTest {
         same(rows, Arrays.asList("hud=on", "framerate=abc", "accuracy=exact", "foo=bar", "pacing=off"), "the rows of it");
         Model m = Model.of(Store.rows(app), new LinkedHashMap<String, String>());
         same(m.value(Words.item("hud")), "on", "yes is on, the switch's On");
+        // abc is no rate: the runtime runs the default, and does not look at the packed 30 under it.
+        same(m.value(Words.item("framerate")), "auto", "a rate the runtime does not take");
         // A tap on Statistics: one line more, the rest as it was.
         Store.set(app, map("stats", "on"));
         same(get(file), mine + "stats=on\n", "a new setting at the end");
@@ -319,6 +321,40 @@ public final class SettingsTest {
         now = Model.of(Store.rows(app), new LinkedHashMap<String, String>());
         same(now.differences(ran), 2, "two changes since the game read its settings");
         expect(now.differs(Words.item("hud"), ran), "the HUD turned off waits");
+    }
+
+    /**
+     * A value the runtime does not take, set as a property or written in a file by hand, is shown as the default it runs
+     * with, not as written: it still hides the sources below it, as the runtime reads no further. A whole number past
+     * an end of a percentage runs as that end.
+     */
+    private static void testNotTaken() {
+        List<String[]> rows = new ArrayList<String[]>();
+        rows.add(new String[] {"scale", "80", "device"});
+        rows.add(new String[] {"hud", "on", "device"});
+        rows.add(new String[] {"accuracy", "exact", "packed"});
+        rows.add(new String[] {"accuracy", "exactly", "device"});
+        String[] scale = Words.item("scale"), hud = Words.item("hud"), accuracy = Words.item("accuracy");
+        Model m = Model.of(rows, map("scale", "99999999999999999999zz", "hud", "maybe"));
+        same(m.value(scale), Model.def(scale), "a property that is no number, over 80 set on the device");
+        same(m.source("scale"), Model.PROPERTY, "what holds the scale at its default");
+        same(Model.words(scale, m.value(scale), false), "100 %", "the words for it");
+        same(m.words(m.tiles().get(2), false), "As the app draws", "the picture tile");
+        same(m.value(hud), "off", "a property that is neither on nor off, over on set on the device");
+        same(m.kept("hud"), "on", "what the app keeps under that property");
+        same(m.value(accuracy), "fast", "a word set on the device that is no accuracy, over exact packed");
+        same(m.kept("accuracy"), "", "nor is it what the app keeps");
+        // Numbers past the ends, and written as strtol reads them.
+        String[][] numbers = {{"250", "200"}, {"10", "50"}, {"-3", "50"}, {"+80", "80"}, {"0080", "80"},
+            {"99999999999999999999", "200"}, {"8 0", "100"}, {"80%", "100"}, {"auto", "auto"}};
+        for (String[] n : numbers) {
+            same(Model.of(new ArrayList<String[]>(), map("scale", n[0])).value(scale), n[1], "scale=" + n[0]);
+        }
+        same(Model.of(new ArrayList<String[]>(), map("sharpness", "101")).value(Words.item("sharpness")), "100", "sharpness=101");
+        same(Model.of(new ArrayList<String[]>(), map("framerate", "60fps")).value(Words.item("framerate")), "auto", "framerate=60fps");
+        // What the runtime wrote down as it started holds the same value: nothing waits for the next start.
+        Model ran = Model.ran(map("scale", "99999999999999999999zz", "hud", "maybe", "accuracy", "exactly"));
+        same(m.differences(ran), 0, "the same values, as the runtime read them");
     }
 
     // ---- what the screen offers, and how it says it
@@ -521,6 +557,7 @@ public final class SettingsTest {
         testBytesKept();
         testSameReading();
         testStarted();
+        testNotTaken();
         testTiles();
         testWords();
         testLanguage();
