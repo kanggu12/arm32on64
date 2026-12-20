@@ -14,8 +14,12 @@ import android.graphics.drawable.Drawable;
 /**
  * A surface of the settings screen, drawn as neumorphism draws it: the same gray as what it stands on, raised by a soft
  * shadow away from the light and a soft light on the lit side, or pressed into it by the same two inside its edge. The
- * shadows stay inside the drawable's bounds, in a margin of pad around the shape: nothing outside a view is drawn.
- * Phones before Android 9 draw no soft shadows on the GPU, and get the flat shape.
+ * shadows lie in a margin of pad around the shape, and past it by room(), which the view's parent leaves free.
+ *
+ * It is drawn by the CPU into a picture of its own, once for each size and state, and the screen's canvas only shows that
+ * picture. A soft shadow drawn by the GPU needs a blur that the GPU compiles first, on the app's main thread, which is also
+ * the game's: on a software GPU that took seconds, long enough for Android to call the game unresponsive. The CPU's
+ * blur takes a few milliseconds, and every Android draws it, so phones before Android 9 have the shadows too.
  */
 final class Soft extends Drawable {
     /** Raised from what it stands on, or pressed into it. */
@@ -42,6 +46,9 @@ final class Soft extends Drawable {
     private float thumbFrom, thumbTo;
     /** Whether a finger is on it now: a raised surface goes down. */
     private boolean pressed;
+    /** The picture of it that the screen shows, with room() around the bounds; drawn again while stale. */
+    private Bitmap picture;
+    private boolean stale = true;
 
     Soft(Look look, int kind, int color, float radius, float pad, float depth, float blur) {
         this.look = look;
@@ -57,6 +64,7 @@ final class Soft extends Drawable {
     void thumb(float from, float to) {
         thumbFrom = from;
         thumbTo = to;
+        stale = true;
         invalidateSelf();
     }
 
@@ -91,12 +99,50 @@ final class Soft extends Drawable {
             return false;
         }
         pressed = now;
+        stale = true;
         invalidateSelf();
         return true;
     }
 
     @Override
+    protected void onBoundsChange(Rect bounds) {
+        // Another size: the picture is made again at the next draw.
+        stale = true;
+    }
+
+    @Override
     public void draw(Canvas canvas) {
+        // A canvas of the CPU's own (a capture, an old phone's software drawing) takes it as it is.
+        if (!canvas.isHardwareAccelerated()) {
+            paint(canvas);
+            return;
+        }
+        Rect b = getBounds();
+        int m = room(), w = b.width() + 2 * m, h = b.height() + 2 * m;
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (stale || picture == null) {
+            // The same picture again where the size is the same, cleared; a new one for another size.
+            if (picture == null || picture.getWidth() != w || picture.getHeight() != h) {
+                if (picture != null) {
+                    picture.recycle();
+                }
+                picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            } else {
+                picture.eraseColor(0);
+            }
+            Canvas c = new Canvas(picture);
+            // The bounds' corner at room() from the picture's, so that the shadows past the bounds are in it too.
+            c.translate(m - b.left, m - b.top);
+            paint(c);
+            stale = false;
+        }
+        canvas.drawBitmap(picture, b.left - m, b.top - m, null);
+    }
+
+    /** Draws it on a canvas of the CPU: the shape, its shadows and the switch's raised half. */
+    private void paint(Canvas canvas) {
         Rect b = getBounds();
         shape.set(b.left + pad, b.top + pad, b.right - pad, b.bottom - pad);
         float r = radius < 0 ? shape.height() / 2 : radius;
