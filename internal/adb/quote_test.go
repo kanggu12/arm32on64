@@ -3,6 +3,7 @@ package adb_test
 import (
 	"context"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
@@ -36,5 +37,27 @@ func TestInstalledLost(t *testing.T) {
 	}
 	if ok, err := c.Installed(context.Background(), "emulator-5554", "org.example.none"); ok || err != nil {
 		t.Errorf("an app that is not there: %v %v", ok, err)
+	}
+}
+
+// TestLostOnTheWay says the device went away in the ways adb tells it while a copy goes on: a shell that ends without a
+// word or its command's status, and a copy that gets no answer.
+func TestLostOnTheWay(t *testing.T) {
+	adbtest.New(t, adbtest.Rule{Match: `shell -T content write .* --uri gone$`, Code: 255},
+		adbtest.Rule{Match: `shell -T content write .* --uri said$`, Err: "Error: the provider says no\n", Code: 255},
+		adbtest.Rule{Match: ` push `, Err: "adb: error: failed to read copy response: EOF\nadb: error: failed to read copy response: EOF\n[ 25%] /sdcard/x: 100%\n", Code: 1})
+	c, err := adb.Find()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := c.ExecIn(ctx, "emulator-5554", adb.ContentCommand("write --uri gone"), strings.NewReader("data")); !adb.Lost(err) {
+		t.Errorf("a shell that ended without a word: %v", err)
+	}
+	if _, err := c.ExecIn(ctx, "emulator-5554", adb.ContentCommand("write --uri said"), strings.NewReader("data")); err == nil || adb.Lost(err) {
+		t.Errorf("a command that said why it ended: %v", err)
+	}
+	if err := c.Push(ctx, "emulator-5554", t.TempDir(), "/sdcard/x"); !adb.Lost(err) {
+		t.Errorf("a copy that got no answer: %v", err)
 	}
 }

@@ -615,9 +615,14 @@ type InstallError struct {
 
 func (e *InstallError) Error() string { return fmt.Sprintf("install failed: %s (%s)", e.Say, e.Code) }
 
-// lostWords are how adb words a device or a server that went away while it worked.
+// lostWords are how adb words a device or a server that went away while it worked. A copy that push or pull had begun
+// ends with "failed to read copy response".
 var lostWords = regexp.MustCompile(`error: closed|device offline|device '[^']*' not found|no devices/emulators found|protocol fault|` +
-	`[Cc]onnection reset|Broken pipe|cannot connect to daemon|couldn't read from device|failed to read response`)
+	`[Cc]onnection reset|Broken pipe|cannot connect to daemon|couldn't read from device|failed to read (copy )?response`)
+
+// lostStatus is the exit status adb gives a shell whose device went away before the command on it ended: it has no
+// status of the command to give.
+const lostStatus = 255
 
 // Lost reports whether err is adb losing the device, or its own server, part way.
 func Lost(err error) bool {
@@ -627,6 +632,10 @@ func Lost(err error) bool {
 	}
 	// An install cut off ends in the middle of adb's sentence: "adb: failed to install FILE:".
 	if msg := strings.TrimSpace(ae.Msg); strings.Contains(msg, "failed to install") && strings.HasSuffix(msg, ":") {
+		return true
+	}
+	// A shell that ended without a word and without its command's status.
+	if ee := (*exec.ExitError)(nil); ae.Msg == "" && len(ae.Args) > 0 && ae.Args[0] == "shell" && errors.As(ae.Err, &ee) && ee.ExitCode() == lostStatus {
 		return true
 	}
 	return lostWords.MatchString(ae.Msg)

@@ -107,6 +107,9 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"an app's data goes in from Android 9 on"**: the new phone has an older Android, and runs the original app.
 - **"has no room for the app's data"**, **"the device has no room left"**: free some room on the new phone, then run it
   again. The app has the data it had.
+- **"the connection to the device was lost while"** the data or a folder was copied: the cable came loose, or the phone
+  left the network. The app has the data it had. Connect the phone and run it again, which also clears away what was
+  copied.
 - **"is a folder in the backup and a file on"** the new phone, or the other way round: rename the one on the new phone
   with a file manager, then run it again. Nothing was changed yet.
 - **The app starts like new** although its data came along: it keeps its saves in a folder of another name in the shared

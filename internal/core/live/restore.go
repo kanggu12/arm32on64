@@ -590,7 +590,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	// sent it ended, so a stop that cleared it away may have come too early.
 	if _, err := c.Shell(ctx, serial, prepare(out, ownStages(to.storage, b.Package, out))); err != nil {
 		drop(nil)
-		return nil, nil, copyingFolder(b.Package, err)
+		return nil, nil, notCopied(b.Package, err)
 	}
 	for i, f := range out {
 		local := filepath.Join(work, filepath.FromSlash(f.name))
@@ -610,7 +610,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		}
 		if err != nil {
 			drop(cut)
-			return nil, nil, copyingFolder(f.name, err)
+			return nil, nil, notCopied(f.name, err)
 		}
 		tell(i + 1)
 	}
@@ -788,8 +788,20 @@ func placeFolders(ctx context.Context, c *adb.Client, serial string, folders []s
 	return nil
 }
 
+// notCopied says which folder did not get to the device, before anything was changed there.
+func notCopied(folder string, err error) error {
+	if adb.Lost(err) {
+		// What was copied stays there until the next restore of the app clears it away.
+		return fmt.Errorf("the connection to the device was lost while the folder %s was copied, and the app has the data it had: connect it again, then run this again", folder)
+	}
+	return copyingFolder(folder, err)
+}
+
 // copyingFolder says which folder did not go over.
 func copyingFolder(folder string, err error) error {
+	if adb.Lost(err) {
+		return fmt.Errorf("the connection to the device was lost while the folder %s went in its place: connect it again, then run this again", folder)
+	}
 	if full(err) {
 		return fmt.Errorf("copying the folder %s: the device has no room left: free some, then run this again", folder)
 	}

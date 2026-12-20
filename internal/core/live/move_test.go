@@ -931,6 +931,9 @@ func TestRestoreThatFails(t *testing.T) {
 			"does not say whether the data is in place"},
 		"the cable": {append([]adbtest.Rule{{Match: ` shell -T `, Err: "adb: device '" + newPhone + "' not found\n", Code: 1}}, takes(newPhone, "")...),
 			"the connection to the device was lost while the data was copied, and the app has the data it had"},
+		// As adb ends a shell whose device it lost on the way: no word, and no status of the command.
+		"the cable, without a word": {append([]adbtest.Rule{{Match: ` shell -T `, Code: 255}}, takes(newPhone, "")...),
+			"the connection to the device was lost while the data was copied, and the app has the data it had"},
 	} {
 		f := adbtest.New(t, rules(c.own, there)...)
 		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
@@ -1272,6 +1275,22 @@ func TestAFolderThatIsCutOff(t *testing.T) {
 		if !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-org\.example\.sample'; \{ \[ -e `) {
 			t.Errorf("the copy stays there:\n%s", strings.Join(f.Calls(), "\n"))
 		}
+	}
+}
+
+// TestAFolderWhoseDeviceGoesAway has the device leave while a folder is copied, in the words adb has for a copy that gets
+// no answer: the person is told what happened and what to do.
+func TestAFolderWhoseDeviceGoesAway(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	own := append([]adbtest.Rule{
+		{Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf `},
+		{Match: ` push `, Err: "adb: error: failed to read copy response: EOF\nadb: error: failed to read copy response: EOF\n[ 25%] /sdcard/.arm32on64-new-org.example.sample/./scores: 100%\n", Code: 1},
+	}, takes(newPhone, "ok")...)
+	adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+	_, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+	if err == nil || err.Error() != "the connection to the device was lost while the folder "+movedApp+" was copied, and the app has the data it had: connect it again, then run this again" {
+		t.Errorf("%v", err)
 	}
 }
 
