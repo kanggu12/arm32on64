@@ -75,3 +75,27 @@ func TestIconTooLargeToBeOne(t *testing.T) {
 		t.Errorf("no icon: %v", err)
 	}
 }
+
+// TestBundleOfManyManifests refuses a bundle whose splits' manifests come to more than any app's, each within what one
+// manifest may be, before it reads past what it allows: a bundle of a few MB took gigabytes, a split at a time.
+func TestBundleOfManyManifests(t *testing.T) {
+	dir := t.TempDir()
+	base := zipBytes(t, dir, baseEntries(t))
+	// A split whose manifest is 12 MB: a real one, and zeros after it, which deflate to almost nothing and which a reader
+	// of binary XML passes over, as Android does.
+	manifest := append(readTestdata(t, "testdata/split-manifest.bin"), make([]byte, 12<<20)...)
+	split := zipBytes(t, dir, []entry{{"AndroidManifest.xml", manifest, zipx.Deflate}})
+	entries := []entry{{"splits/base-master.apk", base, zipx.Store}}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		entries = append(entries, entry{"splits/base-" + name + ".apk", split, zipx.Store})
+	}
+	// Two of them are read, and the third is refused by what it says, before it is read.
+	if _, err := openBundleOf(t, "many.apks", entries); err == nil ||
+		!strings.Contains(err.Error(), "many.apks: its APKs' manifests come to more than 32 MB together, which no app's do") {
+		t.Errorf("%v", err)
+	}
+	// Two of them are an app's.
+	if _, err := openBundleOf(t, "two.apks", entries[:3]); err != nil {
+		t.Errorf("two of them: %v", err)
+	}
+}

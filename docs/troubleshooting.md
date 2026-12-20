@@ -50,6 +50,8 @@ Messages say what happened and what to do next; this page has the longer story, 
   `arm32on64 inspect` reads a good one.
 - **"which no app does: the file is damaged, or made to fill the disk"**: an APK inside the bundle would unpack to far
   more than its compressed size, as no real app does. Nothing was unpacked. Get the app from another source.
+- **"which no app's do: the file is damaged, or made to fill the memory"**: its manifests, or the strings in one, come
+  to far more than any app's. Nothing more was read. Get the app from another source.
 
 ## The app is not installed
 

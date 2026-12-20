@@ -122,9 +122,11 @@ type Input struct {
 	tmp     string // a folder for inner APKs that had to be unpacked, removed by Close
 	// unpacked is what the inner APKs that had to be unpacked said they come to, together.
 	unpacked uint64
-	signer   *signed       // what Signer found, once it was asked for
-	info     *core.ApkInfo // what Info gives, once it was asked for
-	parsed   []*arsc.Table // what tables gives, once it was asked for
+	signer   *signed // what Signer found, once it was asked for
+	// manifests is what the manifests read so far say they come to, together.
+	manifests uint64
+	info      *core.ApkInfo // what Info gives, once it was asked for
+	parsed    []*arsc.Table // what tables gives, once it was asked for
 }
 
 // Base returns the base APK, the one without a split name.
@@ -189,7 +191,7 @@ func OpenPart(file string) (*Input, error) {
 			in.Close()
 			return nil, fmt.Errorf("%s has %s twice, which Android does not install: get the app file again", filepath.Base(file), name)
 		}
-		a, err := readAPK(filepath.Base(file), z, st.Size())
+		a, err := in.readAPK(filepath.Base(file), z, st.Size())
 		if err != nil {
 			in.Close()
 			return nil, Damaged(file, err)
@@ -268,11 +270,22 @@ func twice(z *zip.Reader) string {
 	return ""
 }
 
+// manifestsMost is the most that all the manifests of one app may come to: an app's base has one of a few MB at the most,
+// and its splits small ones.
+const manifestsMost = 32 << 20
+
 // readAPK reads one APK's manifest and native library list.
-func readAPK(name string, z *zip.Reader, size int64) (*APK, error) {
+func (in *Input) readAPK(name string, z *zip.Reader, size int64) (*APK, error) {
 	e := zipx.Find(z, "AndroidManifest.xml")
 	if e == nil {
 		return nil, fmt.Errorf("%s has no AndroidManifest.xml", name)
+	}
+	// All of an app's manifests together, by the sizes they say, which is all the zip reader gives of them: each is read
+	// whole and kept, and a bundle of many made to be large would take the memory of whoever reads it.
+	in.manifests += e.UncompressedSize64
+	if in.manifests > manifestsMost {
+		return nil, fmt.Errorf("%s: its APKs' manifests come to more than %d MB together, which no app's do: the file is damaged, or made to fill the memory",
+			filepath.Base(in.Path), manifestsMost>>20)
 	}
 	data, err := zipx.ReadAll(e, 16<<20)
 	if err != nil {
@@ -406,7 +419,7 @@ func (in *Input) openBundle(f *os.File, z *zip.Reader) error {
 		if name := twice(iz); name != "" {
 			return fmt.Errorf("%s inside %s has %s twice, which Android does not install: get the app file again", e.Name, filepath.Base(in.Path), name)
 		}
-		a, err := readAPK(fileName(e.Name), iz, size)
+		a, err := in.readAPK(fileName(e.Name), iz, size)
 		if err != nil {
 			return err
 		}
@@ -474,7 +487,7 @@ func OpenParts(name string, parts []Part) (*Input, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s of %s is not an APK: %w", p.Name, name, err)
 		}
-		a, err := readAPK(p.Name, z, p.Size)
+		a, err := in.readAPK(p.Name, z, p.Size)
 		if err != nil {
 			return nil, err
 		}

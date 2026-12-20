@@ -100,8 +100,8 @@ longer goes over a packed one, and harmful app files, backups and callers are re
   the terminal's title, or write over a line, through its name. `--json` keeps the values exact and escapes those
   characters.
 - An app file made to fill the memory of whoever reads it is refused, or read without its icon: a manifest whose strings
-  all lead to one long string (17 KB that came to terabytes), a resource table whose entries are one entry a million
-  times, an icon of 40000 pixels a side. `inspect`, `pack`, `install`, `scan`, `move` and the interface's file page took
+  all lead to one long string (17 KB that came to terabytes), a bundle of hundreds of splits with large manifests (5 MB
+  that came to 3 GB), a resource table whose entries are one entry a million times, an icon of 40000 pixels a side. `inspect`, `pack`, `install`, `scan`, `move` and the interface's file page took
   memory until the system stopped them. Resource tables are now read as Android reads them, one value at a time, which
   also takes less time and memory for large real apps.
 - A bundle whose compressed APKs would unpack to far more than any app (an APK of zeros, 6 MB that unpack to 6 GB) is
