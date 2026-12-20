@@ -94,8 +94,10 @@ type Saved struct {
 	MadeWith    string    `json:"made_with"`         // the version of arm32on64 that made it
 	App         bool      `json:"app"`               // whether the app is in it, with its expansion files, or its data alone
 	Settings    Settings  `json:"settings"`          // the settings set on the phone, which a restore sets again
-	Files       int64     `json:"files"`             // how many files of data are in it
+	Files       int64     `json:"files"`             // how many files of data for inside the app are in it
 	Bytes       int64     `json:"bytes"`             // their size together
+	FolderFiles int64     `json:"folder_files"`      // how many files of its folders of the shared storage are in it, apart
+	FolderBytes int64     `json:"folder_bytes"`      // their size together
 	Folders     []string  `json:"folders,omitempty"` // the folders of the shared storage that came along
 	Missing     []string  `json:"missing,omitempty"` // what is not in it, and why, a sentence each
 }
@@ -144,9 +146,12 @@ type RestoreResult struct {
 	Install *InstallResult `json:"install,omitempty"`
 	// Data says whether data was put in place: a backup may have none.
 	Data bool `json:"data"`
-	// Files and Bytes are how many files of data were put in place, and their size, as the app counted them.
-	Files int64 `json:"files"`
-	Bytes int64 `json:"bytes"`
+	// Files and Bytes are how many files of data were put in place, and their size, as in the backup and as the app counted
+	// them; FolderFiles and FolderBytes the same of the folders put in place, apart, as Saved counts them.
+	Files       int64 `json:"files"`
+	Bytes       int64 `json:"bytes"`
+	FolderFiles int64 `json:"folder_files"`
+	FolderBytes int64 `json:"folder_bytes"`
 	// Folders are the folders of the shared storage that were copied.
 	Folders []string `json:"folders,omitempty"`
 	// Storage says that an app which was there already got the shared storage now, for its folders.

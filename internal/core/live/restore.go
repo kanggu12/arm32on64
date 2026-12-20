@@ -272,7 +272,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		out.Notes = append(out.Notes, say)
 	}
 	// All of it goes beside what is there first, and nothing is replaced before it is there.
-	folders, refused, err := s.copyFolders(ctx, c, to, b, progress)
+	folders, refused, copied, err := s.copyFolders(ctx, c, to, b, progress)
 	// What was copied of the folders goes again, where the rest does not get there. What a device that is not back keeps of
 	// it is said with the error.
 	drop := func(ctx context.Context, err error) error {
@@ -331,6 +331,8 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	for _, f := range folders {
 		out.Folders = append(out.Folders, f.name)
 	}
+	// Of the folders, what went in place, counted as the backup's own files are: refused names and other folders not.
+	out.FolderFiles, out.FolderBytes = copied.files, copied.bytes
 	// Only the settings this version knows: a newer one may have made the backup.
 	for k := range set {
 		if info, ok := core.Setting(k); !ok || info.Packing {
@@ -621,16 +623,19 @@ func refuses(sdk int, name string) bool {
 	return sdk >= 30 && strings.ContainsFunc(name, func(r rune) bool { return r < ' ' || r == 0x7f || strings.ContainsRune(refusedSigns, r) })
 }
 
+// counted is how many files a copy took, and their bytes.
+type counted struct{ files, bytes int64 }
+
 // copyFolders copies the backup's folders of the shared storage beside their places. Where one does not get there, none
-// takes any room. refused are the files and folders that the device takes by no such name.
-func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) (out []staged, refused []string, err error) {
+// takes any room. refused are the files and folders that the device takes by no such name, copied the files that go.
+func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) (out []staged, refused []string, copied counted, err error) {
 	if len(to.put) == 0 {
-		return nil, nil, nil
+		return nil, nil, counted{}, nil
 	}
 	serial := to.device.Serial
 	work, err := tempFolder()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, counted{}, err
 	}
 	defer os.RemoveAll(work)
 	// Every folder that goes over, before any of it does: where one does not get there, the others' copies go too.
@@ -659,9 +664,16 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		}
 		return true
 	}
-	here, err := b.ExtractStorage(work, skip, func(int64) {})
+	// What goes over, counted as it is unpacked: the files a person sees on the device.
+	here, err := b.ExtractStorage(work, func(name string) bool {
+		left := skip(name)
+		if !left && !strings.HasSuffix(name, "/") {
+			copied.files++
+		}
+		return left
+	}, func(n int64) { copied.bytes = n })
 	if err != nil {
-		return nil, nil, apk.TempRoom(err)
+		return nil, nil, counted{}, apk.TempRoom(err)
 	}
 	// Where one does not get there, all that was copied goes again, and what a device that is not back keeps of it is said
 	// with the error.
@@ -677,12 +689,12 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	// an old folder that it had set aside comes back. The device may have gone on writing such a copy after the command that
 	// sent it ended, so a stop that cleared it away may have come too early.
 	if _, err := c.Shell(ctx, serial, prepare(out, ownStages(to.storage, b.Package, out))); err != nil {
-		return nil, nil, drop(nil, notCopied(b.Package, err))
+		return nil, nil, counted{}, drop(nil, notCopied(b.Package, err))
 	}
 	for i, f := range out {
 		local := filepath.Join(work, filepath.FromSlash(here.Local(f.name)))
 		if err := os.MkdirAll(local, 0o700); err != nil {
-			return nil, nil, drop(nil, apk.TempRoom(err))
+			return nil, nil, counted{}, drop(nil, apk.TempRoom(err))
 		}
 		err := pushFolder(ctx, c, serial, local, f)
 		// A copy cut off on its way goes on arriving for a moment: what adb had taken of it the device still writes.
@@ -700,11 +712,11 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 			err = f.clash(ctx, c, serial)
 		}
 		if err != nil {
-			return nil, nil, drop(cut, notCopied(f.name, err))
+			return nil, nil, counted{}, drop(cut, notCopied(f.name, err))
 		}
 		tell(i + 1)
 	}
-	return out, refused, nil
+	return out, refused, copied, nil
 }
 
 // pushFolder copies a folder of this computer into its copy on a device. The shared storage can go away for some seconds in

@@ -81,9 +81,11 @@ longer goes over a packed one, and harmful app files, backups and callers are re
 - The interface's app details name where a tile of several settings has its value from by all of those that are not the
   default: CPU accuracy with `codecache=off` alone set on the phone said nothing, and with `accuracy=exact` packed and
   `codecache=off` set on the phone *from packing*. Where they come from different places it names none.
-- `restore`, `move` and the interface say how much data went into the app, as the app counted it, and the folders put in
-  place, where they said what the backup claims of itself, folders' files among them. A backup that someone else made can
-  claim anything.
+- `backup`, `restore`, `move` and the interface count a backup's data the same way: the files for inside the app, and
+  those of its folders of the shared storage apart, on the line of the folders and as `folder_files` and `folder_bytes`
+  in JSON. `backup` and a backup's page counted the folders' files as data, and the same backup showed fewer files once
+  restored. What is in a backup is counted from its files, not from what it says of itself, which a backup that someone
+  else made can make up.
 - A backup's folders of the shared storage that are not named after the app, such as `DCIM` or `Download`, go back only
   where `restore --folder NAME` names them: a backup that someone else made could put files into any folder there, and
   replace a person's photos with `--replace`. They stay in the backup otherwise, and `restore` names them. The question

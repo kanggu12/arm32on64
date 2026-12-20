@@ -228,15 +228,36 @@ func addFolders(c *cobra.Command, folders *[]string) {
 
 // printSaved says what is in a backup, and what is not.
 func printSaved(w io.Writer, s core.Saved) {
-	if s.Files > 0 {
-		fmt.Fprintf(w, "  %s of data in %d files\n", size(s.Bytes), s.Files)
-	}
-	for _, f := range s.Folders {
-		fmt.Fprintf(w, "  with the folder %s\n", f)
-	}
+	printCounts(w, s.Files, s.Bytes, s.Folders, s.FolderFiles, s.FolderBytes)
 	for _, m := range s.Missing {
 		fmt.Fprintf(w, "  not in it: %s\n", m)
 	}
+}
+
+// printCounts says how much data there is for inside the app, and in which folders of the shared storage how much, apart:
+// backup and restore count the same of the same file.
+func printCounts(w io.Writer, files, bytes int64, folders []string, folderFiles, folderBytes int64) {
+	count := func(n int64) string {
+		if n == 1 {
+			return "1 file"
+		}
+		return fmt.Sprintf("%d files", n)
+	}
+	if files > 0 {
+		fmt.Fprintf(w, "  %s of data in %s\n", size(bytes), count(files))
+	}
+	if len(folders) == 0 {
+		return
+	}
+	word := "the folder "
+	if len(folders) > 1 {
+		word = "the folders "
+	}
+	line := "  with " + word + strings.Join(folders, ", ")
+	if folderFiles > 0 {
+		line += fmt.Sprintf(": %s in %s", size(folderBytes), count(folderFiles))
+	}
+	fmt.Fprintln(w, line)
 }
 
 // cmdRestore puts a backup on a device.
@@ -323,13 +344,8 @@ func printRestored(cmd *cobra.Command, how, where string, res core.RestoreResult
 			fmt.Fprintf(w, "  copied %s\n", o)
 		}
 	}
-	// What was put in place, not what the backup says of itself: one that someone else made may say anything.
-	if res.Data && res.Files > 0 {
-		fmt.Fprintf(w, "  %s of data in %d files\n", size(res.Bytes), res.Files)
-	}
-	for _, f := range res.Folders {
-		fmt.Fprintf(w, "  with the folder %s\n", f)
-	}
+	// What was put in place, counted as backup counts it.
+	printCounts(w, res.Files, res.Bytes, res.Folders, res.FolderFiles, res.FolderBytes)
 	for _, m := range res.Saved.Missing {
 		fmt.Fprintf(w, "  not in it: %s\n", m)
 	}

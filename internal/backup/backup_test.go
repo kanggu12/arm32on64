@@ -76,10 +76,12 @@ func TestABackupHoldsWhatWentIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
+	// The data for inside the app, and the files of its folder apart.
 	want := saved
-	want.Files, want.Bytes = 5, int64(len(long)+len("#!")+len("<map/>")+len("kept")+len("1000"))
-	if b.Package != want.Package || b.Files != want.Files || b.Bytes != want.Bytes || !b.Created.Equal(want.Created) || b.Settings[core.KeyFrameRate] != "60" ||
-		!slices.Equal(b.Folders, want.Folders) || !slices.Equal(b.Missing, want.Missing) {
+	want.Files, want.Bytes = 4, int64(len(long)+len("#!")+len("<map/>")+len("kept"))
+	want.FolderFiles, want.FolderBytes = 1, int64(len("1000"))
+	if b.Package != want.Package || b.Files != want.Files || b.Bytes != want.Bytes || b.FolderFiles != want.FolderFiles || b.FolderBytes != want.FolderBytes ||
+		!b.Created.Equal(want.Created) || b.Settings[core.KeyFrameRate] != "60" || !slices.Equal(b.Folders, want.Folders) || !slices.Equal(b.Missing, want.Missing) {
 		t.Errorf("it says %+v, want %+v", b.Saved, want)
 	}
 	if !b.HasData() {
@@ -90,7 +92,7 @@ func TestABackupHoldsWhatWentIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, size, sent := b.DataSize()
-	if files != 4 || size != want.Bytes-int64(len("1000")) || sent >= size || int64(out.Len()) < sent {
+	if files != want.Files || size != want.Bytes || sent >= size || int64(out.Len()) < sent {
 		t.Errorf("%d files, %d bytes, %d on their way of %d", files, size, sent, out.Len())
 	}
 	z, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))

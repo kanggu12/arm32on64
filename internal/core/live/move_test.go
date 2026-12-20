@@ -391,7 +391,9 @@ func TestBackupThroughAndroid(t *testing.T) {
 	if got := inside(t, res.Path); !slices.Equal(got, want) {
 		t.Errorf("in it: %q, want %q", got, want)
 	}
-	if sv := res.Saved; len(sv.Missing) != 0 || sv.Files != 4 || sv.Bytes != 16 || !slices.Equal(sv.Folders, []string{movedApp}) || sv.VersionCode != 7 || !sv.App || res.Size == 0 {
+	// The data apart from the files of its folder, as a restore counts them.
+	if sv := res.Saved; len(sv.Missing) != 0 || sv.Files != 3 || sv.Bytes != 12 || sv.FolderFiles != 1 || sv.FolderBytes != 4 || !slices.Equal(sv.Folders, []string{movedApp}) ||
+		sv.VersionCode != 7 || !sv.App || res.Size == 0 {
 		t.Errorf("says %+v", res)
 	}
 	// Nothing but the screen is changed there: an older question goes, and the app goes to the background.
@@ -812,8 +814,15 @@ func TestRestore(t *testing.T) {
 	if !ends {
 		t.Error("no step says that the rest goes on to its end")
 	}
-	// What went in, as the app counted it: the two files of data and their ten bytes, without the folders' files.
-	if res.Install == nil || !res.Data || res.Files != 2 || res.Bytes != 10 || len(res.Folders) != 2 || len(res.Notes) != 0 {
+	// What went in, as the app counted it: the two files of data and their ten bytes, and apart from them the two files of
+	// the folders and their five bytes, as the backup counts them.
+	b, err := backup.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Close()
+	if res.Install == nil || !res.Data || res.Files != 2 || res.Bytes != 10 || res.FolderFiles != 2 || res.FolderBytes != 5 || len(res.Folders) != 2 || len(res.Notes) != 0 ||
+		b.Files != res.Files || b.Bytes != res.Bytes || b.FolderFiles != res.FolderFiles || b.FolderBytes != res.FolderBytes {
 		t.Errorf("%+v", res)
 	}
 	// What the app was fed is the data, whole.
@@ -1471,7 +1480,7 @@ func TestRestoreBeginsACopyThatStandsStillAgain(t *testing.T) {
 }
 
 // TestRestoreSaysWhatItPutInPlace restores a backup that says of itself that it has data, and has none: nothing is said to
-// have been put in place.
+// have been put in place, nor does the backup count what it claims.
 func TestRestoreSaysWhatItPutInPlace(t *testing.T) {
 	s, dir := mover(t)
 	file := filepath.Join(dir, "says.backup.zip")
@@ -1487,7 +1496,7 @@ func TestRestoreSaysWhatItPutInPlace(t *testing.T) {
 	}
 	adbtest.New(t, rules(nil, phone{serial: newPhone, sdk: 35, there: true, packed: true, data: "Result: Bundle[{files=0, bytes=0, room=900000000}]\n"})...)
 	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Replace: true}, nil)
-	if err != nil || res.Data || res.Files != 0 || res.Bytes != 0 || res.Saved.Files != 2 {
+	if err != nil || res.Data || res.Files != 0 || res.Bytes != 0 || res.Saved.Files != 0 || res.Saved.Bytes != 0 {
 		t.Errorf("%+v, %v", res, err)
 	}
 }

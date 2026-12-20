@@ -162,7 +162,7 @@ func (s *Service) backup(ctx context.Context, c *adb.Client, src source, opts co
 		os.Remove(file)
 		return core.BackupResult{}, fmt.Errorf("the backup cannot be read again, and is gone: %w", err)
 	}
-	b.saved.Files, b.saved.Bytes = w.Files, w.Bytes
+	b.saved = w.Counted(b.saved)
 	out := core.BackupResult{Path: file, Serial: src.device.Serial, Saved: b.saved}
 	if st, err := os.Stat(file); err == nil {
 		out.Size = st.Size()

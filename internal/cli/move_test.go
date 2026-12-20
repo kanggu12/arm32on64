@@ -202,6 +202,40 @@ func TestRestoreTakesFoldersByName(t *testing.T) {
 	}
 }
 
+// countsAlike is the made-up service whose backup and its restore have data and a folder of many files.
+type countsAlike struct{ *fake.Service }
+
+func (s countsAlike) Backup(ctx context.Context, serial, pkg string, opts core.BackupOptions, p func(core.Step)) (core.BackupResult, error) {
+	res, err := s.Service.Backup(ctx, serial, pkg, opts, p)
+	res.Saved.Files, res.Saved.Bytes, res.Saved.Folders, res.Saved.FolderFiles, res.Saved.FolderBytes = 1503, 300_000_000, []string{"Saves"}, 1501, 30_000
+	return res, err
+}
+
+func (s countsAlike) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, p func(core.Step)) (core.RestoreResult, error) {
+	res, err := s.Service.Restore(ctx, serial, file, opts, p)
+	res.Data, res.Files, res.Bytes, res.Folders, res.FolderFiles, res.FolderBytes = true, 1503, 300_000_000, []string{"Saves"}, 1501, 30_000
+	return res, err
+}
+
+// TestBackupAndRestoreCountAlike holds that a backup and its restore say the same of the same data: the files for inside
+// the app, and those of its folder apart.
+func TestBackupAndRestoreCountAlike(t *testing.T) {
+	s := countsAlike{fake.New()}
+	code, saved, errOut := runWith(t, s, "backup", "net.example.wordgarden")
+	if code != 0 {
+		t.Fatalf("%d %q", code, errOut)
+	}
+	code, restored, errOut := runWith(t, s, "restore", "-s", newer, "org.example.marblerun-2026-12-17.backup.zip", "--replace")
+	if code != 0 {
+		t.Fatalf("%d %q", code, errOut)
+	}
+	for _, line := range []string{"  286.1 MB of data in 1503 files\n", "  with the folder Saves: 29 KB in 1501 files\n"} {
+		if !strings.Contains(saved, line) || !strings.Contains(restored, line) {
+			t.Errorf("%q in\n%s\nand\n%s", line, saved, restored)
+		}
+	}
+}
+
 // TestStoppedMove says where the half that is done is, for whoever ends a move in the middle.
 func TestStoppedMove(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())

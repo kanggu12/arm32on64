@@ -502,3 +502,22 @@ func TestStoppingSaysWhatStays(t *testing.T) {
 		t.Errorf("halfway: %q", got)
 	}
 }
+
+// TestABackupAndItsRestoreCountAlike holds that the page of a backup and the last page of its restore say the same of the
+// same data: the files for inside the app, and those of its folder apart.
+func TestABackupAndItsRestoreCountAlike(t *testing.T) {
+	m := start(newTestService(), 100, 30)
+	saved := core.Saved{App: true, VersionName: "1.0", Files: 1503, Bytes: 300_000_000, Folders: []string{"Saves"}, FolderFiles: 1501, FolderBytes: 30_000}
+	m.wiz.info.Backup, m.wiz.path = &saved, "/home/user/a.backup.zip"
+	facts := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.backupFacts(90), "\n"))), " ")
+	m.wiz.back = core.RestoreResult{Saved: saved, Data: true, Files: 1503, Bytes: 300_000_000, Folders: []string{"Saves"}, FolderFiles: 1501, FolderBytes: 30_000}
+	came := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.cameAlong(90), "\n"))), " ")
+	for _, c := range []struct{ page, want string }{
+		{facts, "Data 286.1 MB " + sep() + " 1503 files"}, {facts, "Folders Saves " + sep() + " 29 KB " + sep() + " 1501 files"},
+		{came, "286.1 MB of data in 1503 files"}, {came, "The folder Saves in the shared storage, 29 KB in 1501 files"},
+	} {
+		if !strings.Contains(c.page, c.want) {
+			t.Errorf("%q not in %q", c.want, c.page)
+		}
+	}
+}

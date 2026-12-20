@@ -111,6 +111,15 @@ type Writer struct {
 	has   map[string]bool // the entries so far: a name twice would be read as one of the two
 	Files int64           // how many files of data were written, the shared storage's folders among them
 	Bytes int64           // their size
+	// folderFiles and folderBytes are those of the folders of the shared storage among them.
+	folderFiles, folderBytes int64
+}
+
+// Counted is s with what was written counted in it: the files of data for inside the app, and those of the folders of the
+// shared storage apart, as a restore counts them.
+func (w *Writer) Counted(s core.Saved) core.Saved {
+	s.Files, s.Bytes, s.FolderFiles, s.FolderBytes = w.Files-w.folderFiles, w.Bytes-w.folderBytes, w.folderFiles, w.folderBytes
+	return s
 }
 
 // Create begins a backup file. It is written under another name beside path and gets that name once it is whole.
@@ -140,7 +149,7 @@ func (w *Writer) Discard() {
 // Finish writes what the backup is, and gives the file its name. Another backup may have got that name meanwhile: the
 // error is fs.ErrExist then, and FinishAs gives it another.
 func (w *Writer) Finish(s core.Saved) error {
-	s.Files, s.Bytes = w.Files, w.Bytes
+	s = w.Counted(s)
 	data, err := json.MarshalIndent(meta{Format, s}, "", "  ")
 	if err != nil {
 		return err
@@ -242,6 +251,10 @@ func (w *Writer) data(name string, changed time.Time, program bool, r io.Reader)
 	if r != nil && err == nil {
 		w.Files++
 		w.Bytes += n
+		if strings.HasPrefix(name, storageDir) {
+			w.folderFiles++
+			w.folderBytes += n
+		}
 	}
 	return err
 }
@@ -385,6 +398,16 @@ func Read(z *zip.Reader) (*File, error) {
 	}
 	if !found {
 		return nil, errors.New("it is not a backup of arm32on64")
+	}
+	// Counted from what is in it, whatever it says of itself: a backup that someone else made may say anything, and one of
+	// 0.4.0 counts the folders' files among those of data.
+	b.Files, b.Bytes, _ = b.DataSize()
+	b.FolderFiles, b.FolderBytes = 0, 0
+	for _, e := range b.entries(storageDir) {
+		if !strings.HasSuffix(e.name, "/") {
+			b.FolderFiles++
+			b.FolderBytes += int64(e.UncompressedSize64)
+		}
 	}
 	return b, nil
 }

@@ -752,16 +752,26 @@ func (m model) cameAlong(w int) []string {
 	if s.App {
 		lines = append(lines, line(tick, "the app, version "+s.VersionName)...)
 	}
-	// Of a restore, what was put in place: a backup that someone else made may say anything of itself.
-	files, bytes, folders := s.Files, s.Bytes, s.Folders
+	// Of a restore, what was put in place: a backup that someone else made may say anything of itself. Counted as the
+	// backup counts it, the folders' files apart.
+	files, bytes, folders, folderFiles, folderBytes := s.Files, s.Bytes, s.Folders, s.FolderFiles, s.FolderBytes
 	if m.wiz.saved.Path == "" {
-		files, bytes, folders = m.wiz.back.Files, m.wiz.back.Bytes, m.wiz.back.Folders
+		r := m.wiz.back
+		files, bytes, folders, folderFiles, folderBytes = r.Files, r.Bytes, r.Folders, r.FolderFiles, r.FolderBytes
 	}
 	if files > 0 {
 		lines = append(lines, line(tick, fmt.Sprintf("%s of data in %s", humanSize(bytes), plural(int(files), "file", "files")))...)
 	}
 	for _, f := range folders {
-		lines = append(lines, line(tick, "the folder "+f+" in the shared storage")...)
+		say := "the folder " + f + " in the shared storage"
+		// The files of one folder with it, of several after them.
+		if folderFiles > 0 && len(folders) == 1 {
+			say += fmt.Sprintf(", %s in %s", humanSize(folderBytes), plural(int(folderFiles), "file", "files"))
+		}
+		lines = append(lines, line(tick, say)...)
+	}
+	if folderFiles > 0 && len(folders) > 1 {
+		lines = append(lines, line(tick, fmt.Sprintf("%s in %s in those folders", humanSize(folderBytes), plural(int(folderFiles), "file", "files")))...)
 	}
 	if m.wiz.back.Storage {
 		lines = append(lines, line(tick, core.StorageForFolders)...)
@@ -783,7 +793,7 @@ func (m model) backupFacts(w int) []string {
 	switch {
 	case !b.App:
 		what = "its data alone"
-	case b.Files == 0:
+	case b.Files == 0 && b.FolderFiles == 0:
 		what = "the app, without data"
 	}
 	pairs := [][2]string{{"Made", b.Created.Local().Format("2 January 2006, 15:04")}, {"Holds", what}}
@@ -791,7 +801,12 @@ func (m model) backupFacts(w int) []string {
 		pairs = append(pairs, [2]string{"Data", humanSize(b.Bytes) + " " + sep() + " " + plural(int(b.Files), "file", "files")})
 	}
 	if len(b.Folders) > 0 {
-		pairs = append(pairs, [2]string{"Folders", strings.Join(b.Folders, ", ")})
+		// Their files apart from the data's, as a restore counts them.
+		say := strings.Join(b.Folders, ", ")
+		if b.FolderFiles > 0 {
+			say += " " + sep() + " " + humanSize(b.FolderBytes) + " " + sep() + " " + plural(int(b.FolderFiles), "file", "files")
+		}
+		pairs = append(pairs, [2]string{"Folders", say})
 	}
 	pairs = append(pairs, [2]string{"From", middle(m.tilde(m.wiz.path), w-12)})
 	lines := m.facts(w, pairs...)
