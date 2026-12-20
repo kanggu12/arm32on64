@@ -11,7 +11,7 @@
 ## Requirements
 
 | For | It needs |
-|:---|:---|
+|:---:|:---|
 | Computer | Linux, macOS or Windows, on x64 or arm64 |
 | adb | 1.0.39 or later, for everything that talks to a phone; `inspect` and `pack` work without it |
 | Phone | 64-bit ARM with Android 7.0 or later ([which phones gain what](compatibility.md#phones)) |
@@ -32,7 +32,7 @@ These variables change what it does, set on `sh` (`curl -fsSL URL | ARM32ON64_BI
 before the command (`$env:ARM32ON64_BIN_DIR = 'D:\tools'`):
 
 | Variable | Default | Effect |
-|:---|:---|:---|
+|:---:|:---|:---|
 | `ARM32ON64_VERSION` | the script's release | install another release |
 | `ARM32ON64_BIN_DIR` | `~/.local/bin`, `%LOCALAPPDATA%\Programs\arm32on64` | where the executable goes |
 | `ARM32ON64_BASE_URL` | GitHub releases | download from a mirror, which holds the files under `vX.Y.Z/` |
@@ -49,7 +49,7 @@ notarized by Apple: `xattr -d com.apple.quarantine arm32on64` lets it run. The i
 that way.
 
 | File | What it is |
-|:---|:---|
+|:---:|:---|
 | `arm32on64-0.4.0-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | Linux |
 | `arm32on64-0.4.0-macos-arm64.tar.gz`, `-macos-x64.tar.gz` | macOS on Apple silicon, and on Intel |
 | `arm32on64-0.4.0-windows-x64.zip`, `-windows-arm64.zip` | Windows |
@@ -74,7 +74,7 @@ executable.
 prints the command for your system:
 
 | System | Command |
-|:---|:---|
+|:---:|:---|
 | Debian, Ubuntu | `sudo apt install adb` |
 | Fedora | `sudo dnf install android-tools` |
 | macOS | `brew install --cask android-platform-tools` |
@@ -116,7 +116,7 @@ Android installs only signed apps, and updates an app only with one signed by th
 with it:
 
 | System | Kept at |
-|:---|:---|
+|:---:|:---|
 | Linux | `~/.config/arm32on64/signing-key.pem`, or under `$XDG_CONFIG_HOME` when that is set |
 | macOS | `~/Library/Application Support/arm32on64/signing-key.pem` |
 | Windows | `%AppData%\arm32on64\signing-key.pem` |
@@ -158,7 +158,7 @@ The exported file is encrypted with the password. The [commands](commands.md#the
 ## Environment variables
 
 | Variable | Effect |
-|:---|:---|
+|:---:|:---|
 | `ARM32ON64_ADB` | the adb to run |
 | `ARM32ON64_KEY` | the signing key's file, instead of the one above |
 | `ARM32ON64_KEY_PASSWORD` | the password for `key export` and `key import` |

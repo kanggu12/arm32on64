@@ -15,7 +15,7 @@ runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say whic
 ## Phones
 
 | Phone | Packed apps |
-|:---|:---|
+|:---:|:---|
 | 64-bit only (`32-BIT no` in `devices`) | run through the runtime |
 | 64-bit that also runs 32-bit code | run their own libraries, without the runtime |
 | 32-bit | run their own libraries |
@@ -29,7 +29,7 @@ Tablets count as phones here. Phones with 16 KB memory pages are covered.
 ## Apps
 
 | App | What to do |
-|:---|:---|
+|:---:|:---|
 | only `lib/armeabi-v7a` or `lib/armeabi` | pack it; with both folders, the ARMv7 one is used |
 | `lib/arm64-v8a` too | it runs on new phones already: `install --as-is` |
 | no native code | the same: `install --as-is` |
@@ -51,7 +51,7 @@ and keeps such an app's folder from other apps all the same, so the file would n
 `inspect` names the engine an app was made with, from its libraries:
 
 | `engine` | What it is |
-|:---|:---|
+|:---:|:---|
 | `unity-il2cpp` | Unity, its scripts compiled to native code |
 | `unity-mono` | Unity with the Mono runtime |
 | `unreal` | Unreal Engine 4 and later |
@@ -77,7 +77,7 @@ in the same way. The engine matters for three things:
 These are what the 32-bit side offers an app:
 
 | Library | Where its calls go |
-|:---|:---|
+|:---:|:---|
 | `libc`, `libm`, `libdl`, `libstdc++`, `libc++`, `liblog` | stay in the 32-bit side: the libraries of Android 6.0, and beside them the functions that came up to Android 11 |
 | `libz` | stays there too: zlib 1.2.12, the Android NDK's |
 | `libEGL` | the phone's, with [frame pacing](settings.md#frame-rate) and the [picture settings](settings.md#picture) |
@@ -98,7 +98,7 @@ on its way to the GPU, with its mipmap levels, the parts an app updates later, t
 and the layers of 2D arrays. A format the GPU takes goes to it as before.
 
 | Format | Decoded |
-|:---|:---|
+|:---:|:---|
 | PVRTC, its first version, at 2 and 4 bits a pixel, with and without alpha | in 2D textures, as `GL_IMG_texture_compression_pvrtc` has them |
 | ATC, with explicit and with interpolated alpha | in 2D textures, 2D arrays and 3D textures |
 | S3TC: DXT1 with and without alpha, DXT3, DXT5 | in 2D textures, 2D arrays and cube map arrays |
@@ -123,7 +123,7 @@ starts even when it links to something it rarely uses. These have nothing behind
 the one an app calls:
 
 | What | How it answers |
-|:---|:---|
+|:---:|:---|
 | `libcamera2ndk` | as a phone without cameras |
 | `libmediandk`, `libOpenMAXAL` | as a phone without a codec for any type, and without files it can read |
 | `libamidi` | no device can be opened |

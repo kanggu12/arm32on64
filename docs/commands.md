@@ -30,7 +30,7 @@ packing, and the packed ones: the apps that [`move`](#to-another-phone) takes. `
 comes along:
 
 | `DATA` | What comes along |
-|:---|:---|
+|:---:|:---|
 | `all` | all of it |
 | `part of it` | what the app lets Android back up: some apps name files and folders to leave out, and `backup` lists them |
 | `shared files` | its files in the shared storage alone: the app keeps the rest out of Android's backups |
@@ -55,7 +55,7 @@ bundle: `.apks`, `.xapk` or `.apkm`. A bundle gives an `.apks` file, with its ex
 - Files that a bundle has for `Android/data` are not carried, and `inspect`, `pack` and `install` name them.
 
 | Flag | What it does |
-|:---|:---|
+|:---:|:---|
 | `-o`, `--output FILE` | the packed file; without it, `game.apk` becomes `game-arm32on64.apk` in the same folder |
 | `--set KEY=VALUE` | write a [setting](settings.md) into the app; repeat it for several |
 | `--dry-run` | say what packing would change, and write nothing |
@@ -76,7 +76,7 @@ included. An app installed before from the same key is updated and keeps its dat
   for neither, nothing changes, and `install` says how many MB are missing.
 
 | Flag | What it does |
-|:---|:---|
+|:---:|:---|
 | `-o`, `--output FILE` | also keep the packed file |
 | `--set`, `--host-abi` | as for `pack`; the host ABI is the device's own unless given |
 | `--as-is` | install the file unchanged: an app that needs no packing, or one packed before that is to keep its runtime |
@@ -163,7 +163,7 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   goes on from there.
 
 | Flag | For | What it does |
-|:---|:---|:---|
+|:---:|:---:|:---|
 | `--from SERIAL`, `--to SERIAL` | `move` | the phone the app is on, and the one it goes to |
 | `--keep FILE` | `move` | also keep the backup |
 | `-o`, `--output FILE` | `backup` | the file to write, or a folder for it; without it, `com.example.game-2026-12-17.backup.zip` in this folder |
@@ -190,7 +190,7 @@ arm32on64 set com.example.game hud=
 `arm32on64-report-PACKAGE-DATE-TIME.zip`, in this folder or the one `-o` names:
 
 | In the zip | What it is |
-|:---|:---|
+|:---:|:---|
 | `summary.txt` | the device, the app, the version that packed it and its settings |
 | `logcat.txt` | the app's lines in Android's log: the runtime's, the bootstrap's, and what Android says when the app crashes |
 | `logs/session-*.log` | the runtime's own logs of the app's last three runs, and of its processes still running |
@@ -268,7 +268,7 @@ interface packs for the device), `--as-is` for an app that was packed already, `
 <kbd>?</kbd> lists the keys:
 
 | Where | Keys |
-|:---|:---|
+|:---:|:---|
 | Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, or with the devices selected all older ones, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>u</kbd> update arm32on64 when there is a newer release, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
 | Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten files or scroll, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
 | Move an app | <kbd>enter</kbd> choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten apps, <kbd>r</kbd> read the phone again, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop |
@@ -313,7 +313,7 @@ $ arm32on64 inspect game.xapk --json
 The others give:
 
 | Command | With `--json` |
-|:---|:---|
+|:---:|:---|
 | `devices` | a list: the `serial`, `state`, `model`, Android version (`android`, `sdk`) and native code (`abis`) of each, whether it runs 32-bit code (`supports32`) and what `install` packs for there (`pack_abi`) |
 | `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), and why the settings could not be read (`problem`) |
 | `settings` | a list: the `key`, its `default`, the `values` it takes, whether a `rate` or a percentage from `min` to `max` is one too, whether only packing reads it (`packing_only`), and its `help` |

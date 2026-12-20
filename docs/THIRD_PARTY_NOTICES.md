@@ -11,7 +11,7 @@ arm32on64's own code is under the MIT License ([LICENSE](../LICENSE)). A release
 ## The command
 
 | Component | Version | License | Source |
-|:---|:---:|:---:|:---|
+|:---:|:---:|:---:|:---|
 | `charm.land/bubbletea/v2` | v2.1.1 | MIT | https://pkg.go.dev/charm.land/bubbletea/v2 |
 | `charm.land/lipgloss/v2` | v2.0.6 | MIT | https://pkg.go.dev/charm.land/lipgloss/v2 |
 | `github.com/charmbracelet/colorprofile` | v0.4.3 | MIT | https://pkg.go.dev/github.com/charmbracelet/colorprofile |
@@ -44,7 +44,7 @@ The texts of these licenses travel with the runtime: in `runtime-notices/` in a 
 `assets/arm32on64/` in every packed app. Boost's and the NDK's libc++'s ask for no notice in a built program.
 
 | Component | Version | License | Source |
-|:---|:---:|:---:|:---|
+|:---:|:---:|:---:|:---|
 | Dynarmic, the translator, with the changes in `runtime/patches/dynarmic` | a466015 | 0BSD | https://github.com/azahar-emu/dynarmic |
 | fmt | 11.1.4 | MIT | https://github.com/fmtlib/fmt |
 | mcl | 0.1.14 | MIT | https://github.com/azahar-emu/mcl |

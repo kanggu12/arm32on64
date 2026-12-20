@@ -120,7 +120,7 @@ first draws to a window (an EGL window surface, or a frame it posts itself), whe
 the app that loads a 32-bit library, or draws off the screen only, leaves it alone.
 
 | Key | Values | Default | What it does |
-| --- | --- | --- | --- |
+|:---:|:---:|:---:|:---|
 | `framerate` | `auto`, `0`, a rate | `auto` | The frame rate frames are paced to and the window asks for. `auto` follows the display when `unityfps` is `auto` too, takes the rate `unityfps` gives, else 60; `0` leaves the app's own pace |
 | `pacing` | `on`, `off` | `on` | Hold each frame for a whole number of refreshes |
 | `latency` | `normal`, `low` | `normal` | `low` starts each frame as late as it can and still be ready, so that the app reads its input later; with `pacing` on |
@@ -248,7 +248,7 @@ names the first thread whose id is larger.
 ## Layout
 
 | Path | What |
-| --- | --- |
+|:---:|:---|
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
 | `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
 | `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |

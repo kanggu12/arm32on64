@@ -4,7 +4,7 @@ The runtime builds Dynarmic (azahar-emu/dynarmic at the commit `build.sh` names)
 order of their names, each once. All are against Dynarmic's own sources and keep its license (BSD Zero Clause).
 
 | Patch | What it changes | Why |
-| --- | --- | --- |
+|:---:|:---|:---|
 | `dynarmic-arm-decode-table.patch` | A32 decoder: the table that leads from an ARM instruction to its kind holds numbers | It held a copy of everything known of a kind at each of the places that lead to it: 0.7 MB, made when the first ARM instruction is translated |
 | `dynarmic-arm64-ignore-standard-fpcr.patch` | arm64 back end: with `Unsafe_IgnoreStandardFPCRValue`, ASIMD float instructions run under the current FPCR instead of switching to the standard value around each one | Two FPCR writes per instruction made NEON float code about twelve times slower; denormals and NaN payloads can differ, and other results only in a program that sets another rounding mode than to nearest |
 | `dynarmic-arm64-lockfree-exclusive.patch` | arm64 back end: with `Unsafe_IgnoreGlobalMonitor`, exclusive loads and stores become a compare-and-swap against the value read, without the process-wide monitor lock | A thread preempted while holding that lock stalled every other thread's atomics |
@@ -48,8 +48,8 @@ store S, and any number of short ones, P:
 The mark stays, so that the word of a mutex is counted at every store, as before. An arm64 server with four cores, two
 runs, ns for one addition by 1, 2 and 4 threads on one word:
 
-| | 1 | 2 | 4 |
-| --- | --- | --- | --- |
+| Counting | 1 thread | 2 threads | 4 threads |
+|:---:|:---:|:---:|:---:|
 | every store counted | 20, 20 | 326, 232 | 771, 763 |
 | short pairs not counted | 14, 14 | 85, 60 | 249, 245 |
 | no counts at all, which loses entries of lists | 15, 15 | 84, 95 | 293, 225 |

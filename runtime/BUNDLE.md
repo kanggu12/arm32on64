@@ -27,7 +27,7 @@ The guest files (`sysroot/`, `arm32-agent`) are 32-bit ARM and the same for ever
 For each host ABI `{abi}` the app is packed for, and each 32-bit library `{name}` in the app's `lib/armeabi-v7a/`:
 
 | Bundle file | Role | In the APK |
-| --- | --- | --- |
+|:---:|:---:|:---|
 | `{abi}/libarm32.so` | `runtime` | `lib/{abi}/libarm32.so` |
 | `{abi}/libarm32proxy.so` | `proxy` | `lib/{abi}/{name}`, once per 32-bit library |
 | `sysroot/bin/linker` | `guest-linker` | `lib/{abi}/libarm32s-linker.so` |
@@ -42,7 +42,7 @@ names another function in `android.app.func_name` cannot start through the proxy
 The packer also adds, from the app itself and from the user's choices:
 
 | What | In the APK |
-| --- | --- |
+|:---:|:---:|
 | each 32-bit library, unchanged | `lib/{abi}/libarm32g-{name}` |
 | the settings file (README.md, "Settings"), in every packed app: comments that say what packed it, and the settings chosen | `lib/{abi}/libarm32on64-settings.so` |
 

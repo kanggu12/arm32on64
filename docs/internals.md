@@ -24,7 +24,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 </p>
 
 | Path | Holds |
-|:---|:---|
+|:---:|:---|
 | `cmd/arm32on64` | the executable's `main` |
 | `internal/cli` | the command line, one command for each thing the service does |
 | `internal/tui` | the interface; `testdata/golden` has a picture in text of every screen |
@@ -184,7 +184,7 @@ the panel ends the panel, not the app.
 ## The runtime
 
 | In `runtime/src` | What it does |
-|:---|:---|
+|:---:|:---|
 | `proxy.cpp`, `app.cpp`, `guest.cpp` | from the proxy's load to a 32-bit process ready for calls, and a 32-bit thread for each thread that calls in |
 | `memory.cpp`, `loader.cpp` | the 4 GB block, its mappings and protections; loading the 32-bit linker |
 | `thread.cpp` | Dynarmic for one thread, atomics, faults, the delivery of signals |
@@ -215,7 +215,7 @@ the panel ends the panel, not the app.
 The scripts in `runtime/tools` write what is too long to write by hand, and change the Android 6.0 libraries:
 
 | In `runtime/tools` | What it does |
-|:---|:---|
+|:---:|:---|
 | `gen_gl.py` | writes the OpenGL ES bridge from the headers, function by function; `gl_special.cpp` has those that need more than converted arguments |
 | `gen_stubs.py` | writes the 32-bit stand-ins from the lists in `guest/` |
 | `gen_absent.py` | writes those of functions with nothing behind them, from the lists in `guest/absent/` |
@@ -280,7 +280,7 @@ adb shell setprop debug.arm32on64.codecache check
 ## Tests
 
 | Where | What it shows |
-|:---|:---|
+|:---:|:---|
 | `go test ./...` | every package, with a stand-in for adb that the test binary plays itself; packed apps are read with Android's own tools where the SDK is there |
 | `internal/tui` | each screen against its picture in `testdata/golden`, in two sizes |
 | `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, run by the runtime on Linux and on the emulator |

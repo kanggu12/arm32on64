@@ -166,7 +166,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors
 ## Documentation
 
 | Guide | What it covers |
-|:---|:---|
+|:---:|:---|
 | [Setup](docs/setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](docs/commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |

@@ -82,7 +82,7 @@ out="$tmp/notices.md"
   echo "## The command"
   echo
   echo "| Component | Version | License | Source |"
-  echo "|:---|:---:|:---:|:---|"
+  echo "|:---:|:---:|:---:|:---|"
   while read -r mod ver; do
     dir=$(go list -m -f '{{.Dir}}' "$mod")
     # A module without a license file must not go unnoticed.
@@ -101,7 +101,7 @@ out="$tmp/notices.md"
   # Printed as it stands: the versions are those of the commit and the files checked above.
   cat <<'TABLE'
 | Component | Version | License | Source |
-|:---|:---:|:---:|:---|
+|:---:|:---:|:---:|:---|
 | Dynarmic, the translator, with the changes in `runtime/patches/dynarmic` | a466015 | 0BSD | https://github.com/azahar-emu/dynarmic |
 | fmt | 11.1.4 | MIT | https://github.com/fmtlib/fmt |
 | mcl | 0.1.14 | MIT | https://github.com/azahar-emu/mcl |

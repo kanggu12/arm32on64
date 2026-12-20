@@ -12,7 +12,7 @@ New here? The [Quick start](../README.md#quick-start) installs the command, find
 ## Using it
 
 | Guide | For |
-|:---|:---|
+|:---:|:---|
 | [Setup](setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [Settings](settings.md) | what each setting does, the settings panel on the phone, and which value wins |
@@ -22,7 +22,7 @@ New here? The [Quick start](../README.md#quick-start) installs the command, find
 ## Understanding it
 
 | Guide | For |
-|:---|:---|
+|:---:|:---|
 | [How it works](how-it-works.md) | what packing changes in an app, how the runtime runs its code, how frames are paced |
 | [Internals](internals.md) | the packages and source files, the tests, how a release is built |
 | [Contributing](../.github/CONTRIBUTING.md) | building it, running the tests, what a change needs |
