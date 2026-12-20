@@ -308,8 +308,14 @@ check "the app says what it has, and the room there is" has "$out" "room="
 check "the half copy is gone then" [ "$(obbs_of)" = "$before" ]
 # A whole copy with other bytes than were sent: the app reads it through, and keeps the file it has.
 head -c 131072 /dev/zero | "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"
-out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb-done --arg $obb --extra size:l:131072 \
-    --extra sha256:s:$(sha256sum "$apps/$obb" | cut -d ' ' -f 1)" 2>&1)
+# Asked again while not all the bytes are there yet, as arm32on64 asks: on Android 11 a copy just written may show none
+# of them for a moment.
+for _ in $(seq 20); do
+    out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb-done --arg $obb --extra size:l:131072 \
+        --extra sha256:s:$(sha256sum "$apps/$obb" | cut -d ' ' -f 1)" 2>&1)
+    has "$out" " bytes of $obb are there" || break
+    sleep 0.5
+done
 last=$out
 check "a copy with other bytes is not put in place" has "$out" "$obb came with other bytes than were sent"
 last=$(obbs_of)
