@@ -667,6 +667,8 @@ public final class Bootstrap extends ContentProvider {
      * how many bytes there is room for. A copy that was cut off is removed first, which nothing would ever finish.
      */
     private static Bundle findObb(Context context, String name) throws IOException {
+        // A copy begins: what an earlier one was refused with no longer speaks for it.
+        Obb.forget(name);
         File dir = obbFolder(context);
         File[] files = dir.listFiles();
         for (File f : files == null ? new File[0] : files) {
@@ -691,7 +693,10 @@ public final class Bootstrap extends ContentProvider {
         return out;
     }
 
-    /** Puts the copy of an expansion file in its place when all its bytes are here; before that, says how many are. */
+    /**
+     * Puts the copy of an expansion file in its place when all its bytes are here and they are those that were sent;
+     * before that, says how many are.
+     */
     private static Bundle placeObb(Context context, String name, Bundle extras) throws IOException {
         File f = new File(obbFolder(context), name);
         File part = new File(f.getPath() + PART);
@@ -699,6 +704,11 @@ public final class Bootstrap extends ContentProvider {
         String hash = extras == null ? null : extras.getString("sha256");
         if (hash == null || !hash.matches("[0-9a-f]{64}")) {
             throw new IOException("no hash was given for " + name);
+        }
+        // Refused for its bytes, and asked about again: the reason stands, where the copy is gone.
+        String refused = Obb.refused(name, part);
+        if (refused != null) {
+            throw new IOException(refused);
         }
         // A copy that filled the storage: no more of it will come. In the words adb has for it.
         if (part.isFile() && size - part.length() > part.getUsableSpace()) {
@@ -708,6 +718,11 @@ public final class Bootstrap extends ContentProvider {
         if (!part.isFile() || part.length() != size) {
             throw new IOException(part.length() + " of " + size + " bytes of " + name + " are there");
         }
+        // The hash kept below is that of the bytes the computer sent: the copy must have them. One read of the copy, which
+        // takes the phone a fraction of the time the copy took to come.
+        long began = System.nanoTime();
+        Obb.check(name, part, hash);
+        Log.i(TAG, "checked " + name + ": " + size + " bytes in " + (System.nanoTime() - began) / 1000000 + " ms");
         // On the disk before the rename, so that a power cut leaves the old file or the new one.
         RandomAccessFile bytes = new RandomAccessFile(part, "rw");
         try {

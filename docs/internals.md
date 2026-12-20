@@ -102,7 +102,8 @@ with care:
 3. A file inside a bundle is streamed out of it, without a copy on the computer, and written beside the one the app has,
    under a name ending in `.part`.
 4. A call (`content call`) with its size and SHA-256 has the provider put it in that file's place. The provider refuses
-   while bytes are missing, and keeps the hash for the next time.
+   while bytes are missing, reads the copy through and refuses, and removes, one whose SHA-256 is another, and keeps the
+   hash for the next time.
 
 An app packed by 0.1 has no such calls: the room comes from the shell's `df`, and the app takes the file under its final
 name.

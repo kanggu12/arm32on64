@@ -110,6 +110,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - The settings panel on the phone shows what the app runs with where a system property or a settings file written by
   hand gives a setting a value the runtime does not take: the default, or for a percentage past its ends the nearest
   end, in place of the value as written.
+- An expansion file copied to a packed app is put in place only with the bytes that were sent: the app reads the copy
+  through and checks its SHA-256, where it took the hash the computer gave. A copy of the right size with other bytes
+  was kept under the right file's hash, and never copied again.
 
 ### Security
 

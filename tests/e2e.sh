@@ -306,6 +306,14 @@ out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb --a
 last=$out
 check "the app says what it has, and the room there is" has "$out" "room="
 check "the half copy is gone then" [ "$(obbs_of)" = "$before" ]
+# A whole copy with other bytes than were sent: the app reads it through, and keeps the file it has.
+head -c 131072 /dev/zero | "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"
+out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb-done --arg $obb --extra size:l:131072 \
+    --extra sha256:s:$(sha256sum "$apps/$obb" | cut -d ' ' -f 1)" 2>&1)
+last=$out
+check "a copy with other bytes is not put in place" has "$out" "$obb came with other bytes than were sent"
+last=$(obbs_of)
+check "the app keeps the expansion file it had" [ "$last" = "$before" ]
 
 # A restart of the device keeps what set changed: it is in the app's data, not in a property.
 if [ "${E2E_REBOOT:-1}" = 1 ]; then
