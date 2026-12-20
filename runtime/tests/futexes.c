@@ -9,7 +9,8 @@
 //   requeue   a condition variable the way glibc builds it: wake one, requeue the rest to the mutex
 //   wakeop    FUTEX_WAKE_OP waking two words at once, its two 12-bit arguments read with their sign as the kernel reads them
 //   edges     the kernel's answers at the edges of the wakes' arguments: FUTEX_WAKE_OP's operations and comparisons it
-//             does not know (ENOSYS), counts of 0 and below (one woken), a bitset of 0 and requeue counts below 0 (EINVAL)
+//             does not know (ENOSYS), counts of 0 and below (one woken), a bitset of 0 and requeue counts below 0 (EINVAL,
+//             or before Linux 4.18 as that kernel takes them)
 //   churn     batches of threads made, started with one wake and joined (the join is a futex wait too)
 //   pthread   semaphores in a ring, a mutex and condition variables with and without timeouts
 //
@@ -29,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/utsname.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -485,24 +487,45 @@ static void edge_counts(void) {
     }
 }
 
+// Whether the kernel is older than major.minor, by the release uname tells (the runtime passes the host's on).
+static int kernel_before(int major, int minor) {
+    struct utsname u;
+    int have_major = 0, have_minor = 0;
+    // A release it cannot read counts as new: the checks then expect what current kernels do.
+    if (uname(&u) != 0 || sscanf(u.release, "%d.%d", &have_major, &have_minor) != 2) return 0;
+    return have_major < major || (have_major == major && have_minor < minor);
+}
+
 // What the kernel refuses before it wakes or moves anybody: a wake whose bitset is 0, which meets no waiter's, and a
 // requeue with a count below 0 (looked at before FUTEX_CMP_REQUEUE's word is compared, so not EAGAIN). Nobody waits here.
+// Linux took requeue counts below 0 until 4.18, which the kernels of Android 8 and 9 can be older than: there such a
+// requeue wakes and moves nobody (0), or finds FUTEX_CMP_REQUEUE's word changed (EAGAIN), as a 32-bit program on that
+// phone gets it too.
 static void edge_refused(void) {
     static word nobody, other;
-    static const struct { const char* what; int op; unsigned val; long count; unsigned val3; } cases[] = {
-        {"FUTEX_WAKE_BITSET with a bitset of 0", FUTEX_WAKE_BITSET, 1, 0, 0},
-        {"FUTEX_REQUEUE waking -1", FUTEX_REQUEUE, 0xffffffffu, 1, 0},
-        {"FUTEX_REQUEUE moving -1", FUTEX_REQUEUE, 1, -1, 0},
-        {"FUTEX_CMP_REQUEUE moving -1", FUTEX_CMP_REQUEUE, 1, -1, 0},
-        {"FUTEX_CMP_REQUEUE waking -1 with a word that differs", FUTEX_CMP_REQUEUE, 0xffffffffu, 1, 7},
+    static const struct { const char* what; int op; unsigned val; long count; unsigned val3; int old; } cases[] = {
+        // old: what a kernel before 4.18 answers in place of EINVAL, 0 (nobody woken or moved) or an errno; -1 where every
+        // kernel refuses.
+        {"FUTEX_WAKE_BITSET with a bitset of 0", FUTEX_WAKE_BITSET, 1, 0, 0, -1},
+        {"FUTEX_REQUEUE waking -1", FUTEX_REQUEUE, 0xffffffffu, 1, 0, 0},
+        {"FUTEX_REQUEUE moving -1", FUTEX_REQUEUE, 1, -1, 0, 0},
+        {"FUTEX_CMP_REQUEUE moving -1", FUTEX_CMP_REQUEUE, 1, -1, 0, 0},
+        {"FUTEX_CMP_REQUEUE waking -1 with a word that differs", FUTEX_CMP_REQUEUE, 0xffffffffu, 1, 7, EAGAIN},
     };
+    // Some kernels before 4.18 took the change later: those refuse as the newer ones do, which passes too.
+    const int old_kernel = kernel_before(4, 18);
+    if (old_kernel) printf("     (a kernel before 4.18, which may take requeue counts below 0)\n");
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         atomic_store(&nobody, 0);
         long n = futex_count(&nobody, cases[i].op, cases[i].val, cases[i].count, &other, cases[i].val3);
         int e = errno;
-        if (n != -1 || e != EINVAL) {
-            char what[96];
-            snprintf(what, sizeof what, "%s, not refused with EINVAL", cases[i].what);
+        // The refusal, which every kernel from 4.18 on gives.
+        int right = n == -1 && e == EINVAL;
+        // Or on an older one its own answer: nobody woken or moved, or the word found changed.
+        if (!right && old_kernel && cases[i].old >= 0) right = cases[i].old == 0 ? n == 0 : n == -1 && e == cases[i].old;
+        if (!right) {
+            char what[160];
+            snprintf(what, sizeof what, "%s, not refused with EINVAL%s", cases[i].what, old_kernel && cases[i].old >= 0 ? " nor taken as an older kernel takes it" : "");
             edge_fail(what, n, e);
         }
     }
