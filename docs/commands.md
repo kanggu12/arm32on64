@@ -290,6 +290,10 @@ The others give:
 A command that fails under `--json` prints the error and the exit status on standard output too:
 `{"error": "...", "status": 1}`. A wrong command line does so as well, wherever its `--json` is before a `--`.
 
+Names come from app files, phones and backups, which anybody may have made. Without `--json` they are printed with their
+escape sequences and control characters taken out, so that none of them moves the cursor, writes over a line or sets
+the clipboard or the window's title. JSON has them exactly, with every character a terminal acts on escaped (`\u001b`).
+
 `scan`, `list`, `set`, `start`, `install`, `refresh`, `backup`, `restore` and `report` take the device as `-s`
 (`--serial`) `SERIAL`, else from `$ANDROID_SERIAL`, else the only one connected. With several, `scan` and `backup` take
 the only one that runs 32-bit code. Every command also takes `--runtime DIR`, a

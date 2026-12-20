@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/core/live"
+	"github.com/kanggu12/arm32on64/internal/shown"
 	"github.com/kanggu12/arm32on64/internal/tui"
 	"github.com/kanggu12/arm32on64/internal/version"
 )
@@ -144,11 +146,12 @@ func report(err error, ctx context.Context, w io.Writer) int {
 	}
 	// Stopped by the person: whatever failed after that is a consequence, not news, but for data that is half in place.
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
-		fmt.Fprintln(w, "arm32on64:", stopped(err))
+		fmt.Fprintln(w, "arm32on64:", shown.Line(stopped(err)))
 		return exitInterrupted
 	}
-	// The tool's name first, as other command-line tools put theirs.
-	fmt.Fprintln(w, "arm32on64:", err)
+	// The tool's name first, as other command-line tools put theirs. The message is one sentence, and the names it quotes
+	// are anybody's.
+	fmt.Fprintln(w, "arm32on64:", shown.Line(err.Error()))
 	var ue usageError
 	msg := err.Error()
 	// Ours, and cobra's own wordings for a wrong command line, which it gives no type.
@@ -201,7 +204,13 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 		cmdList(g), cmdSet(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdUpdate(g), cmdVersion(g),
 	)
 	// Looked for while the command runs, and said under all that it prints.
-	root.PersistentPreRun = func(cmd *cobra.Command, args []string) { g.after = lookForRelease(cmd, g) }
+	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
+		// What is printed for people holds names from app files, devices and backups: none of it reaches the terminal as
+		// a sequence it acts on. JSON goes past this, escaped (printJSON).
+		root.SetOut(shown.NewWriter(root.OutOrStdout()))
+		root.SetErr(shown.NewWriter(root.ErrOrStderr()))
+		g.after = lookForRelease(cmd, g)
+	}
 	// Wrong arguments are a usage error, whatever cobra calls them.
 	root.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		// A mistyped command is what is wrong, not its flags, which are then looked up on the group.
@@ -257,12 +266,18 @@ func addJSON(c *cobra.Command, g *globals) {
 	c.Flags().BoolVar(&g.jsonOut, "json", false, "print the result as JSON")
 }
 
-// printJSON writes v as indented JSON.
+// printJSON writes v as indented JSON, the values exactly as they are, with whatever a terminal would act on escaped.
 func printJSON(w io.Writer, v any) error {
-	enc := json.NewEncoder(w)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	// Indented: read by people as often as by programs, and jq takes either.
 	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	// Past the filter for people's text, which would change the values.
+	_, err := shown.Raw(w).Write(shown.JSON(b.Bytes()))
+	return err
 }
 
 // exactArgs is cobra.ExactArgs as a usage error with words of this tool.

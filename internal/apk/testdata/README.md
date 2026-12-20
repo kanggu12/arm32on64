@@ -20,3 +20,6 @@ aapt2 link -I "$ANDROID_HOME/platforms/android-34/android.jar" \
 
 `pool-bomb.apk` is `backup-rules.apk` with a manifest of 16 MB whose string pool has two million offsets, all to one
 string of four million letters: 17 KB that would come to 8 TB of strings read the way they were before 0.4.1.
+
+`label-escape.apk` is `backup-rules.apk` whose label, version name and package hold terminal escape sequences: one that
+sets the clipboard, one that sets the window's title, one that erases the line, and a color.

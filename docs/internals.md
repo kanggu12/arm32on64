@@ -36,6 +36,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 | `internal/adb` | running adb: devices, installs, files, the provider's calls |
 | `internal/backup` | the file an app and its data are saved in, and Android's own backups, which it is made from |
 | `internal/update` | the newest release on GitHub, and putting it in place of the executable |
+| `internal/shown` | names from app files, phones and backups made safe to show in a terminal, for the command line and the interface |
 | `internal/runtime` | the runtime bundle, built in from `embedded/` or read from `--runtime` |
 | `internal/bootstrap`, `bootstrap/src` | the bootstrap's dex, and its Java source |
 | `internal/release`, `scripts` | the installers, the archives and the checks of both |

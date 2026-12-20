@@ -30,6 +30,10 @@ and gets its data, and app files and phones made to harm the computer are refuse
 
 ### Security
 
+- The command line prints app names, version names, packages, device models and the names that errors quote without
+  their escape sequences and control characters, as the interface did already: an app file could set the clipboard or
+  the terminal's title, or write over a line, through its name. `--json` keeps the values exact and escapes those
+  characters.
 - An app file made to fill the memory of whoever reads it is refused, or read without its icon: a manifest whose strings
   all lead to one long string (17 KB that came to terabytes), a resource table whose entries are one entry a million
   times, an icon of 40000 pixels a side. `inspect`, `pack`, `install`, `scan`, `move` and the interface's file page took

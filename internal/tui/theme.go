@@ -8,11 +8,12 @@ import (
 	"image/color"
 	"os"
 	"strings"
-	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/kanggu12/arm32on64/internal/shown"
 )
 
 // category is what a colour means to the person looking. Surfaces stay
@@ -194,22 +195,10 @@ func (t theme) rider(w, pos int, c color.Color) string {
 	return fg(t.track).Render(strings.Repeat(t.trackCell(), at)) + fg(c).Render(strings.Repeat(block, run)) + fg(t.track).Render(strings.Repeat(t.trackCell(), w-run-at))
 }
 
-// clean is text from elsewhere, an app's name, a file's or an error, as one
-// line that only says something: a control character or an escape sequence
-// in it would move the cursor, change the colours or write on other rows,
-// and the characters that turn the writing direction would reorder the row.
-// An emptied one is a space, so the words beside it stay apart.
-func clean(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsControl(r):
-			return ' '
-		case r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0x200e, r == 0x200f:
-			return -1
-		}
-		return r
-	}, ansi.Strip(s))
-}
+// clean is text from elsewhere, an app's name, a file's or an error, as one line that only
+// says something (shown.Line). An emptied character is a space, so the words beside it stay
+// apart.
+func clean(s string) string { return shown.Line(s) }
 
 // fit pads or cuts s to exactly w cells, with "…" right after the last
 // word kept where it was cut.
