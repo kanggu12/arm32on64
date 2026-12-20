@@ -122,6 +122,10 @@ debugging and other ways to install.
   for the app's rate. A Unity game's own frame cap can be raised to follow the display.
 - **A picture of your choosing.** Draw the app at 50 to 200% of the screen's size, or let the size follow the GPU; enlarge
   it with FSR 1 or NVIDIA Image Scaling, smooth its edges with SMAA or FXAA, and set its colors.
+- **Sooner from the second start.** The code the runtime translated is kept in the app's cache folder, and the next
+  start takes it in place of translating it again.
+- **Textures of older GPUs.** Games that keep their textures in PVRTC, ATC or S3TC show them on phones whose GPU does not
+  take those formats.
 - **Settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start and lasts
   through updates.
 - **Settings on the phone.** A long press on the app's icon opens its settings over the running game, with the words of
