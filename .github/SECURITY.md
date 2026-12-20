@@ -58,10 +58,11 @@ that match it, and `update` and the installers would take it.
 
 What does catch that: every file of a release is built by GitHub Actions, which signs a record of the repository, the
 workflow and the commit each file was built from. A file someone uploaded by hand has no such record. To check a
-download yourself, with the [GitHub CLI](https://cli.github.com/):
+download yourself, with the [GitHub CLI](https://cli.github.com/), where `FILE` is the archive or installer you
+downloaded:
 
 ```sh
-gh attestation verify arm32on64-0.4.0-linux-x64.tar.gz --repo kanggu12/arm32on64
+gh attestation verify FILE --repo kanggu12/arm32on64
 ```
 
 It prints the workflow and the commit, which you can compare with the release's tag, and fails for a file that this
