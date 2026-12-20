@@ -138,8 +138,8 @@ publishers made them, and the key is still all there is to keep.
 
 Apps packed by arm32on64 0.4.0 and earlier have the key's own certificate, which their updates need again:
 
-- `install`, `refresh`, `restore` and `move` sign an app as the one on the phone is signed. Once it is uninstalled, the
-  next install gives it a certificate of its own.
+- `install`, `refresh`, `restore` and `move` sign an app as the one on the phone is signed, which they read from the
+  app's APK there. Once it is uninstalled, the next install gives it a certificate of its own.
 - `pack`, which sees no phone, keeps the key's own certificate for a file packed with it, packed again, and for a newer
   version written over such a packed file (`-o` naming it, or the default name beside the app), as long as that file's
   signature by your key holds: the certificate itself is in every app you packed, and anybody can copy it. To update

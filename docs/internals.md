@@ -84,11 +84,13 @@ the other.
   signature, which has nothing random in it. So the same private key makes the same bytes on any computer, whatever its
   file's own certificate, and every pack of an app updates the one before; a test compares them with the bytes they had. Android reads one certificate as one publisher, and lets such apps share their
   signature permissions and their user ID. Apps packed before 0.4.1 all have the key's own certificate, and their updates
-  need it again: `install` asks the package manager which certificate the app on the device has (`dumpsys package` gives
-  a hash of each, Java's `Arrays.hashCode` of its bytes, on every Android since 4), or reads it from the APK there where
-  it does not say; `refresh` takes what the APKs it reads from the device have; `pack` takes what the file it packs again,
-  or the packed file it replaces, has, once its signature holds (`Input.Signer`): the certificate is in every app packed
-  with it, and a signing block of one put on another signs nothing there.
+  need it again. `install` asks the package manager which certificate the app on the device has (`dumpsys package` gives
+  a hash of each, Java's `Arrays.hashCode` of its bytes, on every Android since 4); where it names the key's own, or says
+  nothing, the app's base APK is read from the device and taken only when it is of that package and its signature by the
+  key in that certificate holds, as a device could give any hash. `refresh` takes what the APKs it reads from the device
+  are signed with; `pack` what the file it packs again, or the packed file it replaces, is signed with. Each once its
+  signature holds (`Input.Signer`): the certificate is in every app packed with it, and a signing block of one put on
+  another signs nothing there.
 
 ## Talking to a device
 

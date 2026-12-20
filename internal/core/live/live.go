@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -320,7 +321,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		}
 	}
 	// Signed as the app on the device is, so that it updates it and keeps its data.
-	how, err := s.signingWith(ctx, c, d, p, there)
+	how, err := s.signingWith(ctx, c, d, p, there, progress)
 	if err != nil {
 		return core.InstallResult{}, err
 	}
@@ -361,19 +362,32 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	return out, err
 }
 
-// signingFor is the certificate an app is signed with for a device: the key's own, shared one where an app that an
-// arm32on64 before 0.4.1 packed with this key is there, and one of the app's own otherwise, for a new app and an update of
-// one packed since.
+// signingFor is the certificate a plan says an app is signed with for a device: the key's own, shared one where the
+// device says that an app that an arm32on64 before 0.4.1 packed with this key is there, and one of the app's own
+// otherwise. The install itself checks what the device says (signingWith).
 func (s *Service) signingFor(ctx context.Context, c *adb.Client, d core.Device, pkg string) (signing, error) {
 	p, there, err := c.PackageOnDevice(ctx, d.Serial, pkg)
 	if err != nil {
 		return signing{cert: pack.CertOwn}, err
 	}
-	return s.signingWith(ctx, c, d, p, there)
+	k, err := s.keyThere()
+	if err != nil || k == nil || !there {
+		return signing{cert: pack.CertOwn}, err
+	}
+	if len(p.Signatures) == 1 && p.Signatures[0] == adb.SignatureHash(k.Cert.Raw) {
+		return signing{cert: pack.CertShared, why: "the app on " + d.Serial + " has it"}, nil
+	}
+	return signing{cert: pack.CertOwn}, nil
 }
 
-// signingWith is signingFor with what the package manager said of the app there, p, and whether any user has it.
-func (s *Service) signingWith(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, there bool) (signing, error) {
+// signingWith is the certificate an app is signed with for a device: the key's own, shared one where an app that an
+// arm32on64 before 0.4.1 packed with this key is there, and one of the app's own otherwise, for a new app and an update
+// of one packed since. p is what the package manager said of the app, and there whether any user has it. What dumpsys
+// says of a certificate is a hash anybody can work out from the certificate, which is in every app packed with it: the
+// shared one is taken only when the app's APK on the device is of that package and signed by the key in it, as Android
+// checks a signature. progress hears of the reading.
+func (s *Service) signingWith(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, there bool,
+	progress func(core.Step)) (signing, error) {
 	own := signing{cert: pack.CertOwn}
 	k, err := s.keyThere()
 	// No key yet: nothing on the device can be signed with it.
@@ -381,28 +395,68 @@ func (s *Service) signingWith(ctx context.Context, c *adb.Client, d core.Device,
 		return own, err
 	}
 	pkg := p.Name
-	shared := signing{cert: pack.CertShared, why: "the app on " + d.Serial + " has it"}
-	// What the package manager says: the hash of each certificate the app is signed with.
-	if len(p.Signatures) > 0 {
-		if len(p.Signatures) == 1 && p.Signatures[0] == adb.SignatureHash(k.Cert.Raw) {
-			return shared, nil
-		}
+	// What the package manager says rules out the shared certificate where it names another one.
+	if len(p.Signatures) > 0 && (len(p.Signatures) != 1 || p.Signatures[0] != adb.SignatureHash(k.Cert.Raw)) {
 		return own, nil
 	}
-	// An Android that does not say: the certificate in the app's APK on the device, read in the few blocks it is in.
-	apks, err := c.APKs(ctx, d.Serial, pkg)
-	if err != nil || len(apks) == 0 {
+	ok, err := s.sharedOnDevice(ctx, c, d, pkg, k, progress)
+	if err != nil {
 		return own, err
 	}
-	cert, err := apksig.Certificate(c.OpenFile(ctx, d.Serial, d.SDK, apks[0]), apks[0].Size)
-	if err == nil && k.Shared(cert) {
-		return shared, nil
-	}
-	// The device gone, or the person stopped it: nothing is known.
-	if ctx.Err() != nil || adb.Lost(err) {
-		return own, err
+	if ok {
+		return signing{cert: pack.CertShared, why: "the app on " + d.Serial + " has it"}, nil
 	}
 	return own, nil
+}
+
+// sharedOnDevice reports whether the base APK of an app on a device is of that package and signed by k with its own,
+// shared certificate, every byte of it, as Android checks it: the APK is read through, into the temporary folder.
+func (s *Service) sharedOnDevice(ctx context.Context, c *adb.Client, d core.Device, pkg string, k *sign.Key, progress func(core.Step)) (bool, error) {
+	apks, err := c.APKs(ctx, d.Serial, pkg)
+	if err != nil || len(apks) == 0 {
+		// Gone, or nothing to read: no certificate to keep.
+		if ctx.Err() != nil || adb.Lost(err) {
+			return false, err
+		}
+		return false, nil
+	}
+	work, err := tempFolder()
+	if err != nil {
+		return false, err
+	}
+	defer os.RemoveAll(work)
+	local := filepath.Join(work, "installed.apk")
+	if err := c.ReadFile(ctx, d.Serial, d.SDK, apks[0], work, func(r io.Reader) error {
+		f, err := os.Create(local)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if _, err := io.Copy(f, &counter{r: r, report: func(n int64) {
+			if progress != nil {
+				progress(core.Step{Name: "Reading", Done: n, Total: apks[0].Size, Bytes: true})
+			}
+		}}); err != nil {
+			return err
+		}
+		return f.Close()
+	}); err != nil {
+		if ctx.Err() != nil || adb.Lost(err) {
+			return false, err
+		}
+		return false, fmt.Errorf("reading %s on %s: %w", pkg, d.Serial, apk.TempRoom(err))
+	}
+	in, err := apk.OpenPart(local)
+	if err != nil {
+		// Not an APK at all: no certificate to keep.
+		return false, nil
+	}
+	defer in.Close()
+	signer, err := in.Signer(ctx)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	return err == nil && in.Base().Info.Package == pkg && len(signer.Certs) == 1 && k.Shared(signer.Certs[0]), nil
 }
 
 // samePublisher refuses an app file that would go over a packed app made from another publisher's app: an app packed
