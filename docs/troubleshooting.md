@@ -124,8 +124,9 @@ Messages say what happened and what to do next; this page has the longer story, 
   left the network. The app has the data it had. Connect the phone and run it again, which also clears away what was
   copied.
 - **"stayed in the backup, as it is not the app's own by its name"**: the backup has a folder of the shared storage that
-  is not named after the app. If you took it along with `--folder` yourself, `arm32on64 restore --folder NAME --replace
-  FILE` puts it in place too. A backup from someone else has no business there.
+  is not named after the app. If you took it along with `--folder` yourself, the command the note gives puts it in
+  place too, `arm32on64 restore FILE --folder NAME --no-app --replace -s SERIAL`. A backup from someone else has no
+  business there. The note leaves out a name that a shell could read as more than a name; give it in quotes yourself.
 - **"shared storage was away"**: the part of Android behind the phone's shared storage ended again and again while a
   folder was copied. The app has the data it had: run it again.
 - **"is a folder in the backup and a file on"** the new phone, or the other way round: rename the one on the new phone

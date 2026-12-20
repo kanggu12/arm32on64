@@ -13,14 +13,17 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/backup"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/shown"
 )
 
 // What copying the folders, and then putting the data in, is called while it goes on.
@@ -247,10 +250,26 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		out.Storage = giveStorage(ctx, c, serial, pkg)
 	}
 	for _, f := range b.Folders {
-		if !slices.Contains(to.put, f) {
-			out.Notes = append(out.Notes, fmt.Sprintf("the folder %s of the shared storage stayed in the backup, as it is not the app's own by its name: "+
-				"`arm32on64 restore --folder %s` puts it there too", f, f))
+		if slices.Contains(to.put, f) {
+			continue
 		}
+		// The name is the backup's, which anybody may have written: it is shown as text, and in a command only where every
+		// shell it may be pasted into takes it as one word and nothing more. The command runs as it is: the app and its
+		// data are there by then, and only the folder is wanted.
+		name := f
+		if !plainWord.MatchString(f) {
+			name = strconv.Quote(shown.Line(f))
+		}
+		say := fmt.Sprintf("the folder %s of the shared storage stayed in the backup, as it is not the app's own by its name: ", name)
+		folder, ok1 := pasteable(f)
+		backup, ok2 := pasteable(file)
+		device, ok3 := pasteable(serial)
+		if ok1 && ok2 && ok3 {
+			say += fmt.Sprintf("`arm32on64 restore %s --folder %s --no-app --replace -s %s` puts it there too", backup, folder, device)
+		} else {
+			say += "restore's --folder with that name, --no-app and --replace put it there too"
+		}
+		out.Notes = append(out.Notes, say)
 	}
 	// All of it goes beside what is there first, and nothing is replaced before it is there.
 	folders, refused, err := s.copyFolders(ctx, c, to, b, progress)
@@ -988,4 +1007,23 @@ func movingFile(pkg string) (string, error) {
 		return filepath.Abs(file)
 	}
 	return backupPath(os.TempDir(), pkg)
+}
+
+// plainWord is a word that sh, PowerShell and cmd.exe all read as it is, without quotes, and none reads as a flag.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./\\][A-Za-z0-9_./:\\-]*$`)
+
+// pasteable is a word from elsewhere for a command a person pastes into sh, PowerShell or cmd.exe: as it is, or in double
+// quotes. It is false when the word has what one of those shells would take for more than the word, a quote, an
+// expansion ($, %, !, a backquote), a backslash in quotes, a character that does not show, or a dash first, which would be
+// a flag. No such command is given then.
+func pasteable(w string) (string, bool) {
+	if plainWord.MatchString(w) {
+		return w, true
+	}
+	if w == "" || strings.ContainsAny(w, "\"$`%!\\") || strings.HasPrefix(w, "-") || strings.IndexFunc(w, func(r rune) bool {
+		return !unicode.IsPrint(r) || r == '\u2028' || r == '\u2029'
+	}) >= 0 || shown.Line(w) != w {
+		return "", false
+	}
+	return `"` + w + `"`, true
 }
