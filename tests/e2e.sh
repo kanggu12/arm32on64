@@ -174,6 +174,10 @@ ui_tap() {
     last=$("$adb" shell uiautomator dump /data/local/tmp/e2e-ui.xml 2>&1 | tr -d '\r')
     bounds=$("$adb" shell cat /data/local/tmp/e2e-ui.xml 2>/dev/null | tr -d '\r' | tr '>' '\n' | grep -E "$1=\"$2\"" |
         head -n 1 | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+    # The screen as uiautomator saw it, kept with E2E_LOGS where it had no such view: what was in front, and what it said.
+    if [ -z "$bounds" ] && [ -n "${E2E_LOGS:-}" ] && mkdir -p "$E2E_LOGS"; then
+        "$adb" shell cat /data/local/tmp/e2e-ui.xml >"$E2E_LOGS/screen-$(date +%H%M%S).xml" 2>/dev/null || true
+    fi
     "$adb" shell rm -f /data/local/tmp/e2e-ui.xml
     [ -n "$bounds" ] || { last="no view with $1=\"$2\": $last"; return 1; }
     # shellcheck disable=SC2086 # the four numbers, each a word
