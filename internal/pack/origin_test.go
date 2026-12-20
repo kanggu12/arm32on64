@@ -185,7 +185,57 @@ func TestYourOwnOldPackCannotSay(t *testing.T) {
 	}
 	old := withoutRecord(t, o.Output, filepath.Join(dir, "old.apk"), o.Key)
 	got := origin(t, old, o.Key)
-	if got.Known || got.Says != "was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from" {
+	if got.Known || got.Says != "was packed with your key by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// TestYourRefreshedAppStaysYours holds that refresh, which packs again the app on a phone that this key packed before
+// records were kept, marks it as the person's own from their phone, and that packing it again keeps the mark; a file
+// packed with another key and packed again by this one gets none.
+func TestYourRefreshedAppStaysYours(t *testing.T) {
+	dir := t.TempDir()
+	publisher, err := sign.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options(t, publisherSigned(t, dir, publisher))
+	o.Output = filepath.Join(dir, "packed.apk")
+	if _, err := Pack(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	old := withoutRecord(t, o.Output, filepath.Join(dir, "old.apk"), o.Key)
+	refresh := options(t, old)
+	refresh.Key, refresh.FromPhone, refresh.Output = o.Key, true, filepath.Join(dir, "refreshed.apk")
+	if _, err := Pack(context.Background(), refresh); err != nil {
+		t.Fatal(err)
+	}
+	if facts := factsOf(t, refresh.Output); facts.From != FromPhone || facts.Signer != "" {
+		t.Fatalf("refreshed: %+v", facts)
+	}
+	got := origin(t, refresh.Output, o.Key)
+	if !got.Phone || !got.Own || got.Known || got.Says != "was packed with your key from the app on your phone" {
+		t.Errorf("refreshed: %+v", got)
+	}
+	// Packed again, as a backup's app is restored: still the person's own.
+	again := options(t, refresh.Output)
+	again.Key, again.Output = o.Key, filepath.Join(dir, "again.apk")
+	if _, err := Pack(context.Background(), again); err != nil {
+		t.Fatal(err)
+	}
+	if facts := factsOf(t, again.Output); facts.From != FromPhone {
+		t.Errorf("packed again: %+v", facts)
+	}
+	// Not for another key's file, nor for a pack that is no refresh.
+	if got := origin(t, refresh.Output, publisher); got.Phone || got.Own {
+		t.Errorf("another key: %+v", got)
+	}
+	plain := options(t, old)
+	plain.Key, plain.Output, plain.Version = o.Key, filepath.Join(dir, "plain.apk"), "0.4.1-dev"
+	if _, err := Pack(context.Background(), plain); err != nil {
+		t.Fatal(err)
+	}
+	if got := origin(t, plain.Output, o.Key); got.Phone || got.Says != "was packed with your key from a packed file that could not say whose app it was packed from" {
+		t.Errorf("packed again without refresh: %+v", got)
 	}
 }

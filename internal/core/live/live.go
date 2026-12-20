@@ -216,6 +216,8 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 type signing struct {
 	cert pack.Cert
 	why  string
+	// fromPhone says the APKs are those of the app on a phone (pack.Options.FromPhone).
+	fromPhone bool
 }
 
 // pack packs the opened app file in with the runtime and key, keeping the signed APKs in
@@ -235,7 +237,7 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input
 		k, made, err = s.key()
 		return k, err
 	}
-	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Cert: how.cert, CertWhy: how.why, MakeKey: makeKey,
+	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Cert: how.cert, CertWhy: how.why, FromPhone: how.fromPhone, MakeKey: makeKey,
 		Version: s.opts.Version, Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == "", In: in})
 	// Said once, with the first app signed: whoever loses the key cannot update the apps.
 	res.NewKey = made
@@ -503,7 +505,9 @@ func (s *Service) samePublisher(ctx context.Context, c *adb.Client, d core.Devic
 	if err != nil {
 		return apk.Damaged(file, err)
 	}
-	if next.Known && installed.Takes(next.Record) {
+	// The same publisher's app; or the person's own app from their phone, packed before such words were kept and refreshed
+	// since, which only their key signs.
+	if next.Known && installed.Takes(next.Record) || next.Phone {
 		return nil
 	}
 	there := "was packed from an app that is not signed"

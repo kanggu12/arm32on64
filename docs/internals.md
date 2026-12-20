@@ -78,7 +78,8 @@ the other.
   their lineage, and the JAR signature where an app has none of them. Before an install over a packed app that keeps
   such lines, `install` reads them from its library folder on the device and compares them with the new file's, as
   Android compares an update's signers with the app's (`Record.Takes`). A packed file counts only when this key signed
-  it: anybody can write a settings file.
+  it: anybody can write a settings file. `refresh` of an app packed before records were kept writes `# from: phone`
+  instead, the person's own app from their phone, which goes back over the same app installed since, as its backups do.
 - **Each app has a certificate of its own**, which `sign.Key.ForPackage` makes from the key and the package: the package
   as its name, a serial that is a digest of the public key and the package, fixed dates (1970 to 9999), and an RSA
   signature, which has nothing random in it. So the same private key makes the same bytes on any computer, whatever its

@@ -84,6 +84,9 @@ type Options struct {
 	Cert    Cert            // which of the key's certificates
 	// CertWhy says why CertShared is taken, after "as": "the app on emulator-5554 has it".
 	CertWhy string
+	// FromPhone says the app's APKs are those of the app on a phone, which refresh packs again: one this key packed before
+	// 0.4.1, which keeps no word of whose app it was packed from, is marked as the person's own from their phone.
+	FromPhone bool
 	// MakeKey makes the key when there is none. It is called once nothing is left that could refuse the app, so that a
 	// first key comes with the first packed app.
 	MakeKey  func() (*sign.Key, error)
@@ -269,8 +272,12 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		return Result{}, err
 	}
 	facts := Facts{App: in.Info().Label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}
-	if origin.Known {
+	switch {
+	case origin.Known:
 		facts.Signer, facts.Lineage = origin.Record.SignerLine(), origin.Record.LineageLine()
+	case origin.Phone || o.FromPhone && origin.Own:
+		// The person's own app from their phone, packed before such words were kept: it stays theirs.
+		facts.From = FromPhone
 	}
 	settingsFile := SettingsFile(facts, settings)
 

@@ -94,7 +94,7 @@ func (s *Service) Refresh(ctx context.Context, serial, pkg string, settings core
 	}
 	// Signed as the APKs read from the device are, with the key's own certificate or the app's: they are what is installed.
 	// The shared one only where they are signed by the key in it, their signature checked as Android checks it.
-	how := signing{cert: pack.CertOwn}
+	how := signing{cert: pack.CertOwn, fromPhone: true}
 	k, err := s.keyThere()
 	if err != nil {
 		return core.InstallResult{}, err
@@ -102,7 +102,7 @@ func (s *Service) Refresh(ctx context.Context, serial, pkg string, settings core
 	if signer, err := in.Signer(ctx); ctx.Err() != nil {
 		return core.InstallResult{}, ctx.Err()
 	} else if err == nil && k != nil && len(signer.Certs) == 1 && k.Shared(signer.Certs[0]) {
-		how = signing{cert: pack.CertShared, why: "the app on " + serial + " has it"}
+		how = signing{cert: pack.CertShared, why: "the app on " + serial + " has it", fromPhone: true}
 	}
 	res, err := s.pack(ctx, core.PackOptions{Input: pkg, HostABI: host, Settings: settings}, in, progress, signed, how)
 	failed := core.InstallResult{Pack: core.PackResult{NewKey: res.NewKey}}

@@ -22,7 +22,13 @@ type Facts struct {
 	// of it from another publisher is refused. "" in an app packed before 0.4.1, or from a packed file that could not say.
 	Signer  string
 	Lineage string
+	// From says, for an app that keeps no Signer, where a pack since 0.4.1 took it from: FromPhone, the app the person
+	// had on a phone, which a pack before 0.4.1 made with the same key and refresh packed again.
+	From string
 }
+
+// FromPhone is Facts.From for an app that refresh packed again from a phone.
+const FromPhone = "phone"
 
 // SettingsFile writes the settings file: comment lines with the facts, then one
 // key=value line for every setting that is not the default. Settings only packing reads
@@ -43,6 +49,9 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 	}
 	if f.Lineage != "" {
 		fmt.Fprintf(&b, "# lineage: %s\n", oneLine(f.Lineage))
+	}
+	if f.From != "" {
+		fmt.Fprintf(&b, "# from: %s\n", oneLine(f.From))
 	}
 	// In the order settings lists them: two packs of one app give the same bytes.
 	for _, k := range core.SettingKeys {
@@ -103,6 +112,8 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 				f.Signer = v
 			case "lineage":
 				f.Lineage = v
+			case "from":
+				f.From = v
 			}
 			continue
 		}

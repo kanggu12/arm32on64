@@ -8,6 +8,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/apksig"
 	"github.com/kanggu12/arm32on64/internal/sign"
+	"github.com/kanggu12/arm32on64/internal/version"
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
@@ -16,6 +17,10 @@ type OriginInfo struct {
 	Record apksig.Record // the signers' certificates, none for an app without a signature
 	Known  bool          // false when nothing can say: a file packed with another key, or by an arm32on64 before 0.4.1
 	Says   string        // what the app file is, in words that follow its name: "is not signed"
+	Own    bool          // the file is packed and signed with the key: the person's own packing
+	// Phone is that the file, which keeps no word of whose app it was, is the person's own app from their phone: one that
+	// an arm32on64 before 0.4.1 packed with the key, and refresh packed again (Facts.From).
+	Phone bool
 }
 
 // Origin says who signed the app in: for an app not packed, its own signature, checked as Android checks it; for one
@@ -48,13 +53,18 @@ func Origin(ctx context.Context, in *apk.Input, k *sign.Key) (OriginInfo, error)
 	}
 	facts, ok := packedFacts(in)
 	r, kept := apksig.ParseRecord(facts.Signer, facts.Lineage)
-	if !ok || !kept {
-		return OriginInfo{Says: "was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from"}, nil
+	switch {
+	case ok && kept && !r.Signed():
+		return OriginInfo{Record: r, Known: true, Own: true, Says: "was packed from an app that is not signed"}, nil
+	case ok && kept:
+		return OriginInfo{Record: r, Known: true, Own: true, Says: "was packed from an app signed by " + r.Short()}, nil
+	case ok && facts.From == FromPhone:
+		return OriginInfo{Own: true, Phone: true, Says: "was packed with your key from the app on your phone"}, nil
+	case ok && version.Newer(facts.Packer, "0.4.0"):
+		// Packed since records are kept, from a file that could not say: one packed with another key.
+		return OriginInfo{Own: true, Says: "was packed with your key from a packed file that could not say whose app it was packed from"}, nil
 	}
-	if !r.Signed() {
-		return OriginInfo{Record: r, Known: true, Says: "was packed from an app that is not signed"}, nil
-	}
-	return OriginInfo{Record: r, Known: true, Says: "was packed from an app signed by " + r.Short()}, nil
+	return OriginInfo{Own: true, Says: "was packed with your key by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from"}, nil
 }
 
 // ownSigner reports whether an app was signed with k: its own certificate, or the app's (sign.Key.ForPackage).

@@ -11,9 +11,9 @@ func TestPublisherErrorSaysWhatIsKnown(t *testing.T) {
 		"game.apk is not signed: someone else's app would get its data, and --other-publisher lets it"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	e.Says, e.Unsure = "was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from", true
+	e.Says, e.Unsure = "was packed with your key by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from", true
 	if got, want := e.Error(), "org.example.game on R5CX10ABCDE was packed from an app signed by certificate 3f2a19c0d1e2f3a4, and "+
-		"game.apk was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from: it may be "+
+		"game.apk was packed with your key by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from: it may be "+
 		"another publisher's app, which would get its data, and --other-publisher lets it"; got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

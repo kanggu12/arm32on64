@@ -15,8 +15,11 @@ import (
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
 	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
 	"github.com/kanggu12/arm32on64/internal/sign"
+	"github.com/kanggu12/arm32on64/internal/zipx"
+	"io"
 )
 
 // certDigest is the SHA-256 of a certificate of the signature tests, in hex.
@@ -191,6 +194,107 @@ func TestKeptDataIsNotLetThrough(t *testing.T) {
 			}
 			if f.Called(`install`) {
 				t.Error("installed")
+			}
+		})
+	}
+}
+
+// relabel writes a copy of a packed file with its settings file changed by edit, signed by k: what a packing that kept
+// other words would have made.
+func relabel(t *testing.T, packed, out string, k *sign.Key, edit func(string) string) string {
+	t.Helper()
+	r, err := zip.OpenReader(packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := sign.NewWriter(context.Background(), f, k, 24)
+	for _, e := range r.File {
+		if filepath.Base(e.Name) != pack.SettingsLib {
+			if err := w.Copy(e, e.Name); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		rc, err := e.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		if err := w.Add(e.Name, []byte(edit(string(data))), zipx.Deflate); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestYourRefreshedAppGoesBack restores the person's own app, packed by 0.4.0 and refreshed since, over the same app
+// installed from its own file, which keeps whose app it is: the refreshed one says it came from the person's phone. One
+// of their 0.4.0 packs, which says nothing, is refused in words that say it may be another publisher's.
+func TestYourRefreshedAppGoesBack(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	keyFile := filepath.Join(dir, "signing-key.pem")
+	k, _, err := sign.LoadOrCreate(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, app)
+	s := New(Options{Version: "0.4.1", RuntimeDir: rt, KeyPath: keyFile})
+	res, err := s.Pack(context.Background(), core.PackOptions{Input: app, Output: filepath.Join(dir, "packed.apk"), HostABI: "arm64-v8a"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As 0.4.0 packed it, with the key's own certificate and no word of whose app it was; and as refresh packs that again.
+	strip := func(text string) string {
+		var kept []string
+		for _, line := range strings.SplitAfter(text, "\n") {
+			if !strings.HasPrefix(line, "# signer:") && !strings.HasPrefix(line, "# lineage:") {
+				kept = append(kept, line)
+			}
+		}
+		return strings.Join(kept, "")
+	}
+	old := relabel(t, res.Output, filepath.Join(dir, "old.apk"), k, func(s string) string {
+		return strings.Replace(strip(s), "# packer: 0.4.1", "# packer: 0.4.0", 1)
+	})
+	refreshed := relabel(t, res.Output, filepath.Join(dir, "refreshed.apk"), k, func(s string) string { return strip(s) + "# from: phone\n" })
+	rsa := certDigest(t, "rsa")
+	for _, c := range []struct {
+		name, file, says string
+	}{
+		{"refreshed", refreshed, ""},
+		{"packed by 0.4.0", old, "old.apk was packed with your key by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from: " +
+			"it may be another publisher's app"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			adbtest.New(t, append(adbtest.DeviceRules(),
+				adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
+				adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: sampleOnDevice},
+				adbtest.Rule{Match: `shell cat `, Out: "# packer: 0.4.1\n# signer: " + rsa + "\n"},
+				adbtest.Rule{Match: `^-s emulator-5554 install`, Out: "Success\n"},
+				adbtest.Rule{Match: `shell pm grant`})...)
+			_, err := s.Install(context.Background(), "emulator-5554", core.PackOptions{Input: c.file, HostABI: "arm64-v8a"}, nil)
+			var pe *core.PublisherError
+			if c.says == "" {
+				if errors.As(err, &pe) {
+					t.Fatalf("%v", err)
+				}
+				return
+			}
+			if !errors.As(err, &pe) || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "someone else's") {
+				t.Errorf("%v", err)
 			}
 		})
 	}
