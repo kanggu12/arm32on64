@@ -83,15 +83,16 @@ included. An app installed before from the same key is updated and keeps its dat
 | `--other-publisher` | install over a packed app made from another publisher's app, which then gets its data |
 
 A file that was packed before can be packed and installed again: it gets this version's runtime in place of its old one,
-and keeps the settings it was packed with.
+and keeps the settings it was packed with. `install` takes a [backup](#to-another-phone) too, for the app in it without
+its data.
 
 Android updates an app only with one signed by the same publisher, and packing signs every app with your key, so a packed
 app keeps who signed the app it was packed from. `install`, `restore` and `move` refuse an app that would go over a packed
 one made from another publisher's app, or from one that is not signed or was changed after it was signed: such a copy
-of an app would get all of its data. `--other-publisher` installs it all the same. A file packed with another key, or by
-arm32on64 0.4.0 or earlier, cannot say who signed the app it was made from, and is refused over an app that can. Apps
-packed by 0.4.0 or earlier keep no such word, and take any update until an install of 0.4.1 or later. `install` takes a [backup](#to-another-phone) too, for the app in it without
-its data.
+of an app would get all of its data. `--other-publisher` installs it all the same, and the interface asks first. A file
+packed with another key, or by arm32on64 0.4.0 or earlier, cannot say who signed the app it was made from, and is
+refused over an app that can. Apps packed by 0.4.0 or earlier keep no such word, and take any update until an install
+of 0.4.1 or later.
 
 A setting that `--set` writes into the app runs where no value set on the phone goes over it
 ([which value wins](settings.md#which-value-wins)). `install` and `refresh` name a setting that one goes over, and
