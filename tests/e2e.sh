@@ -295,9 +295,11 @@ check "the docs' command removes a property" [ -z "$last" ]
 obb=main.1.$jni.obb
 obbs_of() { "$adb" shell "content query --uri content://$jni.arm32on64/obb" | tr -d '\r'; }
 # write_part: what comes on stdin, as a copy beside the app's expansion file, as arm32on64 sends one: through the app's
-# provider, or before Android 9, whose content tool cannot write, with adb push into the app's folder.
+# provider, or before Android 9, whose content tool cannot write, with adb push into the app's folder. Through the shell,
+# which tells the tool that its input is over: adb exec-in hangs up after the last byte, and the adb of Android 9 then
+# drops what the tool has not read yet.
 if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 28 ]; then
-    write_part() { "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"; }
+    write_part() { "$adb" shell -T "content write --uri content://$jni.arm32on64/obb/$obb.part"; }
 else
     write_part() { cat >"$work/part" && "$adb" push -q "$work/part" "/sdcard/Android/obb/$jni/$obb.part"; }
 fi
