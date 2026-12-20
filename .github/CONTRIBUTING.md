@@ -113,16 +113,19 @@ that have newer versions.
 
 ### A setting
 
-Add its key and its `SettingInfo` in `internal/core` (`api.go`, `settings.go`), with rows in `settings_test.go`. A
-setting only packing reads is `Packing: true`, and that is all. One that can be set on the device also goes, in the same
-order, in
+Add its key and its `SettingInfo` in `internal/core` (`api.go`, `settings.go`), with rows in `settings_test.go`, and its
+tile in the interface's `catalogue` (`internal/tui/settings.go`). A setting only packing reads is `Packing: true`, and
+that is all. One that can be set on the device also goes, in the same order, in
 
-- the table `SETTINGS` in `bootstrap/src/arm32on64/Bootstrap.java`, with the values it takes, after which
-  `bootstrap/build.sh` builds the dex again;
+- the table `SETTINGS` in `bootstrap/src/arm32on64/Store.java`, with the values it takes;
+- the table `ITEMS` in `bootstrap/src/arm32on64/Words.java`, the settings panel's row, with its words in English and
+  Korean; `bootstrap/build.sh` then builds the dex again;
 - the list `kKeys` in `runtime/src/settings.cpp`, which says in the log where each value came from, and the place in the
   runtime that reads it with `setting()` or `setting_on()`.
 
-`go test ./internal/...` compares the three, and `tests/e2e.sh` checks that a set value reaches the runtime.
+`go test ./internal/...` compares them: `internal/bootstrap` and `internal/core` the keys and values of the command
+line, the bootstrap and the runtime, `internal/tui` the panel's rows with the interface's tiles. `tests/e2e.sh` checks
+that a set value reaches the runtime.
 
 ### The runtime
 
