@@ -114,6 +114,9 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"the connection to the device was lost while"** the data or a folder was copied: the cable came loose, or the phone
   left the network. The app has the data it had. Connect the phone and run it again, which also clears away what was
   copied.
+- **"stayed in the backup, as it is not the app's own by its name"**: the backup has a folder of the shared storage that
+  is not named after the app. If you took it along with `--folder` yourself, `arm32on64 restore --folder NAME --replace
+  FILE` puts it in place too. A backup from someone else has no business there.
 - **"shared storage was away"**: the part of Android behind the phone's shared storage ended again and again while a
   folder was copied. The app has the data it had: run it again.
 - **"is a folder in the backup and a file on"** the new phone, or the other way round: rename the one on the new phone

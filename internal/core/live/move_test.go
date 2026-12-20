@@ -568,7 +568,7 @@ func TestRestoreLeavesOutWhatTheStorageRefuses(t *testing.T) {
 			{Match: ` push `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
 		}, takes(newPhone, "ok")...)
 		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: sdk, there: true, packed: true})...)
-		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true, Folders: []string{"Games"}}, nil)
 		return res, f, err
 	}
 	res, _, err := do(35, "")
@@ -793,7 +793,7 @@ func TestRestore(t *testing.T) {
 	f := adbtest.New(t, rules(append(own, before), after)...)
 	// Whoever may stop it is told once the rest goes on to its end, and not before.
 	ends := false
-	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}}, func(st core.Step) {
+	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Settings: core.Settings{core.KeyHUD: "on"}, Folders: []string{"/sdcard/games/"}}, func(st core.Step) {
 		if placed := f.Called(` shell m\(\) `); st.Ends && placed && !ends || ends && !st.Ends {
 			t.Errorf("the step %+v, with folders in place: %v", st, placed)
 		}
@@ -865,13 +865,18 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 		o    core.RestoreOptions
 		want string
 	}{
-		"Android 8":                  {phone{sdk: 26}, file, core.RestoreOptions{}, "data goes in from Android 9 on"},
-		"Android 5":                  {phone{sdk: 21, supports: true}, file, core.RestoreOptions{}, "before Android 7"},
-		"the original app":           {phone{sdk: 35, there: true}, file, core.RestoreOptions{}, "as the original app"},
-		"data there":                 {phone{sdk: 35, there: true, packed: true, data: full}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files)"},
-		"a folder there":             {phone{sdk: 35, there: true, packed: true, data: empty, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
-		"a folder without the app":   {phone{sdk: 35, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
-		"a folder of another name":   {phone{sdk: 35, there: true, packed: true, data: full, used: "/MyGame/\n"}, other, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files, the folder MyGame)"},
+		"Android 8":                {phone{sdk: 26}, file, core.RestoreOptions{}, "data goes in from Android 9 on"},
+		"Android 5":                {phone{sdk: 21, supports: true}, file, core.RestoreOptions{}, "before Android 7"},
+		"the original app":         {phone{sdk: 35, there: true}, file, core.RestoreOptions{}, "as the original app"},
+		"data there":               {phone{sdk: 35, there: true, packed: true, data: full}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (12 files)"},
+		"a folder there":           {phone{sdk: 35, there: true, packed: true, data: empty, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
+		"a folder without the app": {phone{sdk: 35, used: "/" + movedApp + "/\n"}, file, core.RestoreOptions{}, "has data of its own on " + newPhone + " (the folder " + movedApp + ")"},
+		"a folder of another name": {phone{sdk: 35, there: true, packed: true, data: full, used: "/MyGame/\n"}, other, core.RestoreOptions{Folders: []string{"MyGame"}},
+			"has data of its own on " + newPhone + " (12 files), which the backup would replace; the folder MyGame of the shared storage on " + newPhone +
+				" has files, and the backup's files would replace those of the same names"},
+		"only a folder of another name": {phone{sdk: 35, there: true, packed: true, data: empty, used: "/MyGame/\n"}, other, core.RestoreOptions{Folders: []string{"MyGame"}},
+			"the folder MyGame of the shared storage on " + newPhone + " has files, and the backup's files would replace those of the same names"},
+		"a folder that is not in it": {phone{sdk: 35, there: true, packed: true, data: empty}, other, core.RestoreOptions{Folders: []string{"DCIM"}}, "the backup has no folder DCIM"},
 		"old data not back yet":      {phone{sdk: 35, there: true, packed: true, data: aside}, file, core.RestoreOptions{}, "is on " + newPhone + " already, and cannot say whether it has data there"},
 		"packed by 0.2":              {phone{sdk: 35, there: true, packed: true}, file, core.RestoreOptions{}, "is on " + newPhone + " already, and cannot say whether it has data there"},
 		"a newer one by 0.2":         {phone{sdk: 35, there: true, packed: true, version: 8}, file, core.RestoreOptions{Replace: true}, "run `arm32on64 refresh " + movedApp + "` first"},
@@ -892,7 +897,7 @@ func TestRestoreStopsBeforeItChangesAnything(t *testing.T) {
 		}
 		// An interface asks the person with these.
 		var has *core.HasDataError
-		if errors.As(err, &has) != (strings.Contains(c.want, "data of its own") || strings.Contains(c.want, "cannot say")) {
+		if errors.As(err, &has) != (strings.Contains(c.want, "data of its own") || strings.Contains(c.want, "cannot say") || strings.Contains(c.want, "has files")) {
 			t.Errorf("%s: %#v", name, err)
 		}
 	}
@@ -1406,6 +1411,43 @@ func TestRestoreSaysWhatItPutInPlace(t *testing.T) {
 	res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{Replace: true}, nil)
 	if err != nil || res.Data || res.Files != 0 || res.Bytes != 0 || res.Saved.Files != 2 {
 		t.Errorf("%+v, %v", res, err)
+	}
+}
+
+// TestRestoreOfFoldersThatAreNotTheApps restores a backup that someone else made, with the camera's folder and the
+// downloads in it beside the app's own: those stay in the backup and are named, also where they have files on the device,
+// and go there only when they are named to.
+func TestRestoreOfFoldersThatAreNotTheApps(t *testing.T) {
+	s, dir := mover(t)
+	file := made(t, dir, 7, false, map[string]string{movedApp + "/scores": "1000", "DCIM/Camera/IMG_0001.jpg": "not a photo", "Download/planted.apk": "x"})
+	for _, named := range [][]string{nil, {"DCIM"}} {
+		own := append([]adbtest.Rule{
+			{Match: ` shell if \[ -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` shell m\(\) `, Out: "done\n"}, {Match: ` push `},
+			{Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
+		}, takes(newPhone, "ok")...)
+		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true, used: "/DCIM/\n/Download/\n"})...)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true, Folders: named}, nil)
+		if err != nil {
+			t.Fatalf("%v: %v", named, err)
+		}
+		pushed := slices.DeleteFunc(f.Calls(), func(c string) bool { return !strings.Contains(c, " push ") })
+		if named == nil {
+			if len(pushed) != 1 || !strings.HasSuffix(pushed[0], "/sdcard/.arm32on64-new-"+movedApp+"/") || !slices.Equal(res.Folders, []string{movedApp}) ||
+				len(res.Notes) != 2 || !strings.HasPrefix(res.Notes[0], "the folder DCIM of the shared storage stayed in the backup, as it is not the app's own by its name") ||
+				f.Called(` m\(\) `) {
+				t.Errorf("as it came: %+v\n%s", res, strings.Join(f.Calls(), "\n"))
+			}
+			continue
+		}
+		if len(pushed) != 2 || !slices.Contains(res.Folders, "DCIM") || len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "Download") {
+			t.Errorf("with DCIM named: %+v\n%s", res, strings.Join(f.Calls(), "\n"))
+		}
+	}
+	// Without leave to replace, a folder that is not the app's and has files is asked about in those words, and one that
+	// stays in the backup is not.
+	adbtest.New(t, rules(nil, phone{serial: newPhone, sdk: 35, there: true, packed: true, data: "Result: Bundle[{files=0, bytes=0, room=900000000}]\n", used: "/DCIM/\n/Download/\n"})...)
+	if _, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true}, nil); errors.As(err, new(*core.HasDataError)) {
+		t.Errorf("as it came, with files in the camera's folder: %v", err)
 	}
 }
 

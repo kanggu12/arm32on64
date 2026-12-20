@@ -76,6 +76,10 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - `restore`, `move` and the interface say how much data went into the app, as the app counted it, and the folders put in
   place, where they said what the backup claims of itself, folders' files among them. A backup that someone else made can
   claim anything.
+- A backup's folders of the shared storage that are not named after the app, such as `DCIM` or `Download`, go back only
+  where `restore --folder NAME` names them: a backup that someone else made could put files into any folder there, and
+  replace a person's photos with `--replace`. They stay in the backup otherwise, and `restore` names them. The question
+  before replacing no longer calls such a folder the app's own data.
 
 ### Security
 

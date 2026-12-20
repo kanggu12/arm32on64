@@ -138,7 +138,8 @@ and a file that says what it is. `restore` and `move` read it, and `pack` and `i
   the computer can take it or hold it, and ends with its process.
 - **Folders of the shared storage** are copied by adb beside the ones there, before the app is told to take its data.
   Then they take their places by renames too. A folder that is not the app's by its name may have files of others, so
-  what comes is moved into it, over files of the same names. The part of Android behind that storage ends at times when
+  what comes is moved into it, over files of the same names, and a restore puts such a folder of a backup in place only
+  where the person names it: a backup can come from anybody. The part of Android behind that storage ends at times when
   many files move, and the storage is away for some seconds: a folder's copy begins again once it is back, its place goes
   on from where it was cut off, and it counts as done only when it is seen in its place with nothing left beside it. A copy that is stopped on its way goes on arriving
   for a moment, as the phone writes what adb's server had taken of it: an empty file takes its place until nothing more

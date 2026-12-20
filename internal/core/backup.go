@@ -130,6 +130,10 @@ type RestoreOptions struct {
 	// OtherPublisher installs the backup's app over the packed app on the device also when the two were made from apps of
 	// different publishers (PublisherError), as PackOptions.OtherPublisher.
 	OtherPublisher bool `json:"other_publisher,omitempty"`
+	// Folders are the backup's folders of the shared storage that are not the app's own by their names, such as one that a
+	// backup took with --folder, to put on the device too. The others stay in the backup: a backup that someone else made
+	// may have any folder there, the camera's too.
+	Folders []string `json:"folders,omitempty"`
 }
 
 // RestoreResult is what Restore did.
@@ -176,8 +180,9 @@ type HasDataError struct {
 	Serial  string // the device
 	Files   int64  // how many files of data it has there
 	Bytes   int64  // their size together
-	// Folders are the backup's folders of the shared storage that have files on the device.
-	Folders []string
+	// Folders are the backup's folders of the shared storage that are the app's own by their names and have files on the
+	// device, and Others those that are not, which were named to be put there too.
+	Folders, Others []string
 	// Unknown says that the app there cannot tell whether it has data: an older version packed it, or it does not answer.
 	Unknown bool
 }
@@ -192,12 +197,29 @@ func (e *HasDataError) Error() string {
 	for _, f := range e.Folders {
 		has = append(has, "the folder "+f)
 	}
-	if e.Unknown {
+	// Folders that are not the app's have files of others, of which the backup replaces those of the same names.
+	others := ""
+	switch n := len(e.Others); {
+	case n == 1:
+		others = fmt.Sprintf("the folder %s of the shared storage on %s has files, and the backup's files would replace those of the same names", e.Others[0], e.Serial)
+	case n > 1:
+		others = fmt.Sprintf("the folders %s of the shared storage on %s have files, and the backup's files would replace those of the same names", strings.Join(e.Others, ", "), e.Serial)
+	}
+	switch {
+	case e.Unknown:
 		also := ""
 		if len(has) > 0 {
 			also = ", with " + strings.Join(has, " and ")
 		}
-		return fmt.Sprintf("%s is on %s already%s, and cannot say whether it has data there, which the backup would replace", e.Package, e.Serial, also)
+		mine := fmt.Sprintf("%s is on %s already%s, and cannot say whether it has data there, which the backup would replace", e.Package, e.Serial, also)
+		if others != "" {
+			return mine + "; " + others
+		}
+		return mine
+	case len(has) == 0:
+		return others
+	case others != "":
+		return fmt.Sprintf("%s has data of its own on %s (%s), which the backup would replace; %s", e.Package, e.Serial, strings.Join(has, ", "), others)
 	}
 	return fmt.Sprintf("%s has data of its own on %s (%s), which the backup would replace", e.Package, e.Serial, strings.Join(has, ", "))
 }

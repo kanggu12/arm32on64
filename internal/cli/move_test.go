@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -177,6 +178,27 @@ func TestRestoreSaysWhatItPutInPlace(t *testing.T) {
 		if code != 0 || strings.Contains(out, "80 B") || !strings.Contains(out, want) || want == "" && strings.Contains(out, "of data") {
 			t.Errorf("%d files: %d %q %q", files, code, out, errOut)
 		}
+	}
+}
+
+// namesFolders is the made-up service that keeps the folders a restore was told to put in place.
+type namesFolders struct {
+	*fake.Service
+	got *[]string
+}
+
+func (s namesFolders) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, p func(core.Step)) (core.RestoreResult, error) {
+	*s.got = opts.Folders
+	return s.Service.Restore(ctx, serial, file, opts, p)
+}
+
+// TestRestoreTakesFoldersByName holds that restore passes on the folders of other names that it was told to put in place.
+func TestRestoreTakesFoldersByName(t *testing.T) {
+	var got []string
+	code, _, errOut := runWith(t, namesFolders{fake.New(), &got}, "restore", "-s", newer, "org.example.marblerun-2026-12-17.backup.zip", "--replace",
+		"--folder", "MyGame", "--folder", "games/saves")
+	if code != 0 || !slices.Equal(got, []string{"MyGame", "games/saves"}) {
+		t.Errorf("%d %q %q", code, got, errOut)
 	}
 }
 

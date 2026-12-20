@@ -282,6 +282,7 @@ data it had.`,
 		},
 	}
 	c.Flags().BoolVar(&opts.NoApp, "no-app", false, "put the data into the app that is on the device, and install nothing")
+	c.Flags().StringArrayVar(&opts.Folders, "folder", nil, "also put this folder of the backup in the shared storage, one not named after the app (repeatable)")
 	addRestoreFlags(c, &opts.Replace, &opts.OtherPublisher, &set)
 	addSerial(c, &serial)
 	addJSON(c, g)

@@ -80,7 +80,8 @@ type target struct {
 	data    *appData    // its data there; nil where nobody can tell
 	silent  error       // why not
 	storage string      // the folder of the shared storage
-	folders []string    // the backup's folders that have something in them there
+	put     []string    // the backup's folders that go there: the app's own by their names, and those named to go too
+	folders []string    // of those, the ones that have something in them there
 }
 
 // target looks at what a device has of an app, and refuses what cannot end well before anything is changed.
@@ -101,7 +102,11 @@ func (s *Service) target(ctx context.Context, c *adb.Client, d core.Device, save
 			return target{}, fmt.Errorf("the backup has a folder named %q, which is no folder of the shared storage", folder)
 		}
 	}
-	to := target{device: d, saved: saved, storage: c.Storage(ctx, serial)}
+	put, err := putFolders(saved, opts.Folders)
+	if err != nil {
+		return target{}, err
+	}
+	to := target{device: d, saved: saved, storage: c.Storage(ctx, serial), put: put}
 	p, there, err := c.PackageInfo(ctx, serial, pkg)
 	if err != nil {
 		return target{}, err
@@ -133,8 +138,27 @@ func (s *Service) target(ctx context.Context, c *adb.Client, d core.Device, save
 				saved.VersionName, serial, p.VersionName, saved.VersionName)
 		}
 	}
-	to.folders, err = usedFolders(ctx, c, serial, to.storage, saved.Folders)
+	to.folders, err = usedFolders(ctx, c, serial, to.storage, to.put)
 	return to, err
+}
+
+// putFolders are the folders of a backup that go on the device: the app's own by their names, and those named to go too.
+// A folder of another name may hold anybody's files, the camera's too, and a backup that someone else made may have any.
+func putFolders(saved core.Saved, named []string) ([]string, error) {
+	var clean []string
+	for _, name := range named {
+		folder, err := sharedFolder(name)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(saved.Folders, folder) {
+			return nil, fmt.Errorf("the backup has no folder %s of the shared storage", folder)
+		}
+		clean = append(clean, folder)
+	}
+	// In the backup's order, which is the order they are copied in.
+	own := ownFolders(saved.Package, saved.Folders)
+	return slices.DeleteFunc(slices.Clone(saved.Folders), func(f string) bool { return !slices.Contains(own, f) && !slices.Contains(clean, f) }), nil
 }
 
 // usedFolders are the ones of these folders of the shared storage that have something in them on the device.
@@ -169,8 +193,11 @@ func (t target) keeps(opts core.RestoreOptions, hasData bool) error {
 	if opts.Replace {
 		return nil
 	}
-	// A folder that outlived the app, as Android leaves them, has somebody's files too.
-	e := core.HasDataError{Package: t.saved.Package, Serial: t.device.Serial, Folders: t.folders}
+	// A folder that outlived the app, as Android leaves them, has somebody's files too. One that is not the app's by its
+	// name has others' files, which only those of the same names go over.
+	own := ownFolders(t.saved.Package, t.folders)
+	e := core.HasDataError{Package: t.saved.Package, Serial: t.device.Serial, Folders: own,
+		Others: slices.DeleteFunc(slices.Clone(t.folders), func(f string) bool { return slices.Contains(own, f) })}
 	switch {
 	case !t.there || !hasData:
 	case t.data != nil:
@@ -182,7 +209,7 @@ func (t target) keeps(opts core.RestoreOptions, hasData bool) error {
 		// It can once it is installed anew. Asked now, the person waits for nothing, and nothing is done twice.
 		e.Unknown = true
 	}
-	if e.Files == 0 && len(e.Folders) == 0 && !e.Unknown {
+	if e.Files == 0 && len(e.Folders) == 0 && len(e.Others) == 0 && !e.Unknown {
 		return nil
 	}
 	return &e
@@ -215,9 +242,15 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 			return out, err
 		}
 	}
-	if to.there && len(b.Folders) > 0 {
+	if to.there && len(to.put) > 0 {
 		// Before the data: the app starts anew for that, and has the storage from then on.
 		out.Storage = giveStorage(ctx, c, serial, pkg)
+	}
+	for _, f := range b.Folders {
+		if !slices.Contains(to.put, f) {
+			out.Notes = append(out.Notes, fmt.Sprintf("the folder %s of the shared storage stayed in the backup, as it is not the app's own by its name: "+
+				"`arm32on64 restore --folder %s` puts it there too", f, f))
+		}
 	}
 	// All of it goes beside what is there first, and nothing is replaced before it is there.
 	folders, refused, err := s.copyFolders(ctx, c, to, b, progress)
@@ -548,7 +581,7 @@ func refuses(sdk int, name string) bool {
 // copyFolders copies the backup's folders of the shared storage beside their places. Where one does not get there, none
 // takes any room. refused are the files and folders that the device takes by no such name.
 func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) (out []staged, refused []string, err error) {
-	if len(b.Folders) == 0 {
+	if len(to.put) == 0 {
 		return nil, nil, nil
 	}
 	serial := to.device.Serial
@@ -558,7 +591,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	}
 	defer os.RemoveAll(work)
 	// Every folder that goes over, before any of it does: where one does not get there, the others' copies go too.
-	for _, name := range b.Folders {
+	for _, name := range to.put {
 		if !refuses(to.device.SDK, name) {
 			out = append(out, stage(to.storage, name, len(ownFolders(b.Package, []string{name})) > 0))
 		}
@@ -570,6 +603,10 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	}
 	tell(0)
 	skip := func(name string) bool {
+		// What is not in a folder that goes there stays in the backup.
+		if !slices.ContainsFunc(to.put, func(f string) bool { return strings.HasPrefix(name, f+"/") }) {
+			return true
+		}
 		if !refuses(to.device.SDK, name) {
 			return false
 		}
@@ -868,7 +905,8 @@ func (s *Service) Move(ctx context.Context, from, to, pkg string, opts core.Move
 	}
 	defer free()
 	// Asked before the person does anything at the old device.
-	restore := core.RestoreOptions{Settings: settings, Replace: opts.Replace, OtherPublisher: opts.OtherPublisher}
+	// The folders it takes, the ones named too, go there.
+	restore := core.RestoreOptions{Settings: settings, Replace: opts.Replace, OtherPublisher: opts.OtherPublisher, Folders: opts.Folders}
 	saved := core.Saved{Package: pkg, VersionName: src.info.VersionName, VersionCode: src.info.VersionCode, Folders: src.folders}
 	there, err := s.target(ctx, c, next, saved, restore)
 	if err != nil {
