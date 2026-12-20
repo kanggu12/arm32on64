@@ -117,12 +117,12 @@ arm32on64 set com.example.game scale=67 antialias=smaa
 
 They work where the app's 32-bit code draws with OpenGL ES 2 or 3 and shows its frames itself, as Unity games do. An app
 keeps its picture as it is when it draws with OpenGL ES 1 or without OpenGL ES, or when Java shows its frames through
-`GLSurfaceView`, as in games made with Cocos2d-x. `smaa` and `nis` need OpenGL ES 3: an app that has only OpenGL ES 2 gets
-`fxaa` and `fsr` in their place. Where two OpenGL ES contexts draw one picture of a window together, only the part of
-the one that shows it is seen, and in an app that uses program pipelines, of OpenGL ES 3.1, effects can be out of place or
-of the wrong size at a `scale` other than `100`; both are rare. An app that keeps its compiled shaders compiles them again at each start with a `scale`
-other than `100`, which can make it start more slowly. The [session log](#logs) says what size each window is drawn at,
-and what took another's place.
+`GLSurfaceView`, as in games made with Cocos2d-x. `smaa` and `nis` need OpenGL ES 3: an app that has only OpenGL ES 2
+gets `fxaa` and `fsr` in their place. Where two OpenGL ES contexts draw one picture of a window together, only the part
+of the one that shows it is seen, and in an app that uses program pipelines, of OpenGL ES 3.1, effects can be out of
+place or of the wrong size at a `scale` other than `100`; both are rare. An app that keeps its compiled shaders compiles
+them again at each start with a `scale` other than `100`, which can make it start more slowly. The [session log](#logs)
+says what size each window is drawn at, and what took another's place.
 
 ## CPU accuracy
 
@@ -185,10 +185,11 @@ At such an app's first start, newer Android still says that it was built for an 
 that note for good. Back closes it for that time only: it comes again over each of the app's screens that opens, the
 [settings panel](#on-the-phone) too.
 
-Google Play Protect, on a phone that has it, asks about any app whose target is more than two versions below the
-phone's Android: on Android 17 (SDK 37), a target below 35, as every target that packing raised is. The install waits for the answer on the phone: <kbd>More details</kbd>,
-then <kbd>Install anyway</kbd>, and the phone confirms that it is you. It asks once for each app; an update does not ask
-again. Raising the target that far would change how the app behaves too much to make up for.
+Google Play Protect, on a phone that has it, asks about any app whose target is more than two versions below the phone's
+Android: on Android 17 (SDK 37), a target below 35, as every target that packing raised is. The install waits for the
+answer on the phone: <kbd>More details</kbd>, then <kbd>Install anyway</kbd>, and the phone confirms that it is you. It
+asks once for each app; an update does not ask again. Raising the target that far would change how the app behaves too
+much to make up for.
 
 ## On the phone
 
@@ -265,9 +266,9 @@ The double quotes keep the two single ones for the phone, in every shell.
 `arm32on64 set` removes a property that goes over a value it saves, one for every app too, and names it.
 `arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. The runtime takes a value
 in any case, `Exact` as `exact`. That of an app packed by 0.1.0 to 0.3.0 takes `on`, `off` and the words for them in any
-case, and other words only as they are written: it runs `accuracy=Exact` as `fast`, and `list` says so. So does the app's page in
-the interface: a value that is not the default is *from packing*, *set on this phone*, by `set`, the interface or the
-panel, or *from a system property*. One just changed waits for <kbd>a</kbd>.
+case, and other words only as they are written: it runs `accuracy=Exact` as `fast`, and `list` says so. So does the
+app's page in the interface: a value that is not the default is *from packing*, *set on this phone*, by `set`, the
+interface or the panel, or *from a system property*. One just changed waits for <kbd>a</kbd>.
 
 <p>
   <picture>

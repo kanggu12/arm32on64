@@ -30,15 +30,15 @@ order of their names, each once. All are against Dynarmic's own sources and keep
 another was done since its load, also one that put the old value back. But a count is memory that all threads write, and
 with several threads on one address it costs as much as the value. So on arm64 a store leaves the count alone when its
 load is right before it, with nothing but work on registers in between, as an addition or an exchange has it. Such a
-pair needs no count for itself: it might as well have loaded the value in the moment in which it stores. Other pairs, which
-may have read memory between their load and their store, still have to notice it. Take such a pair, with its load L and its
-store S, and any number of short ones, P:
+pair needs no count for itself: it might as well have loaded the value in the moment in which it stores. Other pairs,
+which may have read memory between their load and their store, still have to notice it. Take such a pair, with its load
+L and its store S, and any number of short ones, P:
 
 1. L marks the count, and P looks for the mark: where it is, P counts itself. Without this S misses every P.
 2. L marks the count before it reads the value. Otherwise a P may look, find no mark, and store just after L has read.
 3. P looks between the two halves of the host's own exclusive pair, whose second half fails when the value was written
-   since the first. So of those that store after L has read, only the first can have looked too early: the next one's first
-   half comes behind that store, and so behind the mark.
+   since the first. So of those that store after L has read, only the first can have looked too early: the next one's
+   first half comes behind that store, and so behind the mark.
 4. A P that stores the value that is there already always counts itself. So the one that looked too early changes the
    value, which S compares. For S to find the old value again a later P has to put it back, and that one counts itself.
 5. A store that counts itself first takes the count: it changes it from what its load read to an odd number, or fails when
@@ -87,13 +87,13 @@ the block is like one it has translated. So this is what has to hold:
    and neither are those in which an access of this thread has left fastmem.
 5. Changes to running code. As before, the code in a cache is written, linked anew and dropped only by the thread that
    runs it, in the dispatcher or in its fault handler. Other threads only leave it a note and set its halt flag.
-6. The instruction cache. The thread that will run a copy writes it and then does for it what it does for every block: data
-   cache cleaned and instruction cache invalidated by address, which reaches all cores, and an ISB for its own. When it
-   moves to another core, the kernel's return to it does the same there as the ISB.
+6. The instruction cache. The thread that will run a copy writes it and then does for it what it does for every block:
+   data cache cleaned and instruction cache invalidated by address, which reaches all cores, and an ISB for its own.
+   When it moves to another core, the kernel's return to it does the same there as the ISB.
 
-`tests/coherence.c`, `tests/threads.c` and the crowd of threads in `tests/faults.c` test this. Each of these mistakes makes
-one of them fail: not asking again, not entering the copy's range, not moving the place after a fault, and keeping blocks
-with coprocessor instructions.
+`tests/coherence.c`, `tests/threads.c` and the crowd of threads in `tests/faults.c` test this. Each of these mistakes
+makes one of them fail: not asking again, not entering the copy's range, not moving the place after a fault, and keeping
+blocks with coprocessor instructions.
 
 ## Blocks kept from one run for the next
 

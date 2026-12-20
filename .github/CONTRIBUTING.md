@@ -97,7 +97,8 @@ Android versions: 11 (`android-30;google_apis`), 15 and 17 (`android-35` and `an
 memory pages of 16 KB).
 
 A Go test that needs what this computer lacks, such as the Android SDK or PowerShell, is left out, and `make test` ends
-with a line for each one that was. On CI that fails the run, but for the few that `internal/testrun` lists with the reason.
+with a line for each one that was. On CI that fails the run, but for the few that `internal/testrun` lists with the
+reason.
 
 Code that differs by system: run `GOOS=darwin go vet ./...` and `GOOS=windows go vet ./...` before pushing it. CI
 runs the unit tests on macOS and Windows too. The interface's tests compare frames with `internal/tui/testdata`:

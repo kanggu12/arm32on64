@@ -188,31 +188,31 @@ KEEP_BLOCKS=/data/local/tmp/kept runtime/test.sh  # every run keeps its translat
 runtime/test_apps.sh            # the packed GLES test app on that device (tests/apps/build.sh first)
 ```
 
-On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page
-under fast memory, the translations kept from one run for the next (a first run, a second that takes them, a third that
-translates them again and compares, and files cut short, changed or kept with other settings, where the arm64 back end
-keeps them), the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run
-with app_process under a package name) with the settings file, the properties, the saved settings, the report
-folder, the HUD on a pbuffer (drawn at the swap, the GL state the test set read back unchanged) and the picture in a
-window of an ImageReader (`tests/jni/picture.c`: what the app draws, reads, copies and asks for, and the frames handed
-over, at several render scales and with each filter, and through the runtime's buffer at the window's own size the same to
-the last bit), the compressed textures of older GPUs (`tests/jni/textures.c`: each format uploaded, drawn and read back
-in OpenGL ES 1, 2 and 3, from an unpack buffer, set aside and filled, in a 2D array, the errors of wrong sizes, with
-every format decoded the same pixels, and frames in a window at half the render scale and with the HUD, where the copy of
-the app's GL state stays equal to the driver's), and
-the benchmark against the same code built natively, with each line's ratio. The guest programs run with the speed-ups an app
-has by default, and those about memory, NEON and atomic operations without them too; the benchmark runs both with an
-app's default settings and with `accuracy=exact`. Beside plain loops it times calls through pointers, calls of the
-runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a line that is missing fails the
-tests. `test_apps.sh` packs the repository's NativeActivity test app with this runtime, installs it, and checks that it
-draws, takes a tap and a swipe, stops drawing in the background and draws again when it comes back, draws the HUD in
-under 0.3 ms a frame with the copy of the app's GL state equal to the driver's (`glcheck`), and finds its pixels and its
-state as it left them at several render scales and with the filters, also when the screen turns and after a pause.
+On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
+memory, the translations kept from one run for the next (a first run, a second that takes them, a third that translates
+them again and compares, and files cut short, changed or kept with other settings, where the arm64 back end keeps them),
+the app bridge from four and from eight host threads, the JNI test in ART (`tests/jni`, run with app_process under a
+package name) with the settings file, the properties, the saved settings, the report folder, the HUD on a pbuffer (drawn
+at the swap, the GL state the test set read back unchanged) and the picture in a window of an ImageReader
+(`tests/jni/picture.c`: what the app draws, reads, copies and asks for, and the frames handed over, at several render
+scales and with each filter, and through the runtime's buffer at the window's own size the same to the last bit), the
+compressed textures of older GPUs (`tests/jni/textures.c`: each format uploaded, drawn and read back in OpenGL ES 1, 2
+and 3, from an unpack buffer, set aside and filled, in a 2D array, the errors of wrong sizes, with every format decoded
+the same pixels, and frames in a window at half the render scale and with the HUD, where the copy of the app's GL state
+stays equal to the driver's), and the benchmark against the same code built natively, with each line's ratio. The guest
+programs run with the speed-ups an app has by default, and those about memory, NEON and atomic operations without them
+too; the benchmark runs both with an app's default settings and with `accuracy=exact`. Beside plain loops it times calls
+through pointers, calls of the runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a
+line that is missing fails the tests. `test_apps.sh` packs the repository's NativeActivity test app with this runtime,
+installs it, and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws again when it
+comes back, draws the HUD in under 0.3 ms a frame with the copy of the app's GL state equal to the driver's (`glcheck`),
+and finds its pixels and its state as it left them at several render scales and with the filters, also when the screen
+turns and after a pause.
 
-Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its emulators
-run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only), with the C
-library inside. `test.sh linux-arm64` needs `build/runtime/{linux-arm64,guest,sysroot}` from there, beside `test.sh` itself,
-and neither Docker nor an NDK. CI runs it on GitHub's arm64 machines, with the benchmark.
+Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its
+emulators run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only),
+with the C library inside. `test.sh linux-arm64` needs `build/runtime/{linux-arm64,guest,sysroot}` from there, beside
+`test.sh` itself, and neither Docker nor an NDK. CI runs it on GitHub's arm64 machines, with the benchmark.
 
 The guest's C library is Android 6.0's: its recursive mutexes hold the owning thread's id in 16 bits, so thread ids
 must stay below 65536 (on Android devices `pid_max` is usually 32768). `test.sh linux` runs in a container for that

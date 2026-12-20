@@ -30,16 +30,17 @@ The app's Java code, resources and libraries are copied byte for byte; nothing i
   a choice, so a phone that runs 32-bit code starts the packed app as a 32-bit process with the app's own libraries, and
   nothing of the runtime is loaded.
 - **The bootstrap** is one more `classesN.dex` with a content provider, which Android starts before the app's own code.
-  It makes the report folder, keeps the settings and takes in expansion files, and only adb's shell can
-  call it. It also has the [settings panel](settings.md#on-the-phone) and puts its shortcut on the app's icon. On a phone without 32-bit support it also adds `armeabi-v7a` to the ABIs that Android names to this one app,
-  after the phone's own: an app made with Qt 5 looks for its libraries by that list. It does so in the app's main process,
-  and not for an app that targets Android 17, which keeps that list from being changed.
-- **The manifest** gets the provider, the panel's activity and the library flags, a minimum SDK of at least 24 (Android 7.0, the first that
-  can be asked for an app's 32-bit code) and a target SDK of at least 24 ([why](settings.md#target-sdk)). A higher
-  target changes how Android treats an old app. Where it was raised, the bootstrap makes `file://` links to other apps
-  work again, and asks once, on the first screen, for the permissions the app used to get at install. `install` gives a
-  newly installed app the shared storage before that: an old app may unpack its data there as it starts, ahead of any
-  answer.
+  It makes the report folder, keeps the settings and takes in expansion files, and only adb's shell can call it. It also
+  has the [settings panel](settings.md#on-the-phone) and puts its shortcut on the app's icon. On a phone without 32-bit
+  support it also adds `armeabi-v7a` to the ABIs that Android names to this one app, after the phone's own: an app made
+  with Qt 5 looks for its libraries by that list. It does so in the app's main process, and not for an app that targets
+  Android 17, which keeps that list from being changed.
+- **The manifest** gets the provider, the panel's activity and the library flags, a minimum SDK of at least 24 (Android
+  7.0, the first that can be asked for an app's 32-bit code) and a target SDK of at least 24
+  ([why](settings.md#target-sdk)). A higher target changes how Android treats an old app. Where it was raised, the
+  bootstrap makes `file://` links to other apps work again, and asks once, on the first screen, for the permissions the
+  app used to get at install. `install` gives a newly installed app the shared storage before that: an old app may
+  unpack its data there as it starts, ahead of any answer.
 
 A bundle keeps its splits. The base APK gets the manifest and the bootstrap, and the runtime goes into the first APK
 that has 32-bit libraries. The others get the same minimum SDK. Then every APK is signed again, with the v2 and v3
@@ -76,11 +77,12 @@ close to what old libraries were built against. The functions the C library gain
 beside it, where an app built for a newer Android finds them.
 
 **CPU.** [Dynarmic](https://github.com/azahar-emu/dynarmic) translates the ARM, Thumb and NEON instructions to arm64
-block by block as they are first reached, and keeps the result. Each thread has translations of its own; what two of them
-have translated the others copy, and the next start of the app takes them [from a file](settings.md#code-cache). Patches on top of it add NEON instructions it did not know and a Thumb compare it
-refused, make its floating point, atomics and cache faster, and let an app handle its own bad memory accesses
-([the list](../runtime/patches/dynarmic/README.md)).
-[`accuracy=exact`](settings.md#cpu-accuracy) trades most of that speed for exactness.
+block by block as they are first reached, and keeps the result. Each thread has translations of its own; what two of
+them have translated the others copy, and the next start of the app takes them [from a file](settings.md#code-cache).
+Patches on top of it add NEON instructions it did not know and a Thumb compare it refused, make its floating point,
+atomics and cache faster, and let an app handle its own bad memory accesses
+([the list](../runtime/patches/dynarmic/README.md)). [`accuracy=exact`](settings.md#cpu-accuracy) trades most of that
+speed for exactness.
 
 **System calls.** A 32-bit call is converted to the 64-bit kernel's layout and made for real. The runtime delivers
 signals itself, and interrupts and restarts calls around them as Linux does. `/proc` and the system properties read as

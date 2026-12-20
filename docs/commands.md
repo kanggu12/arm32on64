@@ -143,9 +143,9 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
   folders in the shared storage that have its package name. An app that keeps a folder by another name there needs
   `--folder NAME`, for `backup` and again for `restore`.
 - **What may not**: an app can keep its own data, or some of it, out of Android's backups. `scan` says so beforehand,
-  and `backup` at its end names what is missing. On Android 11, adb may not read what an app that is not packed keeps
-  in `Android/data/PACKAGE` outside its folder `files`, and `backup` names that too. Keys an app keeps in the phone's hardware never leave it, so an
-  app may ask you to sign in again.
+  and `backup` at its end names what is missing. On Android 11, adb may not read what an app that is not packed keeps in
+  `Android/data/PACKAGE` outside its folder `files`, and `backup` names that too. Keys an app keeps in the phone's
+  hardware never leave it, so an app may ask you to sign in again.
 - **Data on the new phone** that would be replaced is asked about first, or refused in a script; `--replace` lets it.
   That goes for files in the folders that come along too, also where the app itself is not there any more.
 - **Folders of other names** go back only when `restore --folder NAME` names them: they may hold anybody's files, and

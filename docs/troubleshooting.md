@@ -43,8 +43,9 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"has no 32-bit code to run"**: what lies in the app's 32-bit library folder is data under library names, not code.
 - **"starts in a native function of its own"**: the app does not start the way the runtime can
   ([which apps](compatibility.md#apps)).
-- **"is one part of an app that comes as several APKs"** or **"was made as the base of an app in several
-  APKs"**: the app was split for one kind of phone, and the file is one of the pieces. Give them all as one `.apks`, `.xapk` or `.apkm` file.
+- **"is one part of an app that comes as several APKs"** or **"was made as the base of an app in several APKs"**: the
+  app was split for one kind of phone, and the file is one of the pieces. Give them all as one `.apks`, `.xapk` or
+  `.apkm` file.
 - **"is cut short or damaged"** or **"is not an app file"**: the download is not whole, or not an app.
   `arm32on64 inspect` reads a good one.
 - **"which no app does: the file is damaged, or made to fill the disk"**: an APK inside the bundle would unpack to far
