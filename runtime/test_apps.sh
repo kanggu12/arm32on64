@@ -114,11 +114,15 @@ result "$code" touch "$downs presses, $ups releases, $frames frame lines after t
 echo "    $downs presses, $ups releases"
 
 # Background: home pauses the activity and takes its window (the app stops its EGL context), and starting it again
-# resumes it with a new window it draws to.
+# resumes it with a new window it draws to. Android 9 stops the activity and lets its window go without a word to the
+# app, which finds a new one when it comes back: a NativeActivity of 64-bit code does the same there, without the
+# runtime. There the stop is what counts.
 t2=$(now)
 $adb shell input keyevent KEYCODE_HOME
 sleep 3
-log_since "$t2" | grep -q "threaded_app.*Pause:" && log_since "$t2" | grep -q "threaded_app.*NativeWindowDestroyed" && code=0 || code=1
+window_gone="NativeWindowDestroyed"
+[ "$($adb shell getprop ro.build.version.sdk | tr -d '\r')" = 28 ] && window_gone="Stop:"
+log_since "$t2" | grep -q "threaded_app.*Pause:" && log_since "$t2" | grep -q "threaded_app.*$window_gone" && code=0 || code=1
 result "$code" pause "$(log_since "$t2" | grep threaded_app | tail -n 6)"
 t3=$(now)
 $adb shell am start -W -n $package/android.app.NativeActivity >/dev/null
