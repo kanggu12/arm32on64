@@ -53,15 +53,18 @@ schemes.
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/start-dark.svg">
-    <img alt="What happens from the tap on the app to its first frame, as a path through four lanes. 1, Android: it finds arm64 libraries and starts the app as a 64-bit process. 2, the app's Java code: it calls System.loadLibrary(&quot;game&quot;), as it always did. 3, the runtime: the proxy under that name loads libarm32.so, which makes the 32-bit side. 4, the 32-bit side: the linker of Android 6.0 loads the app's real libgame.so, and its JNI_OnLoad runs. 5, from then on for every frame: the Java code calls a native method, the call goes down through the JNI bridge, the 32-bit code draws, and the bridges pass the picture up to the phone's GPU and display." src="assets/start-light.svg" width="100%">
+    <img alt="What happens from the tap on the app to its first frame, as a path through five lanes. 1, Android: it finds arm64 libraries and starts the app as a 64-bit process. 2, the bootstrap that packing added: it runs before any of the app's own code. 3, the app's Java code: it calls System.loadLibrary(&quot;game&quot;), as it always did. 4, the runtime: the proxy under that name loads libarm32.so, which makes the 32-bit side and takes the code it translated at the last start. 5, the 32-bit side: the linker of Android 6.0 loads the app's real libgame.so, and its JNI_OnLoad runs. 6, from then on for every frame: the Java code calls a native method, the call goes down through the JNI bridge, the 32-bit code draws, and the bridges pass the picture up to the phone's GPU and display." src="assets/start-light.svg" width="100%">
   </picture>
 </p>
 
 1. Android finds arm64 libraries and starts the app as any 64-bit process. Its Java code runs on the phone's ART.
-2. The app calls `System.loadLibrary("game")`, and gets the proxy named `libgame.so`.
-3. The proxy loads the runtime, `libarm32.so`. The first one to do so starts the 32-bit side.
-4. The 32-bit linker loads the app's real `libgame.so` there, and its `JNI_OnLoad` runs.
-5. From then on, a native method that Java calls goes through the JNI bridge to the 32-bit function, on the same
+2. The bootstrap's provider runs before any of the app's own code: it puts data that a restore left waiting in place,
+   makes the report folder, and adds the settings shortcut.
+3. The app calls `System.loadLibrary("game")`, and gets the proxy named `libgame.so`.
+4. The proxy loads the runtime, `libarm32.so`. The first one to do so starts the 32-bit side, which takes the code it
+   translated at the app's last start [from a file](settings.md#code-cache).
+5. The 32-bit linker loads the app's real `libgame.so` there, and its `JNI_OnLoad` runs.
+6. From then on, a native method that Java calls goes through the JNI bridge to the 32-bit function, on the same
    thread, and the library's calls back into Java come the same way.
 
 An app built around `NativeActivity` has no such Java code: Android opens the library itself. The proxy answers that
