@@ -456,6 +456,8 @@ jobs:
         run: |
           tail -n 100 "${TMPDIR:-/tmp}/arm32on64-emulator-5554/emulator.log" || true
           timeout 60 adb logcat -d | tail -n 300
+          # Crashes have a buffer of their own, which the tail above may have passed: a process that ended at once is there.
+          timeout 60 adb logcat -d -b crash || true
       # The logs the end-to-end test kept at its failures, whole: the tail above is from after the test cleaned up.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

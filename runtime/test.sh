@@ -305,7 +305,9 @@ if [ "$mode" = adb ]; then
     text=$(jni)
     $adb shell "setprop debug.arm32on64.$package.stats ''; setprop debug.arm32on64.stats ''; setprop debug.arm32on64.trace ''"
     echo "$text" | grep -q "arm32: settings: unityfps=auto (file), stats=off (app), trace=on (device)" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
-    result "$code" settings-properties "$(echo "$text" | grep 'settings:\|^FAIL\|fault\|CHECKS' || echo 'no settings line')"
+    # Failing, the run's last lines too: one that stopped part way says where only there.
+    if [ "$code" = 0 ]; then said=$(echo "$text" | grep 'settings:'); else said=$(echo "$text" | tail -n 40); fi
+    result "$code" settings-properties "${said:-no settings line}"
     # The app's saved settings, in its private data folder, which only root can write for an app_process run: they come
     # after the device-wide property and before the baked file.
     saved=/data/user/0/$package/files/arm32on64
