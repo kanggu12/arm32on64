@@ -32,10 +32,6 @@
   </picture>
 </p>
 
-Many new phones have dropped 32-bit support, and with it every app whose native code was only ever built for 32-bit ARM:
-Android refuses to install it. arm32on64 repacks such an app with a 64-bit runtime that translates its ARM code as it
-runs. The packed app keeps its name, icon and package, runs in its own process, and needs no root and no helper app.
-
 ## Quick start
 
 **1. Install the command.** On Linux:
@@ -82,14 +78,11 @@ arm32on64 move com.example.game
 through Android's `adb`, and say how to get it when there is none. [Setup](docs/setup.md) covers USB debugging, wireless
 debugging and other ways to install.
 
-<p align="center">
-  <img alt="A phone held sideways, running a packed app: the arm32on64 logo in 3D, its blue tile rising from the seat in the gray slab. At the top left is the performance HUD: 60 FPS, 16.7 ms a frame, a graph of the frame times and the CPU use." src="docs/assets/running.png" width="640">
-  <br>
-  <i>A 32-bit test app of this repository, packed, on an Android 15 emulator that has no 32-bit support. The box at the
-  top left is the performance HUD, which <code>--set hud=on</code> turns on.</i>
-</p>
-
 ## What it does
+
+Many new phones have dropped 32-bit support, and with it every app whose native code was only ever built for 32-bit ARM:
+Android refuses to install it. arm32on64 repacks such an app with a 64-bit runtime that translates its ARM code as it
+runs. The packed app keeps its name, icon and package, runs in its own process, and needs no root and no helper app.
 
 **Packing**
 
@@ -132,6 +125,13 @@ debugging and other ways to install.
   opens its settings over the running game, with the words of the interface, in English or Korean.
 - **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
   `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
+
+<p align="center">
+  <img alt="A phone held sideways, running a packed app: the arm32on64 logo in 3D, its blue tile rising from the seat in the gray slab. At the top left is the performance HUD: 60 FPS, 16.7 ms a frame, a graph of the frame times and the CPU use." src="docs/assets/running.png" width="640">
+  <br>
+  <i>A 32-bit test app of this repository, packed, on an Android 15 emulator that has no 32-bit support. The box at the
+  top left is the performance HUD, which <code>--set hud=on</code> turns on.</i>
+</p>
 
 Everything the interface does is also a command, with `--json` for scripts. `arm32on64 update` brings arm32on64 itself
 to the newest release.
