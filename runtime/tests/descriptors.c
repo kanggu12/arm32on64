@@ -253,8 +253,11 @@ static void messages(void) {
     c->cmsg_type = SCM_RIGHTS;
     c->cmsg_len = CMSG_LEN(2 * sizeof(int));
     memcpy(CMSG_DATA(c), p, 2 * sizeof(int));
-    int lowest = dup(0);  // the next two numbers given out
+    // The next two numbers given out, the lowest free ones: not always next to each other, as a program may get some
+    // open from whoever started it (the adb of the Android 8 emulator leaves 8, 10 and 11 open to the shell's programs).
+    int lowest = dup(0), next = dup(0);
     close(lowest);
+    close(next);
     sendmsg(s[0], &msg, 0);
     msg.msg_controllen = CMSG_LEN(sizeof(int));
     got = recvmsg(s[1], &msg, 0);
@@ -262,7 +265,7 @@ static void messages(void) {
     right = c && c->cmsg_len == CMSG_LEN(sizeof(int));
     if (right) memcpy(q, CMSG_DATA(c), sizeof(int));
     CHECK("descriptors past the room for them are cut off and closed", got == 1 && right && (msg.msg_flags & MSG_CTRUNC) &&
-          fcntl(q[0], F_GETFD) >= 0 && q[0] == lowest && fcntl(lowest + 1, F_GETFD) == -1);
+          fcntl(q[0], F_GETFD) >= 0 && q[0] == lowest && fcntl(next, F_GETFD) == -1);
     if (right) close(q[0]);
 
     // Messages before the descriptors that fill the room: the descriptors are closed too, wherever the room ends. The
