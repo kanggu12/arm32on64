@@ -981,7 +981,12 @@ func TestRestoreStopped(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 			stop()
 		}()
+		cleared := false
 		res, err := s.Restore(ctx, newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, func(now core.Step) {
+			// The clearing away goes on to its end, for an app that has what it had.
+			if now.Name == core.ClearStep {
+				cleared = now.Ends && now.Keeps
+			}
 			// Whoever waits for the end of a stopped restore hears of it before the app may take long to answer.
 			if now.Ends && !told {
 				told = true
@@ -992,13 +997,16 @@ func TestRestoreStopped(t *testing.T) {
 		})
 		stop()
 		if c.goes {
-			if err != nil || !res.Data || len(res.Folders) != 1 || !f.Called(` shell if \[ -e `) || !f.Called(`content insert .*framerate`) {
+			if err != nil || !res.Data || len(res.Folders) != 1 || !f.Called(` shell if \[ -e `) || !f.Called(`content insert .*framerate`) || cleared {
 				t.Errorf("%s: %+v, %v", name, res, err)
 			}
 			continue
 		}
 		if !errors.Is(err, context.Canceled) || f.Called(`data-done| shell if \[ -e `) || !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-`) {
 			t.Errorf("%s: %v\n%s", name, err, strings.Join(f.Calls(), "\n"))
+		}
+		if !cleared {
+			t.Errorf("%s: whoever waits does not hear that the copy is cleared away", name)
 		}
 		// A copy cut off on its way is looked for again until nothing more of it comes; one that was whole is not.
 		if looks := f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-.* while \[ \$i -lt 12 \]`); looks != (c.at == ` push `) {

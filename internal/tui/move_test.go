@@ -486,6 +486,11 @@ func TestStoppingSaysWhatStays(t *testing.T) {
 			t.Errorf("%+v: %q and %q, want %q", c.step, got, m.stoppedWords(), c.want)
 		}
 	}
+	// While what was copied is cleared away, that is said; once it is, what the app has.
+	m.wiz.run.steps = []core.Step{{Name: core.ClearStep, Keeps: true, Ends: true}}
+	if got, after := m.stopWords(), m.stoppedWords(); got != clearWords || after != "The app stays, with the data it had there." {
+		t.Errorf("clearing away: %q, then %q", got, after)
+	}
 	m.wiz.run.steps = []core.Step{{Name: "Putting the data in", Keeps: true}}
 	for want, after := range map[string]core.RestoreResult{"Updated, with the data it had": {}, "Its data is there, but not all the rest": {Data: true}} {
 		if m.wiz.back = after; m.failed() != want {

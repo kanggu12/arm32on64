@@ -1824,8 +1824,10 @@ func (m model) packingPage(w int) []string {
 	}
 	for i, s := range r.steps {
 		done := s.Total > 0 && s.Done >= s.Total
+		// The step that a clearing away came after did not get to its end: it stays where it was, quieter.
+		cut := !done && i == len(r.steps)-2 && r.steps[i+1].Name == core.ClearStep
 		// A step after it began means this one has ended.
-		if i < len(r.steps)-1 {
+		if i < len(r.steps)-1 && !cut {
 			done = true
 		}
 		mark, name := m.spinner(), bold(t.ink).Render(fit(s.Name, nameW))
@@ -1846,6 +1848,9 @@ func (m model) packingPage(w int) []string {
 		if done {
 			mark, name, bar = fg(t.cat[catNative]).Render("✓"), fg(t.muted).Render(fit(s.Name, nameW)), t.bar(barW, 1, 1, t.brand)
 			amount = "done"
+		}
+		if cut {
+			mark, name, bar = fg(t.muted).Render("·"), fg(t.muted).Render(fit(s.Name, nameW)), t.bar(barW, s.Done, s.Total, t.muted)
 		}
 		lines = append(lines, mark+" "+name+"  "+bar+"  "+fg(t.muted).Render(fit(amount, amountW)))
 		// What the device asks and how to answer, under it.
@@ -2095,8 +2100,14 @@ func (m model) keepsFiles() bool {
 	return m.wiz.res.Updated
 }
 
+// clearWords say what work that did not get there does before it ends.
+const clearWords = "What was copied to the device is cleared away first, so that none of it stays there."
+
 // stopWords say what stopping the work now leaves behind.
 func (m model) stopWords() string {
+	if m.lastStep().Name == core.ClearStep {
+		return clearWords
+	}
 	if say := m.dataStopWords(); say != "" {
 		return say
 	}

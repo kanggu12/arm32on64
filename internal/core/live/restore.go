@@ -220,6 +220,12 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	}
 	// All of it goes beside what is there first, and nothing is replaced before it is there.
 	folders, refused, err := s.copyFolders(ctx, c, to, b, progress)
+	// What was copied of the folders goes again, where the rest does not get there.
+	drop := func(ctx context.Context) {
+		ctx, done := clearing(ctx, to.there, progress)
+		defer done()
+		dropFolders(ctx, c, serial, folders, nil)
+	}
 	if err != nil {
 		return out, err
 	}
@@ -239,7 +245,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	}
 	if b.HasData() {
 		if err := s.putData(ctx, c, to, b, progress); err != nil {
-			dropFolders(ctx, c, serial, folders, nil)
+			drop(ctx)
 			return out, err
 		}
 		out.Data = true
@@ -251,7 +257,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		progress(core.Step{Name: placeStep, Ends: true})
 	}
 	if err := placeFolders(ctx, c, serial, folders); err != nil {
-		dropFolders(ctx, c, serial, folders, nil)
+		drop(ctx)
 		say := "not all of the app's folders are in place, so run this again: %w"
 		if out.Data {
 			say = "the data inside the app is in place, and not all of its folders are, so run this again: %w"
@@ -324,8 +330,22 @@ func finishing(ctx context.Context) (context.Context, context.CancelFunc) {
 // a test need not wait that long.
 var doneTime = 60 * time.Second
 
-// dropTime is how long clearing away a copy that did not get there may take: a device that went away answers nothing.
+// dropTime is how long the app may take to answer whether it has taken the data: a device that went away answers nothing.
 const dropTime = 20 * time.Second
+
+// clearTime is how long clearing away what was copied of a restore that does not get there may take: a folder of tens of
+// thousands of files takes a minute or more to remove, and a device that went away answers nothing.
+const clearTime = 5 * time.Minute
+
+// clearing is a context for clearing away what was copied of a restore that does not get there, which ctrl+c does not
+// reach, and tells progress that the work does that now: whoever ends the program waits for it, as for the last part.
+// keeps says whether the app on the device has what it had before.
+func clearing(ctx context.Context, keeps bool, progress func(core.Step)) (context.Context, context.CancelFunc) {
+	if progress != nil {
+		progress(core.Step{Name: core.ClearStep, Keeps: keeps, Ends: true})
+	}
+	return context.WithTimeout(context.WithoutCancel(ctx), clearTime)
+}
 
 // putData sends the data of a backup to the app on the device, and has the app put it in place.
 func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *backup.File, progress func(core.Step)) error {
@@ -374,7 +394,7 @@ func (s *Service) putData(ctx context.Context, c *adb.Client, to target, b *back
 	}
 	// A copy that does not get there keeps no room: the app clears it away when it starts. Also after ctrl+c.
 	drop := func() {
-		ctx, done := context.WithTimeout(context.WithoutCancel(ctx), dropTime)
+		ctx, done := clearing(ctx, to.there, progress)
 		defer done()
 		if c.Stop(ctx, serial, pkg) == nil {
 			askData(ctx, c, serial, pkg)
@@ -559,17 +579,23 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	if err := b.ExtractStorage(work, skip, func(int64) {}); err != nil {
 		return nil, nil, apk.TempRoom(err)
 	}
+	// Where one does not get there, all that was copied goes again.
+	drop := func(cut *staged) {
+		ctx, done := clearing(ctx, to.there, progress)
+		defer done()
+		dropFolders(ctx, c, serial, out, cut)
+	}
 	// What a copy that was cut off left goes before it, also that of the app's own folders that this backup has none of, and
 	// an old folder that it had set aside comes back. The device may have gone on writing such a copy after the command that
 	// sent it ended, so a stop that cleared it away may have come too early.
 	if _, err := c.Shell(ctx, serial, prepare(out, ownStages(to.storage, b.Package, out))); err != nil {
-		dropFolders(ctx, c, serial, out, nil)
+		drop(nil)
 		return nil, nil, copyingFolder(b.Package, err)
 	}
 	for i, f := range out {
 		local := filepath.Join(work, filepath.FromSlash(f.name))
 		if err := os.MkdirAll(local, 0o700); err != nil {
-			dropFolders(ctx, c, serial, out, nil)
+			drop(nil)
 			return nil, nil, apk.TempRoom(err)
 		}
 		// With the dot adb copies what is in the folder, not the folder into the one that is there.
@@ -583,7 +609,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 			err = f.clash(ctx, c, serial)
 		}
 		if err != nil {
-			dropFolders(ctx, c, serial, out, cut)
+			drop(cut)
 			return nil, nil, copyingFolder(f.name, err)
 		}
 		tell(i + 1)
@@ -660,19 +686,13 @@ func (f staged) quoted() staged {
 }
 
 // dropFolders removes copies that get nowhere: they take room, which may be why. An old folder that was set aside for one
-// comes back. Also after ctrl+c. cut is the copy that was cut off on its way, if one was: adb's server had taken more of it
-// by then, and the device goes on writing that for a moment after the command that sent it has ended.
+// comes back. Also after ctrl+c, in a context that clearing gave. cut is the copy that was cut off on its way, if one was:
+// adb's server had taken more of it by then, and the device goes on writing that for a moment after the command that sent
+// it has ended.
 func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []staged, cut *staged) {
 	if len(folders) == 0 {
 		return
 	}
-	// The looks for what still arrives take their time on top.
-	limit := dropTime
-	if cut != nil {
-		limit += blockTime
-	}
-	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), limit)
-	defer done()
 	c.Shell(ctx, serial, dropping(folders, cut))
 }
 
@@ -684,9 +704,6 @@ const (
 	blockTries, blockHold, blockLook = 12, 3, 2
 	blockWaits, blockWait            = 300, 200 * time.Millisecond
 )
-
-// blockTime is the most that blockTries and blockWaits take.
-const blockTime = blockTries*(blockHold+blockLook)*time.Second + blockWaits*blockWait
 
 // dropping is the command that dropFolders runs. A copy that was cut off has an empty file put in its place, which the
 // device's writes that come late cannot go into, and which goes when none of them has come for a while.

@@ -881,6 +881,75 @@ func TestTheLastPartIsWaitedFor(t *testing.T) {
 	cmd()
 }
 
+// clearingAway is a service whose work, told to stop, clears away what it
+// copied to the device until end is closed.
+type clearingAway struct {
+	*testService
+	end chan struct{}
+}
+
+// Install stops when it is told to, and clears away until end.
+func (s clearingAway) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	progress(core.Step{Name: "Copying folders", Keeps: true})
+	<-ctx.Done()
+	progress(core.Step{Name: core.ClearStep, Keeps: true, Ends: true})
+	<-s.end
+	return core.InstallResult{}, ctx.Err()
+}
+
+// TestClearingAwayIsWaitedFor holds that quitting while work clears away
+// what it copied to the device waits for that past the time a pack's own
+// files get, and says so: nothing of the copy stays there.
+func TestClearingAwayIsWaitedFor(t *testing.T) {
+	s := clearingAway{newTestService(), make(chan struct{})}
+	m := newModel(context.Background(), s, newMemFS(), true)
+	m.width, m.height, m.now, m.still = 80, 24, snapshotNow, true
+	m = press(m.settle(m.Init()), strings.Fields(toSettings)...)
+	m.still = false
+	next, _ := m.Update(snapshotKey("p"))
+	m = next.(model)
+	next, _ = m.Update(m.wiz.run.wait()())
+	m = next.(model)
+	// The time for a pack's own files is over as soon as the clearing has begun.
+	r := m.wiz.run
+	r.limit = func() <-chan struct{} {
+		over := make(chan struct{})
+		go func() {
+			for !r.ending() {
+				time.Sleep(time.Millisecond)
+			}
+			close(over)
+		}()
+		return over
+	}
+	next, _ = m.Update(snapshotKey("q"))
+	next, cmd := next.(model).Update(snapshotKey("enter"))
+	m = next.(model)
+	next, _ = m.Update(r.wait()())
+	m = next.(model)
+	page := ansi.Strip(m.render())
+	if !strings.Contains(page, "Stopping") || !strings.Contains(strings.Join(strings.Fields(page), " "), "cleared away first") || !strings.Contains(page, "ctrl+c") {
+		t.Errorf("the page does not say what is waited for:\n%s", page)
+	}
+	// The copy that was stopped is not done.
+	for _, l := range strings.Split(page, "\n") {
+		if strings.Contains(l, "Copying folders") && (strings.Contains(l, "done") || strings.Contains(l, "✓")) {
+			t.Errorf("the copy that was stopped is done: %s", l)
+		}
+	}
+	quit := make(chan tea.Msg, 1)
+	go func() { quit <- cmd() }()
+	select {
+	case <-quit:
+		t.Error("the program ends before the copy is cleared away")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(s.end)
+	if _, quits := (<-quit).(tea.QuitMsg); !quits {
+		t.Error("the program does not end once the copy is cleared away")
+	}
+}
+
 // TestWhatStayedHalfwayIsSaid holds that the program says what stayed
 // halfway when its screen is gone.
 func TestWhatStayedHalfwayIsSaid(t *testing.T) {

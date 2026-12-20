@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -290,6 +291,35 @@ func TestStoppingSaysWhatItWaitsFor(t *testing.T) {
 		case words := <-said:
 			t.Errorf("once more: %q", words)
 		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
+// TestStoppingSaysTheCopyIsCleared holds that a command stopped in the middle of a copy to the device says that it clears
+// that away before it ends.
+func TestStoppingSaysTheCopyIsCleared(t *testing.T) {
+	was := stopTime
+	stopTime = time.Millisecond
+	t.Cleanup(func() { stopTime = was })
+	ctx, stop := context.WithCancel(context.Background())
+	said := make(wordsTo, 4)
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	cmd.SetErr(said)
+	step := progress(cmd, &globals{})
+	step(core.Step{Name: "Copying folders"})
+	<-said
+	stop()
+	go step(core.Step{Name: core.ClearStep, Ends: true})
+	// "Stopping." may come first, as the step may come after the first second.
+	var all []string
+	for want := []string{"Stopping: what was copied to the device is cleared away first. ctrl+c once more ends it at once.\n", core.ClearStep + "...\n"}; len(want) > 0; {
+		select {
+		case words := <-said:
+			all = append(all, words)
+			want = slices.DeleteFunc(want, func(w string) bool { return w == words })
+		case <-time.After(10 * time.Second):
+			t.Fatalf("it says only %q", all)
 		}
 	}
 }

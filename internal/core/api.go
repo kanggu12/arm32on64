@@ -295,6 +295,10 @@ type Step struct {
 	Asks string `json:"asks,omitempty"`
 }
 
+// ClearStep is the step of work that did not get there, which clears away what it copied to the device: it goes on to its
+// end also when the work is told to stop, so that nothing of the copy stays, and whoever ends the program waits for it.
+const ClearStep = "Clearing away the copy"
+
 // SetResult is what Set did.
 type SetResult struct {
 	Package  string   `json:"package"`

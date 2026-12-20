@@ -21,8 +21,8 @@ var Version = "dev"
 // Run opens the interface on the terminal and returns when it is closed, or
 // when ctx ends: the command line ends it on a signal and when the terminal
 // is closed. A pack still running then is stopped, and has a few seconds to
-// delete its files before Run returns; data that is going in place goes on
-// to its end.
+// delete its files before Run returns; data that is going in place, and a
+// copy on the device that is cleared away, go on to their end.
 func Run(ctx context.Context, s core.Service) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

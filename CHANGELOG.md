@@ -52,6 +52,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
   the phone. The phone went on writing what adb had already taken of it after the copy was cleared away, into the hidden
   folder `.arm32on64-new-PACKAGE`; now an empty file keeps that place until nothing more comes, a few seconds. The next
   restore of the app also clears what an earlier one left there.
+- Quitting the interface while a stopped `restore` or `move` clears away its copy on the phone waits for that and says
+  so, as <kbd>ctrl</kbd>+<kbd>c</kbd> on the command line does: it gave the clean-up five seconds, which cut off the
+  removal of a big folder half way. Both give it up to five minutes, enough for a folder of tens of thousands of files.
 
 ### Security
 

@@ -290,6 +290,7 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 type stopping struct {
 	mu                   sync.Mutex
 	waited, ends, done   bool // stopTime has gone by since ctrl+c; the work is in the part that goes on to its end; it has ended
+	clears               bool // that part clears away what the work copied to the device
 	saidLate, saidEnding bool
 }
 
@@ -312,7 +313,7 @@ func (s *stopping) late(w io.Writer) {
 func (s *stopping) step(w io.Writer, now core.Step) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ends = now.Ends
+	s.ends, s.clears = now.Ends, now.Name == core.ClearStep
 	s.say(w)
 }
 
@@ -327,6 +328,9 @@ func (s *stopping) over() {
 func (s *stopping) say(w io.Writer) {
 	switch {
 	case !s.waited || s.done || s.saidEnding:
+	case s.ends && s.clears:
+		s.saidEnding = true
+		fmt.Fprintln(w, "Stopping: what was copied to the device is cleared away first. ctrl+c once more ends it at once.")
 	case s.ends:
 		s.saidEnding = true
 		fmt.Fprintln(w, "Stopping: what must not end halfway goes on to its end. ctrl+c once more ends it at once.")
