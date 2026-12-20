@@ -190,8 +190,12 @@ the panel ends the panel, not the app.
 | `thread.cpp` | Dynarmic for one thread, atomics, faults, the delivery of signals |
 | `strings.cpp` | the C library's functions over memory and strings, done by the phone's |
 | `syscalls.cpp`, `timers.cpp` | system calls, `/proc`, system properties; timers that end in a signal |
-| `jni_bridge.cpp`, `jni_entry_*.S` | JNI in both directions, with 32-bit handles for 64-bit references |
-| `egl_bridge.cpp`, `gl_special.cpp`, `pixels_bridge.cpp` | the phone's OpenGL ES, and pixels drawn by the CPU |
+| `isys_*.S` | a system call that cannot miss a signal for the 32-bit thread |
+| `tzdata.cpp` | the time zones of a newer Android in the 32-bit form that Android 6.0's C library reads |
+| `jni_bridge.cpp`, `jni_entry_*.S`, `handles.cpp` | JNI in both directions, with 32-bit handles for 64-bit references |
+| `egl_bridge.cpp`, `gl_host.cpp`, `gl_special.cpp`, `pixels_bridge.cpp` | the phone's OpenGL ES, and pixels drawn by the CPU |
+| `gl_extensions.cpp` | the extensions the app is not told of, such as `GL_EXT_buffer_storage` |
+| `gl_textures.cpp`, `texture_decode.cpp` | the [compressed textures](compatibility.md#compressed-textures) of older GPUs, decoded where the phone's GPU does not take them |
 | `android_bridge.cpp`, `android_newer.cpp`, `input_bridge.cpp` | the phone's libandroid, what came after Android 6 in a file of its own |
 | `opensl_bridge.cpp`, `aaudio_bridge.cpp` | the phone's sound |
 | `native_activity.cpp` | apps built around `NativeActivity` |
@@ -199,13 +203,14 @@ the panel ends the panel, not the app.
 | `just_in_time.cpp` | when a frame starts with `latency` at `low` |
 | `scale_follow.cpp`, `gpu_fence.cpp` | the render scale that goes by the GPU, and what the GPU takes for a frame |
 | `own_frame.cpp`, `own_frame_gl.cpp`, `shader_text.cpp` | the buffer between an app and its window at a render scale of its own, and the app's calls converted to it |
-| `passes.cpp`, `pass_shaders.h` | the upscaling, anti-aliasing and color filters on the way to the window |
+| `passes.cpp`, `pass_shaders.h`, `smaa_area.cpp` | the upscaling, anti-aliasing and color filters on the way to the window |
 | `gl_state.cpp` | the app's OpenGL ES state, set back after the runtime draws |
 | `qt.cpp` | reads Android's nine-patch tables for Qt, whose 32-bit code cannot hold their addresses |
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |
 | `hud.cpp`, `hud_layout.cpp` | the performance HUD |
-| `settings.cpp`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |
+| `settings.cpp`, `settings_text.h`, `log.cpp`, `diag.cpp` | settings, session logs, statistics and hang dumps |
 | `code_cache.cpp`, `own_fds.h` | the translations kept for the next start, and the descriptors the app's code cannot close |
+| `main.cpp` | `arm32run`, which runs a 32-bit program by itself, for the runtime's tests |
 
 The scripts in `runtime/tools` write what is too long to write by hand, and change the Android 6.0 libraries:
 
