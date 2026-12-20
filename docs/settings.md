@@ -250,7 +250,7 @@ Each setting is read once, when the app starts, from the first of these that has
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/values-dark.svg">
-    <img alt="Which value of a setting wins, as five steps going down, with the performance HUD as the example. 1, the property for this app, is not set. 2, the property for every app, is not set. 3, saved on the phone with arm32on64 set, says on: it is the first with a value, and the app runs with it. 4, packed into the app, says off, and is not looked at. 5, the default, off, neither." src="assets/values-light.svg" width="100%">
+    <img alt="Which value of a setting wins, as five steps going down, with the performance HUD as the example. 1, the property for this app, is not set. 2, the property for every app, is not set. 3, saved on the phone with arm32on64 set or the settings panel, says on: it is the first with a value, and the app runs with it. 4, packed into the app, says off, and is not looked at. 5, the default, off, neither." src="assets/values-light.svg" width="100%">
   </picture>
 </p>
 
