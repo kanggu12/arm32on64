@@ -139,6 +139,15 @@ var scenes = []scene{
 		s.Fail["Set"] = "the device refused the change: it is locked"
 	}},
 	{name: "app-report", keys: "tab enter r"},
+	// A game's controller: what its mapping has, none, and a file of one imported, exported or cleared.
+	{name: "app-controls", keys: "tab down enter c"},
+	{name: "app-controls-none", keys: "tab enter c"},
+	{name: "app-controls-import", keys: "tab enter c i"},
+	{name: "app-controls-import-wrong", keys: "tab enter c i type:~/wrong-controls.txt enter"},
+	{name: "app-controls-imported", keys: "tab enter c i type:~/marble-run-controls.txt enter"},
+	{name: "app-controls-export", keys: "tab down enter c e"},
+	{name: "app-controls-clear", keys: "tab down enter c x"},
+	{name: "app-controls-cleared", keys: "tab down enter c x enter"},
 	{name: "key", keys: "k"},
 	{name: "key-none", keys: "k", setup: func(s *testService) { s.noKey = true }},
 	{name: "key-export", keys: "k e"},

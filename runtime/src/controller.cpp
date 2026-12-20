@@ -164,11 +164,13 @@ std::string format(const Mapping& m) {
         for (int c = 0; c < kControls; ++c) {
             const Point& p = m.shape[s].at[c];
             if (!p.set) continue;
-            // Three decimals: a pixel or so on any screen, and the same text from every reader of it.
+            // Three decimals: a pixel or so on any screen. Rounded to thousandths first, half up, so that a place half way
+            // between two (0.0625) is written the same by the bootstrap and the tool, whose formatting rounds ties otherwise.
+            auto three = [](float v) { return std::round(static_cast<double>(v) * 1000) / 1000; };
             if (is_joystick(c)) {
-                std::snprintf(line, sizeof line, "%s %.3f %.3f %.3f\n", kNames[c], static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.r));
+                std::snprintf(line, sizeof line, "%s %.3f %.3f %.3f\n", kNames[c], three(p.x), three(p.y), three(p.r));
             } else {
-                std::snprintf(line, sizeof line, "%s %.3f %.3f\n", kNames[c], static_cast<double>(p.x), static_cast<double>(p.y));
+                std::snprintf(line, sizeof line, "%s %.3f %.3f\n", kNames[c], three(p.x), three(p.y));
             }
             out += line;
         }

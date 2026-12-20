@@ -202,7 +202,7 @@ func (m model) header(where string, right ...string) string {
 // open a feature say what there is, so they stay as long as they can, and
 // help, which names every key that left, goes last. One with its words is
 // that key alone: u is another one on another screen.
-var dropOrder = []string{"ctrl+u", "↑↓", "←→↑↓", "tab", "~", "/", "⌫", "u Undo changes", "esc", "o", "s", "k", "r", "q", "?"}
+var dropOrder = []string{"ctrl+u", "↑↓", "←→↑↓", "tab", "~", "/", "⌫", "u Undo changes", "esc", "o", "c", "s", "k", "r", "q", "?"}
 
 // keyBar joins keycaps to fit the width, dropping the least needed first.
 func (m model) keyBar(keys [][2]string) string {

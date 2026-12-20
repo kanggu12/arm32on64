@@ -13,11 +13,11 @@
                                                                │  Android  17     ○ 90 fps                              
     Trace log                                                  │  Serial          ○ 120 fps                             
     Off                                                        │                  ○ As the app sets                     
+                                                               │  Controller                                            
+  How often the app may draw a frame.                          │  None                                                  
+                                                               │                                                        
                                                                │  Report                                                
-  How often the app may draw a frame.                          │  None saved                                            
-                                                               │                                                        
-                                                               │                                                        
-                                                               │                                                        
+                                                               │  None saved                                            
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

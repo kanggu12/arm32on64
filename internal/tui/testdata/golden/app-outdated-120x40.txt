@@ -14,7 +14,10 @@
     Trace log                                                  │  Android  17 · SDK 37                                  
     Off                                                        │  Serial   R5CX10ABCDE                                  
                                                                │                                                        
-  How often the app may draw a frame.                          │  Report                                                
+  How often the app may draw a frame.                          │  Controller                                            
+                                                               │  None                                                  
+                                                               │                                                        
+                                                               │  Report                                                
                                                                │  None saved yet                                        
                                                                │                                                        
                                                                │                                                        
@@ -33,8 +36,5 @@
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        
-                                                               │                                                        
-                                                               │                                                        
-                                                               │                                                        
                                                                                                                         
-  ⏎  Change   f  Refresh   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help                                    
+  ⏎  Change   f  Refresh   r  Report   s  Start   c  Controller   ←→↑↓  Choose   esc  Back   ?  Help                    

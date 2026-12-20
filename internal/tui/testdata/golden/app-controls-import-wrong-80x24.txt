@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · Native code · packed by arm32on64 0.1.0        
+                                                                                
+  Settings                                                                      
+                                                                                
+  ▌ Frame rate                Frame pacing              Picture                 
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Import a controller for Field Notes                       │        
+        │                                                              │        
+        │    Mapping file                                              │        
+        │     ~/wrong-controls.txt▌                                    │        
+        │                                                              │        
+        │    ✗ wrong-controls.txt, line 2: turbo is not a control of   │        
+        │      a controller.                                           │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Import   ctrl+u  Clear   esc  Cancel                                       

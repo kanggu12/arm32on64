@@ -15,10 +15,10 @@
                                                                                 
   Logs signals, loads and calls, kept for a report.                             
                                                                                 
-  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
-  Report  None saved yet                                                        
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  None                                                              
+  Report      None saved yet                                                    
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-  ⏎  Change   a  Apply   r  Report   s  Start   esc  Back   ?  Help             
+  ⏎  Change   a  Apply   r  Report   s  Start   c  Controller   ?  Help         

@@ -172,6 +172,10 @@ func (m model) appKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case "s":
 		return m.startApp(p.serial, p.app)
+	case "c":
+		if !p.working {
+			return m.readControls()
+		}
 	case "f":
 		if p.working {
 			return m, nil
@@ -330,6 +334,9 @@ func (m model) appKeys() [][2]string {
 	}
 	keys = append(keys, [2]string{"r", "Report"}, [2]string{"s", "Start"})
 	if why == "" {
+		keys = append(keys, [2]string{"c", "Controller"})
+	}
+	if why == "" {
 		keys = append(keys, [2]string{"←→↑↓", "Choose"})
 	}
 	return append(keys, [2]string{"esc", "Back"}, [2]string{"?", "Help"})
@@ -426,8 +433,8 @@ func (m model) appAbout(w int) (over, under []string) {
 			over = append(over, fg(t.cat[catWarn]).Render(trunc(olderWords, w)))
 		}
 		return append(over, ""),
-			append([]string{""}, m.facts(w, [2]string{"Device", strings.Join([]string{deviceName(d), about, d.Serial}, joint)},
-				[2]string{"Report", m.reportWords()})...)
+			append([]string{""}, m.facts(w, append([][2]string{{"Device", strings.Join([]string{deviceName(d), about, d.Serial}, joint)}},
+				m.controllerFact()...)...)...)
 	}
 	report := fg(t.ink).Render(middle(m.reportWords(), w))
 	if p.report == "" {
@@ -437,11 +444,19 @@ func (m model) appAbout(w int) (over, under []string) {
 	if p.app.Outdated {
 		over = append(over, fg(t.cat[catWarn]).Render(trunc(olderWords, w)))
 	}
-	for _, s := range [][]string{
+	sections := [][]string{
 		append([]string{bold(t.ink).Render("App")}, m.facts(w, appFacts(p.app)...)...),
 		append([]string{bold(t.ink).Render("Device")}, m.facts(w, [2]string{"Model", deviceName(d)}, state, [2]string{"Serial", d.Serial})...),
-		{bold(t.ink).Render("Report"), report},
-	} {
+	}
+	// Where the runtime reads it: the places of the controller's mapping, which c shows.
+	if why, _ := m.noSettings(p.app); why == "" {
+		ink := t.ink
+		if p.app.Controls == 0 {
+			ink = t.faint
+		}
+		sections = append(sections, []string{bold(t.ink).Render("Controller"), fg(ink).Render(trunc(controlsWords(p.app), w))})
+	}
+	for _, s := range append(sections, []string{bold(t.ink).Render("Report"), report}) {
 		over = append(append(over, ""), s...)
 	}
 	return over, nil
@@ -497,6 +512,16 @@ func (m model) appBody() ([]string, []hit) {
 		out[i] = fit(l, lw) + m.paneRule() + fit(r, m.width-lw-1)
 	}
 	return out, seen
+}
+
+// controllerFact is the line of a narrow page on the controller's mapping, then the report's, where the runtime runs the
+// app; the report's alone where it does not.
+func (m model) controllerFact() [][2]string {
+	report := [2]string{"Report", m.reportWords()}
+	if why, _ := m.noSettings(m.ap.app); why != "" {
+		return [][2]string{report}
+	}
+	return [][2]string{{"Controller", controlsWords(m.ap.app)}, report}
 }
 
 // reportWords is the last report saved this run, or that there is none.

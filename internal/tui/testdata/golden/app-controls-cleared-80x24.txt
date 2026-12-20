@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Marble Run                         ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  org.example.marblerun · 1.8.2 · Unity (IL2CPP) · packed by arm32on64 0.1.0    
+                                                                                
+  Settings                                                                      
+                                                                                
+  ▌ Frame rate                Frame pacing              Unity frame rate        
+  ▌ Automatic                 On                        As the game sets        
+                                                                                
+    Picture                   CPU accuracy              Performance HUD         
+    As the app draws          Fast                      Off                     
+                                                                                
+    Statistics                Trace log                                         
+    Off                       Off                                               
+                                                                                
+  How often the app may draw a frame.                                           
+                                                                                
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  None                                                              
+  Report      None saved yet                                                    
+                                                                                
+ ✓ Cleared the controller of Marble Run                                         
+                                                                                
+  ⏎  Change   r  Report   s  Start   c  Controller   esc  Back   ?  Help        

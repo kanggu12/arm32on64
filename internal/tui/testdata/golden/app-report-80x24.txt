@@ -15,9 +15,9 @@
         └──────────────────────────────────────────────────────────────┘        
                                                                                 
                                                                                 
-  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
-  Report  ~/Downloads/arm32on64-report-com.example.fieldnotes.zip               
-                                                                                
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  None                                                              
+  Report      ~/Downloads/arm32on64-report-com.example.fieldnotes.zip           
                                                                                 
                                                                                 
                                                                                 

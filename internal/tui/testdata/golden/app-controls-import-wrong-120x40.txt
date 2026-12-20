@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings                                                     │  Field Notes                                           
+                                                               │  Packed by arm32on64 0.1.0                             
+  ▌ Frame rate                     Frame pacing                │                                                        
+  ▌ Automatic                      On                          │  App                                                   
+                                                               │  Package  com.example.fieldnotes                       
+    Picture                        CPU accuracy                │  Version  2.4                                          
+    As the app draws               Exact •                     │  Engine   Native code                                  
+                                                               │                                                        
+    Performance HUD                Statistics                  │  Device                                                
+    Off                            Off                         │  Model    Example Phone X9                             
+                                                               │  Android  17 · SDK 37                                  
+    Trace log                                                  │  Serial   R5CX10ABCDE                                  
+    Off                                                        │                                                        
+                                                                                                                        
+                            ┌──────────────────────────────────────────────────────────────┐                            
+                            │                                                              │                            
+                            │  ▪ Import a controller for Field Notes                       │                            
+                            │                                                              │                            
+                            │    Mapping file                                              │                            
+                            │     ~/wrong-controls.txt▌                                    │                            
+                            │                                                              │                            
+                            │    ✗ wrong-controls.txt, line 2: turbo is not a control of   │                            
+                            │      a controller.                                           │                            
+                            │                                                              │                            
+                            └──────────────────────────────────────────────────────────────┘                            
+                                                                                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+  ⏎  Import   ctrl+u  Clear   esc  Cancel                                                                               

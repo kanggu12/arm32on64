@@ -15,10 +15,10 @@
                                                                                 
   How often the app may draw a frame.                                           
                                                                                 
-  Device  Example Phone X9 · Android 17 · R5CX10ABCDE                           
-  Report  None saved yet                                                        
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  None                                                              
+  Report      None saved yet                                                    
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-  ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help         
+  ⏎  Change   r  Report   s  Start   c  Controller   esc  Back   ?  Help        

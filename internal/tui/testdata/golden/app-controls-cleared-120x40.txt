@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Marble Run                                                                 ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings                                                     │  Marble Run                                            
+                                                               │  Packed by arm32on64 0.1.0                             
+  ▌ Frame rate                     Frame pacing                │                                                        
+  ▌ Automatic                      On                          │  App                                                   
+                                                               │  Package  org.example.marblerun                        
+    Unity frame rate               Picture                     │  Version  1.8.2                                        
+    As the game sets               As the app draws            │  Engine   Unity (IL2CPP)                               
+                                                               │                                                        
+    CPU accuracy                   Performance HUD             │  Device                                                
+    Fast                           Off                         │  Model    Example Phone X9                             
+                                                               │  Android  17 · SDK 37                                  
+    Statistics                     Trace log                   │  Serial   R5CX10ABCDE                                  
+    Off                            Off                         │                                                        
+                                                               │  Controller                                            
+  How often the app may draw a frame.                          │  None                                                  
+                                                               │                                                        
+                                                               │  Report                                                
+                                                               │  None saved yet                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+ ✓ Cleared the controller of Marble Run                                                                                 
+                                                                                                                        
+  ⏎  Change   r  Report   s  Start   c  Controller   ←→↑↓  Choose   esc  Back   ?  Help                                 

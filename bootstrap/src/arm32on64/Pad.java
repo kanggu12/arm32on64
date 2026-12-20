@@ -19,13 +19,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.lang.ref.WeakReference;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 /**
@@ -42,56 +36,8 @@ import java.util.ArrayList;
 final class Pad {
     /** The log tag, the same as the runtime's reports go by. */
     private static final String TAG = "arm32on64";
-    /** The mapping file in the bootstrap's own folder, which the runtime reads too. */
-    private static final String FILE = "controller";
 
     private Pad() {
-    }
-
-    /** The mapping file. */
-    static File file(Context context) {
-        return Bootstrap.ownFile(context, FILE);
-    }
-
-    /** The mapping file's text, at most one byte more than a mapping may have (which parse refuses); "" for none. */
-    static String text(Context context) throws IOException {
-        File f = file(context);
-        if (!f.isFile()) {
-            return "";
-        }
-        InputStream in = new FileInputStream(f);
-        try {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            for (int n; out.size() <= Controls.MOST && (n = in.read(buf)) > 0;) {
-                out.write(buf, 0, n);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } finally {
-            in.close();
-        }
-    }
-
-    /** The mapping as it is now; none where the file cannot be read or is wrong, which the log says. */
-    static Controls read(Context context) {
-        try {
-            return Controls.parse(text(context));
-        } catch (Exception e) {
-            Log.w(TAG, "controller: the mapping is not used: " + e.getMessage());
-            return new Controls();
-        }
-    }
-
-    /** Keeps a mapping, whole or not at all; one with no places removes the file. */
-    static void write(Context context, Controls m) throws IOException {
-        File f = file(context);
-        if (m.count() == 0) {
-            if (f.exists() && !f.delete()) {
-                throw new IOException("cannot remove " + f);
-            }
-            return;
-        }
-        Bootstrap.replace(f, m.format());
     }
 
     /** Has every screen of the app that opens from now on take the controller, where the runtime runs the app. */
@@ -154,7 +100,7 @@ final class Pad {
             }
             if (!read) {
                 read = true;
-                fingers.mapping(Pad.read(a), time, out);
+                fingers.mapping(Store.controller(a), time, out);
             }
             View decor = a.getWindow().getDecorView();
             fingers.window(decor.getWidth(), decor.getHeight(), time, out);
@@ -253,7 +199,7 @@ final class Pad {
                     Activity a = activity.get();
                     if (a != null) {
                         read = true;
-                        Controls m = Pad.read(a);
+                        Controls m = Store.controller(a);
                         if (!m.format().equals(fingers.mapping().format())) {
                             fingers.mapping(m, now, out);
                         }

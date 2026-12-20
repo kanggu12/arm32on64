@@ -350,6 +350,7 @@ func (s *testService) ImportKey(ctx context.Context, path, password string) (str
 // app files and others.
 type memFS struct {
 	entries  map[string]fileEntry // by path
+	texts    map[string]string    // the files read and written as text, by path: controller mappings
 	homeDir  string
 	startDir string
 }
@@ -357,7 +358,7 @@ type memFS struct {
 // newMemFS is the made-up folders the file page's tests browse.
 func newMemFS() *memFS {
 	day := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 10, 0, 0, 0, time.UTC) }
-	fs := &memFS{entries: map[string]fileEntry{}, homeDir: "/home/user", startDir: "/home/user/Downloads"}
+	fs := &memFS{entries: map[string]fileEntry{}, texts: map[string]string{}, homeDir: "/home/user", startDir: "/home/user/Downloads"}
 	add := func(p string, dir bool, size int64, mod time.Time) {
 		fs.entries[p] = fileEntry{name: path.Base(p), dir: dir, size: size, mod: mod}
 	}
@@ -379,6 +380,11 @@ func newMemFS() *memFS {
 	add("/home/user/Saves/com.example.lanternquest-2026-12-08.backup.zip", false, 68_293_604, day(12, 8))
 	add("/home/user/Downloads/notes.pdf", false, 1_204_224, day(12, 1))
 	add("/home/user/Downloads/readme.txt", false, 2_048, day(12, 1))
+	// A controller's mapping, and one with a mistake in it.
+	add("/home/user/marble-run-controls.txt", false, 110, day(12, 9))
+	fs.texts["/home/user/marble-run-controls.txt"] = "# made on another phone\nlandscape\na 0.9 0.8\nlstick 0.15 0.75 0.12\n"
+	add("/home/user/wrong-controls.txt", false, 30, day(12, 9))
+	fs.texts["/home/user/wrong-controls.txt"] = "landscape\nturbo 0.5 0.5\n"
 	add("/home/user/Downloads/old-builds/marble-run-1.7.apk", false, 80_000_000, time.Date(2025, 3, 9, 10, 0, 0, 0, time.UTC))
 	return fs
 }
@@ -406,6 +412,29 @@ func (f *memFS) stat(p string) (fileEntry, error) {
 		return e, nil
 	}
 	return fileEntry{}, errors.New("stat " + p + ": no such file or directory")
+}
+
+// readControls reads a made-up mapping file, with the words the real one has for a wrong one.
+func (f *memFS) readControls(p string) (core.Controls, error) {
+	text, ok := f.texts[path.Clean(p)]
+	if !ok {
+		return core.Controls{}, errors.New("cannot read the mapping: open " + p + ": no such file or directory")
+	}
+	c, err := core.ParseControls(text)
+	if err != nil {
+		return core.Controls{}, errors.New(path.Base(p) + ", " + err.Error())
+	}
+	return c, nil
+}
+
+// writeControls keeps a made-up mapping file, which the folder then lists.
+func (f *memFS) writeControls(p string, c core.Controls) error {
+	if _, ok := f.entries[path.Dir(path.Clean(p))]; !ok {
+		return errors.New("cannot write the mapping: open " + p + ": no such file or directory")
+	}
+	f.texts[path.Clean(p)] = c.Text()
+	f.entries[path.Clean(p)] = fileEntry{name: path.Base(p), size: int64(len(c.Text()))}
+	return nil
 }
 
 // home is the made-up home folder.

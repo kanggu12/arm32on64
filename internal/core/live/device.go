@@ -119,7 +119,8 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 			settings, sources = core.Settings{}, map[string]string{}
 		}
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
-			RuntimeVersion: st.facts.Packer, Outdated: version.Newer(s.opts.Version, st.facts.Packer), Engine: st.facts.Engine, Native: st.native(), Problem: problem, Settings: settings, Sources: sources}
+			RuntimeVersion: st.facts.Packer, Outdated: version.Newer(s.opts.Version, st.facts.Packer), Engine: st.facts.Engine, Native: st.native(), Problem: problem, Settings: settings, Sources: sources,
+			Controls: st.controls}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
 			app.Label = st.facts.App

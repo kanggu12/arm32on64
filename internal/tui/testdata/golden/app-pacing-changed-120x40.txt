@@ -13,11 +13,11 @@
                                                                │  Android  17                                           
     Trace log                                                  │  Serial                                                
     Off                                                        │                                                        
+                                                               │  Controller                                            
+  Times each frame to the display, and to your touches.        │  None                                                  
+                                                               │                                                        
                                                                │  Report                                                
-  Times each frame to the display, and to your touches.        │  None saved                                            
-                                                               │                                                        
-                                                               │                                                        
-                                                               │                                                        
+                                                               │  None saved                                            
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

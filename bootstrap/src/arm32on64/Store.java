@@ -68,6 +68,51 @@ final class Store {
     private Store() {
     }
 
+    /** The controller's mapping file (Controls), beside the settings, which the runtime reads too. */
+    private static final String CONTROLLER_FILE = "controller";
+
+    /** The controller's mapping file. */
+    static File controllerFile(Context context) {
+        return Bootstrap.ownFile(context, CONTROLLER_FILE);
+    }
+
+    /** The controller's mapping as it is now: none where there is no file, or one that is wrong, which the log says. */
+    static Controls controller(Context context) {
+        try {
+            File f = controllerFile(context);
+            if (!f.isFile()) {
+                return new Controls();
+            }
+            InputStream in = new FileInputStream(f);
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            try {
+                byte[] buf = new byte[4096];
+                // One byte more than a mapping may have, which parse refuses: a file of any size is never read whole.
+                for (int n; all.size() <= Controls.MOST && (n = in.read(buf)) > 0;) {
+                    all.write(buf, 0, n);
+                }
+            } finally {
+                in.close();
+            }
+            return Controls.parse(new String(all.toByteArray(), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            Log.w(TAG, "controller: the mapping is not used: " + e.getMessage());
+            return new Controls();
+        }
+    }
+
+    /** Keeps a controller's mapping, whole or not at all; one with no places removes the file. */
+    static void keepController(Context context, Controls m) throws IOException {
+        File f = controllerFile(context);
+        if (m.count() == 0) {
+            if (f.exists() && !f.delete()) {
+                throw new IOException("cannot remove " + f);
+            }
+            return;
+        }
+        Bootstrap.replace(f, m.format());
+    }
+
     /** The settings file set on the device. */
     static File file(Context context) {
         return Bootstrap.ownFile(context, SETTINGS_FILE);
@@ -485,6 +530,12 @@ final class Store {
             File set = file(context);
             if (set.isFile()) {
                 addLines(new FileInputStream(set), "device", out);
+            }
+            // How many places the controller's mapping has, for the list on the computer, which reads the mapping
+            // itself with a call.
+            int places = controller(context).count();
+            if (places > 0) {
+                out.add(new String[] {"controller", String.valueOf(places), "about"});
             }
         } catch (Throwable t) {
             Log.w(TAG, "listing settings", t);

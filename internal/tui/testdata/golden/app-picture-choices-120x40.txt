@@ -13,11 +13,11 @@
                                                                │  Android  17     ○ 85 %                                
     Trace log                                                  │  Serial        ▌ ● 100 %                               
     Off                                                        │                  ○ 150 %                               
-                                                               │  Report          ○ 200 %                               
-  Its size, sharpness, edges and colors.                       │  None saved                                            
+                                                               │  Controller      ○ 200 %                               
+  Its size, sharpness, edges and colors.                       │  None                                                  
                                                                │                                                        
-                                                               │                                                        
-                                                               │                                                        
+                                                               │  Report                                                
+                                                               │  None saved                                            
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

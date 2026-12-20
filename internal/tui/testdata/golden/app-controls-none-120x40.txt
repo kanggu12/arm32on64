@@ -1,0 +1,40 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                                                                ▪ Example Phone X9 
+ ──────────────────────────────────────────────────────────────┬─────────────────────────────────────────────────────── 
+  Settings                                                     │  Field Notes                                           
+                                                               │  Packed by arm32on64 0.1.0                             
+  ▌ Frame rate                     Frame pacing                │                                                        
+  ▌ Automatic                      On                          │  App                                                   
+                                                               │  Package  com.example.fieldnotes                       
+    Picture                        CPU accuracy                │  Version  2.4                                          
+    As the app draws               Exact •                     │  Engine   Native code                                  
+                                                               │                                                        
+    Performance HUD                Statistics                  │  Device                                                
+    Off                            Off                         │  Model    Example Phone X9                             
+                                                               │  Android  17 · SDK 37                                  
+    Trace log                                                  │  Serial   R5CX10ABCDE                                  
+                                                                                                                        
+                            ┌──────────────────────────────────────────────────────────────┐                            
+                            │                                                              │                            
+                            │  ▪ Controller of Field Notes                                 │                            
+                            │                                                              │                            
+                            │    Field Notes has no controller mapping. Its settings       │                            
+                            │    screen on the phone places one, or i imports one from     │                            
+                            │    a file.                                                   │                            
+                            │                                                              │                            
+                            └──────────────────────────────────────────────────────────────┘                            
+                                                                                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                               │                                                        
+                                                                                                                        
+  ⏎  Close   i  Import                                                                                                  

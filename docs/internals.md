@@ -11,6 +11,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 - [An app's data](#an-apps-data)
 - [The bootstrap](#the-bootstrap)
 - [The runtime](#the-runtime)
+- [A game controller](#a-game-controller)
 - [Tests](#tests)
 - [A release](#a-release)
 
@@ -19,7 +20,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/code-dark.svg">
-    <img alt="The parts of the command, from top to bottom. The command line, internal/cli, and the interface, internal/tui, stand on one core.Service, whose actions are Devices, Inspect, Plan, Pack, Install, List, Set, Report, Start, Scan, Backup, Restore, Move, Refresh, KeyInfo, ExportKey, ImportKey, UpdateTool and LatestRelease. Under it are two parts. internal/pack goes from an app file to the packed one in four steps: apk reads it, axml changes its manifest, bootstrap and runtime are added, and zipx and sign write it. internal/adb runs adb, which talks to the phone." src="assets/code-light.svg" width="100%">
+    <img alt="The parts of the command, from top to bottom. The command line, internal/cli, and the interface, internal/tui, stand on one core.Service, whose actions are Devices, Inspect, Plan, Pack, Install, List, Set, Controls, SetControls, Report, Start, Scan, Backup, Restore, Move, Refresh, KeyInfo, ExportKey, ImportKey, UpdateTool and LatestRelease. Under it are two parts. internal/pack goes from an app file to the packed one in four steps: apk reads it, axml changes its manifest, bootstrap and runtime are added, and zipx and sign write it. internal/adb runs adb, which talks to the phone." src="assets/code-light.svg" width="100%">
   </picture>
 </p>
 
@@ -203,6 +204,7 @@ the panel ends the panel, not the app.
 | `gl_extensions.cpp` | the extensions the app is not told of, such as `GL_EXT_buffer_storage` |
 | `gl_textures.cpp`, `texture_decode.cpp` | the [compressed textures](compatibility.md#compressed-textures) of older GPUs, decoded where the phone's GPU does not take them |
 | `android_bridge.cpp`, `android_newer.cpp`, `input_bridge.cpp` | the phone's libandroid, what came after Android 6 in a file of its own |
+| `controller.cpp`, `pad_input.h` | a game controller's mapping and the touches it makes ([A game controller](#a-game-controller)) |
 | `opensl_bridge.cpp`, `aaudio_bridge.cpp` | the phone's sound |
 | `native_activity.cpp` | apps built around `NativeActivity` |
 | `pacing.cpp`, `follow.cpp`, `window_rate.cpp`, `unity.cpp` | frame pacing, following the display, the Unity cap |
@@ -283,6 +285,33 @@ byte for byte; the session log counts those that are the same and those that dif
 adb shell setprop debug.arm32on64.codecache check
 ```
 
+## A game controller
+
+A [mapping](controller.md) is applied on the way between Android and the app. Apps take their input in one of two places,
+and each place has the same code for it, written twice, in Java and in C++, and checked against the same cases
+(`bootstrap/test/controller`): which file is right, and which touches each step of a controller makes.
+
+- **An app of Java views** gets its input through each screen's window callback (`Window.Callback`). The bootstrap puts
+  one of its own in front of each screen's (`Pad.java`), which hands the screen's callback touch events of the touch
+  screen in place of the controller's keys and moves that the mapping takes (`Controls.Fingers`), before the app sees
+  them.
+- **A `NativeActivity` app** reads its input queue in its 32-bit code, through the runtime's libandroid
+  (`input_bridge.cpp`). `AInputQueue_getEvent` hands it events of the runtime's own in place of the controller's, and
+  every `AMotionEvent` getter answers for those; Android hears the controller's as handled. A descriptor added to the
+  queue's looper is readable while such events wait, for an app that reads one event each time its looper wakes. The
+  bootstrap's callback leaves these screens alone: Android gives their input to the queue before any callback.
+- **The screen's own touches** go to the app as they are while no finger of the controller is down. Then both are
+  rewritten into one stream: a finger of the controller's takes the lowest pointer id that none has, and one of the
+  screen's keeps its own id unless the controller's has it, until it lifts.
+- **A controller's motion event** that the mapping takes a part of goes on with that part at rest, and counts as handled:
+  Android makes d-pad keys of a joystick's moves that nothing handled, which must not press a place a second time. A key
+  Android made that way (`FLAG_FALLBACK`) is not the controller's.
+- **The window's size** turns fractions into pixels and picks the layout. The bootstrap reads the screen's decor view;
+  the runtime asks the `NativeActivity` for it over JNI, on the app's main thread, as the window is laid out, changes
+  size and gets the focus. The size of the window's buffers says nothing: an app may set its own.
+- **The mapping** is read when the app starts taking input and each time its window gets the focus back, so that one
+  made on the settings panel applies as the panel closes. Without one, nothing on the way changes.
+
 ## Tests
 
 | Where | What it shows |
@@ -292,7 +321,8 @@ adb shell setprop debug.arm32on64.codecache check
 | `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, run by the runtime on Linux and on the emulator |
 | `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate and the file of kept translations |
 | `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, and the drawing app with the performance HUD |
-| `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report |
+| `bootstrap/test/controller` | a controller's mapping and the touches it makes, the cases that the runtime's host test, the bootstrap's and the tool's read alike |
+| `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps |
 
 ## A release
 

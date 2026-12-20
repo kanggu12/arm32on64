@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/arm32on64/internal/core"
 )
 
 // fileEntry is one name in a folder, as the file browser lists it.
@@ -31,6 +33,10 @@ type fileSystem interface {
 	stat(path string) (fileEntry, error)
 	// paths is how this file system writes its paths.
 	paths() pathRules
+	// readControls reads a controller's mapping from a file, and writeControls writes one: through a file of its own
+	// beside it, renamed over it.
+	readControls(path string) (core.Controls, error)
+	writeControls(path string, c core.Controls) error
 }
 
 // pathRules is how a file system writes its paths. The computer's own folders
@@ -128,6 +134,14 @@ func (osFS) stat(path string) (fileEntry, error) {
 		return fileEntry{}, err
 	}
 	return fileEntry{name: st.Name(), dir: st.IsDir(), size: st.Size(), mod: st.ModTime()}, nil
+}
+
+// readControls reads a mapping file, as the command line's --import does.
+func (osFS) readControls(path string) (core.Controls, error) { return core.ReadControlsFile(path, nil) }
+
+// writeControls writes a mapping file, as the command line's --export does.
+func (osFS) writeControls(path string, c core.Controls) error {
+	return core.WriteControlsFile(path, c, nil)
 }
 
 // home is the home folder, or "" where there is none.

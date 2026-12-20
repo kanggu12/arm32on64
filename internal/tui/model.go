@@ -373,6 +373,8 @@ func (m model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.gotSet(msg)
 	case reportMsg:
 		return m.gotReport(msg), nil
+	case controlsMsg:
+		return m.gotControls(msg)
 	case startMsg:
 		return m.gotStart(msg), nil
 	case releaseMsg:

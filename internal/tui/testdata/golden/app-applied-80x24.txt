@@ -17,8 +17,8 @@
                                                                                 
   60 fps, set on this phone                                                     
                                                                                 
-  ↓ 2 more lines  pgdn                                                          
+  ↓ 3 more lines  pgdn                                                          
                                                                                 
  ✓ Applied 1 setting, from the next start of Field Notes                        
                                                                                 
-  ⏎  Change   r  Report   s  Start   ←→↑↓  Choose   esc  Back   ?  Help         
+  ⏎  Change   r  Report   s  Start   c  Controller   esc  Back   ?  Help        

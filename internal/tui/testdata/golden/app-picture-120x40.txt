@@ -13,11 +13,11 @@
                                                                │  Android  17     Saturation     100 %                  
     Trace log                                                  │  Serial                                                
     Off                                                        │                                                        
+                                                               │  Controller                                            
+  Its size, sharpness, edges and colors.                       │  None                                                  
+                                                               │                                                        
                                                                │  Report                                                
-  Its size, sharpness, edges and colors.                       │  None saved                                            
-                                                               │                                                        
-                                                               │                                                        
-                                                               │                                                        
+                                                               │  None saved                                            
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

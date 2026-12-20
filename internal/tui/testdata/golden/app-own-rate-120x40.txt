@@ -13,11 +13,11 @@
                                                                    │  Android   ▌ ● 75 fps                              
     Trace log                                                      │  Serial      ○ 90 fps                              
     Off                                                            │              ○ 120 fps                             
-                                                                   │  Report      ○ As the app sets                     
+                                                                   │              ○ As the app sets                     
   How often the app may draw a frame.                              │  None                                              
                                                                    │                                                    
-  75 fps, set on this phone                                        │                                                    
-                                                                   │                                                    
+  75 fps, set on this phone                                        │  Report                                            
+                                                                   │  None                                              
                                                                    │                                                    
                                                                    │                                                    
                                                                    │                                                    

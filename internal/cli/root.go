@@ -211,7 +211,7 @@ Exit status: 0 done, 1 failed, 2 wrong command line, 130 stopped with ctrl+c.`,
 	cobra.EnableCommandSorting = false
 	root.AddCommand(
 		cmdDevices(g), cmdInspect(g), cmdPack(g), cmdInstall(g), cmdScan(g), cmdMove(g), cmdBackup(g), cmdRestore(g),
-		cmdList(g), cmdSet(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdUpdate(g), cmdVersion(g),
+		cmdList(g), cmdSet(g), cmdControls(g), cmdStart(g), cmdRefresh(g), cmdReport(g), cmdSettings(g), cmdKey(g), cmdUpdate(g), cmdVersion(g),
 	)
 	// Looked for while the command runs, and said under all that it prints.
 	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {

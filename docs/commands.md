@@ -6,7 +6,7 @@
 - [Looking](#looking): `devices`, `inspect`, `scan`, `list`, `settings`
 - [Packing and installing](#packing-and-installing): `pack`, `install`, `refresh`, `start`
 - [To another phone](#to-another-phone): `move`, `backup`, `restore`
-- [On the phone](#on-the-phone): `set`, `report`
+- [On the phone](#on-the-phone): `set`, `controls`, `report`
 - [The signing key](#the-signing-key): `key show`, `key export`, `key import`
 - [arm32on64 itself](#arm32on64-itself): `update`, `version`
 - [The interface](#the-interface)
@@ -191,6 +191,16 @@ arm32on64 set com.example.game framerate=60 hud=on
 arm32on64 set com.example.game hud=
 ```
 
+**`arm32on64 controls PACKAGE`** shows where a game controller presses an app's window: the places of its
+[mapping](controller.md), a layout at a time. `--export FILE` writes them to a file, `--import FILE` puts a file's in
+their place, checked whole first, and `--clear` removes them; `-` is standard output or input. The app takes a change as
+it comes to the front again. On a device that runs the app's 32-bit code itself it says so and changes nothing.
+
+```sh
+arm32on64 controls com.example.game --export game-controls.txt
+arm32on64 controls com.example.game -s NEWPHONE --import game-controls.txt
+```
+
 **`arm32on64 report PACKAGE`** collects what the runtime wrote for an app into
 `arm32on64-report-PACKAGE-DATE-TIME.zip`, in this folder or the one `-o` names:
 
@@ -252,6 +262,7 @@ apps found there, and can end in a backup file instead of a phone; a backup is o
 | `backup` | <kbd>m</kbd> **Move an app**, then **Only back it up**: the file goes in the folder arm32on64 was started in |
 | `restore` | <kbd>p</kbd> **Pack an app**, with a `.backup.zip` chosen as the file |
 | `settings`, `set` | <kbd>enter</kbd> on an app: its settings by their names, each with its key once opened; <kbd>a</kbd> applies |
+| `controls` | <kbd>c</kbd> on an app's page: where its controller presses, with <kbd>i</kbd> import, <kbd>e</kbd> export and <kbd>x</kbd> clear |
 | `report` | <kbd>r</kbd> on an app's page: the zip goes in the folder arm32on64 was started in |
 | `key show`, `key export`, `key import` | <kbd>k</kbd>, then <kbd>e</kbd> or <kbd>i</kbd> |
 | `update` | <kbd>u</kbd>, once the top line says that a newer release is out |
@@ -277,7 +288,8 @@ interface packs for the device), `--as-is` for an app that was packed already, `
 | Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, or with the devices selected all older ones, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>u</kbd> update arm32on64 when there is a newer release, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
 | Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten files or scroll, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
 | Move an app | <kbd>enter</kbd> choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten apps, <kbd>r</kbd> read the phone again, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop |
-| App settings | the arrow keys choose, <kbd>enter</kbd> or <kbd>space</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>f</kbd> refresh it, <kbd>esc</kbd> back |
+| App settings | the arrow keys choose, <kbd>enter</kbd> or <kbd>space</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>c</kbd> its controller, <kbd>f</kbd> refresh it, <kbd>esc</kbd> back |
+| Controller | <kbd>i</kbd> import from a file, <kbd>e</kbd> export to a file, <kbd>x</kbd> clear |
 | Signing key | <kbd>e</kbd> export, <kbd>i</kbd> import, <kbd>esc</kbd> back |
 | Boxes | <kbd>enter</kbd> do it, <kbd>tab</kbd> next field, <kbd>ctrl</kbd>+<kbd>u</kbd> clear the field, <kbd>o</kbd> open the folder of a saved report, <kbd>esc</kbd> cancel |
 

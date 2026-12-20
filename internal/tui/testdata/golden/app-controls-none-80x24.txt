@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · Native code · packed by arm32on64 0.1.0        
+                                                                                
+  Settings                                                                      
+                                                                                
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Controller of Field Notes                                 │        
+        │                                                              │        
+        │    Field Notes has no controller mapping. Its settings       │        
+        │    screen on the phone places one, or i imports one from     │        
+        │    a file.                                                   │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  None                                                              
+  Report      None saved yet                                                    
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Close   i  Import                                                          

@@ -33,7 +33,8 @@ type Service struct {
 	StepDelay time.Duration
 	// Fail makes the named method return its error, for the interface's error states:
 	// "Devices", "Inspect", "Pack", "Install", "List", "Set", "Report", "Start",
-	// "KeyInfo", "ExportKey", "ImportKey", "Scan", "Backup", "Restore", "Refresh", "LatestRelease" or "UpdateTool".
+	// "KeyInfo", "ExportKey", "ImportKey", "Scan", "Backup", "Restore", "Refresh", "LatestRelease", "UpdateTool",
+	// "Controls" or "SetControls".
 	Fail map[string]string
 	// Newest is the newest release of arm32on64; the zero one for none that is known.
 	Newest core.Release
@@ -46,6 +47,8 @@ type Service struct {
 	packed map[[3]string]string
 	// key is the made-up signing key.
 	key core.KeyInfo
+	// controls are the controller's mappings of the packed apps, by serial and package, which SetControls changes.
+	controls map[[2]string]core.Controls
 }
 
 // New returns a service with three devices: a phone that runs only 64-bit code, with
@@ -55,6 +58,11 @@ func New() *Service {
 	return &Service{
 		Fail:   map[string]string{},
 		packed: map[[3]string]string{},
+		// A game with a mapping made on the phone: its buttons and its left stick as a joystick, for a window held sideways.
+		controls: map[[2]string]core.Controls{{"R5CX10ABCDE", "org.example.marblerun"}: {Landscape: []core.Place{
+			{Control: "a", X: 0.88, Y: 0.78}, {Control: "b", X: 0.95, Y: 0.6}, {Control: "x", X: 0.8, Y: 0.6},
+			{Control: "start", X: 0.95, Y: 0.08}, {Control: "lstick", X: 0.16, Y: 0.74, Radius: 0.14},
+		}}},
 		// A key made on a fixed day, so that screens show the same text every run.
 		key: core.KeyInfo{
 			Exists:      true,
@@ -69,7 +77,8 @@ func New() *Service {
 				// Each source once: packed, set on the device, and a property.
 				{Package: "org.example.marblerun", Label: "Marble Run", VersionName: "1.8.2", RuntimeVersion: "0.1.0", Engine: "unity-il2cpp",
 					Settings: core.Settings{core.KeyFrameRate: "auto", core.KeyPacing: "on"},
-					Sources:  map[string]string{core.KeyFrameRate: core.SourcePacked, core.KeyPacing: core.SourcePacked}},
+					Sources:  map[string]string{core.KeyFrameRate: core.SourcePacked, core.KeyPacing: core.SourcePacked},
+					Controls: 5},
 				{Package: "net.example.pixelfarm", Label: "Pixel Farm", VersionName: "3.0.1", RuntimeVersion: "0.1.0", Engine: "cocos2d",
 					Settings: core.Settings{core.KeyFrameRate: "60", core.KeyHUD: "on"},
 					Sources:  map[string]string{core.KeyFrameRate: core.SourceDevice, core.KeyHUD: core.SourceProperty}},

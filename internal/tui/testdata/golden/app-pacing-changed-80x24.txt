@@ -15,9 +15,9 @@
                                                                                 
   Times each frame to the display, and to your                                  
                                                                                 
-  Device  Example Phone X9 · Android 17                                         
-  Report  None saved yet                                                        
-                                                                                
+  Device      Example Phone X9 · Android 17 ·                                   
+  Controller  None                                                              
+  Report      None saved yet                                                    
                                                                                 
                                                                                 
                                                                                 

@@ -123,6 +123,9 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
   through updates.
 - **Settings on the phone.** A long press on the app's icon (Android 7.1 and later) shows **arm32on64 settings**, which
   opens its settings over the running game, with the words of the interface, in English or Korean.
+- **A game controller for touch games.** The buttons and sticks of a Bluetooth or USB controller press the buttons a
+  game has on its screen, several at once, where its settings on the phone place them. `arm32on64 controls` takes the
+  places to another phone ([how](docs/controller.md)).
 - **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
   `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
 
@@ -171,6 +174,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors
 | [Setup](docs/setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](docs/commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |
+| [Game controllers](docs/controller.md) | a controller pressing a game's buttons on the screen, its mapping and the file of it |
 | [How it works](docs/how-it-works.md) | what packing changes in an app, how the runtime runs its code, how frames are paced |
 | [Compatibility](docs/compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered, compressed textures |
 | [Troubleshooting](docs/troubleshooting.md) | a phone that is not listed, an app that is not packed, installed or moved, or does not run well |

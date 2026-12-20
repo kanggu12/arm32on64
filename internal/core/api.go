@@ -283,6 +283,8 @@ type InstalledApp struct {
 	// Sources says, for each key of Settings, where its value comes from: SourcePacked,
 	// SourceDevice or SourceProperty. A key with no entry runs with its default.
 	Sources map[string]string `json:"sources"`
+	// Controls is how many places its game controller's mapping has (Controller); 0 for none.
+	Controls int `json:"controls,omitempty"`
 }
 
 // Refreshable reports whether the app has something to gain from this version's runtime: an older version packed it, or it
@@ -378,6 +380,8 @@ type Service interface {
 	Report(ctx context.Context, serial, pkg, out string) (string, error)
 	// Starter starts an installed app (extras.go).
 	Starter
+	// Controller reads and changes the game controller's mapping of a packed app (controls.go).
+	Controller
 	// Mover takes apps and their data from one phone to another, and keeps the packed ones up to date (backup.go).
 	Mover
 	// KeyKeeper shows, exports and imports the signing key (extras.go).

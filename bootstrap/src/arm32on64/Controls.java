@@ -263,8 +263,12 @@ final class Controls {
         return out.toString();
     }
 
+    /**
+     * A number with three decimals: rounded to thousandths first, half up, so that a place half way between two (0.0625)
+     * is written the same by the runtime and the tool, whose formatting rounds ties otherwise.
+     */
     private static String three(float v) {
-        return String.format(Locale.ROOT, "%.3f", (double) v);
+        return String.format(Locale.ROOT, "%.3f", Math.round((double) v * 1000) / 1000.0);
     }
 
     /** The control a key of a controller is, or -1 for a key that is none. */

@@ -15,9 +15,9 @@
                                                    ○ As the app sets            
   How often the app may draw a frame.                                           
                                                                                 
-  Device  Example Phone X9 · Android 17                                         
-  Report  None saved yet                                                        
-                                                                                
+  Device      Example Phone X9 · Android 17 ·                                   
+  Controller  None                                                              
+  Report      None saved yet                                                    
                                                                                 
                                                                                 
                                                                                 

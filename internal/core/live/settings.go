@@ -42,6 +42,7 @@ type appState struct {
 	device      core.Settings     // the settings set on the device, kept in the app's data
 	global      map[string]string // debug.arm32on64.<key> properties, for every app
 	props       map[string]string // debug.arm32on64.<package>.<key> properties, for this app
+	controls    int               // the places of its controller's mapping, from the provider
 }
 
 // native reports whether Android runs the app's 32-bit code itself, as a device that can
@@ -233,6 +234,8 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg, properties strin
 				st.facts.Runtime = r["value"]
 			case "engine":
 				st.facts.Engine = r["value"]
+			case "controller":
+				st.controls, _ = strconv.Atoi(r["value"])
 			}
 		case "packed":
 			st.packed[r["name"]] = r["value"]

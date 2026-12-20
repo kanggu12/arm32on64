@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Field Notes                        ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  com.example.fieldnotes · 2.4 · Native code · packed by arm32on64 0.1.0        
+                                                                                
+  Settings                                                                      
+                                                                                
+  ▌ Frame rate                Frame pacing              Picture                 
+  ▌ Automatic                 On                        As the app draws        
+                                                                                
+    CPU accuracy              Performance HUD           Statistics              
+    Exact •                   Off                       Off                     
+                                                                                
+    Trace log                                                                   
+    Off                                                                         
+                                                                                
+  How often the app may draw a frame.                                           
+                                                                                
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  2 places                                                          
+  Report      None saved yet                                                    
+                                                                                
+ ✓ Imported the controller of Field Notes                                       
+                                                                                
+  ⏎  Change   r  Report   s  Start   c  Controller   esc  Back   ?  Help        

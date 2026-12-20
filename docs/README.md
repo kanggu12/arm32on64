@@ -16,6 +16,7 @@ New here? The [Quick start](../README.md#quick-start) installs the command, find
 | [Setup](setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [Settings](settings.md) | what each setting does, the settings panel on the phone, and which value wins |
+| [Game controllers](controller.md) | a controller pressing a game's buttons on the screen, its mapping and the file of it |
 | [Compatibility](compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered, compressed textures |
 | [Troubleshooting](troubleshooting.md) | a phone that is not listed, an app that is not packed, installed or moved, or does not run well |
 

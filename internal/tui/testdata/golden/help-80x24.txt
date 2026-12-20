@@ -10,15 +10,15 @@
     m          Move an app                  u          Undo the changes         
     s          Start the app                r          Save a report            
     f          Refresh the app, or all      s          Start the app            
-    k          Signing key                  f          Refresh its runtime      
-    u          Update arm32on64             esc        Back                     
-    r          Read the devices again                                           
-    q          Quit                       Signing key                           
-                                            e          Export the key           
-  Move an app                               i          Import a key             
-    ⏎          Choose, next                 esc        Back                     
-    ↑↓         Choose                                                           
-    pgup pgdn  Ten apps                   Boxes and sheets                      
-  ↓ 14 more lines                                                               
+    k          Signing key                  c          Its controller           
+    u          Update arm32on64             f          Refresh its runtime      
+    r          Read the devices again       esc        Back                     
+    q          Quit                                                             
+                                          Controller                            
+  Move an app                               i          Import from a file       
+    ⏎          Choose, next                 e          Export to a file         
+    ↑↓         Choose                       x          Clear                    
+    pgup pgdn  Ten apps                                                         
+  ↓ 16 more lines                                                               
                                                                                 
   ↑↓  Scroll   esc  Back                                                        

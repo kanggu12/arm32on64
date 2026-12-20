@@ -19,7 +19,8 @@ var helpSections = []helpSection{
 		{"r", "Read the devices again"}, {"p", "Pack, from Settings"}, {"⌫", "Back a page"}, {"esc", "Close, or stop packing"}}},
 	// Space changes a setting as ⏎ does, as on a list of check boxes.
 	{"App settings", [][2]string{{"←→↑↓", "Choose a setting"}, {"⏎", "Change it"}, {"space", "Change it too"}, {"a", "Apply the changes"}, {"pgup pgdn", "Scroll"},
-		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"f", "Refresh its runtime"}, {"esc", "Back"}}},
+		{"u", "Undo the changes"}, {"r", "Save a report"}, {"s", "Start the app"}, {"c", "Its controller"}, {"f", "Refresh its runtime"}, {"esc", "Back"}}},
+	{"Controller", [][2]string{{"i", "Import from a file"}, {"e", "Export to a file"}, {"x", "Clear"}}},
 	{"Signing key", [][2]string{{"e", "Export the key"}, {"i", "Import a key"}, {"esc", "Back"}}},
 	// o is the saved report's box's own key, in its words.
 	{"Boxes and sheets", [][2]string{{"⏎", "Do it, or set"}, {"tab", "Next field"}, {"ctrl+u", "Clear the field"},

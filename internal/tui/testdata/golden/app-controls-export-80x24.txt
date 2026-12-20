@@ -1,0 +1,24 @@
+ ▄▄▀▀ arm32on64 0.1.0  ·  Marble Run                         ▪ Example Phone X9 
+ ────────────────────────────────────────────────────────────────────────────── 
+  org.example.marblerun · 1.8.2 · Unity (IL2CPP) · packed by arm32on64 0.1.0    
+                                                                                
+  Settings                                                                      
+                                                                                
+  ▌ Frame rate                Frame pacing              Unity frame rate        
+                                                                                
+        ┌──────────────────────────────────────────────────────────────┐        
+        │                                                              │        
+        │  ▪ Export the controller of Marble Run                       │        
+        │                                                              │        
+        │    Save to                                                   │        
+        │     ~/org.example.marblerun-controls.txt▌                    │        
+        │                                                              │        
+        └──────────────────────────────────────────────────────────────┘        
+                                                                                
+  Device      Example Phone X9 · Android 17 · R5CX10ABCDE                       
+  Controller  5 places                                                          
+  Report      None saved yet                                                    
+                                                                                
+                                                                                
+                                                                                
+  ⏎  Export   ctrl+u  Clear   esc  Cancel                                       
