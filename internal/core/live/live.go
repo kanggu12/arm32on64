@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -342,7 +343,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	}
 	// One install-multiple for a bundle: Android takes its parts together or not at all.
 	if err := installTelling(ctx, c, serial, res.APKs, updated, progress); err != nil {
-		return failed, otherKey(ctx, c, serial, pkg, err)
+		return failed, takenProvider(ctx, c, serial, pkg, otherKey(ctx, c, serial, pkg, err))
 	}
 	step(progress, "Installing", 1, 1)
 	out := core.InstallResult{Pack: res.PackResult, Serial: serial, Updated: updated}
@@ -459,6 +460,40 @@ func otherKey(ctx context.Context, c *adb.Client, serial, pkg string, err error)
 	return &adb.InstallError{Code: ie.Code, Say: "the original app is installed, and Android updates an app only with one signed by the same key: " +
 		"uninstall it first (its data goes with it)"}
 }
+
+// takenProvider names the app that has the name of the bootstrap's provider, when Android refuses a packed app for a
+// provider's name: any app may give one of its own that name first, and no packed app of that package installs while it
+// does. Other errors pass as they are.
+func takenProvider(ctx context.Context, c *adb.Client, serial, pkg string, err error) error {
+	var ie *adb.InstallError
+	if !errors.As(err, &ie) || ie.Code != adb.ConflictingProvider {
+		return err
+	}
+	authority := pkg + bootstrap.AuthoritySuffix
+	out, derr := c.Shell(ctx, serial, "dumpsys package providers")
+	if derr != nil {
+		return err
+	}
+	// "  [org.example.game.arm32on64]:" and under it "    Provider{6768d29 org.example.other/org.example.other.Files}".
+	holder := ""
+	lines := strings.Split(strings.ReplaceAll(out, "\r", ""), "\n")
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "["+authority+"]:" && i+1 < len(lines) {
+			if m := providerHolder.FindStringSubmatch(lines[i+1]); m != nil {
+				holder = m[1]
+			}
+		}
+	}
+	// The app itself, as Android words a conflict of another of its providers, or nobody: Android's words.
+	if holder == "" || holder == pkg {
+		return err
+	}
+	return &adb.InstallError{Code: ie.Code, Say: fmt.Sprintf("%s on the device has a content provider named %s, which is the name of the packed app's own: "+
+		"uninstall %s first (its data goes with it)", holder, authority, holder)}
+}
+
+// providerHolder finds the package in a provider's line of `dumpsys package providers`.
+var providerHolder = regexp.MustCompile(`^\s*Provider\{[0-9a-f]+ ([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/`)
 
 // installAsIs installs an app file unchanged, with its expansion files: for an app that
 // needs no packing. Without the bootstrap, expansion files go where the shell may write

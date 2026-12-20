@@ -106,7 +106,7 @@ func (s *Service) Refresh(ctx context.Context, serial, pkg string, settings core
 	}
 	step(progress, "Installing", 0, 0)
 	if err := installTelling(ctx, c, serial, res.APKs, true, progress); err != nil {
-		return failed, otherKey(ctx, c, serial, pkg, err)
+		return failed, takenProvider(ctx, c, serial, pkg, otherKey(ctx, c, serial, pkg, err))
 	}
 	step(progress, "Installing", 1, 1)
 	// The expansion files are the device's, and stay.

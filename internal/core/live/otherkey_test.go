@@ -58,3 +58,41 @@ const sampleOnDevice = `Packages:
     versionName=1.2.3
     signatures=PackageSignatures{1 version:3, signatures:[12345678], past signatures:[]}
 `
+
+// TestAnotherAppHasTheProvidersName has another app hold the name of the packed app's own content provider, which any app
+// may give one of its own first: the error names that app, also where Android does not, and another conflict stays in
+// Android's words.
+func TestAnotherAppHasTheProvidersName(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	app := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, app)
+	opts := Options{Version: "0.1.0", RuntimeDir: rt, KeyPath: filepath.Join(dir, "signing-key.pem")}
+	const taken = "ContentProvider Authorities:\n  [org.example.sample.arm32on64]:\n    Provider{6768d29 org.example.squatter/org.example.squatter.Squat}\n" +
+		"      applicationInfo=ApplicationInfo{47fdc07 org.example.squatter}\n  [org.example.files]:\n    Provider{1a2b3c org.example.sister/.Files}\n"
+	for _, c := range []struct {
+		name, said, providers, want string
+	}{
+		{"named by Android", "is already used by org.example.squatter", taken, "org.example.squatter on the device has a content provider named " +
+			"org.example.sample.arm32on64, which is the name of the packed app's own: uninstall org.example.squatter first (its data goes with it)"},
+		{"not named", "is already used by ?", taken, "org.example.squatter on the device has a content provider named org.example.sample.arm32on64"},
+		{"another provider", "provider name org.example.files (in package org.example.sample) is already used by org.example.sister",
+			"ContentProvider Authorities:\n  [org.example.files]:\n    Provider{1a2b3c org.example.sister/.Files}\n",
+			"org.example.sister on the device has a content provider of the same name: uninstall it first"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			adbtest.New(t, append(adbtest.DeviceRules(),
+				adbtest.Rule{Match: `pm list packages`},
+				// Not installed: nothing to keep the signer of.
+				adbtest.Rule{Match: `shell dumpsys package org.example.sample$`},
+				adbtest.Rule{Match: `shell dumpsys package providers$`, Out: c.providers},
+				adbtest.Rule{Match: `^-s emulator-5554 install`, Err: "adb: failed to install x.apk: Failure [INSTALL_FAILED_CONFLICTING_PROVIDER: Scanning Failed.: " +
+					"Can't install because provider name org.example.sample.arm32on64 (in package org.example.sample) " + c.said + "]", Code: 1})...)
+			_, err := New(opts).Install(context.Background(), "emulator-5554", core.PackOptions{Input: app, HostABI: "arm64-v8a"}, nil)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("%v", err)
+			}
+		})
+	}
+}

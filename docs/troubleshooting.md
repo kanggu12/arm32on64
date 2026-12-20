@@ -58,6 +58,8 @@ Messages say what happened and what to do next; this page has the longer story, 
   one key. Packing gives an app your key, so uninstall the other one, then pack and install both. Its data goes with it.
 - **"has a content provider of the same name"**: an app on the phone, often another edition of the same one, has a name
   that Android gives to one app only. Uninstall that app first.
+- **"has a content provider named PACKAGE.arm32on64"**: another app took the name of the packed app's own provider, which
+  any app may take first. Uninstall the app it names first.
 - **"Google Play Protect asks about the app on the device"**, and the install waits: on the phone, choose
   <kbd>More details</kbd>, then <kbd>Install anyway</kbd>. Play Protect asks about apps built for an older Android, as
   a packed app is ([why](settings.md#target-sdk)), once for each app.

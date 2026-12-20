@@ -63,6 +63,8 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - An install that finds the phone full says that the device is out of storage, how much the app takes there, what
   Android keeps free, and how many MB to free. Android 15 says it with a Java exception and no code, which came through as
   it was.
+- An install refused as another app has a content provider named `PACKAGE.arm32on64`, the name of the packed app's own,
+  names that app and says that the name is the packed app's, also where Android does not name it.
 
 ### Security
 

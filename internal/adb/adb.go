@@ -597,7 +597,7 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_SHARED_USER_INCOMPATIBLE", "the app shares its data with an app that is on the device with another key: " +
 		"uninstall that one first (its data goes with it), then pack both apps with one key"},
 	// No key helps here: Android gives a provider's name to one app only.
-	{"INSTALL_FAILED_CONFLICTING_PROVIDER", otherApp + " on the device has a content provider of the same name: " +
+	{ConflictingProvider, otherApp + " on the device has a content provider of the same name: " +
 		"uninstall it first (its data goes with it)"},
 }
 
@@ -612,6 +612,9 @@ var ownedBy = regexp.MustCompile(`already (?:owned|used) by ([A-Za-z0-9_.]+)`)
 
 // OtherKey is Android's code for an update signed with another key than the installed app.
 const OtherKey = "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+
+// ConflictingProvider is Android's code for an app with a content provider whose name another app on the device has.
+const ConflictingProvider = "INSTALL_FAILED_CONFLICTING_PROVIDER"
 
 // InstallError is an install the device refused for a reason a person can act on.
 type InstallError struct {
