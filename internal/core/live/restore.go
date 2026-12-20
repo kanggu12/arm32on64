@@ -239,7 +239,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 	}
 	if b.HasData() {
 		if err := s.putData(ctx, c, to, b, progress); err != nil {
-			dropFolders(ctx, c, serial, folders)
+			dropFolders(ctx, c, serial, folders, nil)
 			return out, err
 		}
 		out.Data = true
@@ -251,7 +251,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		progress(core.Step{Name: placeStep, Ends: true})
 	}
 	if err := placeFolders(ctx, c, serial, folders); err != nil {
-		dropFolders(ctx, c, serial, folders)
+		dropFolders(ctx, c, serial, folders, nil)
 		say := "not all of the app's folders are in place, so run this again: %w"
 		if out.Data {
 			say = "the data inside the app is in place, and not all of its folders are, so run this again: %w"
@@ -534,9 +534,15 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		return nil, nil, err
 	}
 	defer os.RemoveAll(work)
+	// Every folder that goes over, before any of it does: where one does not get there, the others' copies go too.
+	for _, name := range b.Folders {
+		if !refuses(to.device.SDK, name) {
+			out = append(out, stage(to.storage, name, len(ownFolders(b.Package, []string{name})) > 0))
+		}
+	}
 	tell := func(done int) {
 		if progress != nil {
-			progress(core.Step{Name: foldersStep, Done: int64(done), Total: int64(len(b.Folders)), Keeps: to.there})
+			progress(core.Step{Name: foldersStep, Done: int64(done), Total: int64(len(out)), Keeps: to.there})
 		}
 	}
 	tell(0)
@@ -553,36 +559,73 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 	if err := b.ExtractStorage(work, skip, func(int64) {}); err != nil {
 		return nil, nil, apk.TempRoom(err)
 	}
-	for i, name := range b.Folders {
-		if refuses(to.device.SDK, name) {
-			continue
-		}
-		local := filepath.Join(work, filepath.FromSlash(name))
+	// What a copy that was cut off left goes before it, also that of the app's own folders that this backup has none of, and
+	// an old folder that it had set aside comes back. The device may have gone on writing such a copy after the command that
+	// sent it ended, so a stop that cleared it away may have come too early.
+	if _, err := c.Shell(ctx, serial, prepare(out, ownStages(to.storage, b.Package, out))); err != nil {
+		dropFolders(ctx, c, serial, out, nil)
+		return nil, nil, copyingFolder(b.Package, err)
+	}
+	for i, f := range out {
+		local := filepath.Join(work, filepath.FromSlash(f.name))
 		if err := os.MkdirAll(local, 0o700); err != nil {
-			dropFolders(ctx, c, serial, out)
+			dropFolders(ctx, c, serial, out, nil)
 			return nil, nil, apk.TempRoom(err)
 		}
-		live := to.storage + "/" + name
-		beside := path.Dir(live) + "/.arm32on64-"
-		f := staged{name: name, own: len(ownFolders(b.Package, []string{name})) > 0, live: live, fresh: beside + "new-" + path.Base(live), old: beside + "old-" + path.Base(live)}
-		out = append(out, f)
-		// What a copy that was cut off left goes before it, and an old folder that it had set aside comes back.
-		q := f.quoted()
-		_, err := c.Shell(ctx, serial, q.back()+" && rm -rf "+q.fresh+" "+q.old+" && mkdir -p "+q.fresh)
-		if err == nil {
-			// With the dot adb copies what is in the folder, not the folder into the one that is there.
-			err = c.Push(ctx, serial, local+string(filepath.Separator)+".", f.fresh+"/")
+		// With the dot adb copies what is in the folder, not the folder into the one that is there.
+		err := c.Push(ctx, serial, local+string(filepath.Separator)+".", f.fresh+"/")
+		// A copy cut off on its way goes on arriving for a moment: what adb had taken of it the device still writes.
+		var cut *staged
+		if err != nil {
+			cut = &f
 		}
 		if err == nil && !f.own {
 			err = f.clash(ctx, c, serial)
 		}
 		if err != nil {
-			dropFolders(ctx, c, serial, out)
-			return nil, nil, copyingFolder(name, err)
+			dropFolders(ctx, c, serial, out, cut)
+			return nil, nil, copyingFolder(f.name, err)
 		}
 		tell(i + 1)
 	}
 	return out, refused, nil
+}
+
+// stage is a folder of the shared storage on its way to a device, by its name there: beside its place, under names of
+// arm32on64's own.
+func stage(storage, name string, own bool) staged {
+	live := storage + "/" + name
+	beside := path.Dir(live) + "/.arm32on64-"
+	return staged{name: name, own: own, live: live, fresh: beside + "new-" + path.Base(live), old: beside + "old-" + path.Base(live)}
+}
+
+// ownStages are the places of an app's own folders, by its name, where a restore of it may have left a copy, but for the
+// ones that are on their way now.
+func ownStages(storage, pkg string, going []staged) []staged {
+	var out []staged
+	for _, name := range []string{pkg, "." + pkg, mediaDir + pkg} {
+		if !slices.ContainsFunc(going, func(f staged) bool { return f.name == name }) {
+			out = append(out, stage(storage, name, true))
+		}
+	}
+	return out
+}
+
+// prepare is the command that clears away what earlier copies left of the folders, of those on their way and of others,
+// and makes a place for each of those on their way. An old folder that was set aside is removed only where the one in its
+// place is there; one of the others that cannot come back keeps no restore from going on.
+func prepare(going, others []staged) string {
+	var cmd strings.Builder
+	for _, f := range going {
+		q := f.quoted()
+		cmd.WriteString(q.back() + " && rm -rf " + q.fresh + " " + q.old + " && mkdir -p " + q.fresh + " && ")
+	}
+	cmd.WriteString("{ ")
+	for _, f := range others {
+		q := f.quoted()
+		cmd.WriteString("{ " + q.back() + " && rm -rf " + q.fresh + " " + q.old + "; }; ")
+	}
+	return cmd.String() + "true; }"
 }
 
 // clash is an error for something that is a file in the copy and a folder in its place, or the other way round: neither goes
@@ -617,19 +660,50 @@ func (f staged) quoted() staged {
 }
 
 // dropFolders removes copies that get nowhere: they take room, which may be why. An old folder that was set aside for one
-// comes back. Also after ctrl+c.
-func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []staged) {
+// comes back. Also after ctrl+c. cut is the copy that was cut off on its way, if one was: adb's server had taken more of it
+// by then, and the device goes on writing that for a moment after the command that sent it has ended.
+func dropFolders(ctx context.Context, c *adb.Client, serial string, folders []staged, cut *staged) {
 	if len(folders) == 0 {
 		return
 	}
-	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), dropTime)
+	// The looks for what still arrives take their time on top.
+	limit := dropTime
+	if cut != nil {
+		limit += blockTime
+	}
+	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), limit)
 	defer done()
+	c.Shell(ctx, serial, dropping(folders, cut))
+}
+
+// blockTries is how often a copy that was cut off is kept from coming back before it counts as gone: each time an empty file
+// is in its place for blockHold seconds, and then gone for blockLook seconds, which tell whether anything is still on its
+// way. What adb's server had taken of the copy arrives within a second or two. blockWaits is how often the device may have
+// made the folder again between its removal and the file, as it does while it writes, with blockWait before the next try.
+const (
+	blockTries, blockHold, blockLook = 12, 3, 2
+	blockWaits, blockWait            = 300, 200 * time.Millisecond
+)
+
+// blockTime is the most that blockTries and blockWaits take.
+const blockTime = blockTries*(blockHold+blockLook)*time.Second + blockWaits*blockWait
+
+// dropping is the command that dropFolders runs. A copy that was cut off has an empty file put in its place, which the
+// device's writes that come late cannot go into, and which goes when none of them has come for a while.
+func dropping(folders []staged, cut *staged) string {
 	var drop strings.Builder
 	for _, f := range folders {
 		q := f.quoted()
 		drop.WriteString("rm -rf " + q.fresh + "; " + q.back() + "; ")
 	}
-	c.Shell(ctx, serial, drop.String()+"true")
+	if cut != nil {
+		q := cut.quoted().fresh
+		// In a subshell: a shell ends where a redirection of : fails, as it does where the folder is back.
+		fmt.Fprintf(&drop, "i=0; j=0; while [ $i -lt %d ] && [ $j -lt %d ]; do rm -rf %s; if (: > %s) 2>/dev/null; then i=$((i+1)); "+
+			"sleep %d; rm -f %s; sleep %d; [ -e %s ] || break; else j=$((j+1)); sleep %g; fi; done; ",
+			blockTries, blockWaits, q, q, blockHold, q, blockLook, q, blockWait.Seconds())
+	}
+	return drop.String() + "true"
 }
 
 // merge is a function for the device's shell that moves what is in the folder $1 into the folder $2, over files of the same

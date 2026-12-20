@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -999,6 +1000,10 @@ func TestRestoreStopped(t *testing.T) {
 		if !errors.Is(err, context.Canceled) || f.Called(`data-done| shell if \[ -e `) || !f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-`) {
 			t.Errorf("%s: %v\n%s", name, err, strings.Join(f.Calls(), "\n"))
 		}
+		// A copy cut off on its way is looked for again until nothing more of it comes; one that was whole is not.
+		if looks := f.Called(` shell rm -rf '/sdcard/\.arm32on64-new-.* while \[ \$i -lt 12 \]`); looks != (c.at == ` push `) {
+			t.Errorf("%s: the copy is looked for again: %t", name, looks)
+		}
 	}
 }
 
@@ -1045,6 +1050,103 @@ func TestPlaceFolders(t *testing.T) {
 		// Nothing is left beside it.
 		if left, _ := os.ReadDir(top); len(left) != 1 {
 			t.Errorf("%s: left %v", name, left)
+		}
+	}
+}
+
+// TestACutCopyIsClearedOnceItSettles has the device go on writing a copy for a while after the copy was removed, as it
+// writes what adb's server had taken of one that was cut off on its way: the copy is gone once that has ended, nothing of
+// it is written meanwhile, and a copy that was whole is removed without waiting.
+func TestACutCopyIsClearedOnceItSettles(t *testing.T) {
+	sh := phoneShell(t)
+	top := t.TempDir()
+	f := stage(top, "it's a game", true)
+	writeFile(t, filepath.Join(f.live, "save"), []byte("old"))
+	writeFile(t, filepath.Join(f.fresh, "first"), nil)
+	// The device's writes: a file every tenth of a second for four seconds, wherever the folder went, longer than the
+	// first time round waits.
+	var writer sync.WaitGroup
+	wrote := 0
+	writer.Go(func() {
+		for i := range 40 {
+			if os.MkdirAll(filepath.Join(f.fresh, "bulk"), 0o700) == nil && os.WriteFile(filepath.Join(f.fresh, "bulk", fmt.Sprint(i)), []byte("late"), 0o600) == nil {
+				wrote++
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	time.Sleep(50 * time.Millisecond)
+	began := time.Now()
+	out, err := exec.Command(sh, "-c", dropping([]staged{f}, &f)).CombinedOutput()
+	took := time.Since(began)
+	writer.Wait()
+	if err != nil || len(out) > 0 {
+		t.Errorf("%v, %s", err, out)
+	}
+	// Gone, also after the last write, which was kept out for most of the time.
+	if _, err := os.Stat(f.fresh); !errors.Is(err, fs.ErrNotExist) || took < 9*time.Second || took > 20*time.Second || wrote > 25 {
+		t.Errorf("after %v, with %d of 40 writes: %v", took, wrote, err)
+	}
+	if fileText(filepath.Join(f.live, "save")) != "old" {
+		t.Errorf("the folder in its place changed")
+	}
+	// A folder that the device made again before the file could take its place, as an rm that it beats leaves one.
+	rm, err := exec.LookPath("rm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, count := t.TempDir(), filepath.Join(t.TempDir(), "count")
+	writeFile(t, count, []byte("0"))
+	script := "#!/bin/sh\nn=$(($(cat \"$COUNT\") + 1)); echo $n > \"$COUNT\"\n[ $n -gt 4 ] || { echo 'rm: bulk: Directory not empty' >&2; exit 1; }\nexec " + rm + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "rm"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(f.fresh, "bulk", "late"), nil)
+	cmd := exec.Command(sh, "-c", dropping([]staged{f}, &f))
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "COUNT="+count)
+	if out, err := cmd.CombinedOutput(); err != nil || strings.Contains(string(out), "create") {
+		t.Errorf("beaten by the device: %v, %s", err, out)
+	}
+	if _, err := os.Stat(f.fresh); !errors.Is(err, fs.ErrNotExist) || fileText(count) != "6\n" {
+		t.Errorf("beaten by the device, after %s rm: %v", fileText(count), err)
+	}
+	writeFile(t, filepath.Join(f.fresh, "whole"), nil)
+	began = time.Now()
+	if out, err := exec.Command(sh, "-c", dropping([]staged{f}, nil)).CombinedOutput(); err != nil || time.Since(began) > time.Second {
+		t.Errorf("a whole copy: %v, %s, after %v", err, out, time.Since(began))
+	}
+	if _, err := os.Stat(f.fresh); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a whole copy stays: %v", err)
+	}
+}
+
+// TestARestoreClearsWhatAnEarlierOneLeft has a restore begin where one before it was cut off: a copy of the app's own
+// folder that this backup has none of goes, an old folder that was set aside comes back, and the folders on their way get
+// an empty place.
+func TestARestoreClearsWhatAnEarlierOneLeft(t *testing.T) {
+	sh := phoneShell(t)
+	top := t.TempDir()
+	going := []staged{stage(top, movedApp, true), stage(top, "games/example", false)}
+	others := ownStages(top, movedApp, going)
+	if len(others) != 2 || others[0].name != "."+movedApp || others[1].name != "Android/media/"+movedApp {
+		t.Fatalf("the app's own places: %+v", others)
+	}
+	writeFile(t, filepath.Join(going[0].fresh, "half"), nil)
+	writeFile(t, filepath.Join(going[0].old, "save"), []byte("set aside"))
+	writeFile(t, filepath.Join(others[1].fresh, "left"), nil)
+	writeFile(t, filepath.Join(others[0].live, "save"), []byte("kept"))
+	if out, err := exec.Command(sh, "-c", prepare(going, others)).CombinedOutput(); err != nil {
+		t.Fatalf("%v, %s", err, out)
+	}
+	if fileText(filepath.Join(going[0].live, "save")) != "set aside" || fileText(filepath.Join(others[0].live, "save")) != "kept" {
+		t.Errorf("the old folders are not in their places")
+	}
+	for _, f := range append(going, others...) {
+		inside, _ := os.ReadDir(f.fresh)
+		_, old := os.Stat(f.old)
+		_, made := os.Stat(f.fresh)
+		if len(inside) > 0 || !errors.Is(old, fs.ErrNotExist) || (made == nil) != slices.Contains(going, f) {
+			t.Errorf("%s: the copy has %v, made %v, the old one %v", f.name, inside, made, old)
 		}
 	}
 }

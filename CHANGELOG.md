@@ -36,6 +36,22 @@ and gets its data, and app files and phones made to harm the computer are refuse
   (a service started after the game) wrote its own settings over the game's: the runtime writes them from the process
   whose 32-bit code draws to a window. A changed setting then shows as waiting for the next start until the game is
   started again.
+- A restore into a packed app that was given up, of data with nothing for the app's own folder, no longer leaves its
+  copy in the app's folder of the shared storage (`Android/data/PACKAGE/arm32on64-restore`): the app's next start
+  removes it.
+- `set KEY=` puts a setting back to its packed value also where a packed app's settings file on the phone is over
+  64 KB, which only root or the app itself can make, and which `set` and the panel do not change otherwise. The file
+  keeps the settings that still apply, and takes changes again.
+- The settings panel on the phone shows what the app runs with where a system property or a settings file written by
+  hand gives a setting a value the runtime does not take: the default, or for a percentage past its ends the nearest
+  end, in place of the value as written.
+- An expansion file copied to a packed app is put in place only with the bytes that were sent: the app reads the copy
+  through and checks its SHA-256, where it took the hash the computer gave. A copy of the right size with other bytes
+  was kept under the right file's hash, and never copied again.
+- A `restore` or `move` stopped while it copies the app's folders of the shared storage leaves nothing of the copy on
+  the phone. The phone went on writing what adb had already taken of it after the copy was cleared away, into the hidden
+  folder `.arm32on64-new-PACKAGE`; now an empty file keeps that place until nothing more comes, a few seconds. The next
+  restore of the app also clears what an earlier one left there.
 
 ### Security
 
@@ -113,74 +129,10 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - An expansion file copied to a packed app is put in place only with the bytes that were sent: the app reads the copy
   through and checks its SHA-256, where it took the hash the computer gave. A copy of the right size with other bytes
   was kept under the right file's hash, and never copied again.
-
-### Security
-
-- `install`, `restore` and `move` refuse an app that would go over a packed app made from another publisher's app, or
-  from one that is not signed or was changed after it was signed, and say who signed which; `--other-publisher` installs
-  it all the same, and the interface asks. Android refuses such an update of an app by its signature, which packing
-  replaces with yours: a copy of an app changed by anyone, packed by you, went over the app as an update and got its
-  data. Each packed app now keeps who signed the app it was packed from, after checking the signature as Android does.
-  Apps packed by 0.4.0 and earlier keep nothing, and take an update as before until they are installed by this version.
-- The command line prints app names, version names, packages, device models and the names that errors quote without
-  their escape sequences and control characters, as the interface did already: an app file could set the clipboard or
-  the terminal's title, or write over a line, through its name. `--json` keeps the values exact and escapes those
-  characters.
-- An app file made to fill the memory of whoever reads it is refused, or read without its icon: a manifest whose strings
-  all lead to one long string (17 KB that came to terabytes), a resource table whose entries are one entry a million
-  times, an icon of 40000 pixels a side. `inspect`, `pack`, `install`, `scan`, `move` and the interface's file page took
-  memory until the system stopped them. Resource tables are now read as Android reads them, one value at a time, which
-  also takes less time and memory for large real apps.
-- A bundle whose compressed APKs would unpack to far more than any app (an APK of zeros, 6 MB that unpack to 6 GB) is
-  refused before anything is written, with words that say the file is not right. `inspect`, `pack`, `install` and the
-  interface's file page unpacked it into the temporary folder until the disk was full, and then asked for more room.
-- `report` takes at most 64 MB of a file from the app's folder for reports, and 256 MB in all, and refuses names that
-  Windows keeps for its devices (`CON`, `NUL`, `COM1` and the like, with or without an extension), where it took any
-  size the app handed it. On Android 10 and older it reads the folder file by file, with the same checks, instead of
-  copying all of it.
-- The security policy says what arm32on64 connects to: the devices adb gives it, and github.com, once a day at most, to
-  learn which release is the newest, which `ARM32ON64_NO_UPDATE_CHECK=1` turns off. It said that arm32on64 connects to
-  nothing but the devices.
-- The security policy says what `update` and the installers check (HTTPS, the release's checksums, only a newer
-  version) and what they cannot: a release published by someone who has taken over the maintainer's account. It shows
-  how to check a download's signed build record with `gh attestation verify`.
-- The lock that keeps two restores of one app apart is a file in your own cache folder, readable by you alone, in place
-  of one file in the shared temporary folder that any user of the computer could make first, and so switch the lock off
-  or hold it.
-- A packed app takes calls to what packing adds to it, through which `arm32on64` reads and replaces the app's data,
-  settings and expansion files, only from adb's shell, root and the app itself. Before, any app holding Android's
-  `DUMP` permission could make them, as some apps that come with the phone do. Apps packed before get it with
-  `refresh`.
-
-### Changed
-
-- Each packed app is signed with a certificate of its own, made from your one key and named for the app's package, the
-  same every time and on any computer. Every app packed on a computer had one certificate, which Android takes for one
-  publisher: any of them got the `signature` permissions of the others, and could ask to run as another and read its data
-  (`sharedUserId`), whoever made them. Apps packed by 0.4.0 and earlier keep the key's own certificate for their updates:
-  `install`, `refresh`, `restore` and `move` sign an app as the app on the phone is signed, and `pack` does so for a file
-  packed with it before, and for a newer version packed in place of such a file. You keep and export one key as before.
-
-### Fixed
-
-- An app no longer ends at once when the runtime cannot make a thread (the app at its limit of threads, or a phone
-  short of memory): it starts without the code cache, a timer of its 32-bit code is refused as Android refuses one, a
-  signal for a thread that is in Java waits until that thread runs 32-bit code again, and `stats` and `trace` go
-  without their watch, each said in the session log. Where the 32-bit code cannot start at all, the app is told that its
-  library did not load.
-- `framerate` and `unityfps` set as a system property take a whole number up to 1000, as the settings panel and `set`
-  do. `inf`, `nan`, `1e3` and `0x3c` are logged and taken as unset, where `inf` asked the display for an endless rate
-  and left the frames unpaced, `1e3` ran at 1000 fps, and `unityfps=inf` set a Unity game's cap to an undefined value.
-- A start of an app's second process no longer removes the session log that the app's main process is still writing,
-  which a report then lacked: the report folder keeps every session of a process that still runs, beside the last
-  three that ended.
-- The settings panel goes by what the app's game runs with, where a second process of the app that loads 32-bit code
-  (a service started after the game) wrote its own settings over the game's: the runtime writes them from the process
-  whose 32-bit code draws to a window. A changed setting then shows as waiting for the next start until the game is
-  started again.
-- A restore into a packed app that was given up, of data with nothing for the app's own folder, no longer leaves its
-  copy in the app's folder of the shared storage (`Android/data/PACKAGE/arm32on64-restore`): the app's next start
-  removes it.
+- A `restore` or `move` stopped while it copies the app's folders of the shared storage leaves nothing of the copy on
+  the phone. The phone went on writing what adb had already taken of it after the copy was cleared away, into the hidden
+  folder `.arm32on64-new-PACKAGE`; now an empty file keeps that place until nothing more comes, a few seconds. The next
+  restore of the app also clears what an earlier one left there.
 
 ### Security
 
