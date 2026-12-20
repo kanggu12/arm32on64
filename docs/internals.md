@@ -265,7 +265,12 @@ in the app's data folder, which Android empties when the app or Android is updat
 - **Descriptors.** The app's code uses the process's descriptors and may close any of them. The cache's are moved above
   1000, opened for each write, and the guest's `close`, `dup2` and `dup3` refuse those and the session log's.
 
-`codecache=check` translates every block anyway and compares it with the one in the file, byte for byte.
+A test aid, which only a system property sets, translates every block anyway and compares it with the one in the file,
+byte for byte; the session log counts those that are the same and those that differ:
+
+```sh
+adb shell setprop debug.arm32on64.codecache check
+```
 
 ## Tests
 
