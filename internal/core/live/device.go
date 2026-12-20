@@ -163,47 +163,127 @@ func scrub(text, serial string) string {
 // "_" and inner dots, in folders named the same way.
 var reportName = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*)*$`)
 
-// pullReports copies the app's report folder into work and returns where it is, "" when
-// there are no reports. Android 11 and later keep the folder from the shell, so the files
-// come through the app's bootstrap provider; older Android takes a plain copy.
-func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (string, error) {
+// windowsDevice finds the names Windows keeps for its devices in every folder, with or without an extension: a file of
+// such a name is the console, a printer or a port.
+var windowsDevice = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)`)
+
+// reportFile reports whether a name in the app's report folder is one a report takes: a name the runtime makes, which
+// leads out of no folder and means nothing to a shell or to the file system of any computer.
+func reportFile(name string) bool {
+	if !reportName.MatchString(name) {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if windowsDevice.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
+
+// The most a report takes from the app's report folder, of one file and of all of them: the runtime's logs are a few MB,
+// and the app's own code may put anything there. Variables, so that a test need not send that much.
+var reportFileMost, reportMost int64 = 64 << 20, 256 << 20
+
+// capped writes on to w up to a number of bytes, and refuses what comes after them: the command that writes ends there.
+type capped struct {
+	w    io.Writer
+	left int64 // what may still be written
+	cut  bool  // more came than that
+}
+
+// errCapped is what capped says of the bytes past its end.
+var errCapped = errors.New("more than a report takes")
+
+// Write writes what fits, and fails for the rest.
+func (c *capped) Write(p []byte) (int, error) {
+	if int64(len(p)) <= c.left {
+		n, err := c.w.Write(p)
+		c.left -= int64(n)
+		return n, err
+	}
+	n, err := c.w.Write(p[:c.left])
+	c.left -= int64(n)
+	c.cut = true
+	if err == nil {
+		err = errCapped
+	}
+	return n, err
+}
+
+// pullReports copies the app's report folder into work and returns where it is, "" when there are no reports, and how
+// many of its files were cut short or left out for their size. Android 11 and later keep the folder from the shell, so the
+// files come through the app's bootstrap provider; older Android lets the shell read them.
+func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (string, int, error) {
 	// The folder the files land in, named as on the device.
 	dir := filepath.Join(work, "arm32on64")
 	base := "content://" + pkg + bootstrap.AuthoritySuffix + "/report"
+	// The files by name. The size the provider gives is not what counts: a log of the app that runs grows while it is read,
+	// and an app could say any size.
+	var names []string
+	var read func(name string) string
 	// The provider first: it works on every Android the app runs on.
-	files, err := providerFiles(ctx, c, serial, base)
-	if err == nil && len(files) > 0 {
-		for name := range files {
-			// The folder is the app's, which may put any file there: only names the
-			// runtime makes are taken, so none leads out of the folder or means
-			// something to a shell or to this computer's file system.
-			if !reportName.MatchString(name) {
-				continue
-			}
-			local := filepath.Join(dir, filepath.FromSlash(name))
-			// Private to this user until they choose to share the zip.
-			if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
-				return "", err
-			}
-			f, err := os.Create(local)
-			if err != nil {
-				return "", err
-			}
-			// exec-out: the bytes as they are, with no terminal to change line ends.
-			err = c.ExecOut(ctx, serial, adb.ContentCommand("read --uri "+adb.Quote(base+"/"+name)), f)
-			f.Close()
-			if err != nil {
-				return "", fmt.Errorf("reading the report %s: %w", name, err)
+	if listed, err := providerFiles(ctx, c, serial, base); err == nil && len(listed) > 0 {
+		for name := range listed {
+			names = append(names, name)
+		}
+		read = func(name string) string { return adb.ContentCommand("read --uri " + adb.Quote(base+"/"+name)) }
+	} else {
+		// Android 10 and older let the shell read the folder itself: its plain files, by name.
+		folder := reportDir(c.Storage(ctx, serial), pkg)
+		out, err := c.Shell(ctx, serial, "cd "+adb.Quote(folder)+" && find . -type f")
+		if err != nil {
+			// No reports yet is not a failure: the summary says so.
+			return "", 0, nil
+		}
+		for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
+			if name, ok := strings.CutPrefix(line, "./"); ok {
+				names = append(names, name)
 			}
 		}
-		return dir, nil
+		read = func(name string) string { return "cat " + adb.Quote(folder+"/"+name) }
 	}
-	// Android 10 and older let the shell copy the folder itself.
-	if err := c.Pull(ctx, serial, reportDir(c.Storage(ctx, serial), pkg), work); err == nil {
-		return dir, nil
+	// By name, the newest sessions first: what fits in a report is the same each time, and the latest of it.
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	left, room, got := 0, reportMost, 0
+	for _, name := range names {
+		// The folder is the app's, which may put any file there: only names the runtime makes are taken, so none leads
+		// out of the folder or means something to a shell or to this computer's file system.
+		if !reportFile(name) {
+			continue
+		}
+		// No more than a report takes.
+		most := min(reportFileMost, room)
+		if most <= 0 {
+			left++
+			continue
+		}
+		local := filepath.Join(dir, filepath.FromSlash(name))
+		// Private to this user until they choose to share the zip.
+		if err := os.MkdirAll(filepath.Dir(local), 0o700); err != nil {
+			return "", 0, err
+		}
+		f, err := os.OpenFile(local, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return "", 0, err
+		}
+		// exec-out: the bytes as they are, with no terminal to change line ends.
+		w := &capped{w: f, left: most}
+		err = c.ExecOut(ctx, serial, read(name), w)
+		f.Close()
+		room -= most - w.left
+		if w.cut {
+			// What fits is kept, and the report says that something did not.
+			left++
+		} else if err != nil {
+			return "", 0, fmt.Errorf("reading the report %s: %w", name, err)
+		}
+		got++
 	}
-	// No reports yet is not a failure: the summary says so.
-	return "", nil
+	if got == 0 {
+		return "", left, nil
+	}
+	return dir, left, nil
 }
 
 // appLog is what the device's log has from an app's own processes: the runtime's and the
@@ -260,7 +340,7 @@ func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, 
 	}
 	defer os.RemoveAll(work)
 	// The report folder: missing until the app has run once with the runtime.
-	pulled, err := pullReports(ctx, c, serial, pkg, work)
+	pulled, left, err := pullReports(ctx, c, serial, pkg, work)
 	if err != nil {
 		return "", err
 	}
@@ -316,8 +396,17 @@ func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, 
 	}
 	// The app hands the folder out itself, so one that does not answer may well have one. Nor
 	// can an app read what an earlier install of it left there, should Android not remove it.
-	if pulled == "" && silent == "" {
+	if pulled == "" && silent == "" && left == 0 {
 		fmt.Fprintf(&sum, "report folder: no logs that the app can read (it may not have run with the runtime yet)\n")
+	}
+	if left > 0 {
+		files := "files"
+		// One is one file.
+		if left == 1 {
+			files = "file"
+		}
+		fmt.Fprintf(&sum, "report folder: %d %s cut short or left out, as a report takes at most %d MB of a file and %d MB in all\n",
+			left, files, reportFileMost>>20, reportMost>>20)
 	}
 
 	// The package and the local time in the name: several reports sit side by side and sort.

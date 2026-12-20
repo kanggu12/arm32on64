@@ -173,8 +173,9 @@ arm32on64 set com.example.game hud=
 | `logcat.txt` | the app's lines in Android's log: the runtime's, the bootstrap's, and what Android says when the app crashes |
 | `logs/session-*.log` | the runtime's own logs of the app's last three runs, and of its processes still running |
 
-E-mail addresses, the device's serial and other apps' lines are left out. [Settings](settings.md#logs) says what
-`stats` and `trace` add to the logs.
+E-mail addresses, the device's serial and other apps' lines are left out. Of the app's folder for reports it takes only
+files named as the runtime names them, at most 64 MB of each and 256 MB in all, newest first, and `summary.txt` says when
+something did not fit. [Settings](settings.md#logs) says what `stats` and `trace` add to the logs.
 
 ## The signing key
 

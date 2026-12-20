@@ -30,6 +30,10 @@ and gets its data, and app files and phones made to harm the computer are refuse
 
 ### Security
 
+- `report` takes at most 64 MB of a file from the app's folder for reports, and 256 MB in all, and refuses names that
+  Windows keeps for its devices (`CON`, `NUL`, `COM1` and the like, with or without an extension), where it took any
+  size the app handed it. On Android 10 and older it reads the folder file by file, with the same checks, instead of
+  copying all of it.
 - The security policy says what arm32on64 connects to: the devices adb gives it, and github.com, once a day at most, to
   learn which release is the newest, which `ARM32ON64_NO_UPDATE_CHECK=1` turns off. It said that arm32on64 connects to
   nothing but the devices.
