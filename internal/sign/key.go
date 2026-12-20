@@ -175,11 +175,19 @@ func NewKey() (*Key, error) {
 // made from: no other number made from the key comes out the same.
 const certificateFor = "arm32on64 certificate for a package\x00"
 
+// The dates of a package's certificate: the same for every key, so that the certificate depends on the key and the package
+// alone. Android does not look at them, and they cover every moment a tool might check.
+var (
+	packageCertFrom  = time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
+	packageCertUntil = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+)
+
 // ForPackage returns the key with a certificate of the package's own, which names the
-// package. It is the same, byte for byte, every time for one key and package, on any
-// computer: its serial comes from the key and the package, its dates are those of the
-// key's own certificate, and RSA's PKCS #1 v1.5 signatures have nothing random in them.
-// So every pack of an app signs it alike, and an update of it installs.
+// package. It is the same, byte for byte, every time for one private key and package, on
+// any computer and whatever the key file's own certificate is: its serial comes from the
+// public key and the package, its dates and the rest are fixed, and RSA's PKCS #1 v1.5
+// signatures have nothing random in them. So every pack of an app signs it alike, and an
+// update of it installs.
 func (k *Key) ForPackage(pkg string) (*Key, error) {
 	pub, err := x509.MarshalPKIXPublicKey(&k.Private.PublicKey)
 	if err != nil {
@@ -196,8 +204,8 @@ func (k *Key) ForPackage(pkg string) (*Key, error) {
 		SerialNumber: serial,
 		// The package, and what made the certificate.
 		Subject:            pkix.Name{CommonName: pkg, OrganizationalUnit: []string{"arm32on64"}},
-		NotBefore:          k.Cert.NotBefore,
-		NotAfter:           k.Cert.NotAfter,
+		NotBefore:          packageCertFrom,
+		NotAfter:           packageCertUntil,
 		SignatureAlgorithm: x509.SHA256WithRSA,
 	}
 	// Nothing in it may be random: a reader that fails says so at once, should that change.

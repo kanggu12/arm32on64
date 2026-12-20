@@ -15,8 +15,8 @@ import (
 )
 
 // TestCertificateOfThePackage makes each package a certificate of its own from one key: the same bytes every time and
-// after the key is read again, another for another package and for another key, naming the package, with the key's
-// dates, and none of them the key's own.
+// after the key is read again, another for another package and for another key, naming the package, with
+// fixed dates, and none of them the key's own.
 func TestCertificateOfThePackage(t *testing.T) {
 	k := testKey(t)
 	a, err := k.ForPackage("org.example.game")
@@ -56,7 +56,7 @@ func TestCertificateOfThePackage(t *testing.T) {
 		a.Cert.Issuer.String() != a.Cert.Subject.String() {
 		t.Errorf("subject %s, issuer %s", a.Cert.Subject, a.Cert.Issuer)
 	}
-	if !a.Cert.NotBefore.Equal(k.Cert.NotBefore) || !a.Cert.NotAfter.Equal(k.Cert.NotAfter) || a.Cert.SerialNumber.Sign() <= 0 ||
+	if !a.Cert.NotBefore.Equal(packageCertFrom) || !a.Cert.NotAfter.Equal(packageCertUntil) || a.Cert.SerialNumber.Sign() <= 0 ||
 		a.Cert.SerialNumber.BitLen() > 127 {
 		t.Errorf("dates %v to %v, serial %v", a.Cert.NotBefore, a.Cert.NotAfter, a.Cert.SerialNumber)
 	}

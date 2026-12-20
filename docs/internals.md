@@ -80,9 +80,9 @@ the other.
   Android compares an update's signers with the app's (`Record.Takes`). A packed file counts only when this key signed
   it: anybody can write a settings file.
 - **Each app has a certificate of its own**, which `sign.Key.ForPackage` makes from the key and the package: the package
-  as its name, a serial that is a digest of the public key and the package, the dates of the key's own certificate, and
-  an RSA signature, which has nothing random in it. So the same key makes the same bytes on any computer, and every pack
-  of an app updates the one before. Android reads one certificate as one publisher, and lets such apps share their
+  as its name, a serial that is a digest of the public key and the package, fixed dates (1970 to 9999), and an RSA
+  signature, which has nothing random in it. So the same private key makes the same bytes on any computer, whatever its
+  file's own certificate, and every pack of an app updates the one before; a test compares them with the bytes they had. Android reads one certificate as one publisher, and lets such apps share their
   signature permissions and their user ID. Apps packed before 0.4.1 all have the key's own certificate, and their updates
   need it again: `install` asks the package manager which certificate the app on the device has (`dumpsys package` gives
   a hash of each, Java's `Arrays.hashCode` of its bytes, on every Android since 4), or reads it from the APK there where

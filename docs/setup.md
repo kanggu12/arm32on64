@@ -130,7 +130,8 @@ After the first pack in the interface, the last page names the new key and offer
   </picture>
 </p>
 
-Each app gets a certificate of its own, made from the key and named for the app's package, the same on any computer.
+Each app gets a certificate of its own, made from the key alone and named for the app's package, the same on any
+computer.
 Android takes apps with one certificate for one publisher's: they share their `signature` permissions, and one can run
 as the other and read its data (`sharedUserId`). With a certificate each, two apps you packed stay apart as their
 publishers made them, and the key is still all there is to keep.
