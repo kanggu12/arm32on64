@@ -487,11 +487,11 @@ func (s *Service) samePublisher(ctx context.Context, c *adb.Client, d core.Devic
 	if next.Known && installed.Takes(next.Record) {
 		return nil
 	}
-	from := "an app that is not signed"
+	there := "was packed from an app that is not signed"
 	if installed.Signed() {
-		from = "an app signed by " + installed.Short()
+		there = "was packed from an app signed by " + installed.Short()
 	}
-	return &core.PublisherError{Package: pkg, Serial: d.Serial, Installed: from, File: filepath.Base(file), Says: next.Says}
+	return &core.PublisherError{Package: pkg, Serial: d.Serial, There: there, File: filepath.Base(file), Says: next.Says, Unsure: !next.Known}
 }
 
 // otherKey says what is in the way when Android refuses a packed app for its key: the

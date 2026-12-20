@@ -5,12 +5,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/sign"
+	"github.com/kanggu12/arm32on64/internal/zipx"
 )
 
 // publisherSigned writes the sample app signed by a publisher's key, as a store has it.
@@ -121,4 +124,68 @@ func factsOf(t *testing.T, file string) Facts {
 		t.Fatal("no settings file")
 	}
 	return facts
+}
+
+// withoutRecord writes a copy of a packed file as arm32on64 0.4.0 made it: its settings file without the lines that say
+// who signed the app, signed by k.
+func withoutRecord(t *testing.T, packed, out string, k *sign.Key) string {
+	t.Helper()
+	r, err := zip.OpenReader(packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := sign.NewWriter(context.Background(), f, k, 24)
+	for _, e := range r.File {
+		if filepath.Base(e.Name) != SettingsLib {
+			if err := w.Copy(e, e.Name); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		rc, err := e.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, _ := io.ReadAll(rc)
+		rc.Close()
+		var kept []string
+		for _, line := range strings.SplitAfter(string(data), "\n") {
+			if !strings.HasPrefix(line, "# signer:") && !strings.HasPrefix(line, "# lineage:") {
+				kept = append(kept, line)
+			}
+		}
+		if err := w.Add(e.Name, []byte(strings.Join(kept, "")), zipx.Deflate); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestYourOwnOldPackCannotSay holds that a file this key packed before records were kept says that it cannot tell whose
+// app it was packed from, not that it is someone else's.
+func TestYourOwnOldPackCannotSay(t *testing.T) {
+	dir := t.TempDir()
+	publisher, err := sign.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options(t, publisherSigned(t, dir, publisher))
+	o.Output = filepath.Join(dir, "packed.apk")
+	if _, err := Pack(context.Background(), o); err != nil {
+		t.Fatal(err)
+	}
+	old := withoutRecord(t, o.Output, filepath.Join(dir, "old.apk"), o.Key)
+	got := origin(t, old, o.Key)
+	if got.Known || got.Says != "was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from" {
+		t.Errorf("%+v", got)
+	}
 }

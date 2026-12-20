@@ -44,12 +44,12 @@ func Origin(ctx context.Context, in *apk.Input, k *sign.Key) (OriginInfo, error)
 	}
 	// A packed app: what its packing kept counts only when this key signed it, the person's own packing.
 	if err != nil || k == nil || !ownSigner(signer, k, in.Base().Info.Package) {
-		return OriginInfo{Says: "was packed with another key, and cannot say who signed the app it was packed from"}, nil
+		return OriginInfo{Says: "was packed with another key, and cannot say whose app it was packed from"}, nil
 	}
 	facts, ok := packedFacts(in)
 	r, kept := apksig.ParseRecord(facts.Signer, facts.Lineage)
 	if !ok || !kept {
-		return OriginInfo{Says: "was packed by an arm32on64 before 0.4.1, which kept no word of who signed the app"}, nil
+		return OriginInfo{Says: "was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from"}, nil
 	}
 	if !r.Signed() {
 		return OriginInfo{Record: r, Known: true, Says: "was packed from an app that is not signed"}, nil

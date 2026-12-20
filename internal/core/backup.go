@@ -268,14 +268,22 @@ func (e *KeptError) Where() string {
 // was not packed, by its signature; packing gives both apps the same key, so arm32on64 compares the publishers itself.
 // Install, Restore and Move stop with it before anything is changed, unless told OtherPublisher.
 type PublisherError struct {
-	Package   string // the app
-	Serial    string // the device
-	Installed string // the app the one there was packed from, in a few words: "an app signed by certificate 3f2a19c0d1e2f3a4"
-	File      string // the app file or backup, by its name
-	Says      string // what that file is, in words that follow its name: "is not signed"
+	Package string // the app
+	Serial  string // the device
+	// There is what the app there is, in words that follow its name and the device's: "was packed from an app signed by
+	// certificate 3f2a19c0d1e2f3a4".
+	There string
+	File  string // the app file or backup, by its name
+	Says  string // what that file is, in words that follow its name: "is not signed"
+	// Unsure is that nothing tells the two publishers apart, nor says they are one: a file packed by an arm32on64 that kept
+	// no word of whose app it was packed from may be the same publisher's.
+	Unsure bool
 }
 
 func (e *PublisherError) Error() string {
-	return fmt.Sprintf("%s on %s was packed from %s, and %s %s: someone else's app would get its data, "+
-		"and --other-publisher lets it", e.Package, e.Serial, e.Installed, e.File, e.Says)
+	what := "someone else's app would get its data"
+	if e.Unsure {
+		what = "it may be another publisher's app, which would get its data"
+	}
+	return fmt.Sprintf("%s on %s %s, and %s %s: %s, and --other-publisher lets it", e.Package, e.Serial, e.There, e.File, e.Says, what)
 }

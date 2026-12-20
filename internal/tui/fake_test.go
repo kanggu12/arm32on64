@@ -440,6 +440,6 @@ func (s *testService) UpdateTool(ctx context.Context, progress func(core.Step)) 
 
 // publisherError is the refusal of an app of another publisher, the one there made from a signed app and the new one not.
 func (s *testService) publisherError(serial string) error {
-	return &core.PublisherError{Package: "org.example.marblerun", Serial: serial, Installed: "an app signed by certificate 3f2a19c0d1e2f3a4",
+	return &core.PublisherError{Package: "org.example.marblerun", Serial: serial, There: "was packed from an app signed by certificate 3f2a19c0d1e2f3a4",
 		File: "marble-run.apk", Says: "is not signed"}
 }

@@ -73,6 +73,9 @@ Messages say what happened and what to do next; this page has the longer story, 
   another's, or not signed, or changed after it was signed. A copy changed by someone else would get the app's data.
   Get the app from where the one on the phone came from. `--other-publisher` installs it all the same, when you know
   where it comes from, such as a new key of the same publisher.
+- **"it may be another publisher's app"**: the file cannot say whose app it was packed from, as one packed with another
+  key or by arm32on64 0.4.0 or earlier cannot. Install the original app file instead, which says it; or, for a file you
+  packed yourself from the same app, `--other-publisher`.
 - **"the device refused the install"**: some phones have their own switch, **Install via USB** or a similar name, in
   the developer options.
 - **"target SDK is too low for this Android"**: the app was packed with `raisetarget=off`. Pack it

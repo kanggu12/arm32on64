@@ -394,6 +394,12 @@ func TestAnotherPublishersAppAsksFirst(t *testing.T) {
 		t.Errorf("after yes: on %q, %+v, %v", s.installedOn, s.packed, yes.wiz.runErr)
 	}
 	asked(t, s, "install refused", "install refused")
+	// A file that cannot say whose app it was packed from may be the same publisher's, and the question says so.
+	unsure := m.askOtherPublisher(&core.PublisherError{There: "was packed from an app signed by certificate 3f2a19c0d1e2f3a4",
+		File: "old.apk", Says: "was packed by arm32on64 0.4.0 or earlier, which kept no word of whose app it was packed from", Unsure: true})
+	if got := unsure.next[len(unsure.next)-1].text[2]; got != "It may be another publisher's, and installed over it, it gets all of the app's data." {
+		t.Errorf("unsure: %q", got)
+	}
 }
 
 // TestTheDonePageSaysWhatTheDeviceGoesOverWith holds that a setting that

@@ -528,13 +528,21 @@ func (m model) askReplace(has *core.HasDataError) model {
 // app, which it would get the data of, and goes on with the work when it may.
 func (m model) askOtherPublisher(e *core.PublisherError) model {
 	return m.tell(&dialog{cat: catWarn, mark: "?", title: "Install it over another publisher's app?",
-		text: []string{m.wiz.info.Label + " on " + m.nameOf(m.wiz.to.dev) + " was packed from " + clean(e.Installed) + ".",
-			clean(e.File) + " " + clean(e.Says) + ".",
-			"Installed over it, the new one gets all of its data."},
+		text: []string{m.wiz.info.Label + " on " + m.nameOf(m.wiz.to.dev) + " " + clean(e.There) + ".",
+			clean(e.File) + " " + clean(e.Says) + ".", gets(e)},
 		yes: "Install anyway", ok: func(m model) (model, tea.Cmd) {
 			m.dlg, m.wiz.other = nil, true
 			return m.startRun()
 		}})
+}
+
+// gets says what the new app gets, in a question whether it may go over the one there: someone else's app gets its
+// data, and one that cannot say whose it is may be.
+func gets(e *core.PublisherError) string {
+	if e.Unsure {
+		return "It may be another publisher's, and installed over it, it gets all of the app's data."
+	}
+	return "Installed over it, the new one gets all of its data."
 }
 
 // askRefresh asks whether to give a packed app this version's runtime. why is what it is needed for, if something did not

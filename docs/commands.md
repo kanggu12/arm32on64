@@ -91,8 +91,8 @@ Android updates an app only with one signed by the same publisher, and packing s
 app keeps who signed the app it was packed from. `install`, `restore` and `move` refuse an app that would go over a packed
 one made from another publisher's app, or from one that is not signed or was changed after it was signed: such a copy
 of an app would get all of its data. `--other-publisher` installs it all the same, and the interface asks first. A file
-packed with another key, or by arm32on64 0.4.0 or earlier, cannot say who signed the app it was made from, and is
-refused over an app that can. Apps packed by 0.4.0 or earlier keep no such word, and take any update until an install
+packed with another key, or by arm32on64 0.4.0 or earlier, cannot say whose app it was made from, and is refused over an
+app that can, as one that may be another publisher's, even when it is your own pack of the same app. Apps packed by 0.4.0 or earlier keep no such word, and take any update until an install
 of 0.4.1 or later.
 
 A setting that `--set` writes into the app runs where no value set on the phone goes over it
