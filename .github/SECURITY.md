@@ -20,8 +20,10 @@ runs on phones. These are the problems to report:
   or read files on your computer it has no business reading;
 - a way to get the signing key, or the password of an exported key, out of arm32on64 or its files, or to make it sign
   with another key than yours;
-- a way for another app on the phone, which is not the shell over adb, to use what packing adds to an app: to read its
-  reports or settings, change them, or write its expansion files;
+- a way for another app on the phone, which is not the shell over adb, to use what packing adds to an app: to read or
+  replace its data, read its reports or settings, change them, or write its expansion files;
+- a way to have arm32on64 install another publisher's app over a packed app, which then gets its data, or sign an app in
+  the certificate of another;
 - a report zip that holds personal data it says it leaves out (e-mail addresses, the device's serial);
 - an installer (`scripts/install.sh`, `scripts/install.ps1`) installing something other than the release it checked.
 
