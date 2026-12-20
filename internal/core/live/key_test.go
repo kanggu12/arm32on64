@@ -155,6 +155,7 @@ func TestNewKeyToldWithFailure(t *testing.T) {
 	sampleAPK(t, app)
 	adbtest.New(t, append(adbtest.DeviceRules(),
 		adbtest.Rule{Match: `pm list packages`},
+		adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: "Packages:\n"},
 		adbtest.Rule{Match: `^-s emulator-5554 install`, Err: "adb: failed to install x.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", Code: 1},
 	)...)
 	key := filepath.Join(dir, "signing-key.pem")

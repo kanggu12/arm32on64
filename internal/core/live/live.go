@@ -305,8 +305,9 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return core.InstallResult{}, err
 	}
 	defer os.RemoveAll(work)
-	// The app of that package on the device, if there is one: what it was packed from, and how it is signed.
-	p, there, err := c.PackageInfo(ctx, d.Serial, in.Base().Info.Package)
+	// The app of that package on the device, for any of its users, if there is one: what it was packed from, and how it
+	// is signed.
+	p, there, err := c.PackageOnDevice(ctx, d.Serial, in.Base().Info.Package)
 	if err != nil {
 		return core.InstallResult{}, err
 	}
@@ -361,14 +362,14 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 // arm32on64 before 0.4.1 packed with this key is there, and one of the app's own otherwise, for a new app and an update of
 // one packed since.
 func (s *Service) signingFor(ctx context.Context, c *adb.Client, d core.Device, pkg string) (signing, error) {
-	p, there, err := c.PackageInfo(ctx, d.Serial, pkg)
+	p, there, err := c.PackageOnDevice(ctx, d.Serial, pkg)
 	if err != nil {
 		return signing{cert: pack.CertOwn}, err
 	}
 	return s.signingWith(ctx, c, d, p, there)
 }
 
-// signingWith is signingFor with what the package manager said of the app there, p, and whether it is there.
+// signingWith is signingFor with what the package manager said of the app there, p, and whether any user has it.
 func (s *Service) signingWith(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, there bool) (signing, error) {
 	own := signing{cert: pack.CertOwn}
 	k, err := s.keyThere()

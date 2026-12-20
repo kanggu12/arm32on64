@@ -146,6 +146,24 @@ func (c *Client) PackageInfo(ctx context.Context, serial, pkg string) (Package, 
 	return Package{}, false, fmt.Errorf("%s says nothing of %s", serial, pkg)
 }
 
+// PackageOnDevice is what the package manager says of one app that any user of the device has, and false when none has
+// it: an app's signature is the same for all of them, and an update goes to all of them.
+func (c *Client) PackageOnDevice(ctx context.Context, serial, pkg string) (Package, bool, error) {
+	if err := CheckPackage(pkg); err != nil {
+		return Package{}, false, err
+	}
+	out, err := c.Shell(ctx, serial, "dumpsys package "+pkg)
+	if err != nil {
+		return Package{}, false, err
+	}
+	for _, p := range parsePackages(out, c.User(ctx, serial)) {
+		if p.Name == pkg {
+			return p, true, nil
+		}
+	}
+	return Package{}, false, nil
+}
+
 // PackageInfos is the same for every app of the user at the device.
 func (c *Client) PackageInfos(ctx context.Context, serial string) ([]Package, error) {
 	mine, err := c.Packages(ctx, serial, "")

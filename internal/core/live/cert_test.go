@@ -81,7 +81,8 @@ func TestSignedAsTheAppOnTheDevice(t *testing.T) {
 		apk   string
 		want  pack.Cert
 	}{
-		{"not there", []adbtest.Rule{user, {Match: `pm list packages`, Out: ""}}, "", pack.CertOwn},
+		{"not there", []adbtest.Rule{user, {Match: `pm list packages`, Out: ""}, {Match: `shell dumpsys package org\.example\.app$`, Out: "Packages:\n"}}, "", pack.CertOwn},
+		{"another user's, packed before 0.4.1", []adbtest.Rule{user, {Match: `pm list packages`, Out: ""}, dumpsys("    signatures=PackageSignatures{1 [" + adb.SignatureHash(k.Cert.Raw) + "]}\n")}, "", pack.CertShared},
 		{"packed before 0.4.1", []adbtest.Rule{installed, user, dumpsys("    signatures=PackageSignatures{1 version:3, signatures:[" + adb.SignatureHash(k.Cert.Raw) + "], past signatures:[]}\n")}, "", pack.CertShared},
 		{"its own", []adbtest.Rule{installed, user, dumpsys("    signatures=PackageSignatures{1 version:3, signatures:[" + adb.SignatureHash(own.Cert.Raw) + "], past signatures:[]}\n")}, "", pack.CertOwn},
 		{"another publisher's", []adbtest.Rule{installed, user, dumpsys("    signatures=PackageSignatures{1 [12345678]}\n")}, "", pack.CertOwn},
