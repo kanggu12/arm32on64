@@ -28,6 +28,13 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   to the guest block, lock-free exclusives and NEON without FPCR switches (`patches/dynarmic`). Each thread has a
   translator and translated code of its own. On arm64 a block that two threads have translated is kept, 8 MB of them in
   all, and the next threads copy it once the code it was made from is found unchanged.
+- **Code cache** (`src/code_cache.cpp`, `patches/dynarmic/dynarmic-written-blocks.patch`): with `codecache` on, on
+  arm64, the blocks a start translates are kept for the next one, in `code_cache/arm32on64/` of the app's data folder.
+  The file is keyed by the runtime's build, the settings that change the emitted code, the processor's features and
+  the page size. A start maps it, and takes a block only when its CRC is right and every read its translation made gets
+  the same answer again; anything else is translated as without the file. A thread of the cache's own writes new blocks
+  to a log of the process, and merges the logs into a new file once a start has been quiet for ten seconds
+  ([more](../docs/internals.md#translations-kept-for-the-next-start)).
 - **System calls and signals** (`src/syscalls.cpp`): the ARM EABI calls an app's libraries make are converted to the
   host's layout and run by the host kernel, or answered by the runtime where they concern the guest alone (its memory,
   its threads and signals). One that is not there fails with ENOSYS and is named in the log ("Limits" below). The
