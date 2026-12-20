@@ -294,8 +294,15 @@ check "the docs' command removes a property" [ -z "$last" ]
 # A copy that stops half way: the app refuses to put it in the place of the file it has.
 obb=main.1.$jni.obb
 obbs_of() { "$adb" shell "content query --uri content://$jni.arm32on64/obb" | tr -d '\r'; }
+# write_part: what comes on stdin, as a copy beside the app's expansion file, as arm32on64 sends one: through the app's
+# provider, or before Android 9, whose content tool cannot write, with adb push into the app's folder.
+if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 28 ]; then
+    write_part() { "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"; }
+else
+    write_part() { cat >"$work/part" && "$adb" push -q "$work/part" "/sdcard/Android/obb/$jni/$obb.part"; }
+fi
 before=$(obbs_of)
-head -c 1000 "$apps/$obb" | "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"
+head -c 1000 "$apps/$obb" | write_part
 out=$("$adb" shell "content call --uri content://$jni.arm32on64 --method obb-done --arg $obb --extra size:l:131072 \
     --extra sha256:s:$(sha256sum "$apps/$obb" | cut -d ' ' -f 1)" 2>&1)
 last=$out
@@ -307,7 +314,7 @@ last=$out
 check "the app says what it has, and the room there is" has "$out" "room="
 check "the half copy is gone then" [ "$(obbs_of)" = "$before" ]
 # A whole copy with other bytes than were sent: the app reads it through, and keeps the file it has.
-head -c 131072 /dev/zero | "$adb" exec-in "content write --uri content://$jni.arm32on64/obb/$obb.part"
+head -c 131072 /dev/zero | write_part
 # Asked again while not all the bytes are there yet, as arm32on64 asks: on Android 11 a copy just written may show none
 # of them for a moment.
 for _ in $(seq 20); do
