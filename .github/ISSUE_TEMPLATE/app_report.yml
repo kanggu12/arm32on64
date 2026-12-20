@@ -43,7 +43,7 @@ body:
     id: version
     attributes:
       label: "`arm32on64 --version`"
-      placeholder: arm32on64 0.1.0
+      placeholder: arm32on64 X.Y.Z
     validations:
       required: true
   - type: textarea

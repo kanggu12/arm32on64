@@ -28,6 +28,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: arm32on64 0.1.0, Windows 11 (or macOS 15, Ubuntu 24.04), the phone and its Android version if one was connected
+      placeholder: arm32on64 X.Y.Z, Windows 11 (or macOS 15, Ubuntu 24.04), the phone and its Android version if one was connected
     validations:
       required: true
