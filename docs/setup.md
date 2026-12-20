@@ -24,8 +24,9 @@ The executable is one file with the runtime in it. It needs neither Java nor the
 
 The [Quick start](../README.md#quick-start) has the command for each system. The installer downloads the release's
 archive for your system and machine, checks it against the release's SHA-256 sums and puts the executable in
-`~/.local/bin`, or on Windows in `%LOCALAPPDATA%\Programs\arm32on64`, which it adds to your `PATH`: open a new
-terminal after it.
+`~/.local/bin`, or on Windows in `%LOCALAPPDATA%\Programs\arm32on64`. The Windows installer adds that folder to your
+`PATH`: open a new terminal after it. On Linux and macOS, when the folder is not on your `PATH` yet, the installer prints
+the line that puts it there for your shell.
 
 These variables change what it does, set on `sh` (`curl -fsSL URL | ARM32ON64_BIN_DIR=~/bin sh`) or in PowerShell
 before the command (`$env:ARM32ON64_BIN_DIR = 'D:\tools'`):
@@ -180,5 +181,7 @@ signing key and the apps on the phone stay as they are until `refresh`, which ke
 announced once a day at most ([how, and how to turn it off](commands.md#arm32on64-itself)).
 
 To remove arm32on64, delete the executable (`~/.local/bin/arm32on64`, or the `arm32on64` folder under
-`%LOCALAPPDATA%\Programs`, with the entry for it in your `PATH`) and the folder of the signing key. Packed apps go on
-working without it, and are uninstalled on the phone like any other app.
+`%LOCALAPPDATA%\Programs`, with the entry for it in your `PATH`), the folder of the signing key, and the `arm32on64`
+folder in your cache folder, which remembers the newest release and holds the lock of a running restore
+(`~/.cache`, `~/Library/Caches`, or `%LOCALAPPDATA%`). Packed apps go on working without it, and are uninstalled on the
+phone like any other app.
