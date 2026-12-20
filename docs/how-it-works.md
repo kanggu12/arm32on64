@@ -93,8 +93,10 @@ ends.
 `libandroid` and `libaaudio`, the 32-bit side has a stand-in with the same functions. Each hands its call to the
 runtime, which converts the arguments and calls the phone's own library, so drawing is done by the phone's own GPU
 driver. Where the phone's library answers with memory of its own, such as a bitmap's pixels, the app gets a copy in
-its 4 GB, which goes back when the app is done with it.
-[Compatibility](compatibility.md#system-libraries) lists the libraries covered.
+its 4 GB, which goes back when the app is done with it. A texture in a compressed format of older GPUs that the
+phone's GPU does not take is decoded on its way there
+([which formats](compatibility.md#compressed-textures)). [Compatibility](compatibility.md#system-libraries) lists the
+libraries covered.
 
 ## Frames
 
