@@ -7,6 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-20
+
 Closes holes and fixes faults found in 0.4.0: each packed app gets a certificate of its own, another publisher's app no
 longer goes over a packed one, and harmful app files, backups and callers are refused.
 
@@ -398,7 +400,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.3.0
 [0.2.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.2.1
