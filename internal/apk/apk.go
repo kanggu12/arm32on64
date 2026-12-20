@@ -72,9 +72,11 @@ type Input struct {
 	// Backup is what the file says of itself when it is a backup with the app in it.
 	Backup  *core.Saved
 	closers []io.Closer
-	tmp     string        // a folder for inner APKs that had to be unpacked, removed by Close
-	info    *core.ApkInfo // what Info gives, once it was asked for
-	parsed  []*arsc.Table // what tables gives, once it was asked for
+	tmp     string // a folder for inner APKs that had to be unpacked, removed by Close
+	// unpacked is what the inner APKs that had to be unpacked said they come to, together.
+	unpacked uint64
+	info     *core.ApkInfo // what Info gives, once it was asked for
+	parsed   []*arsc.Table // what tables gives, once it was asked for
 }
 
 // Base returns the base APK, the one without a split name.
@@ -495,6 +497,32 @@ func (in *Input) nameApart() {
 	}
 }
 
+// What a compressed APK inside a bundle may unpack to. An APK's own entries are compressed already, or are libraries and
+// data that deflate to a third of their size at the most: nothing near these is an app. Variables, so that a test need not
+// unpack gigabytes.
+var (
+	innerMost  int64 = 4 << 30  // one APK: what Android reads without zip64, and what packing writes
+	innerSlack int64 = 16 << 20 // what a small APK may come to whatever its compressed size
+	innerRatio int64 = 32       // how many times its compressed size an APK may come to beyond that
+)
+
+// tooLarge is the error for an APK inside a bundle that would unpack to more than any app.
+func tooLarge(e *zip.File, bundle string, size, from uint64) error {
+	return fmt.Errorf("%s inside %s would unpack to %s from %s, which no app does: the file is damaged, or made to fill the disk",
+		e.Name, filepath.Base(bundle), megabytes(size), megabytes(from))
+}
+
+// megabytes is a size in MB, in KB below one and in GB past a thousand, for a person to read.
+func megabytes(n uint64) string {
+	switch {
+	case n >= 1000<<20:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n < 1<<20:
+		return fmt.Sprintf("%d KB", (n+1023)>>10)
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+}
+
 // innerReader gives the bytes of an APK inside a bundle: straight from the bundle when
 // it is stored, else unpacked to a temporary file.
 func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error) {
@@ -504,6 +532,17 @@ func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error
 			return nil, 0, err
 		}
 		return io.NewSectionReader(f, off, int64(e.UncompressedSize64)), int64(e.UncompressedSize64), nil
+	}
+	// Said before anything is written: the size an entry says is all that the zip reader gives of it, and a bundle made
+	// to fill the disk says a size no app has.
+	size, from := e.UncompressedSize64, e.CompressedSize64
+	if size > uint64(innerMost) || size > uint64(innerSlack)+uint64(innerRatio)*from {
+		return nil, 0, tooLarge(e, in.Path, size, from)
+	}
+	// All of them together, against the bundle's own size.
+	in.unpacked += size
+	if st, err := f.Stat(); err == nil && in.unpacked > uint64(innerSlack)+uint64(innerRatio)*uint64(st.Size()) {
+		return nil, 0, tooLarge(e, in.Path, size, from)
 	}
 	if in.tmp == "" {
 		dir, err := os.MkdirTemp("", "arm32on64-in-")
@@ -522,7 +561,11 @@ func (in *Input) innerReader(f *os.File, e *zip.File) (io.ReaderAt, int64, error
 		return nil, 0, err
 	}
 	defer rc.Close()
-	n, err := io.Copy(out, rc)
+	// No more than it said, whatever the reader lets through.
+	n, err := io.Copy(out, io.LimitReader(rc, int64(size)+1))
+	if err == nil && n > int64(size) {
+		return nil, 0, tooLarge(e, in.Path, uint64(n), from)
+	}
 	if err != nil {
 		return nil, 0, TempRoom(fmt.Errorf("unpacking %s: %w", e.Name, err))
 	}

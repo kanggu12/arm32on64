@@ -30,6 +30,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 
 ### Security
 
+- A bundle whose compressed APKs would unpack to far more than any app (an APK of zeros, 6 MB that unpack to 6 GB) is
+  refused before anything is written, with words that say the file is not right. `inspect`, `pack`, `install` and the
+  interface's file page unpacked it into the temporary folder until the disk was full, and then asked for more room.
 - `report` takes at most 64 MB of a file from the app's folder for reports, and 256 MB in all, and refuses names that
   Windows keeps for its devices (`CON`, `NUL`, `COM1` and the like, with or without an extension), where it took any
   size the app handed it. On Android 10 and older it reads the folder file by file, with the same checks, instead of

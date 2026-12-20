@@ -45,6 +45,8 @@ Messages say what happened and what to do next; this page has the longer story, 
   APKs"**: the app was split for one kind of phone, and the file is one of the pieces. Give them all as one `.apks`, `.xapk` or `.apkm` file.
 - **"is cut short or damaged"** or **"is not an app file"**: the download is not whole, or not an app.
   `arm32on64 inspect` reads a good one.
+- **"which no app does: the file is damaged, or made to fill the disk"**: an APK inside the bundle would unpack to far
+  more than its compressed size, as no real app does. Nothing was unpacked. Get the app from another source.
 
 ## The app is not installed
 
