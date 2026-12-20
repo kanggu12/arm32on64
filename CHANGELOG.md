@@ -7,6 +7,18 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+32-bit apps no longer close at random on x86-64 emulators of older Android versions when their threads get signals.
+
+### Fixed
+
+- On an x86-64 emulator of an older Android version (Android 11 in the tests, not Android 15) a 32-bit app could close
+  by itself at random, more often the more signals its threads got (a garbage collector stops threads with them), with
+  only "Fatal signal 11 (SIGSEGV), code 128 (SI_KERNEL)" in the device log: about 2 in 100 runs of the runtime's test
+  of signals between threads. The signal with which the runtime interrupts a thread could arrive while that Android's
+  setjmp, which the runtime calls to read a file's page and to translate code, had the stack pointer scrambled for a
+  few instructions, and the kernel could not deliver it there. It now goes on the thread's own signal stack. Phones run
+  the arm64 runtime, where setjmp leaves the stack pointer alone.
+
 ## [0.4.2] - 2026-12-21
 
 An app's expansion file is copied once on Android 7 and 8, not again at every install, and one byte is said as one.

@@ -366,7 +366,8 @@ std::uint32_t do_syscall(Thread& t, std::uint32_t number);
 
 // Host signal used to interrupt a guest thread blocked in a host system call.
 constexpr int kInterruptSignal = 23;  // SIGURG: ignored by default, unused by Android runtimes
-// Installs the handler of kInterruptSignal (no SA_RESTART, so blocked calls return EINTR).
+// Installs the handler of kInterruptSignal (no SA_RESTART, so blocked calls return EINTR), which runs on the thread's
+// alternate signal stack: the interrupt may come when the stack pointer is no stack.
 void install_interrupt_handler();
 
 // Signal tracing and hang dumps, on with the trace setting (settings.h).

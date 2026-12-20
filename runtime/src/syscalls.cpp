@@ -1025,7 +1025,14 @@ void install_interrupt_handler() {
         pc = static_cast<std::remove_reference_t<decltype(pc)>>(reinterpret_cast<std::uintptr_t>(arm32_isys_cancel));
     };
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_SIGINFO;  // no SA_RESTART: a blocked system call must return EINTR
+    // No SA_RESTART: a blocked system call must return EINTR. SA_ONSTACK: the signal frame goes on the thread's alternate
+    // signal stack, which the C library gives every thread (on Android; elsewhere the thread's own stack is used, as
+    // without it). The interrupt can come at any instruction of the thread, and for a few of them the stack pointer is
+    // no stack: on x86-64, the setjmp and longjmp of older Android versions (11 and 7 here; not 15) scramble the stack
+    // pointer itself with their cookie, and the runtime goes through setjmp for every read of a file's page (bus_error in
+    // memory.cpp) and every instruction it translates. The kernel cannot write a frame there, and ends the process with a
+    // SIGSEGV instead.
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
     sigaction(kInterruptSignal, &sa, nullptr);
 }
 

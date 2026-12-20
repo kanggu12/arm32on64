@@ -144,7 +144,7 @@ app_mode="--fastmem --fast-neon --fast-atomics"
 tests="basic"
 i=0
 while [ $i -lt "$runs" ]; do tests="$tests signals"; i=$((i + 1)); done
-tests="$tests faults interrupt interrupt interrupt wakes wakes wakes futexes atomics restart restart coherence loops threads cxx neon memory strings calls descriptors"
+tests="$tests faults interrupt interrupt interrupt wakes wakes wakes landing futexes atomics restart restart coherence loops threads cxx neon memory strings calls descriptors"
 [ "$mode" = adb ] && tests="$tests zones"
 for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/libnewer.so" "absent $dir/linked"; do
     text=$(on "$runner --sysroot $sysroot $app_mode $(program "$test")")
@@ -153,8 +153,9 @@ for test in $tests "dl $dir/libplugin.so" "libraries $dir/small" "newer $dir/lib
 done
 echo "signals ran $runs times"
 
-# Without the speed-ups the translator has other code for memory, NEON and atomic operations: the programs about those.
-for test in basic signals faults atomics coherence loops threads neon memory strings calls; do
+# Without the speed-ups the translator has other code for memory, NEON and atomic operations: the programs about those,
+# and landing, whose reads across a page end then go through the runtime.
+for test in basic signals faults landing atomics coherence loops threads neon memory strings calls; do
     text=$(on "$runner --sysroot $sysroot $(program "$test")")
     echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" "$test, no speed-ups" "$text"
