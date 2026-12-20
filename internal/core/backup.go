@@ -127,6 +127,9 @@ type RestoreOptions struct {
 	// Replace lets the backup replace data the app has on the device, and files of the same names in the folders of the
 	// shared storage that it has. Without it, Restore stops with a HasDataError before anything is changed.
 	Replace bool `json:"replace,omitempty"`
+	// OtherPublisher installs the backup's app over the packed app on the device also when the two were made from apps of
+	// different publishers (PublisherError), as PackOptions.OtherPublisher.
+	OtherPublisher bool `json:"other_publisher,omitempty"`
 }
 
 // RestoreResult is what Restore did.
@@ -152,6 +155,8 @@ type MoveOptions struct {
 	Folders  []string `json:"folders,omitempty"`  // as in BackupOptions
 	Settings Settings `json:"settings,omitempty"` // as in RestoreOptions
 	Replace  bool     `json:"replace,omitempty"`  // as in RestoreOptions
+	// OtherPublisher is as in RestoreOptions.
+	OtherPublisher bool `json:"other_publisher,omitempty"`
 }
 
 // MoveResult is what Move did.
@@ -231,4 +236,21 @@ func (e *KeptError) Where() string {
 		replace = "--replace "
 	}
 	return fmt.Sprintf("The backup is in %s: `arm32on64 restore %s%s` goes on from there", e.Path, replace, strconv.Quote(e.Path))
+}
+
+// PublisherError is an app file that would go over a packed app made from another publisher's app: someone else's copy of
+// it, changed or not signed at all, which would get all of the app's data. Android refuses such an update of an app that
+// was not packed, by its signature; packing gives both apps the same key, so arm32on64 compares the publishers itself.
+// Install, Restore and Move stop with it before anything is changed, unless told OtherPublisher.
+type PublisherError struct {
+	Package   string // the app
+	Serial    string // the device
+	Installed string // the app the one there was packed from, in a few words: "an app signed by certificate 3f2a19c0d1e2f3a4"
+	File      string // the app file or backup, by its name
+	Says      string // what that file is, in words that follow its name: "is not signed"
+}
+
+func (e *PublisherError) Error() string {
+	return fmt.Sprintf("%s on %s was packed from %s, and %s %s: someone else's app would get its data, "+
+		"and --other-publisher lets it", e.Package, e.Serial, e.Installed, e.File, e.Says)
 }

@@ -1,0 +1,124 @@
+package pack
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/apk"
+	"github.com/kanggu12/arm32on64/internal/sign"
+)
+
+// publisherSigned writes the sample app signed by a publisher's key, as a store has it.
+func publisherSigned(t *testing.T, dir string, k *sign.Key) string {
+	t.Helper()
+	src := sampleAPK(t, dir)
+	r, err := zip.OpenReader(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	out := filepath.Join(dir, "store.apk")
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := sign.NewWriter(context.Background(), f, k, 9)
+	for _, e := range r.File {
+		if sign.SignatureFile(e.Name) {
+			continue
+		}
+		if err := w.Copy(e, e.Name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// origin opens a file and says who signed the app it is or was packed from.
+func origin(t *testing.T, file string, k *sign.Key) OriginInfo {
+	t.Helper()
+	in, err := apk.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	o, err := Origin(context.Background(), in, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+// TestThePublisherIsKept keeps in a packed app who signed the app it was packed from, and packing it again keeps it on.
+// What a packed file says counts only when this key packed it: anybody can write that file.
+func TestThePublisherIsKept(t *testing.T) {
+	dir := t.TempDir()
+	publisher, err := sign.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := publisherSigned(t, dir, publisher)
+	sum := sha256.Sum256(publisher.Cert.Raw)
+	want := hex.EncodeToString(sum[:])
+	if o := origin(t, input, nil); !o.Known || o.Record.SignerLine() != want || o.Says != "is signed by certificate "+want[:16] {
+		t.Fatalf("the store's app: %+v", o)
+	}
+	o := options(t, input)
+	o.Output = filepath.Join(dir, "packed.apk")
+	res, err := Pack(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if facts := factsOf(t, res.Output); facts.Signer != want || facts.Lineage != "" {
+		t.Fatalf("the packed app keeps %+v", facts)
+	}
+	if got := origin(t, res.Output, o.Key); !got.Known || got.Record.SignerLine() != want ||
+		got.Says != "was packed from an app signed by certificate "+want[:16] {
+		t.Errorf("packed with this key: %+v", got)
+	}
+	// Another key's packing says nothing that counts.
+	other, err := sign.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := origin(t, res.Output, other); got.Known {
+		t.Errorf("packed with another key: %+v", got)
+	}
+	// Packed again, it keeps who signed the app.
+	again := options(t, res.Output)
+	again.Key, again.Output = o.Key, filepath.Join(dir, "again.apk")
+	if res, err = Pack(context.Background(), again); err != nil {
+		t.Fatal(err)
+	}
+	if facts := factsOf(t, res.Output); facts.Signer != want {
+		t.Errorf("packed again: %+v", facts)
+	}
+	// The sample app with an old signature that holds nothing: as good as none.
+	if got := origin(t, sampleAPK(t, t.TempDir()), nil); !got.Known || got.Record.Signed() {
+		t.Errorf("an old signature: %+v", got)
+	}
+}
+
+// factsOf reads the facts of a packed file's settings file.
+func factsOf(t *testing.T, file string) Facts {
+	t.Helper()
+	in, err := apk.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	facts, ok := packedFacts(in)
+	if !ok {
+		t.Fatal("no settings file")
+	}
+	return facts
+}

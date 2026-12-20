@@ -207,6 +207,9 @@ type PackOptions struct {
 	// Device is for Plan only: the device the app is to be installed on, which decides the certificate it is signed with,
 	// as Install decides it. "" plans a pack to a file.
 	Device string `json:"device,omitempty"`
+	// OtherPublisher is for Install only: the app goes over a packed app on the device also when that one was made from
+	// another publisher's app, and so gets its data. Without it, Install stops with a PublisherError.
+	OtherPublisher bool `json:"other_publisher,omitempty"`
 }
 
 // PackResult describes the packed app.

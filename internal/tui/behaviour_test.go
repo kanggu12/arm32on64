@@ -366,6 +366,36 @@ func TestThePackGetsTheSettingsShown(t *testing.T) {
 	}
 }
 
+// TestAnotherPublishersAppAsksFirst holds that an app that would go over one
+// made from another publisher's app is installed only once the person says
+// so, after a question that says who made which, for that one time.
+func TestAnotherPublishersAppAsksFirst(t *testing.T) {
+	s := newTestService()
+	s.otherPublisher = true
+	m := press(start(s, 120, 40), strings.Fields(toSettings+toFirst+" p")...)
+	if m.dlg == nil || m.dlg.yes != "Install anyway" || s.installedOn != "" {
+		t.Fatalf("no question, installed on %q:\n%s", s.installedOn, ansi.Strip(m.render()))
+	}
+	said := m.dlg.title + " " + strings.Join(m.dlg.text, " ")
+	if want := "Install it over another publisher's app? Marble Run on Example Phone X9 was packed from an app signed by " +
+		"certificate 3f2a19c0d1e2f3a4. marble-run.apk is not signed. Installed over it, the new one gets all of its data."; said != want {
+		t.Errorf("the question says\n%s\nwant\n%s", said, want)
+	}
+	// No: nothing is installed, and the next try asks again.
+	no := press(m, "esc")
+	if no.dlg != nil || s.installedOn != "" || no.wiz.other || no.wiz.step != wDevice {
+		t.Fatalf("after no: installed on %q, step %d", s.installedOn, no.wiz.step)
+	}
+	if no = press(no, "enter", "enter"); no.dlg == nil {
+		t.Fatal("the second try did not ask")
+	}
+	yes := press(no, "enter")
+	if s.installedOn != "R5CX10ABCDE" || !s.packed.OtherPublisher || yes.wiz.other || yes.wiz.runErr != nil || yes.wiz.step != wDone {
+		t.Errorf("after yes: on %q, %+v, %v", s.installedOn, s.packed, yes.wiz.runErr)
+	}
+	asked(t, s, "install refused", "install refused")
+}
+
 // TestOnlyPackingInstallsNothing holds that "Only pack it" packs without a
 // device.
 func TestOnlyPackingInstallsNothing(t *testing.T) {

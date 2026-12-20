@@ -282,16 +282,22 @@ data it had.`,
 		},
 	}
 	c.Flags().BoolVar(&opts.NoApp, "no-app", false, "put the data into the app that is on the device, and install nothing")
-	addRestoreFlags(c, &opts.Replace, &set)
+	addRestoreFlags(c, &opts.Replace, &opts.OtherPublisher, &set)
 	addSerial(c, &serial)
 	addJSON(c, g)
 	return c
 }
 
 // addRestoreFlags adds what restore and move share.
-func addRestoreFlags(c *cobra.Command, replace *bool, set *[]string) {
+func addRestoreFlags(c *cobra.Command, replace, other *bool, set *[]string) {
 	c.Flags().BoolVar(replace, "replace", false, "replace the data the app has on the device")
+	addOtherPublisher(c, other)
 	c.Flags().StringArrayVar(set, "set", nil, "a setting as key=value for the app there (repeatable; see settings)")
+}
+
+// addOtherPublisher adds --other-publisher to a command that installs an app over one that may be there.
+func addOtherPublisher(c *cobra.Command, other *bool) {
+	c.Flags().BoolVar(other, "other-publisher", false, "install over a packed app made from another publisher's app, which then gets its data")
 }
 
 // madeKey says that the install made the signing key, after whatever came of it.
@@ -378,7 +384,7 @@ phone stays as it is. With both phones connected, the old one is the one that ru
 	c.Flags().StringVar(&to, "to", "", "the phone it goes to")
 	c.Flags().StringVar(&opts.Keep, "keep", "", "also keep the backup in this file")
 	addFolders(c, &opts.Folders)
-	addRestoreFlags(c, &opts.Replace, &set)
+	addRestoreFlags(c, &opts.Replace, &opts.OtherPublisher, &set)
 	addJSON(c, g)
 	return c
 }

@@ -263,8 +263,16 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 			return Result{}, err
 		}
 	}
-	label := in.Info().Label
-	settingsFile := SettingsFile(Facts{App: label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}, settings)
+	// Who signed the app, kept in it for whatever installs over it.
+	origin, err := Origin(ctx, in, o.Key)
+	if err != nil {
+		return Result{}, err
+	}
+	facts := Facts{App: in.Info().Label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}
+	if origin.Known {
+		facts.Signer, facts.Lineage = origin.Record.SignerLine(), origin.Record.LineageLine()
+	}
+	settingsFile := SettingsFile(facts, settings)
 
 	var signed []string
 	for i, a := range in.APKs {

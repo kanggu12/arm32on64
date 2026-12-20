@@ -54,6 +54,9 @@ type testService struct {
 	cut error
 	// noKey stands for a computer that has made no key yet.
 	noKey bool
+	// otherPublisher has an install, a restore and a move refused for an app of another publisher on the device, until
+	// they are told it may go over it.
+	otherPublisher bool
 	// imported is set once a key was imported: it has a new fingerprint.
 	imported bool
 	// file, when set, changes what the app file is said to be.
@@ -181,6 +184,10 @@ func (s *testService) Pack(ctx context.Context, opts core.PackOptions, progress 
 
 // Install installs, or stops part way for a frame of the work under way.
 func (s *testService) Install(ctx context.Context, serial string, opts core.PackOptions, progress func(core.Step)) (core.InstallResult, error) {
+	if s.otherPublisher && !opts.OtherPublisher && !opts.AsIs {
+		s.did = append(s.did, "install refused")
+		return core.InstallResult{}, s.publisherError(serial)
+	}
 	s.packed, s.installedOn = opts, serial
 	p, held := s.hold(progress)
 	res, err := s.Service.Install(ctx, serial, opts, p)
@@ -230,6 +237,10 @@ func held[T any](s *testService, progress func(core.Step), work func(func(core.S
 // Move moves an app, or stops part way.
 func (s *testService) Move(ctx context.Context, from, to, pkg string, opts core.MoveOptions, progress func(core.Step)) (core.MoveResult, error) {
 	s.did = append(s.did, fmt.Sprintf("move %s from %s to %s replace=%t", pkg, from, to, opts.Replace))
+	if s.otherPublisher && !opts.OtherPublisher {
+		return core.MoveResult{From: from, Kept: pkg + "-2026-12-17.backup.zip"},
+			&core.KeptError{Err: s.publisherError(to), Path: pkg + "-2026-12-17.backup.zip"}
+	}
 	return held(s, progress, func(p func(core.Step)) (core.MoveResult, error) { return s.Service.Move(ctx, from, to, pkg, opts, p) })
 }
 
@@ -248,6 +259,9 @@ func (s *testService) Backup(ctx context.Context, serial, pkg string, opts core.
 // Restore restores a backup, or stops part way.
 func (s *testService) Restore(ctx context.Context, serial, file string, opts core.RestoreOptions, progress func(core.Step)) (core.RestoreResult, error) {
 	s.did = append(s.did, fmt.Sprintf("restore %s on %s replace=%t", file, serial, opts.Replace))
+	if s.otherPublisher && !opts.OtherPublisher {
+		return core.RestoreResult{Serial: serial}, s.publisherError(serial)
+	}
 	return held(s, progress, func(p func(core.Step)) (core.RestoreResult, error) {
 		return s.Service.Restore(ctx, serial, file, opts, p)
 	})
@@ -419,4 +433,10 @@ func (s *testService) UpdateTool(ctx context.Context, progress func(core.Step)) 
 		return core.Updated{}, errStillRunning
 	}
 	return res, err
+}
+
+// publisherError is the refusal of an app of another publisher, the one there made from a signed app and the new one not.
+func (s *testService) publisherError(serial string) error {
+	return &core.PublisherError{Package: "org.example.marblerun", Serial: serial, Installed: "an app signed by certificate 3f2a19c0d1e2f3a4",
+		File: "marble-run.apk", Says: "is not signed"}
 }

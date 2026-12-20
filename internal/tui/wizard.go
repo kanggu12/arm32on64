@@ -151,7 +151,9 @@ type wizard struct {
 	saved   core.BackupResult
 	left    string
 	replace bool
-	kept    string // where a copy of the new key was saved from the done page
+	// other is that the app may go over a packed app made from another publisher's app, as the person said.
+	other bool
+	kept  string // where a copy of the new key was saved from the done page
 }
 
 // The wizard's layout: from this size a rail of the steps and a raised
@@ -429,7 +431,7 @@ func (m model) packOptions() core.PackOptions {
 	for _, c := range shownSettings(true, w.info.Engine) {
 		set[c.key] = valueOf(w.settings, c)
 	}
-	opts := core.PackOptions{Input: w.path, Settings: set}
+	opts := core.PackOptions{Input: w.path, Settings: set, OtherPublisher: w.other}
 	// Only packing makes the phones' build, the service's own choice, and a
 	// device without 64-bit code gets that too: it runs the app's own code.
 	if d := w.to.dev; !w.to.file && d.Serial != "" {
@@ -521,7 +523,7 @@ func (m model) startRun() (model, tea.Cmd) {
 		}
 	}
 	w.run, w.step, w.res, w.runErr, w.action = r, wPacking, core.InstallResult{}, nil, 0
-	w.back, w.saved, w.replace = core.RestoreResult{}, core.BackupResult{}, false
+	w.back, w.saved, w.replace, w.other = core.RestoreResult{}, core.BackupResult{}, false, false
 	return m.begin(r, work)
 }
 
@@ -593,6 +595,11 @@ func (m model) gotProgress(msg progressMsg) (tea.Model, tea.Cmd) {
 		// Nothing was done yet: the person says whether it may be.
 		w.step, w.left = wDevice, cmp.Or(end.left, w.left)
 		return m.askReplace(has), nil
+	}
+	if other := otherPublisher(end.err); other != nil {
+		// The same: nothing was changed on the phone.
+		w.step, w.left = wDevice, cmp.Or(end.left, w.left)
+		return m.askOtherPublisher(other), nil
 	}
 	w.step, w.res, w.runErr, w.action, w.at = wDone, end.res, end.err, 0, 0
 	w.back, w.saved = end.back, end.saved

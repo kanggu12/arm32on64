@@ -207,7 +207,7 @@ func (s *Service) restore(ctx context.Context, c *adb.Client, to target, file st
 		out.Notes = append(out.Notes, fmt.Sprintf("version %s of the app stays on %s, which is newer than the backup's (%s)",
 			to.pkg.VersionName, serial, b.VersionName))
 	default:
-		res, err := s.Install(ctx, serial, core.PackOptions{Input: file, Settings: baked}, progress)
+		res, err := s.Install(ctx, serial, core.PackOptions{Input: file, Settings: baked, OtherPublisher: opts.OtherPublisher}, progress)
 		// A key made on the way is told with a failure too.
 		out.Install = &res
 		if err != nil {
@@ -733,7 +733,7 @@ func (s *Service) Move(ctx context.Context, from, to, pkg string, opts core.Move
 	}
 	defer free()
 	// Asked before the person does anything at the old device.
-	restore := core.RestoreOptions{Settings: settings, Replace: opts.Replace}
+	restore := core.RestoreOptions{Settings: settings, Replace: opts.Replace, OtherPublisher: opts.OtherPublisher}
 	saved := core.Saved{Package: pkg, VersionName: src.info.VersionName, VersionCode: src.info.VersionCode, Folders: src.folders}
 	there, err := s.target(ctx, c, next, saved, restore)
 	if err != nil {

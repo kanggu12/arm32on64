@@ -64,6 +64,10 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"did not let the app in"**: <kbd>OK</kbd> was chosen at Google Play Protect's question. Install again, and
   choose <kbd>Install anyway</kbd>.
 - **"a newer version of the app is installed"**: uninstall it first, or pack a newer version.
+- **"was packed from an app signed by"**: the app on the phone was packed from one publisher's app, and the file is
+  another's, or not signed, or changed after it was signed. A copy changed by someone else would get the app's data.
+  Get the app from where the one on the phone came from. `--other-publisher` installs it all the same, when you know
+  where it comes from, such as a new key of the same publisher.
 - **"the device refused the install"**: some phones have their own switch, **Install via USB** or a similar name, in
   the developer options.
 - **"target SDK is too low for this Android"**: the app was packed with `raisetarget=off`. Pack it

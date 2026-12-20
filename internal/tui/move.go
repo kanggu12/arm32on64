@@ -441,9 +441,9 @@ func (m model) fileChoice() (label, note string) {
 
 // restoreWork puts a backup on the device chosen.
 func (m model) restoreWork(ctx context.Context, r *runState, file string) func() runDoneMsg {
-	svc, replace := m.svc, m.wiz.replace
+	svc, replace, other := m.svc, m.wiz.replace, m.wiz.other
 	return func() runDoneMsg {
-		back, err := svc.Restore(ctx, r.serial, file, core.RestoreOptions{Replace: replace}, r.record)
+		back, err := svc.Restore(ctx, r.serial, file, core.RestoreOptions{Replace: replace, OtherPublisher: other}, r.record)
 		return runDoneMsg{run: r, back: back, err: err}
 	}
 }
@@ -451,7 +451,7 @@ func (m model) restoreWork(ctx context.Context, r *runState, file string) func()
 // dataWork is the work for an app with its data, and for a new runtime: nil
 // for any other.
 func (m model) dataWork(ctx context.Context, r *runState) func() runDoneMsg {
-	w, svc, pkg, replace := m.wiz, m.svc, m.wiz.info.Package, m.wiz.replace
+	w, svc, pkg, replace, other := m.wiz, m.svc, m.wiz.info.Package, m.wiz.replace, m.wiz.other
 	switch m.deed() {
 	case deedRefresh:
 		if len(w.all) > 0 {
@@ -483,7 +483,7 @@ func (m model) dataWork(ctx context.Context, r *runState) func() runDoneMsg {
 			return m.restoreWork(ctx, r, w.left)
 		}
 		return func() runDoneMsg {
-			res, err := svc.Move(ctx, w.from.Serial, r.serial, pkg, core.MoveOptions{Replace: replace}, r.record)
+			res, err := svc.Move(ctx, w.from.Serial, r.serial, pkg, core.MoveOptions{Replace: replace, OtherPublisher: other}, r.record)
 			return runDoneMsg{run: r, back: res.RestoreResult, left: res.Kept, err: err}
 		}
 	}
@@ -520,6 +520,19 @@ func (m model) askReplace(has *core.HasDataError) model {
 		text: []string{there, from + " takes its place."},
 		yes:  "Replace", ok: func(m model) (model, tea.Cmd) {
 			m.dlg, m.wiz.replace = nil, true
+			return m.startRun()
+		}})
+}
+
+// askOtherPublisher asks whether the app may go over the packed app on the device that was made from another publisher's
+// app, which it would get the data of, and goes on with the work when it may.
+func (m model) askOtherPublisher(e *core.PublisherError) model {
+	return m.tell(&dialog{cat: catWarn, mark: "?", title: "Install it over another publisher's app?",
+		text: []string{m.wiz.info.Label + " on " + m.nameOf(m.wiz.to.dev) + " was packed from " + clean(e.Installed) + ".",
+			clean(e.File) + " " + clean(e.Says) + ".",
+			"Installed over it, the new one gets all of its data."},
+		yes: "Install anyway", ok: func(m model) (model, tea.Cmd) {
+			m.dlg, m.wiz.other = nil, true
 			return m.startRun()
 		}})
 }
@@ -799,6 +812,16 @@ func isBackup(name string) bool { return strings.HasSuffix(strings.ToLower(name)
 // maybeBackup reports whether a file may be a backup under another name,
 // which only reading it tells.
 func maybeBackup(name string) bool { return strings.EqualFold(filepath.Ext(name), ".zip") }
+
+// otherPublisher is the error of an install that waits for the person's word
+// on the other publisher of the app there, or nil.
+func otherPublisher(err error) *core.PublisherError {
+	var e *core.PublisherError
+	if errors.As(err, &e) {
+		return e
+	}
+	return nil
+}
 
 // replaceable is the error of a restore that waits for the person's word on
 // the data there, or nil.

@@ -33,6 +33,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 | `internal/pack` | what is added to an app, and where |
 | `internal/apk`, `axml`, `arsc` | reading app files and bundles, editing the binary manifest, finding the app's name and icon |
 | `internal/zipx`, `sign` | writing the zip, signing it, and the signing key's file |
+| `internal/apksig` | checking an app's signature as Android does, and who signed it |
 | `internal/adb` | running adb: devices, installs, files, the provider's calls |
 | `internal/backup` | the file an app and its data are saved in, and Android's own backups, which it is made from |
 | `internal/update` | the newest release on GitHub, and putting it in place of the executable |
@@ -71,6 +72,13 @@ the other.
 - **Signing** is the v2 and v3 schemes in Go. The v1 scheme, a JAR signature, is for Android before 7, where a packed app
   does not install; it would read and digest every file of the app a second time. Each file copied is still read once
   against its CRC, so a damaged one is found before it is signed.
+- **A packed app keeps who signed the app it was packed from**, as comment lines of its settings file (`# signer:`, the
+  SHA-256 of each certificate, and `# lineage:` for a key rotated by the v3 scheme), which the runtime and the bootstrap
+  skip. `internal/apksig` checks an app's signature as Android does, every byte of it: the v3.1, v3 and v2 schemes with
+  their lineage, and the JAR signature where an app has none of them. Before an install over a packed app that keeps
+  such lines, `install` reads them from its library folder on the device and compares them with the new file's, as
+  Android compares an update's signers with the app's (`Record.Takes`). A packed file counts only when this key signed
+  it: anybody can write a settings file.
 - **Each app has a certificate of its own**, which `sign.Key.ForPackage` makes from the key and the package: the package
   as its name, a serial that is a digest of the public key and the package, the dates of the key's own certificate, and
   an RSA signature, which has nothing random in it. So the same key makes the same bytes on any computer, and every pack

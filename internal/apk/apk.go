@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -57,6 +58,47 @@ type APK struct {
 // (apksig.Certificate).
 func (a *APK) Certificate() ([]byte, error) { return apksig.Certificate(a.src, a.Size) }
 
+// Signer checks the signature of every APK of the app, as Android does, and says who signed the app: the base's signers,
+// which every split must have too. The answer is kept: every byte of the app is read for it.
+func (in *Input) Signer(ctx context.Context) (apksig.Signer, error) {
+	if in.signer != nil {
+		return in.signer.s, in.signer.err
+	}
+	var out apksig.Signer
+	var err error
+	for i, a := range in.APKs {
+		var s apksig.Signer
+		s, err = apksig.Verify(ctx, a.src, a.Size)
+		// Stopped, or a file that could not be read: nothing is known, and nothing is kept.
+		if ctx.Err() != nil {
+			return apksig.Signer{}, ctx.Err()
+		}
+		if err != nil {
+			break
+		}
+		if i == 0 {
+			out = s
+			continue
+		}
+		// Android installs the splits of an app only with the base's signers.
+		if !slices.Equal(s.Record().Certs, out.Record().Certs) {
+			err = &apksig.BrokenError{Why: a.Name + " is signed by another publisher than the base APK"}
+			break
+		}
+	}
+	if err != nil {
+		out = apksig.Signer{}
+	}
+	in.signer = &signed{out, err}
+	return out, err
+}
+
+// signed is what Signer found.
+type signed struct {
+	s   apksig.Signer
+	err error
+}
+
 // OBB is one expansion file that comes with the app.
 type OBB struct {
 	Name  string                        // its file name, such as main.12.org.example.app.obb
@@ -80,6 +122,7 @@ type Input struct {
 	tmp     string // a folder for inner APKs that had to be unpacked, removed by Close
 	// unpacked is what the inner APKs that had to be unpacked said they come to, together.
 	unpacked uint64
+	signer   *signed       // what Signer found, once it was asked for
 	info     *core.ApkInfo // what Info gives, once it was asked for
 	parsed   []*arsc.Table // what tables gives, once it was asked for
 }

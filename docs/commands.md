@@ -80,9 +80,17 @@ included. An app installed before from the same key is updated and keeps its dat
 | `-o`, `--output FILE` | also keep the packed file |
 | `--set`, `--host-abi` | as for `pack`; the host ABI is the device's own unless given |
 | `--as-is` | install the file unchanged: an app that needs no packing, or one packed before that is to keep its runtime |
+| `--other-publisher` | install over a packed app made from another publisher's app, which then gets its data |
 
 A file that was packed before can be packed and installed again: it gets this version's runtime in place of its old one,
-and keeps the settings it was packed with. `install` takes a [backup](#to-another-phone) too, for the app in it without
+and keeps the settings it was packed with.
+
+Android updates an app only with one signed by the same publisher, and packing signs every app with your key, so a packed
+app keeps who signed the app it was packed from. `install`, `restore` and `move` refuse an app that would go over a packed
+one made from another publisher's app, or from one that is not signed or was changed after it was signed: such a copy
+of an app would get all of its data. `--other-publisher` installs it all the same. A file packed with another key, or by
+arm32on64 0.4.0 or earlier, cannot say who signed the app it was made from, and is refused over an app that can. Apps
+packed by 0.4.0 or earlier keep no such word, and take any update until an install of 0.4.1 or later. `install` takes a [backup](#to-another-phone) too, for the app in it without
 its data.
 
 **`arm32on64 refresh`** gives the packed apps on a device this version's runtime. It reads each app from the device, so
@@ -151,6 +159,7 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 | `-o`, `--output FILE` | `backup` | the file to write, or a folder for it; without it, `com.example.game-2026-12-17.backup.zip` in this folder |
 | `--folder NAME` | `move`, `backup` | also take this folder of the shared storage; repeat it for several |
 | `--replace` | `move`, `restore` | replace the data the app has on the new phone, its own folder there, and files of the same names in the other folders |
+| `--other-publisher` | `move`, `restore` | install the app over a packed app made from another publisher's app, as for `install` |
 | `--set KEY=VALUE` | `move`, `restore` | a [setting](settings.md) for the app there; repeat it for several |
 | `--no-app` | `backup`, `restore` | the data alone: leave the app out of the file, or put the data into the app that is there |
 

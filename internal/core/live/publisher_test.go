@@ -1,0 +1,128 @@
+package live
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
+	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
+)
+
+// certDigest is the SHA-256 of a certificate of the signature tests, in hex.
+func certDigest(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile("../../apksig/testdata/" + name + ".der")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// withoutSignature writes a copy of a signed APK of the signature tests with its JAR signature taken out, and one with a
+// file changed after it was signed.
+func withoutSignature(t *testing.T, dir string) (unsigned, changed string) {
+	t.Helper()
+	data, err := os.ReadFile("../../apksig/testdata/v1-sha1-rsa.apk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range []struct {
+		name string
+		keep func(f *zip.File) bool
+	}{{"unsigned.apk", func(f *zip.File) bool { return !strings.HasPrefix(f.Name, "META-INF/") }}, {"changed.apk", nil}} {
+		var b bytes.Buffer
+		w := zip.NewWriter(&b)
+		for _, f := range r.File {
+			if out.keep != nil && !out.keep(f) {
+				continue
+			}
+			if out.keep == nil && f.Name == "resources.arsc" {
+				e, _ := w.Create(f.Name)
+				e.Write([]byte("changed"))
+				continue
+			}
+			w.Copy(f)
+		}
+		w.Close()
+		if err := os.WriteFile(filepath.Join(dir, out.name), b.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(dir, "unsigned.apk"), filepath.Join(dir, "changed.apk")
+}
+
+// TestAnotherPublishersAppIsRefused refuses an app file that would go over a packed app made from another publisher's
+// app, before anything is done on the device, unless told otherwise: one signed by another key, one not signed, one
+// changed after it was signed. The same publisher's app, a key rotated from its, and an app packed before records were
+// kept go on to packing.
+func TestAnotherPublishersAppIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	opts := Options{Version: "0.4.1", RuntimeDir: rt, KeyPath: filepath.Join(dir, "signing-key.pem")}
+	unsigned, changed := withoutSignature(t, dir)
+	signedBy := func(name string) string { return "../../apksig/testdata/" + name }
+	settings := func(signer string) string {
+		return "# Settings of the arm32on64 runtime for this app, read when it starts.\n# app: Sample\n# packer: 0.4.1\n" + signer
+	}
+	rsa, old := certDigest(t, "rsa"), certDigest(t, "old")
+	for _, c := range []struct {
+		name, file, kept string
+		other            bool
+		says             string // what the refusal says the file is; "" for none
+	}{
+		{"the same publisher", signedBy("v1-sha1-rsa.apk"), "# signer: " + rsa + "\n", false, ""},
+		{"another publisher", signedBy("v23-ec.apk"), "# signer: " + rsa + "\n", false, "v23-ec.apk is signed by certificate " + certDigest(t, "ec")[:16]},
+		{"not signed", unsigned, "# signer: " + rsa + "\n", false, "unsigned.apk is not signed"},
+		{"changed", changed, "# signer: " + rsa + "\n", false, "changed.apk has a signature that does not hold (resources.arsc was changed after it was signed)"},
+		{"told to", unsigned, "# signer: " + rsa + "\n", true, ""},
+		{"packed before 0.4.1", unsigned, "", false, ""},
+		{"a rotated key", signedBy("rotated-v3.apk"), "# signer: " + old + "\n", false, ""},
+		{"none before, none now", unsigned, "# signer: none\n", false, ""},
+		{"none before, signed now", signedBy("v1-sha1-rsa.apk"), "# signer: none\n", false, "v1-sha1-rsa.apk is signed by certificate " + rsa[:16]},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := adbtest.New(t, append(adbtest.DeviceRules(),
+				adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
+				adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: sampleOnDevice},
+				adbtest.Rule{Match: `shell cat '/data/app/~~a==/org\.example\.sample-b=='/lib/\*/libarm32on64-settings\.so$`, Out: settings(c.kept)})...)
+			_, err := New(opts).Install(context.Background(), "emulator-5554",
+				core.PackOptions{Input: c.file, HostABI: "arm64-v8a", OtherPublisher: c.other}, nil)
+			var pe *core.PublisherError
+			if c.says == "" {
+				// On to packing, which an app without native code goes no further than.
+				if errors.As(err, &pe) || err == nil || !strings.Contains(err.Error(), "no native code") {
+					t.Fatalf("%v", err)
+				}
+				return
+			}
+			if !errors.As(err, &pe) {
+				t.Fatalf("%v", err)
+			}
+			want := "org.example.sample on emulator-5554 was packed from an app signed by certificate " + rsa[:16]
+			if strings.Contains(c.kept, "none") {
+				want = "org.example.sample on emulator-5554 was packed from an app that is not signed"
+			}
+			if !strings.HasPrefix(err.Error(), want+", and "+c.says+": someone else's app would get its data, and --other-publisher lets it") {
+				t.Errorf("%v", err)
+			}
+			if f.Called(`install`) {
+				t.Error("installed")
+			}
+		})
+	}
+}

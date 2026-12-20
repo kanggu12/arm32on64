@@ -58,6 +58,12 @@ and gets its data, and app files and phones made to harm the computer are refuse
 
 ### Security
 
+- `install`, `restore` and `move` refuse an app that would go over a packed app made from another publisher's app, or
+  from one that is not signed or was changed after it was signed, and say who signed which; `--other-publisher` installs
+  it all the same, and the interface asks. Android refuses such an update of an app by its signature, which packing
+  replaces with yours: a copy of an app changed by anyone, packed by you, went over the app as an update and got its
+  data. Each packed app now keeps who signed the app it was packed from, after checking the signature as Android does.
+  Apps packed by 0.4.0 and earlier keep nothing, and take an update as before until they are installed by this version.
 - The command line prints app names, version names, packages, device models and the names that errors quote without
   their escape sequences and control characters, as the interface did already: an app file could set the clipboard or
   the terminal's title, or write over a line, through its name. `--json` keeps the values exact and escapes those

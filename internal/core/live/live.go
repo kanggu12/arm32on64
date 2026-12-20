@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -304,8 +305,19 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return core.InstallResult{}, err
 	}
 	defer os.RemoveAll(work)
+	// The app of that package on the device, if there is one: what it was packed from, and how it is signed.
+	p, there, err := c.PackageInfo(ctx, d.Serial, in.Base().Info.Package)
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	// Someone else's copy of the app on the device would get its data: said before anything is done.
+	if there && !opts.OtherPublisher {
+		if err := s.samePublisher(ctx, c, d, p, in, opts.Input); err != nil {
+			return core.InstallResult{}, err
+		}
+	}
 	// Signed as the app on the device is, so that it updates it and keeps its data.
-	how, err := s.signingFor(ctx, c, d, in.Base().Info.Package)
+	how, err := s.signingWith(ctx, c, d, p, there)
 	if err != nil {
 		return core.InstallResult{}, err
 	}
@@ -349,16 +361,22 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 // arm32on64 before 0.4.1 packed with this key is there, and one of the app's own otherwise, for a new app and an update of
 // one packed since.
 func (s *Service) signingFor(ctx context.Context, c *adb.Client, d core.Device, pkg string) (signing, error) {
+	p, there, err := c.PackageInfo(ctx, d.Serial, pkg)
+	if err != nil {
+		return signing{cert: pack.CertOwn}, err
+	}
+	return s.signingWith(ctx, c, d, p, there)
+}
+
+// signingWith is signingFor with what the package manager said of the app there, p, and whether it is there.
+func (s *Service) signingWith(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, there bool) (signing, error) {
 	own := signing{cert: pack.CertOwn}
 	k, err := s.keyThere()
 	// No key yet: nothing on the device can be signed with it.
-	if err != nil || k == nil {
+	if err != nil || k == nil || !there {
 		return own, err
 	}
-	p, there, err := c.PackageInfo(ctx, d.Serial, pkg)
-	if err != nil || !there {
-		return own, err
-	}
+	pkg := p.Name
 	shared := signing{cert: pack.CertShared, why: "the app on " + d.Serial + " has it"}
 	// What the package manager says: the hash of each certificate the app is signed with.
 	if len(p.Signatures) > 0 {
@@ -381,6 +399,41 @@ func (s *Service) signingFor(ctx context.Context, c *adb.Client, d core.Device, 
 		return own, err
 	}
 	return own, nil
+}
+
+// samePublisher refuses an app file that would go over a packed app made from another publisher's app: an app packed
+// since 0.4.1 keeps who signed the app it was packed from, and the file has to say the same, as Android would see it had
+// neither been packed. An app packed before keeps nothing, and takes any update, as it did. p is the app on the device,
+// and file the app file's name.
+func (s *Service) samePublisher(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, in *apk.Input, file string) error {
+	pkg := p.Name
+	// What its packing kept, in its library folder, which the shell may read on every Android.
+	out, err := c.Shell(ctx, d.Serial, "cat "+adb.Quote(p.CodePath)+"/lib/*/"+pack.SettingsLib)
+	if ctx.Err() != nil || adb.Lost(err) {
+		return err
+	}
+	facts, _ := pack.ParseSettingsFile([]byte(out))
+	installed, kept := apksig.ParseRecord(facts.Signer, facts.Lineage)
+	// Not packed, which Android itself keeps from other publishers, or packed before such words were kept.
+	if err != nil || !kept {
+		return nil
+	}
+	k, err := s.keyThere()
+	if err != nil {
+		return err
+	}
+	next, err := pack.Origin(ctx, in, k)
+	if err != nil {
+		return apk.Damaged(file, err)
+	}
+	if next.Known && installed.Takes(next.Record) {
+		return nil
+	}
+	from := "an app that is not signed"
+	if installed.Signed() {
+		from = "an app signed by " + installed.Short()
+	}
+	return &core.PublisherError{Package: pkg, Serial: d.Serial, Installed: from, File: filepath.Base(file), Says: next.Says}
 }
 
 // otherKey says what is in the way when Android refuses a packed app for its key: the

@@ -84,6 +84,25 @@ func TestDataThereIsReplacedOnlyWhenAskedFor(t *testing.T) {
 	}
 }
 
+// TestAMoveToAnotherPublishersAppAsksFirst holds that an app moved over one on
+// the new phone made from another publisher's app goes there only once the
+// person says so, from the backup that was made: the old phone is not asked
+// again.
+func TestAMoveToAnotherPublishersAppAsksFirst(t *testing.T) {
+	s := newTestService()
+	s.otherPublisher = true
+	m := press(start(s, 100, 30), strings.Fields("m enter enter enter")...)
+	if m.dlg == nil || m.dlg.yes != "Install anyway" {
+		t.Fatalf("no question:\n%s", ansi.Strip(m.render()))
+	}
+	yes := press(m, "enter")
+	asked(t, s, "move com.example.lanternquest from "+oldSerial+" to "+newSerial+" replace=false",
+		"restore com.example.lanternquest-2026-12-17.backup.zip on "+newSerial+" replace=false")
+	if yes.wiz.step != wDone || yes.wiz.runErr != nil {
+		t.Errorf("after yes: step %d, %v", yes.wiz.step, yes.wiz.runErr)
+	}
+}
+
 // TestTryingAMoveAgainGoesOnFromItsBackup holds that the person is not asked
 // again on the old phone when only the second half failed.
 func TestTryingAMoveAgainGoesOnFromItsBackup(t *testing.T) {

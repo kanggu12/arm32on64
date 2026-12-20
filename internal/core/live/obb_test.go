@@ -343,6 +343,7 @@ func TestInstallAsksForTheRoomFirst(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fake := adbtest.New(t, append(adbtest.DeviceRules(),
 				adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
+				adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: sampleOnDevice},
 				adbtest.Rule{Match: `--method obb `, Out: fmt.Sprintf("Result: Bundle[{parts=true, size=%d, room=%d}]\n", 1<<20, 1<<20)},
 				adbtest.Rule{Match: ` install`, Out: "Success\n"},
 			)...)

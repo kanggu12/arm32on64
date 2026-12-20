@@ -18,6 +18,10 @@ type Facts struct {
 	Packer  string // the version of the tool that packed it
 	Runtime string // the runtime's version
 	Engine  string // the engine the app was made with, as apk.Input.Engine names it
+	// Signer and Lineage say who signed the app that was packed (apksig.Record's SignerLine and LineageLine): an update
+	// of it from another publisher is refused. "" in an app packed before 0.4.1, or from a packed file that could not say.
+	Signer  string
+	Lineage string
 }
 
 // SettingsFile writes the settings file: comment lines with the facts, then one
@@ -33,6 +37,13 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 	fmt.Fprintf(&b, "# packer: %s\n", oneLine(f.Packer))
 	fmt.Fprintf(&b, "# runtime: %s\n", oneLine(f.Runtime))
 	fmt.Fprintf(&b, "# engine: %s\n", oneLine(f.Engine))
+	// Who signed the app, for whatever installs over it; the bootstrap and the runtime skip these lines.
+	if f.Signer != "" {
+		fmt.Fprintf(&b, "# signer: %s\n", oneLine(f.Signer))
+	}
+	if f.Lineage != "" {
+		fmt.Fprintf(&b, "# lineage: %s\n", oneLine(f.Lineage))
+	}
 	// In the order settings lists them: two packs of one app give the same bytes.
 	for _, k := range core.SettingKeys {
 		info, _ := core.Setting(k)
@@ -88,6 +99,10 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 				f.Runtime = v
 			case "engine":
 				f.Engine = v
+			case "signer":
+				f.Signer = v
+			case "lineage":
+				f.Lineage = v
 			}
 			continue
 		}

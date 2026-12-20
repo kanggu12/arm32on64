@@ -155,7 +155,7 @@ func stateList(devices []core.Device) string {
 func cmdInstall(g *globals) *cobra.Command {
 	var pf packFlags
 	var serial string
-	var asIs bool
+	var asIs, other bool
 	c := &cobra.Command{
 		Use:   "install FILE",
 		Short: "Pack an app file and install it on a device",
@@ -177,7 +177,7 @@ the file unchanged, for an app that needs no packing.`,
 			if asIs && (len(pf.set) > 0 || pf.hostABI != "" || pf.output != "") {
 				return usageError{errors.New("--as-is installs the file unchanged: leave out --set, --host-abi and -o")}
 			}
-			opts.AsIs = asIs
+			opts.AsIs, opts.OtherPublisher = asIs, other
 			svc := newService(g)
 			dev, err := pickDevice(cmd.Context(), svc, serial)
 			if err != nil {
@@ -222,6 +222,7 @@ the file unchanged, for an app that needs no packing.`,
 	}
 	pf.add(c, "also keep the packed file here")
 	c.Flags().BoolVar(&asIs, "as-is", false, "install the file unchanged, without packing: for an app that needs none")
+	addOtherPublisher(c, &other)
 	addSerial(c, &serial)
 	addJSON(c, g)
 	return c
