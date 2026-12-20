@@ -428,10 +428,19 @@ void hang_watch(Process& p) {
 }  // namespace
 
 void start_diagnostics(Process& p) {
+    // A watch on a thread of its own; without a thread to be had (the process or the user at their most threads, or no
+    // memory for a stack) the app goes on without it, and the log says which one it lacks.
+    const auto start = [&p](const char* what, void (*watch)(Process&)) {
+        try {
+            std::thread(watch, std::ref(p)).detach();
+        } catch (const std::system_error& e) {
+            log("arm32: no thread for the %s: %s", what, e.what());
+        }
+    };
     // The hang watch with stats too: tracing slows every signal down, which can hide the very
     // stall being hunted.
-    if (g_trace || g_stats) std::thread(hang_watch, std::ref(p)).detach();
-    if (g_stats) std::thread(stats_loop, std::ref(p)).detach();
+    if (g_trace || g_stats) start("hang watch", hang_watch);
+    if (g_stats) start("statistics", stats_loop);
 }
 
 }  // namespace arm32

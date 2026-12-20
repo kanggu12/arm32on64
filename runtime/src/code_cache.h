@@ -58,6 +58,8 @@ public:
     // What a start found, for the session log.
     enum class Found { Nothing, Blocks, OtherKey, Damaged, NoFolder };
 
+    // Throws std::system_error when its thread cannot be made (too many threads, or no memory for a stack), and
+    // std::bad_alloc without memory for its tables; it then holds nothing open, and the caller goes on without a store.
     explicit BlockStore(Options options);
     ~BlockStore();
     BlockStore(const BlockStore&) = delete;

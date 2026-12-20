@@ -303,7 +303,15 @@ void open_kept_blocks(const Process& proc, const std::string& dir, const std::st
     options.key = kept_blocks_key(proc, build);
     // When the start has gone quiet: how much it used and kept.
     options.quiet_report = [check](const BlockStore& s) { log("arm32: code cache: %s", kept_summary(s, check, g_kept->mismatches.load()).c_str()); };
-    auto* kept = new KeptBlocks(std::move(options), check);
+    KeptBlocks* kept = nullptr;
+    try {
+        kept = new KeptBlocks(std::move(options), check);
+    } catch (const std::exception& e) {
+        // No thread for its writer (the process or the user at their most threads, or no memory for a stack), or no
+        // memory for its tables: the app starts without the cache, as with codecache=off, where it would end at once.
+        log("arm32: code cache: off, %s", e.what());
+        return;
+    }
     const BlockStore& store = kept->store;
     if (store.found() == BlockStore::Found::NoFolder) {
         log("arm32: code cache: off, no folder %s: %s", dir.c_str(), std::strerror(errno));
@@ -655,7 +663,18 @@ void Thread::wake_detached() {
         helpers_.fetch_sub(1);
         return;
     }
-    std::thread([this] { run_detached_handlers(); }).detach();
+    try {
+        std::thread([this] { run_detached_handlers(); }).detach();
+    } catch (const std::system_error& e) {
+        // No thread to be had (the process or the user at their most threads, or no memory for a stack): the signal stays
+        // pending, and the thread takes it when it next runs guest code; a later signal tries a helper again. Said once,
+        // as a stream of signals would say it at each.
+        static std::atomic<bool> said{false};
+        if (!said.exchange(true)) log("arm32: no thread to run a signal handler for thread %d: %s", tid, e.what());
+        helper_active_.store(false);
+        // The last access to this object, which may end once the count is down.
+        helpers_.fetch_sub(1);
+    }
 }
 
 void Thread::run_detached_handlers() {

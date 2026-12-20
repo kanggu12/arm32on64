@@ -164,19 +164,26 @@ bool Guest::start(const std::string& sysroot, const std::string& agent, std::vec
     proc.mem.on_code_change = &invalidate_code;
     EntryState entry;
     if (!load_program(proc, entry, error)) return false;
-    // The agent's main thread runs on a host thread of its own for the life of the process.
-    main_ = std::thread([this, entry] {
-        Thread& t = *Thread::start(proc, static_cast<int>(gettid()));  // the first one: there is room
-        t.regs()[13] = entry.sp;
-        t.regs()[15] = entry.pc;
-        t.jit().SetCpsr(0x10 | (entry.thumb ? 0x20 : 0));
-        // The only thread whose clones may be adoptions (adopt_clone).
-        agent_tid.store(t.tid);
-        // The guest's C library takes its main thread's id for the process id.
-        proc.guest_pid.store(t.tid);
-        t.publish();
-        t.run();
-    });
+    // The agent's main thread runs on a host thread of its own for the life of the process. Without a thread to be had
+    // (the process or the user at their most threads, or no memory for a stack) the guest does not start, which the app
+    // is told as a library that does not load, where it would end at once.
+    try {
+        main_ = std::thread([this, entry] {
+            Thread& t = *Thread::start(proc, static_cast<int>(gettid()));  // the first one: there is room
+            t.regs()[13] = entry.sp;
+            t.regs()[15] = entry.pc;
+            t.jit().SetCpsr(0x10 | (entry.thumb ? 0x20 : 0));
+            // The only thread whose clones may be adoptions (adopt_clone).
+            agent_tid.store(t.tid);
+            // The guest's C library takes its main thread's id for the process id.
+            proc.guest_pid.store(t.tid);
+            t.publish();
+            t.run();
+        });
+    } catch (const std::system_error& e) {
+        error = std::string("no thread for it: ") + e.what();
+        return false;
+    }
     main_.detach();
     std::unique_lock<std::mutex> l(requests_lock);
     requests_cv.wait(l, [&] { return ready || proc.exiting.load(); });

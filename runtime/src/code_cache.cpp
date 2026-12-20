@@ -412,9 +412,18 @@ BlockStore::BlockStore(Options options) : options_(std::move(options)), kept_slo
         found_ = Found::NoFolder;
         return;
     }
-    open_blocks();
-    open_logs();
-    if (options_.threads) writer_ = std::thread([this] { writer_loop(); });
+    try {
+        open_blocks();
+        open_logs();
+        if (options_.threads) writer_ = std::thread([this] { writer_loop(); });
+    } catch (...) {
+        // No thread to be had for the writer (too many, or no memory for its stack), or no memory for the tables: the
+        // store is not made, and the caller goes on without it. The destructor does not run for an object that was never
+        // made, so the files mapped so far are let go here, as it would let them go; none was written or made.
+        unmap(blocks_);
+        for (Mapping& m : logs_) unmap(m);
+        throw;
+    }
 }
 
 BlockStore::~BlockStore() {

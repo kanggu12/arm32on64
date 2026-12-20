@@ -13,9 +13,13 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <random>
 #include <string>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <system_error>
 #include <unistd.h>
 #include <vector>
 
@@ -814,6 +818,76 @@ void writer_thread() {
     }
 }
 
+// Whether a file of the test's folder is mapped in this process.
+bool folder_mapped() {
+    FILE* f = std::fopen("/proc/self/maps", "r");
+    if (!f) return true;
+    char line[4096];
+    bool mapped = false;
+    while (std::fgets(line, sizeof line, f)) mapped = mapped || std::strstr(line, g_dir.c_str()) != nullptr;
+    std::fclose(f);
+    return mapped;
+}
+
+// The writer's thread cannot be made, as in an app at its most threads or without memory for a stack: the store is not
+// made, the caller hears why (the runtime then starts without the cache), the files it had mapped are let go, and the
+// folder stays as it was for the next start. In a process of its own whose address space has no room for a thread's
+// stack, a limit that holds for every user, the superuser too.
+void no_thread() {
+    clear();
+    write_blocks(0xd000, 40);
+    { arm32::BlockStore s(options()); s.merge(); }
+    // A log beside the file, so that both kinds are mapped.
+    write_blocks(0xe000, 10);
+    const std::vector<std::string> before = files();
+    std::fflush(stdout);
+    const pid_t child = fork();
+    if (child == 0) {
+        // What the address space is now, and a megabyte more: room for the store's tables and maps, none for a stack.
+        long size_kb = 0;
+        if (FILE* f = std::fopen("/proc/self/status", "r")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f)) {
+                if (std::strncmp(line, "VmSize:", 7) == 0) size_kb = std::strtol(line + 7, nullptr, 10);
+            }
+            std::fclose(f);
+        }
+        const rlimit most{static_cast<rlim_t>(size_kb) * 1024 + (1 << 20), static_cast<rlim_t>(size_kb) * 1024 + (1 << 20)};
+        if (size_kb <= 0 || setrlimit(RLIMIT_AS, &most) != 0) _exit(2);
+        // A thread made all the same: the limit cannot be had here, and the case is left out.
+        pthread_t t;
+        if (pthread_create(&t, nullptr, [](void*) -> void* { return nullptr; }, nullptr) == 0) {
+            pthread_join(t, nullptr);
+            _exit(2);
+        }
+        int code = 0;
+        try {
+            arm32::BlockStore::Options o = options();
+            o.threads = true;
+            arm32::BlockStore s(o);
+            code = 3;
+        } catch (const std::system_error&) {
+            code = folder_mapped() ? 4 : 0;
+        } catch (...) {
+            code = 5;
+        }
+        _exit(code);
+    }
+    int status = 0;
+    const int code = child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    if (code == 2) {
+        std::printf("skipped: a thread could be made under the address space limit here\n");
+        return;
+    }
+    check(code != 3 && code != 5 && code != -1, "a store whose thread cannot be made is not made, and says why (" + std::to_string(code) + ")");
+    check(code != 4, "the files it mapped are let go with it");
+    std::vector<std::string> after = files();
+    check(after == before, "the folder as it was: nothing made, nothing removed");
+    arm32::BlockStore s(options());
+    check(s.blocks_found() == 50 && same(s.find(0xd000), bytes_of(0xd000)) && same(s.find(0xe000), bytes_of(0xe000)),
+          "the next start, with its thread, finds every block");
+}
+
 }  // namespace
 
 int main() {
@@ -829,6 +903,9 @@ int main() {
     const std::string top = name.data();
     g_dir = top + "/arm32on64";
     crc();
+    // First, while this process has made no thread: the C library keeps the stacks of ended ones for new threads, which
+    // would need no room then.
+    no_thread();
     first_starts();
     newer_wins();
     other_key();

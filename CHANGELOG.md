@@ -7,6 +7,14 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- An app no longer ends at once when the runtime cannot make a thread (the app at its limit of threads, or a phone
+  short of memory): it starts without the code cache, a timer of its 32-bit code is refused as Android refuses one, a
+  signal for a thread that is in Java waits until that thread runs 32-bit code again, and `stats` and `trace` go
+  without their watch, each said in the session log. Where the 32-bit code cannot start at all, the app is told that its
+  library did not load.
+
 ## [0.4.0] - 2026-12-20
 
 Packed apps have their settings on the phone itself, a long press away on their icon, start sooner from their

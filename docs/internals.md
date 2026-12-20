@@ -226,7 +226,9 @@ in the app's data folder, which Android empties when the app or Android is updat
   each take that room, and a start that finds more reads none of them. Logs that only say which blocks were used wait
   for such a merge, the newest eight of them, and a merge that would add, replace or drop no block writes nothing. A
   process that ends leaves its log behind, and the next merge takes it in; a log that a running process of the app still
-  writes, this one's included, is left to a later merge. The guest's `exit_group` writes what waits.
+  writes, this one's included, is left to a later merge. The guest's `exit_group` writes what waits. A start that
+  cannot make that thread (the process or its user at their most threads, or no memory for a stack) runs without the
+  cache, as with `codecache=off`, and its session log says why.
 - **Descriptors.** The app's code uses the process's descriptors and may close any of them. The cache's are moved above
   1000, opened for each write, and the guest's `close`, `dup2` and `dup3` refuse those and the session log's.
 

@@ -93,9 +93,19 @@ int set_or_tell(int fd, int flags, const itimerspec* now, itimerspec& before) {
 int add_timer(Process& p, int id, int clock, GuestTimer timer) {
     Timers& all = timers();
     if (all.epoll < 0) {
-        all.epoll = epoll_create1(EPOLL_CLOEXEC);
-        if (all.epoll < 0) return -errno;
-        std::thread(wait_for_timers, &p, all.epoll).detach();
+        const int epoll = epoll_create1(EPOLL_CLOEXEC);
+        if (epoll < 0) return -errno;
+        try {
+            std::thread(wait_for_timers, &p, epoll).detach();
+        } catch (const std::system_error& e) {
+            // No thread to wait with (the process or the user at their most threads, or no memory for a stack): no timer,
+            // as the kernel answers when it has no room for one, which a program can handle; the next one tries again.
+            log("arm32: no thread for the guest's timers: %s", e.what());
+            close(epoll);
+            return -EAGAIN;
+        }
+        // Kept once its thread waits on it.
+        all.epoll = epoll;
     }
     // Not blocking: the wait is the epoll's, and an expiration read by nobody else is gone when the timer is set again.
     timer.fd = timerfd_create(clock, TFD_NONBLOCK | TFD_CLOEXEC);

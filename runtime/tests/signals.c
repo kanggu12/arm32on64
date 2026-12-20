@@ -108,6 +108,13 @@ static void timers(void) {
     ev.sigev_value.sival_int = 1234;
     timer_t timer;
     int made = timer_create(CLOCK_MONOTONIC, &ev, &timer);
+    // Refused, as where the runtime has no thread to wait for timers with (EAGAIN): there is no timer to set or ask.
+    if (made != 0) {
+        printf("     timer_create: %s\n", strerror(errno));
+        CHECK("a timer is made", 0);
+        sigaction(SIGUSR2, &usr2_before, NULL);
+        return;
+    }
     // After 20 ms, then every 10.
     struct itimerspec every = {{0, 10000000}, {0, 20000000}}, now;
     double since = ms_now();
