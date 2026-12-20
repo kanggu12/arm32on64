@@ -573,6 +573,12 @@ final class AppData {
     static void finish(Context context) {
         File inside = stage(context, "f");
         if (!inside.exists()) {
+            // Nothing waits. A copy of data for the shared storage alone, from a zip with nothing for the app's own folder,
+            // stages there and nowhere else: given up before it was whole, it is of no use to anything now.
+            File shared = stage(context, "ef");
+            if (shared != null) {
+                remove(shared);
+            }
             return;
         }
         File ready = new File(inside, READY);

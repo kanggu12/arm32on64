@@ -365,6 +365,39 @@ public final class AppDataTest {
         shell("rm -rf \"$1\"", base);
     }
 
+    /**
+     * Data for the shared storage alone, which stages nowhere else, and given up before it was whole: what it left there
+     * goes at the next start, and the data stays as it was.
+     */
+    private static void testSharedOnly() throws Exception {
+        Context app = app();
+        ParcelFileDescriptor to = AppData.write(app);
+        ZipOutputStream zip = new ZipOutputStream(new ParcelFileDescriptor.AutoCloseOutputStream(to));
+        for (String name : new String[] {"ef/level", "er/saves/slot"}) {
+            zip.putNextEntry(new ZipEntry(name));
+            zip.write("new".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        // Without its end: the copy was cut off, and the app says so when it is told that all of it came.
+        zip.close();
+        String said = "";
+        for (int i = 0; i < 2000 && !said.contains("before its end"); i++) {
+            try {
+                Bundle extras = new Bundle();
+                extras.putString("id", "abc");
+                AppData.done(app, extras);
+            } catch (IOException e) {
+                said = e.getMessage();
+                Thread.sleep(1);
+            }
+        }
+        check(said.contains("before its end"), "it says " + said);
+        // As a phone has it then: the copy in the shared storage, and nothing in the app's own folder.
+        check(new File(app.shared, STAGE + "/new/ef/level").isFile() && !new File(app.data, STAGE).exists(), "nothing was staged as on a phone");
+        start(app, "", 0);
+        check(whole(app, "a copy for the shared storage alone, given up").equals("old"), "the data changed");
+    }
+
     private static void check(boolean ok, String otherwise) {
         checks++;
         if (!ok) {
@@ -388,6 +421,7 @@ public final class AppDataTest {
         check(Process.ended == 1, "the app did not end itself to start with the new data");
         testUnnamed();
         testLeftBehind();
+        testSharedOnly();
         testClosed();
 
         // The list at the end of the zip is longer than what a pipe holds.
