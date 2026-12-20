@@ -105,7 +105,7 @@ func (s *Service) Refresh(ctx context.Context, serial, pkg string, settings core
 		return failed, err
 	}
 	step(progress, "Installing", 0, 0)
-	if err := installTelling(ctx, c, serial, res.APKs, progress); err != nil {
+	if err := installTelling(ctx, c, serial, res.APKs, true, progress); err != nil {
 		return failed, otherKey(ctx, c, serial, pkg, err)
 	}
 	step(progress, "Installing", 1, 1)

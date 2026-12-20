@@ -245,9 +245,10 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// firstLines keeps the first n lines of text.
+// firstLines keeps the first n lines of text that are not blank.
 func firstLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
+	lines := strings.FieldsFunc(s, func(r rune) bool { return r == '\n' })
+	lines = slices.DeleteFunc(lines, func(l string) bool { return strings.TrimSpace(l) == "" })
 	if len(lines) > n {
 		lines = lines[:n]
 	}
@@ -580,7 +581,9 @@ var installFailures = []struct{ code, say string }{
 		"(packing raised its target SDK): uninstall it first, or install the packed app instead"},
 	{"INSTALL_FAILED_NO_MATCHING_ABIS", "the device runs none of the app's native code"},
 	{"INSTALL_FAILED_DEPRECATED_SDK_VERSION", "the app's target SDK is too low for this Android: pack it with raisetarget=on"},
-	{"INSTALL_FAILED_INSUFFICIENT_STORAGE", "the device is out of storage"},
+	{"INSTALL_FAILED_INSUFFICIENT_STORAGE", OutOfStorage},
+	// Android 15 says it with an exception and no code: "Requested internal only, but not enough space".
+	{"not enough space", OutOfStorage},
 	{"INSTALL_FAILED_USER_RESTRICTED", "the device refused the install: allow installs over USB in its developer options"},
 	{"INSTALL_FAILED_INVALID_APK", "the device found the APK broken"},
 	// Google Play Protect's answer when the person chose OK at its question (an app built for an older Android): the
@@ -597,6 +600,9 @@ var installFailures = []struct{ code, say string }{
 	{"INSTALL_FAILED_CONFLICTING_PROVIDER", otherApp + " on the device has a content provider of the same name: " +
 		"uninstall it first (its data goes with it)"},
 }
+
+// OutOfStorage is what an install that found no room on the device says: the caller adds how much it lacks.
+const OutOfStorage = "the device is out of storage"
 
 // otherApp stands in installFailures for the app in the way, which Android names.
 const otherApp = "OTHER-APP"

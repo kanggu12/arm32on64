@@ -60,6 +60,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - A folder's copy that the phone's shared storage cut off, as it is away for some seconds when the part of Android behind
   it ends, begins again once the storage is back, up to five times, as putting the folder in place goes on. It ended the
   restore with adb's words.
+- An install that finds the phone full says that the device is out of storage, how much the app takes there, what
+  Android keeps free, and how many MB to free. Android 15 says it with a Java exception and no code, which came through as
+  it was.
 
 ### Security
 

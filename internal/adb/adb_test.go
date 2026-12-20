@@ -96,6 +96,11 @@ func TestInstallFailures(t *testing.T) {
 		"adb: failed to install /tmp/app.apk:":                  "the connection to the device was lost",
 		"adb: device 'emulator-5554' not found":                 "the connection to the device was lost",
 		"adb: failed to install app.apk: Failure [x not found]": "Failure [x not found]",
+		// Android 15 has no code for a full phone, and begins its words with an empty line.
+		"adb: failed to install /tmp/app.apk: \nException occurred while executing 'install':\nandroid.os.ParcelableException: java.io.IOException: " +
+			"Requested internal only, but not enough space": "install failed: the device is out of storage (not enough space)",
+		"adb: failed to install /tmp/app.apk: \nException occurred while executing 'install':\njava.lang.IllegalStateException: what it was": "install failed: " +
+			"Exception occurred while executing 'install': / java.lang.IllegalStateException: what it was",
 	} {
 		c, _ := client(t, adbtest.Rule{Match: `install`, Out: "Performing Streamed Install\n", Err: out, Code: 1})
 		err := c.Install(context.Background(), "emulator-5554", []string{"app.apk"})

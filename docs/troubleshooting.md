@@ -75,7 +75,9 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"is a 32-bit device"**: it runs the original app. Install that.
 - **"every phone before Android 7 runs 32-bit apps itself"**: the phone has Android 6 or older, which a packed app
   does not install on. Install the original app, or `arm32on64 install --as-is FILE`.
-- **"out of storage"**: the phone is full. A packed app needs room for itself and, while installing, for its copy.
+- **"out of storage"**: the phone is full. Free as many MB as it says, then install again. A packed app needs room for
+  itself and the libraries Android unpacks from it, an update for the old app beside it while it installs, and Android
+  keeps the last 5% of the phone, at most 500 MB, free for itself.
 - **"has no room for the app's expansion files"**: free as many MB on the phone as it says, then install again. An app
   that had such files keeps them until then.
 - **"no space is left in"** a folder: the computer's disk is full. `install` packs the app in the temporary folder, and

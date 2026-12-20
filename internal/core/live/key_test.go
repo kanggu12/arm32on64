@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
@@ -142,6 +143,38 @@ func addEntry(t *testing.T, from, to, name string) {
 	e.Write([]byte("\x7fELF"))
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestInstallSaysWhatRoomItLacks has a full phone refuse the install, in the words of Android 15, which has no code for it:
+// the error says how much to free, by the app's size and what Android keeps free.
+func TestInstallSaysWhatRoomItLacks(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	app := filepath.Join(dir, "sample.apk")
+	sampleAPK(t, app)
+	for df, want := range map[string]string{
+		// 9.5 GB, of which 195 MB are free: 5% of it, 488 MB, stays free.
+		"Filesystem       1K-blocks    Used Available Use% Mounted on\n/dev/block/dm-45  10000000 9800000 200000 98% /data/user/0\n": `^install failed: the device is out of storage: the app takes about [1-9] MB there, and Android keeps 489 MB of it free: free 29[0-9] MB more, then install again \(not enough space\)$`,
+		// 100 GB with 2 GB free: 500 MB stays free, and by the numbers the app fits.
+		"Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block/dm-4 104857600 102760448 2097152 98% /data\n": `^install failed: the device is out of storage, with 2048 MB free: free some more, then install again \(not enough space\)$`,
+		// No word of the room: what Android said.
+		"": `^install failed: the device is out of storage \(not enough space\)$`,
+	} {
+		adbtest.New(t, append(adbtest.DeviceRules(),
+			adbtest.Rule{Match: `pm list packages`},
+			// Not installed: nothing to keep the signer of.
+			adbtest.Rule{Match: `shell dumpsys package org.example.sample$`},
+			adbtest.Rule{Match: `^-s emulator-5554 install`, Err: "adb: failed to install x.apk: \nException occurred while executing 'install':\n" +
+				"android.os.ParcelableException: java.io.IOException: Requested internal only, but not enough space\n", Code: 1},
+			adbtest.Rule{Match: `^-s emulator-5554 shell df -k /data$`, Out: df},
+		)...)
+		_, err := New(Options{Version: "0.1.0", RuntimeDir: rt, KeyPath: filepath.Join(dir, "signing-key.pem")}).Install(context.Background(), "emulator-5554",
+			core.PackOptions{Input: app, HostABI: "arm64-v8a"}, nil)
+		if err == nil || !regexp.MustCompile(want).MatchString(err.Error()) {
+			t.Errorf("with %q: %v", df, err)
+		}
 	}
 }
 

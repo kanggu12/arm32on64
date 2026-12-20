@@ -3,6 +3,7 @@
 package live
 
 import (
+	"archive/zip"
 	"context"
 	"errors"
 	"fmt"
@@ -340,7 +341,7 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return failed, err
 	}
 	// One install-multiple for a bundle: Android takes its parts together or not at all.
-	if err := installTelling(ctx, c, serial, res.APKs, progress); err != nil {
+	if err := installTelling(ctx, c, serial, res.APKs, updated, progress); err != nil {
 		return failed, otherKey(ctx, c, serial, pkg, err)
 	}
 	step(progress, "Installing", 1, 1)
@@ -483,7 +484,7 @@ func (s *Service) installAsIs(ctx context.Context, c *adb.Client, serial string,
 	if err := roomForOBBs(ctx, c, serial, info.Package, in.OBBs); err != nil {
 		return core.InstallResult{}, err
 	}
-	if err := installTelling(ctx, c, serial, apks, progress); err != nil {
+	if err := installTelling(ctx, c, serial, apks, updated, progress); err != nil {
 		return core.InstallResult{}, err
 	}
 	step(progress, "Installing", 1, 1)
@@ -529,8 +530,9 @@ func grantStorage(ctx context.Context, c *adb.Client, serial string, info axml.I
 const playProtectAsks = "Google Play Protect asks about the app on the device: choose More details, then Install anyway"
 
 // installTelling installs as Install does, and tells through progress when the device holds the install back with a
-// question to the person: they may be looking at the screen of the computer and not at the phone.
-func installTelling(ctx context.Context, c *adb.Client, serial string, apks []string, progress func(core.Step)) error {
+// question to the person: they may be looking at the screen of the computer and not at the phone. updating says that the
+// app is there already.
+func installTelling(ctx context.Context, c *adb.Client, serial string, apks []string, updating bool, progress func(core.Step)) error {
 	done := make(chan error, 1)
 	go func() { done <- c.Install(ctx, serial, apks) }()
 	// A look every two seconds: the question comes after the copy, and a look costs one short command.
@@ -539,7 +541,7 @@ func installTelling(ctx context.Context, c *adb.Client, serial string, apks []st
 	for {
 		select {
 		case err := <-done:
-			return err
+			return roomToInstall(ctx, c, serial, installSize(apks, updating), err)
 		case <-tick.C:
 			if !deviceAsks(ctx, c, serial) {
 				continue
@@ -551,6 +553,65 @@ func installTelling(ctx context.Context, c *adb.Client, serial string, apks []st
 			tick.Stop()
 		}
 	}
+}
+
+// installReserve is the most that Android keeps free of the storage of apps, which no install may take: 5% of it, at most
+// 500 MB (StorageManager.getStorageLowBytes).
+const installReserve, reservePercent = 500 << 20, 5
+
+// installSize is about the room that installing APKs takes on a device: the files, the libraries Android unpacks from
+// them, what it compiles of their code, and for an update the app that is there until the new one has taken its place.
+func installSize(apks []string, updating bool) int64 {
+	var n int64
+	for _, f := range apks {
+		if st, err := os.Stat(f); err == nil {
+			n += st.Size()
+		}
+		// Unpacked: all of them, as the device's own ABIs are not known here.
+		if z, err := zip.OpenReader(f); err == nil {
+			for _, e := range z.File {
+				if strings.HasPrefix(e.Name, "lib/") {
+					n += int64(e.UncompressedSize64)
+				}
+			}
+			z.Close()
+		}
+	}
+	if updating {
+		n *= 2
+	}
+	// What Android compiles of the code is a part of the rest, a tenth at most for an app with native code.
+	return n + n/10
+}
+
+// roomToInstall says how much room an install that found none on the device lacks, when it would take need bytes there;
+// other errors pass as they are.
+func roomToInstall(ctx context.Context, c *adb.Client, serial string, need int64, err error) error {
+	var ie *adb.InstallError
+	if !errors.As(err, &ie) || ie.Say != adb.OutOfStorage {
+		return err
+	}
+	// "/dev/block/dm-45 10167132 2197908 7821768 22% /data": the size, then what is free, as the third from the end.
+	out, derr := c.Shell(ctx, serial, "df -k /data")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	df := strings.Fields(lines[len(lines)-1])
+	if derr != nil || len(df) < 6 {
+		return err
+	}
+	size, serr := strconv.ParseInt(df[len(df)-5], 10, 64)
+	free, ferr := strconv.ParseInt(df[len(df)-3], 10, 64)
+	if serr != nil || ferr != nil {
+		return err
+	}
+	size, free = size<<10, free<<10
+	reserve := min(size*reservePercent/100, installReserve)
+	mb := func(n int64) int64 { return (n + 1<<20 - 1) >> 20 }
+	if lack := need + reserve - free; lack > 0 {
+		return &adb.InstallError{Code: ie.Code, Say: fmt.Sprintf("%s: the app takes about %d MB there, and Android keeps %d MB of it free: free %d MB more, then install again",
+			ie.Say, mb(need), mb(reserve), mb(lack))}
+	}
+	// By the numbers it fits: what else takes the room, Android knows.
+	return &adb.InstallError{Code: ie.Code, Say: fmt.Sprintf("%s, with %d MB free: free some more, then install again", ie.Say, free>>20)}
 }
 
 // deviceAsks reports whether the window in front on the device is Google Play Protect's question about an install.
