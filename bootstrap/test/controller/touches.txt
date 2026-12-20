@@ -1,0 +1,147 @@
+# The touches a controller makes, as the runtime (runtime/tests/host/controller_test.cpp) and the bootstrap
+# (bootstrap/test/arm32on64/ControllerTest.java) make them, each with its own code: they must agree.
+#
+# A case begins with "case" and its name. Each step is a line, and after -> what comes of it, items parted by " ; ":
+#   map FILE                  the mapping, | for each line's end; with nothing after it, none
+#   window W H                the window's size in pixels
+#   key NAME down|up          a key of the controller, by the name of its control: -> taken, or game for one the game gets
+#   axes lx= ly= rx= ry= hx= hy= lt= rt=
+#                             the sticks, the d-pad as a hat and the triggers (those not named at rest): -> takes and the
+#                             parts the mapping takes (lstick, rstick, hat, l2, r2), or takes nothing
+#   touch EVENT               a touch of the screen's: -> taken (the game gets what follows in its place), or game
+#   release                   the window lost the focus
+# then the events the game gets: the action, the index of the finger it is about, and each finger down as id@x,y.
+# A step with no -> makes no event. A line that begins with # is a comment.
+
+case a button presses its point while it is held
+map landscape|a 0.5 0.5
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+key a down -> taken
+key a up -> taken ; up 0: 0@500,250
+key b down -> game
+axes lx=1 -> takes nothing
+
+case two buttons at once are two fingers
+map landscape|a 0.5 0.5|b 0.25 0.25
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+key b down -> taken ; pointer_down 1: 0@500,250 1@250,125
+key a up -> taken ; pointer_up 0: 0@500,250 1@250,125
+key b up -> taken ; up 0: 1@250,125
+
+case no mapping changes nothing
+map
+window 1000 500
+key a down -> game
+key up down -> game
+axes lx=1 rt=1 -> takes nothing
+touch down 0: 0@10,10 -> game
+
+case nothing is pressed before the window's size is known
+map landscape|a 0.5 0.5
+key a down -> game
+
+case the layout goes by the window's shape
+map portrait|a 0.5 0.5
+window 1000 500
+key a down -> game
+window 500 1000
+key a down -> taken ; down 0: 0@250,500
+window 1000 500 -> up 0: 0@250,500
+key a up -> game
+
+case a new mapping lifts the fingers of the old one
+map landscape|a 0.5 0.5
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+map landscape|a 0.1 0.1 -> up 0: 0@500,250
+key a down -> taken ; down 0: 0@100,50
+
+case a stick holds a finger down at its centre and moves it within the radius
+map landscape|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=0.2 -> takes lstick
+axes lx=1 -> takes lstick ; down 0: 0@200,300 ; move 0: 0@300,300
+axes ly=-0.5 -> takes lstick ; move 0: 0@200,250
+axes ly=-0.2 -> takes lstick ; move 0: 0@200,280
+axes ly=-0.1 -> takes lstick ; up 0: 0@200,280
+axes lx=3 ly=4 -> takes lstick ; down 0: 0@200,300 ; move 0: 0@260,380
+axes -> takes lstick ; up 0: 0@260,380
+key l3 down -> game
+
+case both sticks at once move in one event
+map landscape|lstick 0.2 0.6 0.2|rstick 0.8 0.6 0.1
+window 1000 500
+axes lx=1 rx=-1 -> takes lstick,rstick ; down 0: 0@200,300 ; pointer_down 1: 0@300,300 1@800,300 ; move 0: 0@300,300 1@750,300
+axes lx=0.5 rx=-0.5 -> takes lstick,rstick ; move 0: 0@250,300 1@775,300
+axes -> takes lstick,rstick ; pointer_up 0: 0@250,300 1@775,300 ; up 0: 1@775,300
+
+case a stick as four directions, two at once on a slant
+map landscape|lstick-up 0.2 0.4|lstick-right 0.3 0.5
+window 1000 500
+axes lx=0.7 ly=-0.7 -> takes lstick ; down 0: 0@200,200 ; pointer_down 1: 0@200,200 1@300,250
+axes lx=0.4 ly=-0.4 -> takes lstick
+axes lx=0.3 ly=-0.4 -> takes lstick ; pointer_up 1: 0@200,200 1@300,250
+axes -> takes lstick ; up 0: 0@200,200
+axes ly=0.9 -> takes lstick
+
+case the d-pad as keys and as a hat
+map landscape|up 0.5 0.1|down 0.5 0.9
+window 1000 500
+key up down -> taken ; down 0: 0@500,50
+key up up -> taken ; up 0: 0@500,50
+axes hy=1 -> takes hat ; down 0: 0@500,450
+axes -> takes hat ; up 0: 0@500,450
+key left down -> game
+
+case a trigger as a button, by its key and by its axis
+map landscape|r2 0.9 0.5
+window 1000 500
+axes rt=0.6 -> takes r2 ; down 0: 0@900,250
+axes rt=0.4 -> takes r2
+axes rt=0.3 -> takes r2 ; up 0: 0@900,250
+key r2 down -> taken ; down 0: 0@900,250
+axes rt=0.6 -> takes r2
+key r2 up -> taken
+axes -> takes r2 ; up 0: 0@900,250
+axes lt=1 -> takes r2
+
+case the screen's fingers go as they are until the controller's come
+map landscape|a 0.5 0.5
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
+touch move 0: 0@20,20 -> taken ; move 0: 0@20,20 1@500,250
+key a up -> taken ; pointer_up 1: 0@20,20 1@500,250
+touch move 0: 0@30,30 -> game
+touch up 0: 0@30,30 -> game
+
+case a finger of the screen's takes another id where the controller's has its own
+map landscape|a 0.5 0.5
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+touch down 0: 0@10,10 -> taken ; pointer_down 1: 0@500,250 1@10,10
+touch pointer_down 1: 0@10,10 1@90,90 -> taken ; pointer_down 2: 0@500,250 1@10,10 2@90,90
+key a up -> taken ; pointer_up 0: 0@500,250 1@10,10 2@90,90
+touch move 0: 0@11,11 1@91,91 -> taken ; move 0: 1@11,11 2@91,91
+touch pointer_up 0: 0@11,11 1@91,91 -> taken ; pointer_up 0: 1@11,11 2@91,91
+touch up 0: 1@91,91 -> taken ; up 0: 2@91,91
+touch down 0: 0@5,5 -> game
+
+case the window loses the focus: the controller's fingers lift, the screen's stay
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
+release -> pointer_up 1: 0@10,10 1@500,250
+key a up -> taken
+touch up 0: 0@10,10 -> game
+
+case a cancel of the screen's lifts its fingers, and the controller's stay
+map landscape|a 0.5 0.5
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
+touch cancel 0: 0@10,10 -> taken ; pointer_up 0: 0@10,10 1@500,250
+key a up -> taken ; up 0: 1@500,250

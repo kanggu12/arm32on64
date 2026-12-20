@@ -1,0 +1,734 @@
+package arm32on64;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Locale;
+
+/**
+ * A game controller that presses the screen: the mapping, which gives controls of a controller places on the game's
+ * window, and Fingers, which turns what the controller does into the touches a person would make there. The mapping is
+ * the text file the panel and the provider write (files/arm32on64/controller), read the same way by the runtime
+ * (runtime/src/controller.cpp) and the tool (internal/core/controls.go); the three are checked against the same cases
+ * (test/controller). Nothing of Android in here, so that it is tested on any computer; Pad hands it the app's events.
+ */
+final class Controls {
+    /** Each control's name in the file, in its order; a stick is a joystick or four directions, each like a button. */
+    static final String[] NAMES = {
+        "a", "b", "x", "y", "l1", "r1", "l2", "r2", "l3", "r3", "start", "select",
+        "up", "down", "left", "right",
+        "lstick", "lstick-up", "lstick-down", "lstick-left", "lstick-right",
+        "rstick", "rstick-up", "rstick-down", "rstick-left", "rstick-right",
+    };
+    /** Controls by their place in NAMES. */
+    static final int A = 0, B = 1, X = 2, Y = 3, L1 = 4, R1 = 5, L2 = 6, R2 = 7, L3 = 8, R3 = 9, START = 10, SELECT = 11;
+    static final int UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+    static final int LSTICK = 16, LSTICK_UP = 17, RSTICK = 21, RSTICK_UP = 22;
+    /** The two shapes of window a mapping has a layout for: wider than tall, and not. */
+    static final String[] SHAPES = {"landscape", "portrait"};
+    static final int LANDSCAPE = 0, PORTRAIT = 1;
+    /** The longest mapping file read: every control in both shapes takes about a kilobyte. */
+    static final int MOST = 16384;
+
+    /** Android's key codes of a controller (KeyEvent), here so that this class needs no Android. */
+    static final int KEY_DPAD_UP = 19, KEY_DPAD_DOWN = 20, KEY_DPAD_LEFT = 21, KEY_DPAD_RIGHT = 22;
+    static final int KEY_A = 96, KEY_B = 97, KEY_X = 99, KEY_Y = 100, KEY_L1 = 102, KEY_R1 = 103, KEY_L2 = 104, KEY_R2 = 105;
+    static final int KEY_THUMBL = 106, KEY_THUMBR = 107, KEY_START = 108, KEY_SELECT = 109;
+    /** Android's motion actions (MotionEvent). */
+    static final int DOWN_ACTION = 0, UP_ACTION = 1, MOVE = 2, CANCEL = 3, POINTER_DOWN = 5, POINTER_UP = 6;
+    /** The parts of a controller's motion event a mapping takes, which the game then reads at rest. */
+    static final int PART_LEFT_STICK = 1, PART_RIGHT_STICK = 2, PART_HAT = 4, PART_LEFT_TRIGGER = 8, PART_RIGHT_TRIGGER = 16;
+
+    /** Places by shape and control: x and y in fractions of the window's width and height, then for a joystick its radius, a fraction of the shorter side; null for none. */
+    final float[][][] at = new float[2][NAMES.length][];
+
+    /** Whether a control is a stick as a joystick. */
+    static boolean joystick(int c) {
+        return c == LSTICK || c == RSTICK;
+    }
+
+    /** The joystick a direction belongs to, or -1 for a control that is no stick's direction. */
+    static int stickOf(int c) {
+        if (c > LSTICK && c <= LSTICK + 4) {
+            return LSTICK;
+        }
+        if (c > RSTICK && c <= RSTICK + 4) {
+            return RSTICK;
+        }
+        return -1;
+    }
+
+    /** A control by its name, or -1. */
+    static int control(String name) {
+        return Arrays.asList(NAMES).indexOf(name);
+    }
+
+    /** How many controls have a place in a shape. */
+    int count(int shape) {
+        int n = 0;
+        for (float[] p : at[shape]) {
+            n += p == null ? 0 : 1;
+        }
+        return n;
+    }
+
+    /** How many places in all; 0 is no mapping. */
+    int count() {
+        return count(LANDSCAPE) + count(PORTRAIT);
+    }
+
+    /** A copy, for a change that may not be kept. */
+    Controls copy() {
+        Controls c = new Controls();
+        for (int s = 0; s < 2; s++) {
+            for (int i = 0; i < NAMES.length; i++) {
+                c.at[s][i] = at[s][i] == null ? null : at[s][i].clone();
+            }
+        }
+        return c;
+    }
+
+    /**
+     * Gives a control a place in a shape. A stick is a joystick or four directions: the other kind goes. r is the
+     * joystick's radius, and nothing for the rest.
+     */
+    void put(int shape, int c, float x, float y, float r) {
+        int stick = joystick(c) ? c : stickOf(c);
+        if (stick >= 0) {
+            for (int o = stick; o <= stick + 4; o++) {
+                if (o != c && (joystick(o) || joystick(c))) {
+                    at[shape][o] = null;
+                }
+            }
+        }
+        at[shape][c] = joystick(c) ? new float[] {clamp(x), clamp(y), Math.max(0.01f, Math.min(0.5f, r))} : new float[] {clamp(x), clamp(y), 0};
+    }
+
+    private static float clamp(float v) {
+        return Math.max(0, Math.min(1, v));
+    }
+
+    /** Reads a mapping file, in the same words as the runtime and the tool when it is wrong: such a file maps nothing. */
+    static Controls parse(String text) {
+        Controls out = new Controls();
+        if (text.length() > MOST) {
+            throw new IllegalArgumentException("the mapping is longer than 16 KB");
+        }
+        int shape = -1;
+        boolean[] seen = new boolean[2];
+        String[] lines = text.split("\n", -1);
+        for (int n = 0; n < lines.length; n++) {
+            String line = lines[n];
+            int lineNo = n + 1;
+            // A comment runs from # to the line's end.
+            int hash = line.indexOf('#');
+            if (hash >= 0) {
+                line = line.substring(0, hash);
+            }
+            String[] w = words(line);
+            if (w.length == 0) {
+                continue;
+            }
+            String name = w[0].toLowerCase(Locale.ROOT);
+            // A shape's line: the lines after it are its places.
+            if (w.length == 1 && (name.equals(SHAPES[0]) || name.equals(SHAPES[1]))) {
+                shape = name.equals(SHAPES[0]) ? LANDSCAPE : PORTRAIT;
+                if (seen[shape]) {
+                    throw wrong(lineNo, name + " is there twice");
+                }
+                seen[shape] = true;
+                continue;
+            }
+            int c = control(name);
+            if (c < 0) {
+                throw wrong(lineNo, w[0] + " is not a control of a controller");
+            }
+            if (shape < 0) {
+                throw wrong(lineNo, "a place before landscape or portrait");
+            }
+            int want = joystick(c) ? 4 : 3;
+            if (w.length != want) {
+                throw wrong(lineNo, name + (want == 4 ? " takes x, y and a radius" : " takes x and y"));
+            }
+            float[] p = new float[3];
+            for (int i = 1; i < want; i++) {
+                boolean radius = i == 3;
+                double v = number(w[i]);
+                // A place on the window, or a radius that is neither a dot nor more than the window.
+                if (Double.isNaN(v) || (radius ? v < 0.01 || v > 0.5 : v > 1)) {
+                    throw wrong(lineNo, w[i] + (radius ? " is not a radius from 0.01 to 0.5" : " is not a number from 0 to 1"));
+                }
+                p[i - 1] = (float) v;
+            }
+            float[][] l = out.at[shape];
+            if (l[c] != null) {
+                throw wrong(lineNo, name + " is in " + SHAPES[shape] + " twice");
+            }
+            // A stick is a joystick or four directions in one layout, not both.
+            int stick = joystick(c) ? c : stickOf(c);
+            if (stick >= 0) {
+                for (int o = stick; o <= stick + 4; o++) {
+                    if (o != c && l[o] != null && (joystick(o) || joystick(c))) {
+                        throw wrong(lineNo, name + " goes with " + NAMES[o] + " in " + SHAPES[shape]
+                                + ": a stick is a joystick or four directions");
+                    }
+                }
+            }
+            l[c] = p;
+        }
+        return out;
+    }
+
+    private static IllegalArgumentException wrong(int line, String what) {
+        return new IllegalArgumentException("line " + line + ": " + what);
+    }
+
+    /** The words of a line: what spaces, tabs and a carriage return of a file from Windows part. */
+    private static String[] words(String line) {
+        ArrayList<String> out = new ArrayList<String>();
+        int i = 0;
+        while (i < line.length()) {
+            while (i < line.length() && blank(line.charAt(i))) {
+                i++;
+            }
+            int j = i;
+            while (j < line.length() && !blank(line.charAt(j))) {
+                j++;
+            }
+            if (j > i) {
+                out.add(line.substring(i, j));
+            }
+            i = j;
+        }
+        return out.toArray(new String[0]);
+    }
+
+    private static boolean blank(char c) {
+        return c == ' ' || c == '\t' || c == '\r';
+    }
+
+    /**
+     * A number as the file has it: digits with a point and more digits, either side may be left out but not both. No
+     * sign, no exponent and no comma; NaN for anything else. Read digit by digit, as the runtime and the tool read it.
+     */
+    static double number(String s) {
+        if (s.isEmpty() || s.length() > 12) {
+            return Double.NaN;
+        }
+        double whole = 0, part = 0, scale = 1;
+        boolean point = false, digits = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '.' && !point) {
+                point = true;
+                continue;
+            }
+            if (c < '0' || c > '9') {
+                return Double.NaN;
+            }
+            digits = true;
+            if (point) {
+                scale /= 10;
+                part += (c - '0') * scale;
+            } else {
+                whole = whole * 10 + (c - '0');
+            }
+        }
+        return digits ? whole + part : Double.NaN;
+    }
+
+    /** The file as it is written: every place with three decimals, the shapes and controls in their order; "" for none. */
+    String format() {
+        if (count() == 0) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder("# arm32on64 controller\n");
+        for (int s = 0; s < 2; s++) {
+            if (count(s) == 0) {
+                continue;
+            }
+            out.append(SHAPES[s]).append('\n');
+            for (int c = 0; c < NAMES.length; c++) {
+                float[] p = at[s][c];
+                if (p == null) {
+                    continue;
+                }
+                // Three decimals: a pixel or so on any screen, and the same text from every reader of it.
+                out.append(NAMES[c]).append(' ').append(three(p[0])).append(' ').append(three(p[1]));
+                if (joystick(c)) {
+                    out.append(' ').append(three(p[2]));
+                }
+                out.append('\n');
+            }
+        }
+        return out.toString();
+    }
+
+    private static String three(float v) {
+        return String.format(Locale.ROOT, "%.3f", (double) v);
+    }
+
+    /** The control a key of a controller is, or -1 for a key that is none. */
+    static int ofKey(int keycode) {
+        switch (keycode) {
+            case KEY_A: return A;
+            case KEY_B: return B;
+            case KEY_X: return X;
+            case KEY_Y: return Y;
+            case KEY_L1: return L1;
+            case KEY_R1: return R1;
+            case KEY_L2: return L2;
+            case KEY_R2: return R2;
+            case KEY_THUMBL: return L3;
+            case KEY_THUMBR: return R3;
+            case KEY_START: return START;
+            case KEY_SELECT: return SELECT;
+            case KEY_DPAD_UP: return UP;
+            case KEY_DPAD_DOWN: return DOWN;
+            case KEY_DPAD_LEFT: return LEFT;
+            case KEY_DPAD_RIGHT: return RIGHT;
+            default: return -1;
+        }
+    }
+
+    /**
+     * A touch event as the game gets it: Android's action, the index of the finger it is about, the time of the
+     * gesture's first finger and of this event, and every finger down in the order of their ids.
+     */
+    static final class Touch {
+        int action;
+        int index;
+        long downTime, time;
+        int[] ids;
+        float[] xs, ys;
+
+        Touch(int action, int index, long downTime, long time, int n) {
+            this.action = action;
+            this.index = index;
+            this.downTime = downTime;
+            this.time = time;
+            ids = new int[n];
+            xs = new float[n];
+            ys = new float[n];
+        }
+    }
+
+    /**
+     * What a controller's sticks, d-pad and triggers read in one event, as Android reports them for a standard
+     * controller: the left stick on AXIS_X and AXIS_Y, the right on AXIS_Z and AXIS_RZ, the d-pad on the hat axes, and
+     * each trigger on its own axis or as brake and gas.
+     */
+    static final class Axes {
+        float lx, ly, rx, ry, hx, hy, lt, rt;
+    }
+
+    /**
+     * The touches a mapping makes of a controller, merged with the person's own on the screen into one stream, as the
+     * game would get from fingers: runtime/src/controller.cpp's Pad, step for step. A controller's finger takes the lowest
+     * pointer id that none has; a finger of the screen keeps its own unless one of the controller's has it, and takes
+     * the lowest free one then, until it lifts. While no finger of the controller is down and none of the screen's has
+     * another id, the screen's events go to the game as they are. One thread at a time.
+     */
+    static final class Fingers {
+        /** A finger down: its id to the game, where it is, and whose: a control's (control >= 0), or the screen's id. */
+        private static final class Slot {
+            int id;
+            float x, y;
+            int control;
+            int real;
+
+            Slot(int id, float x, float y, int control, int real) {
+                this.id = id;
+                this.x = x;
+                this.y = y;
+                this.control = control;
+                this.real = real;
+            }
+        }
+
+        private Controls mapping = new Controls();
+        private int shape = LANDSCAPE;
+        private float width, height;
+        /** What holds each control down: a key, or an axis past its threshold. */
+        private final boolean[] keys = new boolean[NAMES.length];
+        private final boolean[] moved = new boolean[NAMES.length];
+        /** Whether each stick's joystick finger is down. */
+        private final boolean[] engaged = new boolean[2];
+        /** The fingers down, in the order of their ids. */
+        private final ArrayList<Slot> slots = new ArrayList<Slot>();
+        private long downTime;
+
+        /** The mapping to go by; the controller's fingers lift first. */
+        void mapping(Controls m, long time, ArrayList<Touch> out) {
+            release(time, out);
+            mapping = m;
+        }
+
+        /** The mapping gone by now. */
+        Controls mapping() {
+            return mapping;
+        }
+
+        /** The window's size in pixels; fingers down at another size lift, and the controls go on from rest. */
+        void window(float w, float h, long time, ArrayList<Touch> out) {
+            if (w == width && h == height) {
+                return;
+            }
+            release(time, out);
+            width = w;
+            height = h;
+            shape = w > h ? LANDSCAPE : PORTRAIT;
+        }
+
+        /** The layout's shape, by the window's. */
+        int shape() {
+            return shape;
+        }
+
+        /** Whether the layout for the window as it is has a place: with none, the controller goes to the game. */
+        boolean active() {
+            return width > 0 && height > 0 && mapping.count(shape) > 0;
+        }
+
+        /** Whether a control is held down now, for a test of the mapping. */
+        boolean held(int c) {
+            return keys[c] || moved[c];
+        }
+
+        /** Where a stick's finger is now, in pixels, or null while it is not down. */
+        float[] finger(int c) {
+            Slot s = controlSlot(c);
+            return s == null ? null : new float[] {s.x, s.y};
+        }
+
+        private float[] place(int c) {
+            float[] p = mapping.at[shape][c];
+            return new float[] {p[0] * width, p[1] * height};
+        }
+
+        /** A key of a controller going down or up; true when the mapping takes it, which the game then does not get. */
+        boolean key(int keycode, boolean down, long time, ArrayList<Touch> out) {
+            int c = ofKey(keycode);
+            if (c < 0 || !active() || mapping.at[shape][c] == null) {
+                return false;
+            }
+            keys[c] = down;
+            update(c, time, out);
+            return true;
+        }
+
+        private void update(int c, long time, ArrayList<Touch> out) {
+            boolean want = keys[c] || moved[c];
+            boolean has = controlSlot(c) != null;
+            if (want && !has && mapping.at[shape][c] != null) {
+                float[] p = place(c);
+                press(c, p[0], p[1], time, out);
+            } else if (!want && has) {
+                lift(c, time, out);
+            }
+        }
+
+        /** The axes of a controller's motion event; returns the parts the mapping takes, which the game reads at rest. */
+        int axes(Axes a, long time, ArrayList<Touch> out) {
+            if (!active()) {
+                return 0;
+            }
+            float[][] l = mapping.at[shape];
+            int parts = 0;
+            boolean[] movedOne = new boolean[1];
+            if (l[LSTICK] != null) {
+                parts |= PART_LEFT_STICK;
+                stick(LSTICK, a.lx, a.ly, time, out, movedOne);
+            } else if (any(l, LSTICK_UP)) {
+                parts |= PART_LEFT_STICK;
+                directions(LSTICK_UP, a.lx, a.ly, 0.5f, 0.35f, time, out);
+            }
+            if (l[RSTICK] != null) {
+                parts |= PART_RIGHT_STICK;
+                stick(RSTICK, a.rx, a.ry, time, out, movedOne);
+            } else if (any(l, RSTICK_UP)) {
+                parts |= PART_RIGHT_STICK;
+                directions(RSTICK_UP, a.rx, a.ry, 0.5f, 0.35f, time, out);
+            }
+            // The d-pad as a hat: -1, 0 or 1 on each axis.
+            if (any(l, UP)) {
+                parts |= PART_HAT;
+                directions(UP, a.hx, a.hy, 0.5f, 0.5f, time, out);
+            }
+            if (l[L2] != null) {
+                parts |= PART_LEFT_TRIGGER;
+                trigger(L2, a.lt, time, out);
+            }
+            if (l[R2] != null) {
+                parts |= PART_RIGHT_TRIGGER;
+                trigger(R2, a.rt, time, out);
+            }
+            // One move event for every joystick finger that moved.
+            if (movedOne[0]) {
+                out.add(now(MOVE, 0, time));
+            }
+            return parts;
+        }
+
+        private static boolean any(float[][] l, int from) {
+            return l[from] != null || l[from + 1] != null || l[from + 2] != null || l[from + 3] != null;
+        }
+
+        private void stick(int c, float x, float y, long time, ArrayList<Touch> out, boolean[] movedOne) {
+            int k = c == LSTICK ? 0 : 1;
+            float m = (float) Math.sqrt(x * x + y * y);
+            float[] centre = place(c);
+            // Out of the middle: the finger comes down at the centre and moves from there. Back in it, by less than it
+            // took to start, so that a stick at the edge does not flicker: it lifts.
+            if (!engaged[k] && m > 0.25f) {
+                engaged[k] = true;
+                moved[c] = true;
+                press(c, centre[0], centre[1], time, out);
+            } else if (engaged[k] && m < 0.15f) {
+                engaged[k] = false;
+                moved[c] = false;
+                lift(c, time, out);
+                return;
+            }
+            Slot s = engaged[k] ? controlSlot(c) : null;
+            if (s == null) {
+                return;
+            }
+            // As far from the centre as the stick is from its rest, out to the radius, by the window's shorter side.
+            float scale = m > 1 ? 1 / m : 1;
+            float r = mapping.at[shape][c][2] * Math.min(width, height);
+            float nx = centre[0] + x * scale * r, ny = centre[1] + y * scale * r;
+            if (nx != s.x || ny != s.y) {
+                s.x = nx;
+                s.y = ny;
+                movedOne[0] = true;
+            }
+        }
+
+        private void directions(int up, float x, float y, float pressAt, float letGo, long time, ArrayList<Touch> out) {
+            // Up, down, left and right: how far the stick or the hat leans that way.
+            float[] amount = {-y, y, -x, x};
+            for (int i = 0; i < 4; i++) {
+                int c = up + i;
+                boolean was = moved[c];
+                boolean is = was ? amount[i] > letGo : amount[i] > pressAt;
+                if (is != was) {
+                    moved[c] = is;
+                    update(c, time, out);
+                }
+            }
+        }
+
+        private void trigger(int c, float v, long time, ArrayList<Touch> out) {
+            // Half way pressed, and let go below a third, so that a trigger held at the point does not flicker.
+            boolean was = moved[c];
+            boolean is = was ? v > 0.35f : v > 0.5f;
+            if (is != was) {
+                moved[c] = is;
+                update(c, time, out);
+            }
+        }
+
+        /** The window lost the focus: the controller's fingers lift, and every control counts as let go. */
+        void release(long time, ArrayList<Touch> out) {
+            for (int c = 0; c < NAMES.length; c++) {
+                lift(c, time, out);
+            }
+            Arrays.fill(keys, false);
+            Arrays.fill(moved, false);
+            engaged[0] = false;
+            engaged[1] = false;
+        }
+
+        /**
+         * A touch of the screen's, as action, index and fingers (ids and places). True when it is merged: the game gets
+         * out in its place. False: it goes to the game as it is.
+         */
+        boolean touch(Touch real, ArrayList<Touch> out) {
+            switch (real.action) {
+                case DOWN_ACTION: {
+                    // A gesture of the screen's begins: what is left of one that never ended goes.
+                    for (int i = slots.size() - 1; i >= 0; i--) {
+                        if (slots.get(i).control < 0) {
+                            slots.remove(i);
+                        }
+                    }
+                    if (real.ids.length == 0) {
+                        return false;
+                    }
+                    if (slots.isEmpty()) {
+                        downTime = real.downTime;
+                    }
+                    Slot s = add(real.ids[0], real.xs[0], real.ys[0]);
+                    if (!merging()) {
+                        return false;
+                    }
+                    out.add(now(slots.size() == 1 ? DOWN_ACTION : POINTER_DOWN, slots.indexOf(s), real.time));
+                    return true;
+                }
+                case POINTER_DOWN: {
+                    if (real.index < 0 || real.index >= real.ids.length) {
+                        return merging();
+                    }
+                    follow(real);
+                    Slot s = add(real.ids[real.index], real.xs[real.index], real.ys[real.index]);
+                    if (!merging()) {
+                        return false;
+                    }
+                    out.add(now(POINTER_DOWN, slots.indexOf(s), real.time));
+                    return true;
+                }
+                case MOVE:
+                    follow(real);
+                    if (!merging()) {
+                        return false;
+                    }
+                    out.add(now(MOVE, 0, real.time));
+                    return true;
+                case POINTER_UP:
+                case UP_ACTION: {
+                    if (real.index < 0 || real.index >= real.ids.length) {
+                        return merging();
+                    }
+                    follow(real);
+                    boolean merged = merging();
+                    Slot s = realSlot(real.ids[real.index]);
+                    if (s != null && merged) {
+                        out.add(now(slots.size() == 1 ? UP_ACTION : POINTER_UP, slots.indexOf(s), real.time));
+                    }
+                    if (s != null) {
+                        slots.remove(s);
+                    }
+                    return merged;
+                }
+                case CANCEL: {
+                    boolean merged = merging();
+                    boolean controller = false;
+                    for (Slot s : slots) {
+                        controller |= s.control >= 0;
+                    }
+                    if (merged && !controller) {
+                        // Only the screen's fingers, under other ids: the gesture ends as the screen ended it.
+                        out.add(now(CANCEL, 0, real.time));
+                    }
+                    // With the controller's fingers down, the screen's lift one by one, and the controller's stay.
+                    for (int i = slots.size() - 1; i >= 0; i--) {
+                        if (slots.get(i).control >= 0) {
+                            continue;
+                        }
+                        if (merged && controller) {
+                            out.add(now(POINTER_UP, i, real.time));
+                        }
+                        slots.remove(i);
+                    }
+                    return merged;
+                }
+                default:
+                    // Anything else (a hover, say) goes as it is.
+                    return false;
+            }
+        }
+
+        /** The screen's fingers as the event has them: where each is now. */
+        private void follow(Touch real) {
+            for (int i = 0; i < real.ids.length; i++) {
+                Slot s = realSlot(real.ids[i]);
+                if (s != null) {
+                    s.x = real.xs[i];
+                    s.y = real.ys[i];
+                }
+            }
+        }
+
+        /** A finger of the screen's that comes down: its own id, or the lowest free one where the controller has that. */
+        private Slot add(int id, float x, float y) {
+            boolean taken = false;
+            for (Slot s : slots) {
+                taken |= s.id == id;
+            }
+            Slot s = new Slot(taken ? freeId() : id, x, y, -1, id);
+            insert(s);
+            return s;
+        }
+
+        private void insert(Slot s) {
+            int i = 0;
+            while (i < slots.size() && slots.get(i).id <= s.id) {
+                i++;
+            }
+            slots.add(i, s);
+        }
+
+        private void press(int control, float x, float y, long time, ArrayList<Touch> out) {
+            Slot s = new Slot(freeId(), x, y, control, -1);
+            insert(s);
+            if (slots.size() == 1) {
+                // The first finger: a gesture begins.
+                downTime = time;
+                out.add(now(DOWN_ACTION, 0, time));
+                return;
+            }
+            out.add(now(POINTER_DOWN, slots.indexOf(s), time));
+        }
+
+        private void lift(int control, long time, ArrayList<Touch> out) {
+            Slot s = controlSlot(control);
+            if (s == null) {
+                return;
+            }
+            // The last finger ends the gesture; another lifts from it.
+            out.add(now(slots.size() == 1 ? UP_ACTION : POINTER_UP, slots.indexOf(s), time));
+            slots.remove(s);
+        }
+
+        private Touch now(int action, int index, long time) {
+            Touch t = new Touch(action, index, downTime, time, slots.size());
+            for (int i = 0; i < slots.size(); i++) {
+                Slot s = slots.get(i);
+                t.ids[i] = s.id;
+                t.xs[i] = s.x;
+                t.ys[i] = s.y;
+            }
+            return t;
+        }
+
+        private int freeId() {
+            int id = 0;
+            // The slots are in the order of their ids: the first gap.
+            for (Slot s : slots) {
+                if (s.id != id) {
+                    break;
+                }
+                id++;
+            }
+            return id;
+        }
+
+        private Slot controlSlot(int control) {
+            for (Slot s : slots) {
+                if (s.control == control) {
+                    return s;
+                }
+            }
+            return null;
+        }
+
+        private Slot realSlot(int real) {
+            for (Slot s : slots) {
+                if (s.control < 0 && s.real == real) {
+                    return s;
+                }
+            }
+            return null;
+        }
+
+        /** Whether the screen's events are rewritten: a finger of the controller is down, or one of the screen's has another id. */
+        private boolean merging() {
+            for (Slot s : slots) {
+                if (s.control >= 0 || s.id != s.real) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+}

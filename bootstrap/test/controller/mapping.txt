@@ -1,0 +1,45 @@
+# The controller's mapping file as the runtime (runtime/tests/host/controller_test.cpp), the bootstrap
+# (bootstrap/test/arm32on64/ControllerTest.java) and the tool (internal/core/controls_test.go) read it, each with its own
+# code: they must agree. A case is a line: a file, with | for each line's end and \t and \r for a tab and a carriage
+# return, then => and what all three make of it: ok and the file as they write it (after its first line, a comment, and
+# with | again), or error and what is wrong. A line that begins with # is a comment of this file.
+
+# Places in fractions of the window, written with three decimals, in any case.
+landscape|a 0.85 0.78 => ok landscape|a 0.850 0.780
+LANDSCAPE|A 0.85 .5|  # mine => ok landscape|a 0.850 0.500
+landscape|a 1 0|b 0. 1.0 => ok landscape|a 1.000 0.000|b 0.000 1.000
+# Tabs and the carriage returns of a file from Windows part words too.
+landscape\r|a\t0.25\t0.75\r => ok landscape|a 0.250 0.750
+# Nothing, or only comments: no mapping.
+=> ok
+ # just a note => ok
+landscape|portrait => ok
+# Each shape in its place, each control in its order, whatever the order written.
+portrait|b 1 0|landscape|y 0.1 0.2|a 0 1 => ok landscape|a 0.000 1.000|y 0.100 0.200|portrait|b 1.000 0.000
+# Every control.
+landscape|a 0.1 0.1|b 0.1 0.1|x 0.1 0.1|y 0.1 0.1|l1 0.1 0.1|r1 0.1 0.1|l2 0.1 0.1|r2 0.1 0.1|l3 0.1 0.1|r3 0.1 0.1|start 0.1 0.1|select 0.1 0.1|up 0.1 0.1|down 0.1 0.1|left 0.1 0.1|right 0.1 0.1|lstick 0.2 0.7 0.12|rstick-up 0.8 0.3|rstick-down 0.8 0.5|rstick-left 0.7 0.4|rstick-right 0.9 0.4 => ok landscape|a 0.100 0.100|b 0.100 0.100|x 0.100 0.100|y 0.100 0.100|l1 0.100 0.100|r1 0.100 0.100|l2 0.100 0.100|r2 0.100 0.100|l3 0.100 0.100|r3 0.100 0.100|start 0.100 0.100|select 0.100 0.100|up 0.100 0.100|down 0.100 0.100|left 0.100 0.100|right 0.100 0.100|lstick 0.200 0.700 0.120|rstick-up 0.800 0.300|rstick-down 0.800 0.500|rstick-left 0.700 0.400|rstick-right 0.900 0.400
+landscape|lstick-up 0.2 0.6|lstick-left 0.1 0.7|rstick 0.8 0.7 0.5 => ok landscape|lstick-up 0.200 0.600|lstick-left 0.100 0.700|rstick 0.800 0.700 0.500
+# The same control in both shapes.
+landscape|a 0.1 0.1|portrait|a 0.2 0.2 => ok landscape|a 0.100 0.100|portrait|a 0.200 0.200
+
+# What is wrong, by its line.
+landscape|zz 0.5 0.5 => error line 2: zz is not a control of a controller
+landscape a 0.5 0.5 => error line 1: landscape is not a control of a controller
+a 0.5 0.5 => error line 1: a place before landscape or portrait
+ # comment|portrait||mode 0 0 => error line 4: mode is not a control of a controller
+landscape|a 0.5 => error line 2: a takes x and y
+landscape|a 0.5 0.5 0.1 => error line 2: a takes x and y
+landscape|lstick 0.5 0.5 => error line 2: lstick takes x, y and a radius
+landscape|a 1.5 0.5 => error line 2: 1.5 is not a number from 0 to 1
+landscape|a 0.5 -0.1 => error line 2: -0.1 is not a number from 0 to 1
+landscape|a 0,5 0.5 => error line 2: 0,5 is not a number from 0 to 1
+landscape|a 1e-1 0.5 => error line 2: 1e-1 is not a number from 0 to 1
+landscape|a . 0.5 => error line 2: . is not a number from 0 to 1
+landscape|a 0.5.1 0.5 => error line 2: 0.5.1 is not a number from 0 to 1
+landscape|a 0.1234567890123 0.5 => error line 2: 0.1234567890123 is not a number from 0 to 1
+landscape|rstick 0.5 0.5 0.6 => error line 2: 0.6 is not a radius from 0.01 to 0.5
+landscape|rstick 0.5 0.5 0.005 => error line 2: 0.005 is not a radius from 0.01 to 0.5
+landscape|a 0.1 0.1|A 0.2 0.2 => error line 3: a is in landscape twice
+landscape|a 0.1 0.1|portrait|landscape => error line 4: landscape is there twice
+landscape|lstick 0.2 0.7 0.1|lstick-up 0.2 0.6 => error line 3: lstick-up goes with lstick in landscape: a stick is a joystick or four directions
+portrait|rstick-down 0.2 0.6|rstick 0.2 0.7 0.1 => error line 3: rstick goes with rstick-down in portrait: a stick is a joystick or four directions
