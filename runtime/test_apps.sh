@@ -52,7 +52,8 @@ now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
 lines=$out/apps-log.txt
 $adb logcat -v threadtime -T "$(now)" -s a32test:I threaded_app:V arm32:I >"$lines" 2>/dev/null &
 logger=$!
-# It ends with the test, however the test ends.
+# It ends with the test, however the test ends. Called from the traps alone, which shellcheck does not follow.
+# shellcheck disable=SC2329
 stop_log() { kill "$logger" 2>/dev/null || true; }
 trap stop_log EXIT
 # The app's lines and the runtime's since `since` (a logcat -T time: "12-21 02:22:16.000"), which leads each line.
