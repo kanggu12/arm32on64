@@ -143,7 +143,7 @@ Apps packed by arm32on64 0.4.0 and earlier have the key's own certificate, which
   version written over such a packed file (`-o` naming it, or the default name beside the app). To update such an app
   from any other file, install it with `arm32on64 install`.
 
-The last line `pack` and `install` print names the certificate.
+The changes that `pack` and `install` list end with the certificate the app was signed in.
 
 `arm32on64 key show` prints the key's fingerprint, that of its own certificate. An app packed with another key does not
 update the one on the phone, so take the key along to a new computer:
