@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"bytes"
+	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,6 +154,63 @@ func TestSettingsMatchCore(t *testing.T) {
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("provider settings %v, command line %v", keys, want)
+	}
+}
+
+// javaRanges are the rows of Store's RANGES: a percentage setting and its ends.
+var javaRanges = regexp.MustCompile(`\{"([a-z]+)", "([0-9]+)", "([0-9]+)"\}`)
+
+// TestPanelRunsAsTheTool checks that the settings panel on the phone and the tool on the computer (list, report and the
+// interface) say the same of what the runtime runs with, for values anyone may have set: Store.runs, read here from its
+// source, against core.RunsWith. The code cache's check, which the runtime has for a test, the panel takes for its default.
+func TestPanelRunsAsTheTool(t *testing.T) {
+	src := javaSource(t, "Store")
+	_, table, _ := strings.Cut(src, "SETTINGS = {")
+	table, _, _ = strings.Cut(table, "};")
+	_, ranges, _ := strings.Cut(src, "RANGES = {")
+	ranges, _, _ = strings.Cut(ranges, "};")
+	ends := map[string][2]*big.Int{}
+	for _, r := range javaRanges.FindAllStringSubmatch(ranges, -1) {
+		least, _ := new(big.Int).SetString(r[2], 10)
+		most, _ := new(big.Int).SetString(r[3], 10)
+		ends[r[1]] = [2]*big.Int{least, most}
+	}
+	if len(ends) != 5 {
+		t.Fatalf("Store's RANGES: %v", ends)
+	}
+	signed := regexp.MustCompile(`^[+-]?[0-9]+$`)
+	for _, row := range javaSettings.FindAllStringSubmatch(table, -1) {
+		key, pattern := row[1], regexp.MustCompile("^(?:"+row[2]+")$")
+		info, _ := core.Setting(key)
+		for _, value := range []string{"", " ", "on", "OFF", "yes", "0", "1", "maybe", "auto", "Auto", "1e3", "0x3c", "59.94", "060", "+60", "-5", "60", "1000",
+			"1001", "49", "50", "200", "201", "500", "99999999999999999999", "-99999999999999999999", "fast", "Exact", "nis", "SMAA", "low", "check", " 75 "} {
+			// Store.taken, then Store.runs, as the Java writes them; "" there is the default.
+			v := core.TakenValue(key, value)
+			java := ""
+			switch {
+			case strings.TrimSpace(value) == "":
+				java = ""
+			case pattern.MatchString(v):
+				java = v
+			case ends[key][0] != nil && signed.MatchString(v):
+				n, _ := new(big.Int).SetString(strings.TrimPrefix(v, "+"), 10)
+				if n.Cmp(ends[key][0]) < 0 {
+					n = ends[key][0]
+				}
+				if n.Cmp(ends[key][1]) > 0 {
+					n = ends[key][1]
+				}
+				java = n.String()
+			default:
+				java = info.Default
+			}
+			if key == core.KeyCodeCache && v == "check" {
+				java = "check"
+			}
+			if got := core.RunsWith(key, value); got != java {
+				t.Errorf("%s=%q: the panel shows %q, the tool %q", key, value, java, got)
+			}
+		}
 	}
 }
 

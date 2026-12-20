@@ -62,3 +62,46 @@ func TestEffectiveOfAnOlderRuntime(t *testing.T) {
 		t.Errorf("packed by 0.2.1: %v", got)
 	}
 }
+
+// TestEffectiveIsWhatTheRuntimeRuns checks that list and report show, of values the runtime does not take, what it runs
+// with instead, by the rules of the app's own runtime: from 0.4.1 a rate written plainly from 0 to 1000 alone, a
+// percentage within its range, and the default for a word the setting does not have; before it a rate as strtof reads it
+// and auto for none; before 0.3.0 no picture settings at all, as nothing read them.
+func TestEffectiveIsWhatTheRuntimeRuns(t *testing.T) {
+	st := appState{
+		packed: core.Settings{"framerate": "30", "upscale": "nis"},
+		device: core.Settings{"brightness": "-5", "unityfps": "59.94"},
+		global: map[string]string{"stats": "maybe"},
+		props:  map[string]string{"framerate": "1e3", "scale": "500", "hud": "maybe", "sharpness": "99999999999999999999"},
+	}
+	for packer, want := range map[string]core.Settings{
+		"0.4.1-dev": {"framerate": "auto", "scale": "200", "hud": "off", "stats": "off", "sharpness": "100", "brightness": "0", "unityfps": "off", "upscale": "nis"},
+		"0.4.1":     {"framerate": "auto", "scale": "200", "hud": "off", "stats": "off", "sharpness": "100", "brightness": "0", "unityfps": "off", "upscale": "nis"},
+		"0.4.0":     {"framerate": "1000", "scale": "200", "hud": "off", "stats": "off", "sharpness": "100", "brightness": "0", "unityfps": "59.94", "upscale": "nis"},
+		"0.2.1":     {"framerate": "1000", "hud": "off", "stats": "off", "unityfps": "59.94"},
+	} {
+		st.facts = pack.Facts{Packer: packer, Runtime: "0.4.0"}
+		if packer == "0.2.1" {
+			st.facts.Runtime = "0.2.1"
+		}
+		got, from := st.withSources()
+		if len(got) != len(want) {
+			t.Errorf("%s: %v, want %v", packer, got, want)
+		}
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", packer, k, got[k], v)
+			}
+		}
+		// A value the runtime does not take goes over those below it all the same.
+		if from["framerate"] != core.SourceProperty || from["hud"] != core.SourceProperty {
+			t.Errorf("%s: sources %v", packer, from)
+		}
+	}
+	// What strtof reads before 0.4.1: hexadecimal, an exponent, inf and nan; what it does not, or below 0, is auto.
+	for v, want := range map[string]string{"0x3c": "60", "0X3C": "60", "1e3": "1000", "+60": "60", "59.94": "59.94", "inf": "inf", "NaN": "nan", "-5": "auto", "sixty": "auto", "060": "60"} {
+		if got := runsBefore("framerate", v, true, true, true); got != want {
+			t.Errorf("0.4.0: framerate=%s runs as %q, want %q", v, got, want)
+		}
+	}
+}

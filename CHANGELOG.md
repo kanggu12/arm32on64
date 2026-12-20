@@ -73,6 +73,9 @@ longer goes over a packed one, and harmful app files, backups and callers are re
 - `list`, `report` and the interface show the values of an app packed by 0.1.0 to 0.3.0 as its runtime takes them: it
   compares most words as they are written, so `accuracy=Exact` runs as `fast` there, and they showed `exact`. `refresh`
   gives such an app the runtime that takes them in any case.
+- `list`, `report` and the interface show a value that the app's runtime does not take, as a system property or a file
+  edited by hand may hold one, as what it runs with, as the settings panel does: `framerate=1e3` as `auto`, `scale=500`
+  as `200`, `hud=maybe` as `off`. They showed the value as it was set. Each app goes by the rules of its own runtime.
 - The interface's app details name where a tile of several settings has its value from by all of those that are not the
   default: CPU accuracy with `codecache=off` alone set on the phone said nothing, and with `accuracy=exact` packed and
   `codecache=off` set on the phone *from packing*. Where they come from different places it names none.

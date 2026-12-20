@@ -2,6 +2,9 @@ package core
 
 import (
 	"fmt"
+	"math"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,6 +64,63 @@ func TakenValue(key, value string) string {
 		}
 	}
 	return v
+}
+
+// MostRate is the most a rate may be, frames a second, as the runtime takes one (settings_text.h, kMostRate).
+const MostRate = 1000
+
+// plainNumber is a whole number as the panel and the command line write one: decimal digits, none before a nonzero one.
+var plainNumber = regexp.MustCompile(`^(?:0|[1-9][0-9]*)$`)
+
+// signedNumber is a whole number as the C library's strtol reads one whole: a sign, then digits, however many.
+var signedNumber = regexp.MustCompile(`^[+-]?[0-9]+$`)
+
+// RunsWith is the value with which the runtime of this version runs a setting, given one from any source: TakenValue of
+// it where the setting has that value, a percentage past an end of the setting's range as that end, and for anything else,
+// which the runtime takes as unset, the setting's default (runtime/src/settings.cpp, unity.cpp, own_frame.cpp; the
+// settings panel on the phone goes by the same, Store.runs). A rate is a whole number from 0 to 1000, written plainly
+// (settings_rate): 1e3, 0x3c, 59.94 and 060 are none. "" for a value that is blank, which the runtime passes over for the
+// next source, and for a key that is no setting.
+func RunsWith(key, value string) string {
+	info, ok := settingInfo[key]
+	v := TakenValue(key, value)
+	if !ok || v == "" {
+		return ""
+	}
+	// A word the setting has, also the code cache's own check, which compares every block it takes.
+	if slices.Contains(info.Values, v) || key == KeyCodeCache && v == "check" {
+		return v
+	}
+	switch {
+	case info.Rate:
+		// unityfps has no 0 of its own: it is off to the runtime, its default.
+		if n, err := strconv.Atoi(v); err == nil && plainNumber.MatchString(v) && n >= 1 && n <= MostRate {
+			return v
+		}
+	case info.Max > 0:
+		if p, ok := Percent(key, v); ok {
+			return p
+		}
+	}
+	return info.Default
+}
+
+// Percent is a value of a percentage setting as the runtime reads it with strtol, which every version did: a whole number
+// with a sign or none, and the range's end for one past it, however long it is. False for anything else.
+func Percent(key, value string) (string, bool) {
+	info, ok := settingInfo[key]
+	if !ok || info.Max == 0 || !signedNumber.MatchString(value) {
+		return "", false
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil {
+		// Too long for strtol too, which gives the end of its range.
+		n = math.MaxInt64
+		if strings.HasPrefix(value, "-") {
+			n = math.MinInt64
+		}
+	}
+	return strconv.FormatInt(min(max(n, int64(info.Min)), int64(info.Max)), 10), true
 }
 
 // LowerASCII is s with the letters A to Z in lower case and every other byte as it is, as

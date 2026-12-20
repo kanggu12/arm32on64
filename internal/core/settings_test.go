@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -89,6 +90,28 @@ func TestTakenValue(t *testing.T) {
 	} {
 		if got := TakenValue(c.key, c.in); got != c.want {
 			t.Errorf("TakenValue(%q, %q) = %q, want %q", c.key, c.in, got, c.want)
+		}
+	}
+}
+
+// TestRunsWith checks the values the runtime runs a setting with for what anyone may have set: those it takes, a
+// percentage within its range, and the default for the rest.
+func TestRunsWith(t *testing.T) {
+	for kv, want := range map[string]string{
+		"framerate=60": "60", "framerate=0": "0", "framerate=off": "off", "framerate=Auto": "auto", "framerate=1000": "1000", "framerate= 30 ": "30",
+		"framerate=1001": "auto", "framerate=1e3": "auto", "framerate=0x3c": "auto", "framerate=060": "auto", "framerate=+60": "auto", "framerate=59.94": "auto",
+		"framerate=nan": "auto", "framerate=inf": "auto", "framerate=-5": "auto",
+		"unityfps=120": "120", "unityfps=0": "off", "unityfps=AUTO": "auto", "unityfps=59.94": "off",
+		"scale=75": "75", "scale=500": "200", "scale=-5": "50", "scale=060": "60", "scale=+80": "80", "scale=Auto": "auto", "scale=99999999999999999999": "200",
+		"scale=-99999999999999999999": "50", "scale=1e2": "100", "scale=75%": "100",
+		"sharpness=101": "100", "brightness=-1": "0", "saturation=250": "200",
+		"hud=Yes": "on", "hud=0": "off", "hud=maybe": "off", "pacing=maybe": "on", "accuracy=Exact": "exact", "accuracy=fastest": "fast",
+		"upscale=NIS": "nis", "upscale=bicubic": "fsr", "latency=lowest": "normal", "codecache=check": "check", "codecache=sometimes": "on",
+		"hud=": "", "hud=  ": "", "speed=9": "",
+	} {
+		k, v, _ := strings.Cut(kv, "=")
+		if got := RunsWith(k, v); got != want {
+			t.Errorf("%s runs as %q, want %q", kv, got, want)
 		}
 	}
 }

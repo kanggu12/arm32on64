@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -59,22 +60,20 @@ func (st appState) effective() core.Settings {
 // withSources is effective with where each value comes from (core.SourcePacked, ...).
 func (st appState) withSources() (core.Settings, map[string]string) {
 	out, from := core.Settings{}, map[string]string{}
-	// As the app's own runtime takes a value: one before 0.4.0 compares most words as they are written.
-	take := core.TakenValue
-	if runtime := cmp.Or(st.facts.Runtime, st.facts.Packer); runtime != "" && version.Newer(anyCase, runtime) {
-		take = takenBefore
-	}
+	// As the app's own runtime takes a value, which the version that packed it decides.
+	runs := runsBy(cmp.Or(st.facts.Packer, st.facts.Runtime), st.facts.Runtime)
 	// The runtime's own read order, lowest first, so a later layer overwrites an earlier one.
 	for _, layer := range []struct {
 		values map[string]string
 		source string
 	}{{st.packed, core.SourcePacked}, {st.device, core.SourceDevice}, {st.global, core.SourceProperty}, {st.props, core.SourceProperty}} {
 		for k, v := range layer.values {
-			// As the runtime takes it, whatever case it was written or set in, and whatever bootstrap
-			// read it: an app packed before reads its file without lowering the values.
-			v = take(k, v)
 			// Only the runtime's settings: a packing-only key in the packed file changes nothing.
-			if info, ok := core.Setting(k); ok && !info.Packing && v != "" {
+			if info, ok := core.Setting(k); !ok || info.Packing {
+				continue
+			}
+			// A value it does not take goes over those below it all the same: the runtime runs the default then.
+			if v = runs(k, v); v != "" {
 				out[k], from[k] = v, layer.source
 			}
 		}
@@ -82,33 +81,89 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 	return out, from
 }
 
-// anyCase is the first runtime that takes a setting's value in any case: what comes before it is older, its own builds
-// on the way to it are not.
-const anyCase = "0.4.0-0"
+// The versions from which the runtime reads settings in a new way: the picture's and latency from 0.3.0, every value
+// in any case and the code cache from 0.4.0, and a rate only as a whole number written plainly from 0.4.1. A build on
+// its way to one of them reads them as it does.
+const picturedFrom, anyCaseFrom, plainRatesFrom = "0.3.0-0", "0.4.0-0", "0.4.1-0"
 
-// takenBefore is a value as a runtime before 0.4.0 takes it (runtime/src/settings.cpp of those versions): without the white
-// space at its ends, a setting of on and off in any case, as its setting_on lowered them, and a word of the others only as
-// it is written. One it does not know in that case runs as the setting's default, but for unityfps and framerate, which
-// take what is no number for auto.
-func takenBefore(key, value string) string {
+// runsBy is how the runtime of an app takes a setting's value, by the versions that packed the app and of its runtime,
+// the newer of the two: the value it runs with, its default for one it does not take, and "" for none, as a blank value
+// is to it, or a setting it does not read.
+func runsBy(packer, runtime string) func(key, value string) string {
+	newest := packer
+	if version.Newer(runtime, packer) {
+		newest = runtime
+	}
+	from := func(v string) bool { return newest == "" || !version.Newer(v, newest) }
+	switch {
+	case from(plainRatesFrom):
+		return core.RunsWith
+	case from(anyCaseFrom):
+		return func(key, value string) string { return runsBefore(key, value, true, true, true) }
+	}
+	return func(key, value string) string { return runsBefore(key, value, false, from(picturedFrom), false) }
+}
+
+// runsBefore is a value as a runtime before 0.4.1 takes it (runtime/src of those versions): without the white space at its
+// ends; in lower case from 0.4.0 on, and before that a setting of on and off in any case, as its setting_on lowered them,
+// and a word of the others only as it is written. A rate is any number its strtof reads that is not below 0; one it does
+// not read runs as auto, also unityfps, whose default is off. A percentage is as strtol reads it, kept within its range. A
+// word it does not know runs as the setting's default. pictured says that it reads the picture's settings and latency,
+// cached that it has the code cache.
+func runsBefore(key, value string, lower, pictured, cached bool) string {
 	v := core.TrimBlank(value)
+	if lower {
+		v = core.LowerASCII(v)
+	}
+	switch key {
+	case core.KeyLatency, core.KeyScale, core.KeyUpscale, core.KeySharpness, core.KeyAntialias, core.KeyBrightness, core.KeyContrast, core.KeySaturation:
+		if !pictured {
+			return ""
+		}
+	case core.KeyCodeCache:
+		if !cached {
+			return ""
+		}
+	}
 	info, ok := core.Setting(key)
 	switch {
 	case !ok || v == "":
-		return v
+		return ""
 	case len(info.Values) == 2 && info.Values[0] == "on" && info.Values[1] == "off":
-		return core.TakenValue(key, v)
+		if v = core.TakenValue(key, v); v == "on" || v == "off" || key == core.KeyCodeCache && v == "check" {
+			return v
+		}
+		return info.Default
 	case slices.Contains(info.Values, v):
 		return v
+	case info.Rate:
+		n, ok := strtof(v)
+		switch {
+		case !ok || n < 0:
+			return "auto"
+		case math.IsNaN(n):
+			return "nan"
+		case math.IsInf(n, 1):
+			return "inf"
+		}
+		return strconv.FormatFloat(n, 'f', -1, 64)
 	}
-	// A number is a number in any case.
-	if _, err := strconv.Atoi(v); err == nil && (info.Rate || info.Max > 0) {
-		return v
-	}
-	if key == core.KeyUnityFPS || key == core.KeyFrameRate {
-		return "auto"
+	if p, ok := core.Percent(key, v); ok {
+		return p
 	}
 	return info.Default
+}
+
+// strtof reads a number as the C library's strtof does a whole string: in decimal with a fraction and an exponent, in
+// hexadecimal after 0x, or inf and nan, in any case.
+func strtof(s string) (float64, bool) {
+	l := strings.ToLower(s)
+	if hex, ok := strings.CutPrefix(strings.TrimPrefix(l, "+"), "0x"); ok && !strings.Contains(hex, "p") {
+		n, err := strconv.ParseUint(hex, 16, 64)
+		return float64(n), err == nil
+	}
+	n, err := strconv.ParseFloat(l, 64)
+	return n, err == nil || errors.Is(err, strconv.ErrRange)
 }
 
 // silentApp is the error for a packed app whose provider Android cannot find: it starts the
