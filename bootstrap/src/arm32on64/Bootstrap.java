@@ -910,6 +910,10 @@ public final class Bootstrap extends ContentProvider {
 
     // The rest of a provider: no types, no rows to update in place. Neither reads nor writes anything, for any caller.
 
+    /**
+     * Android asks this for any app, and starts the app's process to ask it, before anything here can turn the caller
+     * away: the answer is nothing, and nothing is read.
+     */
     @Override
     public String getType(Uri uri) {
         return null;

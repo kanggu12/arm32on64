@@ -162,6 +162,12 @@ app, so the provider itself takes calls only from the shell, from root after `ad
 (`Caller.java`), before it reads or writes anything. It runs before the app's code, so whatever goes wrong in it is
 logged and ignored.
 
+Any app can still have Android start a packed app's process, without a screen: Android answers any app that asks a
+provider for the type of an address (`getType`), and starts the provider's process to ask it, before the provider can
+say who may ask. The bootstrap's start then runs, and the app's own `Application.onCreate` after it, as at any start of
+the app, a restore that waits included. The provider answers that question with nothing, and does nothing more for that
+caller. So it is for every app with a provider that other apps can reach.
+
 The [settings panel](settings.md#on-the-phone) is an activity of the bootstrap's, `arm32on64.Panel`, in the app's own
 process. Packing declares it with a translucent theme, the orientation of the screen behind it, and the changes of
 configuration it takes itself, so that opening it neither turns the screen nor starts the app's activity again; the
