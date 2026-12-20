@@ -33,6 +33,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - The security policy says what arm32on64 connects to: the devices adb gives it, and github.com, once a day at most, to
   learn which release is the newest, which `ARM32ON64_NO_UPDATE_CHECK=1` turns off. It said that arm32on64 connects to
   nothing but the devices.
+- The security policy says what `update` and the installers check (HTTPS, the release's checksums, only a newer
+  version) and what they cannot: a release published by someone who has taken over the maintainer's account. It shows
+  how to check a download's signed build record with `gh attestation verify`.
 - The lock that keeps two restores of one app apart is a file in your own cache folder, readable by you alone, in place
   of one file in the shared temporary folder that any user of the computer could make first, and so switch the lock off
   or hold it.

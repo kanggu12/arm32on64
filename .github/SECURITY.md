@@ -40,3 +40,30 @@ runs 32-bit code.
   `update` downloads the release's archive and checksums from there.
 
 The installers download from GitHub over HTTPS. Nothing else is contacted.
+
+## What `update` and the installers check
+
+- **The connection.** Every download is over HTTPS with the server's certificate checked, and a redirect to a plain
+  `http` address is refused (`install.sh` asks curl for HTTPS and TLS 1.2 at every step, `install.ps1` turns TLS 1.2
+  on in PowerShell 5.1). Someone on the network between you and GitHub cannot hand you another file.
+- **The file.** The archive's SHA-256 has to match its line in the release's own `arm32on64-VERSION-checksums.txt`, so a
+  download that was cut short or changed on the way is refused.
+- **The version.** `update` takes only a release newer than the one you run, never an older one, and only a version
+  made of digits, dots and the usual suffix. It runs the new executable once with `--version` before it puts it in place
+  of yours; anything that fails on the way leaves yours as it was.
+
+What they cannot catch: the checksums come from the same release as the archive. Someone who can publish a release of
+this repository, with the maintainer's GitHub login or a token of it, could publish a changed archive with checksums
+that match it, and `update` and the installers would take it.
+
+What does catch that: every file of a release is built by GitHub Actions, which signs a record of the repository, the
+workflow and the commit each file was built from. A file someone uploaded by hand has no such record. To check a
+download yourself, with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify arm32on64-0.4.0-linux-x64.tar.gz --repo kanggu12/arm32on64
+```
+
+It prints the workflow and the commit, which you can compare with the release's tag, and fails for a file that this
+repository's workflows did not build. For a copy that `update` already put in place, verify the archive of that version
+from the releases page and compare the executable in it with yours.
