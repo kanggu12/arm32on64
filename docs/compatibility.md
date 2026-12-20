@@ -141,9 +141,13 @@ If an app you pack needs one, its [report](commands.md#on-the-phone) in an
 
 ## Signatures
 
-A packed app is signed with [your key](setup.md#the-signing-key) instead of its publisher's. Sign-in, purchases, maps
-and other services that identify an app by its publisher's signature do not recognize the packed one, and an app that
-checks its own signature refuses to run. arm32on64 changes nothing about either.
+A packed app is signed with [your key](setup.md#the-signing-key) instead of its publisher's, in a certificate of its
+own. Sign-in, purchases, maps and other services that identify an app by its publisher's signature do not recognize the
+packed one, and an app that checks its own signature refuses to run. arm32on64 changes nothing about either.
+
+Apps that one publisher made to work together, sharing a user ID or permissions only for that publisher's apps, no longer
+know each other once packed: each has a certificate of its own. Apps packed before 0.4.1 keep the one certificate they
+share, for their updates.
 
 ## What the tests run
 

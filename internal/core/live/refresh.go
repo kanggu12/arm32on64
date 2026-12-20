@@ -10,6 +10,7 @@ import (
 
 	"github.com/kanggu12/arm32on64/internal/apk"
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // Refresh gives a packed app on a device this version's runtime: its APKs come from the device, are packed again and
@@ -91,7 +92,14 @@ func (s *Service) Refresh(ctx context.Context, serial, pkg string, settings core
 	if err := os.Mkdir(signed, 0o700); err != nil {
 		return core.InstallResult{}, apk.TempRoom(err)
 	}
-	res, err := s.pack(ctx, core.PackOptions{Input: pkg, HostABI: host, Settings: settings}, in, progress, signed)
+	// Signed as the APKs read from the device are, with the key's own certificate or the app's: they are what is installed.
+	how := signing{cert: pack.CertOwn}
+	if k, err := s.keyThere(); err != nil {
+		return core.InstallResult{}, err
+	} else if cert, err := in.Base().Certificate(); err == nil && k != nil && k.Shared(cert) {
+		how = signing{cert: pack.CertShared, why: "the app on " + serial + " has it"}
+	}
+	res, err := s.pack(ctx, core.PackOptions{Input: pkg, HostABI: host, Settings: settings}, in, progress, signed, how)
 	failed := core.InstallResult{Pack: core.PackResult{NewKey: res.NewKey}}
 	if err != nil {
 		return failed, err

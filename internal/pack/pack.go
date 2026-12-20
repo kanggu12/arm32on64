@@ -61,11 +61,29 @@ const (
 // (runtime/src/app.cpp has the same words).
 const proxyMark = "\narm32on64 proxy for "
 
+// Cert is the certificate a packed app is signed with, of the two that one key gives it.
+type Cert int
+
+const (
+	// CertFromFiles is the one the files say: the key's own when the app was packed with it before, or the packed file
+	// that this one replaces was, and the app's own otherwise. Packing that knows of no phone goes by it.
+	CertFromFiles Cert = iota
+	// CertOwn is a certificate of the app's own, made from the key and its package (sign.Key.ForPackage): what every app
+	// gets that no phone has with the other.
+	CertOwn
+	// CertShared is the key's own certificate, which every app packed before 0.4.1 is signed with: an update of such an
+	// app has to be signed with it too.
+	CertShared
+)
+
 // Options says what to pack and how.
 type Options struct {
 	core.PackOptions
 	Runtime *runtime.Bundle // the runtime to add
 	Key     *sign.Key       // the key to sign with; nil when there is none yet
+	Cert    Cert            // which of the key's certificates
+	// CertWhy says why CertShared is taken, after "as": "the app on emulator-5554 has it".
+	CertWhy string
 	// MakeKey makes the key when there is none. It is called once nothing is left that could refuse the app, so that a
 	// first key comes with the first packed app.
 	MakeKey  func() (*sign.Key, error)
@@ -237,6 +255,14 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 			return Result{}, err
 		}
 	}
+	// The certificate, once the key is there to say whose it is.
+	o.Cert, o.CertWhy = p.cert(o, o.Output, replaced)
+	signer := o.Key
+	if o.Cert == CertOwn {
+		if signer, err = o.Key.ForPackage(base.Info.Package); err != nil {
+			return Result{}, err
+		}
+	}
 	label := in.Info().Label
 	settingsFile := SettingsFile(Facts{App: label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}, settings)
 
@@ -270,7 +296,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 		out := filepath.Join(work, apkName(in, a))
 		if err := p.writeAPK(ctx, a, p.files[i], out, add, apkFiles{
 			runtime: runtimeLib, proxy: proxy, guest: guestFiles, bundle: o.Runtime, settings: settingsFile,
-		}, o.Key, minSDK); err != nil {
+		}, signer, minSDK); err != nil {
 			return Result{}, err
 		}
 		o.step("Signing", int64(i), int64(len(in.APKs)))
@@ -419,9 +445,42 @@ func (p *plan) summary(o Options) []string {
 	}
 	// No key yet: the first pack makes it, and Preview says so instead of making one.
 	if o.Key == nil {
-		return append(out, "signed with this computer's key, made on the first pack")
+		return append(out, "signed with this computer's key, made on the first pack, in a certificate for this app alone")
 	}
-	return append(out, "signed with the key "+shortFingerprint(o.Key))
+	if o.Cert == CertShared {
+		return append(out, "signed with the key "+shortFingerprint(o.Key)+", in the certificate of the apps packed before 0.4.1, as "+o.CertWhy)
+	}
+	return append(out, "signed with the key "+shortFingerprint(o.Key)+", in a certificate for this app alone")
+}
+
+// cert is the certificate the app is to be signed with, and why when it is the key's own, shared one. replaced says the
+// output replaces a packed file.
+func (p *plan) cert(o *Options, output string, replaced bool) (Cert, string) {
+	switch {
+	case o.Cert != CertFromFiles:
+		return o.Cert, o.CertWhy
+	case o.Key == nil:
+		// No app can have the certificate of a key that is not there yet.
+		return CertOwn, ""
+	case p.before != nil && signedShared(p.in, o.Key):
+		// An app packed before that is packed again, to renew its runtime, updates itself.
+		return CertShared, "the packed file has it"
+	case replaced:
+		// A newer version packed in place of the one packed before updates that one, wherever it went.
+		if earlier, err := apk.Open(output); err == nil {
+			defer earlier.Close()
+			if earlier.Base().Info.Package == p.in.Base().Info.Package && signedShared(earlier, o.Key) {
+				return CertShared, "the packed file it replaces has it"
+			}
+		}
+	}
+	return CertOwn, ""
+}
+
+// signedShared reports whether an app was signed with the key's own certificate.
+func signedShared(in *apk.Input, k *sign.Key) bool {
+	cert, err := in.Base().Certificate()
+	return err == nil && k.Shared(cert)
 }
 
 // staysBehind names the expansion files beside a plain APK that is packed into another folder, and "" when there are
@@ -500,6 +559,13 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if err := ctx.Err(); err != nil {
 		return core.PackPlan{}, err
 	}
+	// The packed file there now is the one Pack would replace, if it is one.
+	output := o.Output
+	if output == "" {
+		output = DefaultOutput(o.Input, o.HostABI, in.Bundle)
+	}
+	replaced, _ := replaceable(output)
+	o.Cert, o.CertWhy = p.cert(&o, output, replaced)
 	return core.PackPlan{HostABI: o.HostABI, MinSDK: minSDK, TargetSDK: edited.TargetSDK,
 		Changes: core.Planned(p.summary(o))}, nil
 }

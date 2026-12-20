@@ -436,6 +436,8 @@ func (m model) packOptions() core.PackOptions {
 		if opts.HostABI = d.PackABI; opts.HostABI == "" {
 			opts.HostABI = "arm64-v8a"
 		}
+		// The plan signs it as the install there will.
+		opts.Device = d.Serial
 	}
 	return opts
 }
@@ -447,7 +449,7 @@ func (m model) replan() (model, tea.Cmd) {
 		return m, nil
 	}
 	opts := m.packOptions()
-	key := opts.Input + "|" + opts.HostABI + "|" + opts.Settings[core.KeyRaiseTarget]
+	key := opts.Input + "|" + opts.HostABI + "|" + opts.Device + "|" + opts.Settings[core.KeyRaiseTarget]
 	if key == m.wiz.planFor {
 		return m, nil
 	}

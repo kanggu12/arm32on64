@@ -5,6 +5,12 @@
 // Every app packed on one computer is signed with that computer's key. Android only
 // updates an app with one signed by the same key, so the key is kept, can be exported
 // with a password, and imported on another computer to go on updating the same apps.
+//
+// Each app gets a certificate of its own, made from the key and the app's package
+// (ForPackage). Android takes apps signed with one certificate for apps of one publisher,
+// which grant one another their signature permissions and may share a user ID: apps of
+// different publishers packed on one computer must not. The key's own certificate is the
+// one every app packed before 0.4.1 was signed with, and stays theirs for their updates.
 package sign
 
 import (
@@ -164,6 +170,59 @@ func NewKey() (*Key, error) {
 	}
 	return &Key{Private: priv, Cert: cert}, nil
 }
+
+// certificateFor names what a package's certificate is for, in the digest its serial is
+// made from: no other number made from the key comes out the same.
+const certificateFor = "arm32on64 certificate for a package\x00"
+
+// ForPackage returns the key with a certificate of the package's own, which names the
+// package. It is the same, byte for byte, every time for one key and package, on any
+// computer: its serial comes from the key and the package, its dates are those of the
+// key's own certificate, and RSA's PKCS #1 v1.5 signatures have nothing random in them.
+// So every pack of an app signs it alike, and an update of it installs.
+func (k *Key) ForPackage(pkg string) (*Key, error) {
+	pub, err := x509.MarshalPKIXPublicKey(&k.Private.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256([]byte(certificateFor + string(pub) + "\x00" + pkg))
+	// 127 bits: a positive number of at most 16 bytes, as RFC 5280 asks, and never 0.
+	sum[0] &= 0x7f
+	serial := new(big.Int).SetBytes(sum[:16])
+	if serial.Sign() == 0 {
+		serial.SetInt64(1)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		// The package, and what made the certificate.
+		Subject:            pkix.Name{CommonName: pkg, OrganizationalUnit: []string{"arm32on64"}},
+		NotBefore:          k.Cert.NotBefore,
+		NotAfter:           k.Cert.NotAfter,
+		SignatureAlgorithm: x509.SHA256WithRSA,
+	}
+	// Nothing in it may be random: a reader that fails says so at once, should that change.
+	der, err := x509.CreateCertificate(noRandom{}, tmpl, tmpl, &k.Private.PublicKey, k.Private)
+	if err != nil {
+		return nil, fmt.Errorf("making the certificate for %s: %w", pkg, err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, err
+	}
+	return &Key{Private: k.Private, Cert: cert}, nil
+}
+
+// noRandom is a source of randomness that has none.
+type noRandom struct{}
+
+// Read fails.
+func (noRandom) Read([]byte) (int, error) {
+	return 0, errors.New("a package's certificate takes nothing random")
+}
+
+// Shared reports whether cert is the key's own certificate, the one every app packed before
+// 0.4.1 shares.
+func (k *Key) Shared(cert []byte) bool { return bytes.Equal(cert, k.Cert.Raw) }
 
 // pemBytes is the key and certificate as PEM text.
 func (k *Key) pemBytes() ([]byte, error) {

@@ -71,6 +71,15 @@ the other.
 - **Signing** is the v2 and v3 schemes in Go. The v1 scheme, a JAR signature, is for Android before 7, where a packed app
   does not install; it would read and digest every file of the app a second time. Each file copied is still read once
   against its CRC, so a damaged one is found before it is signed.
+- **Each app has a certificate of its own**, which `sign.Key.ForPackage` makes from the key and the package: the package
+  as its name, a serial that is a digest of the public key and the package, the dates of the key's own certificate, and
+  an RSA signature, which has nothing random in it. So the same key makes the same bytes on any computer, and every pack
+  of an app updates the one before. Android reads one certificate as one publisher, and lets such apps share their
+  signature permissions and their user ID. Apps packed before 0.4.1 all have the key's own certificate, and their updates
+  need it again: `install` asks the package manager which certificate the app on the device has (`dumpsys package` gives
+  a hash of each, Java's `Arrays.hashCode` of its bytes, on every Android since 4), or reads it from the APK there where
+  it does not say; `refresh` takes what the APKs it reads from the device have; `pack` takes what the file it packs again,
+  or the packed file it replaces, has.
 
 ## Talking to a device
 

@@ -250,7 +250,7 @@ func planFor(info core.ApkInfo, opts core.PackOptions) (core.PackPlan, error) {
 	if abi != "arm64-v8a" {
 		plan.Changes = append(plan.Changes, "left the 32-bit library folders out (a test build for "+abi+")")
 	}
-	plan.Changes = append(plan.Changes, "signed with the key 1f3a5c7e9b2d4f60")
+	plan.Changes = append(plan.Changes, "signed with the key 1f3a5c7e9b2d4f60, in a certificate for this app alone")
 	return plan, nil
 }
 

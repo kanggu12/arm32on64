@@ -38,6 +38,7 @@ func TestInstalledWithAnotherKey(t *testing.T) {
 			adbtest.New(t, append(adbtest.DeviceRules(),
 				adbtest.Rule{Match: `pm list packages`, Out: "package:org.example.sample\n"},
 				adbtest.Rule{Match: `shell dumpsys package providers$`, Out: c.providers},
+				adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: sampleOnDevice},
 				adbtest.Rule{Match: `^-s emulator-5554 install`, Err: refused, Code: 1})...)
 			_, err := New(opts).Install(context.Background(), "emulator-5554",
 				core.PackOptions{Input: app, HostABI: "arm64-v8a"}, nil)
@@ -47,3 +48,13 @@ func TestInstalledWithAnotherKey(t *testing.T) {
 		})
 	}
 }
+
+// sampleOnDevice is what dumpsys says of the sample app installed, signed with a certificate of someone else's.
+const sampleOnDevice = `Packages:
+  Package [org.example.sample] (1):
+    codePath=/data/app/~~a==/org.example.sample-b==
+    primaryCpuAbi=arm64-v8a
+    versionCode=7 minSdk=24 targetSdk=24
+    versionName=1.2.3
+    signatures=PackageSignatures{1 version:3, signatures:[12345678], past signatures:[]}
+`

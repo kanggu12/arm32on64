@@ -6,7 +6,7 @@
                                                                                 
   What changed                                                                  
   ✓ Replaced the runtime 0.1.0 with 0.1.0 for arm64-v8a                         
-  ✓ Signed with the key 1f3a5c7e9b2d4f60                                        
+  ✓ Signed with the key 1f3a5c7e9b2d4f60, in a certificate for this app alone   
                                                                                 
   ▌ ● Move the app                                                              
     ○ Start the app                                                             

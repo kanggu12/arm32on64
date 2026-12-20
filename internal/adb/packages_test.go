@@ -36,6 +36,7 @@ Packages:
     privateFlags=[ PRIVATE_FLAG_ACTIVITIES_RESIZE_MODE_RESIZEABLE_VIA_SDK_VERSION ]
     dataDir=/data/user/0/com.example.game
     pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    signatures=PackageSignatures{5c6547c version:3, signatures:[e6110261], past signatures:[]}
     requested permissions:
       android.permission.INTERNET
     User 0: ceDataInode=132175 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0 instant=false
@@ -53,6 +54,7 @@ Packages:
     primaryCpuAbi=armeabi-v7a
     versionCode=2 minSdk=21 targetSdk=30
     versionName=2.0
+    signatures=PackageSignatures{aa1 version:1, signatures:[7f00ab12], past signatures:[]}
     flags=[ SYSTEM HAS_CODE ALLOW_BACKUP UPDATED_SYSTEM_APP ]
     User 0: installed=true stopped=false
 
@@ -71,16 +73,17 @@ Package Changes:
 // TestPackagesFromDumpsys reads what the package manager says of the installed apps, for the user at the device.
 func TestPackagesFromDumpsys(t *testing.T) {
 	game := Package{Name: "com.example.game", VersionCode: 1000205001, VersionName: "0.2.5", TargetSDK: 30, ABI: "armeabi-v7a", Backup: true,
-		CodePath: "/data/app/~~SlhlHP-o6ZVwPwvmdd-KmA==/com.example.game-KaqOYLowiF5JABimo3Dllg=="}
+		CodePath: "/data/app/~~SlhlHP-o6ZVwPwvmdd-KmA==/com.example.game-KaqOYLowiF5JABimo3Dllg==", Signatures: []string{"e6110261"}}
 	want := []Package{game,
 		{Name: "com.example.new", VersionCode: 7, VersionName: "null", TargetSDK: 19, CodePath: "/data/app/~~a==/com.example.new-b==", Stopped: true},
-		{Name: "com.android.chrome", VersionCode: 2, VersionName: "2.0", TargetSDK: 30, ABI: "armeabi-v7a", Backup: true, System: true, CodePath: "/data/app/~~c==/com.android.chrome-d=="}}
+		{Name: "com.android.chrome", VersionCode: 2, VersionName: "2.0", TargetSDK: 30, ABI: "armeabi-v7a", Backup: true, System: true, CodePath: "/data/app/~~c==/com.android.chrome-d==",
+			Signatures: []string{"7f00ab12"}}}
 	if got := parsePackages(packagesOut, 0); !reflect.DeepEqual(got, want) {
 		t.Errorf("got\n%+v\nwant\n%+v", got, want)
 	}
 	// The line ends of an older adb, and the second user, who never opened the app.
 	game.Stopped = true
-	if got := parsePackages(strings.ReplaceAll(packagesOut, "\n", "\r\n"), 10); len(got) != 3 || got[0] != game {
+	if got := parsePackages(strings.ReplaceAll(packagesOut, "\n", "\r\n"), 10); len(got) != 3 || !reflect.DeepEqual(got[0], game) {
 		t.Errorf("for the second user: %+v", got)
 	}
 	adbtest.New(t,
@@ -346,5 +349,29 @@ func TestBackupThroughATerminal(t *testing.T) {
 	}
 	if err := c.Backup(context.Background(), "x", 30, "a; rm", false, io.Discard); err == nil {
 		t.Error("a name that is none went to the device")
+	}
+}
+
+// TestSignaturesOfEveryAndroid reads the hashes of an app's certificates as dumpsys prints them before Android 9 and
+// since, and makes them from a certificate's bytes as Android does.
+func TestSignaturesOfEveryAndroid(t *testing.T) {
+	for line, want := range map[string][]string{
+		"    signatures=PackageSignatures{41a2b3c8 [6b3abb06]}":                                                          {"6b3abb06"},
+		"    signatures=PackageSignatures{41a2b3c8 [6b3abb06, 1]}":                                                       {"6b3abb06", "1"},
+		"    signatures=PackageSignatures{84cb9f8 version:3, signatures:[248373cc], past signatures:[]}":                 {"248373cc"},
+		"    signatures=PackageSignatures{84cb9f8 version:3, signatures:[248373cc], past signatures:[aa, bb flags: 17]}": {"248373cc"},
+		"    signatures=PackageSignatures{84cb9f8 version:0, signatures:[], past signatures:[]}":                         {},
+		"    signatures=something else": nil,
+	} {
+		got := parsePackages("Packages:\n  Package [com.example.game] (1):\n"+line+"\n", 0)
+		if len(got) != 1 || !reflect.DeepEqual(got[0].Signatures, want) {
+			t.Errorf("%s: %+v", line, got)
+		}
+	}
+	// Java's Arrays.hashCode: 1, then 31 times it plus each byte as a signed one.
+	for der, want := range map[string]string{"": "1", "\x00": "1f", "\xff": "1e", "\x01\x02": "3e2", strings.Repeat("\x80", 9): "8ca9b09f"} {
+		if got := SignatureHash([]byte(der)); got != want {
+			t.Errorf("%x: %s, want %s", der, got, want)
+		}
 	}
 }

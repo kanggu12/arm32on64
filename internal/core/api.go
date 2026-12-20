@@ -204,6 +204,9 @@ type PackOptions struct {
 	// AsIs is for Install only: the app file goes on the device unchanged, without packing,
 	// for an app that needs none (one with 64-bit code, or with no native code at all).
 	AsIs bool `json:"as_is,omitempty"`
+	// Device is for Plan only: the device the app is to be installed on, which decides the certificate it is signed with,
+	// as Install decides it. "" plans a pack to a file.
+	Device string `json:"device,omitempty"`
 }
 
 // PackResult describes the packed app.

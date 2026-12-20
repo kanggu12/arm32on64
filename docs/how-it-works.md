@@ -124,9 +124,10 @@ not do, such as a system call it does not know. `arm32on64 report` collects thos
 
 ## Updates and signatures
 
-A packed app is the same package as the original with another signature: yours. So it takes the original's place and
-cannot be installed beside it or over it, and updates come from packing the newer version with the same key. Services
-that recognize an app by its publisher's signature see a different app
+A packed app is the same package as the original with another signature: yours, in a certificate made for that app
+from your key. So it takes the original's place and cannot be installed beside it or over it, and updates come from
+packing the newer version with the same key. Two apps you packed are still two publishers' apps to Android, as they were
+before packing. Services that recognize an app by its publisher's signature see a different app
 ([what that means](compatibility.md#signatures)).
 
 The original app's data does not go over to the packed one by itself, as Android removes it with the app.

@@ -10,6 +10,15 @@ notes then say. Each release's section here is its release notes.
 Each packed app is signed with a certificate of its own, an app from another publisher no longer goes over a packed app
 and gets its data, and app files and phones made to harm the computer are refused.
 
+### Changed
+
+- Each packed app is signed with a certificate of its own, made from your one key and named for the app's package, the
+  same every time and on any computer. Every app packed on a computer had one certificate, which Android takes for one
+  publisher: any of them got the `signature` permissions of the others, and could ask to run as another and read its data
+  (`sharedUserId`), whoever made them. Apps packed by 0.4.0 and earlier keep the key's own certificate for their updates:
+  `install`, `refresh`, `restore` and `move` sign an app as the app on the phone is signed, and `pack` does so for a file
+  packed with it before, and for a newer version packed in place of such a file. You keep and export one key as before.
+
 ### Fixed
 
 - An app no longer ends at once when the runtime cannot make a thread (the app at its limit of threads, or a phone
@@ -27,6 +36,25 @@ and gets its data, and app files and phones made to harm the computer are refuse
   (a service started after the game) wrote its own settings over the game's: the runtime writes them from the process
   whose 32-bit code draws to a window. A changed setting then shows as waiting for the next start until the game is
   started again.
+
+### Fixed
+
+- An app no longer ends at once when the runtime cannot make a thread (the app at its limit of threads, or a phone
+  short of memory): it starts without the code cache, a timer of its 32-bit code is refused as Android refuses one, a
+  signal for a thread that is in Java waits until that thread runs 32-bit code again, and `stats` and `trace` go
+  without their watch, each said in the session log. Where the 32-bit code cannot start at all, the app is told that its
+  library did not load.
+- `framerate` and `unityfps` set as a system property take a whole number up to 1000, as the settings panel and `set`
+  do. `inf`, `nan`, `1e3` and `0x3c` are logged and taken as unset, where `inf` asked the display for an endless rate
+  and left the frames unpaced, `1e3` ran at 1000 fps, and `unityfps=inf` set a Unity game's cap to an undefined value.
+- A start of an app's second process no longer removes the session log that the app's main process is still writing,
+  which a report then lacked: the report folder keeps every session of a process that still runs, beside the last
+  three that ended.
+- The settings panel goes by what the app's game runs with, where a second process of the app that loads 32-bit code
+  (a service started after the game) wrote its own settings over the game's: the runtime writes them from the process
+  whose 32-bit code draws to a window. A changed setting then shows as waiting for the next start until the game is
+  started again.
+
 
 ### Security
 

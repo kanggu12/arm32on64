@@ -26,7 +26,24 @@ type Package struct {
 	System      bool   // it came with the phone
 	Backup      bool   // it lets Android back its data up
 	Stopped     bool   // it was never started, or somebody stopped it: Android leaves it out of backups until it is started
-	libs        string // the folder of its native libraries, where Android says no ABI: on Android 4
+	// Signatures are what Android says of the certificates it is signed with: of each, Java's Arrays.hashCode of its bytes
+	// in hex (SignatureHash), as dumpsys prints them. Empty where Android does not say.
+	Signatures []string
+	libs       string // the folder of its native libraries, where Android says no ABI: on Android 4
+}
+
+// signaturesLine is what dumpsys says of an app's certificates: "PackageSignatures{5c6547c [b2d95fc0]}" up to Android 8,
+// "PackageSignatures{5c6547c version:3, signatures:[b2d95fc0], past signatures:[]}" since Android 9.
+var signaturesLine = regexp.MustCompile(`^PackageSignatures\{[0-9a-f]+ (?:version:\d+, signatures:)?\[([0-9a-f, ]*)\]`)
+
+// SignatureHash is how dumpsys names a certificate: Java's Arrays.hashCode of its bytes, in hex.
+func SignatureHash(der []byte) string {
+	h := int32(1)
+	for _, b := range der {
+		// Java's bytes are signed, and its ints wrap round.
+		h = 31*h + int32(int8(b))
+	}
+	return strconv.FormatUint(uint64(uint32(h)), 16)
 }
 
 // The lines of `dumpsys package` that Package is read from. They have been the same since Android 4.
@@ -75,6 +92,15 @@ func parsePackages(out string, user int) []Package {
 			}
 			if m := targetSDK.FindStringSubmatch(text); m != nil {
 				p.TargetSDK, _ = strconv.Atoi(m[1])
+			}
+		case "signatures":
+			if m := signaturesLine.FindStringSubmatch(value); m != nil && p.Signatures == nil {
+				p.Signatures = []string{}
+				for _, h := range strings.Split(m[1], ", ") {
+					if h != "" {
+						p.Signatures = append(p.Signatures, h)
+					}
+				}
 			}
 		case "flags", "pkgFlags":
 			// "[ SYSTEM HAS_CODE ALLOW_BACKUP ]"

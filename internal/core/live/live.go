@@ -15,6 +15,7 @@ import (
 
 	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/apk"
+	"github.com/kanggu12/arm32on64/internal/apksig"
 	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
@@ -165,8 +166,9 @@ func (s *Service) Pack(ctx context.Context, opts core.PackOptions, progress func
 		return core.PackResult{}, err
 	}
 	defer in.Close()
-	// No folder for the APKs: pack keeps only the file the person asked for.
-	res, err := s.pack(ctx, opts, in, progress, "")
+	// No folder for the APKs: pack keeps only the file the person asked for. No phone says which certificate: the files
+	// do.
+	res, err := s.pack(ctx, opts, in, progress, "", signing{})
 	return res.PackResult, err
 }
 
@@ -182,12 +184,39 @@ func (s *Service) Plan(ctx context.Context, opts core.PackOptions) (core.PackPla
 	if err != nil {
 		return core.PackPlan{}, err
 	}
-	return pack.Preview(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Version: s.opts.Version})
+	// For a device, signed as Install would sign it there.
+	var how signing
+	if opts.Device != "" {
+		c, err := s.client(ctx)
+		if err != nil {
+			return core.PackPlan{}, err
+		}
+		d, err := s.device(ctx, c, opts.Device)
+		if err != nil {
+			return core.PackPlan{}, err
+		}
+		in, err := apk.Open(opts.Input)
+		if err != nil {
+			return core.PackPlan{}, err
+		}
+		pkg := in.Base().Info.Package
+		in.Close()
+		if how, err = s.signingFor(ctx, c, d, pkg); err != nil {
+			return core.PackPlan{}, err
+		}
+	}
+	return pack.Preview(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Cert: how.cert, CertWhy: how.why, Version: s.opts.Version})
+}
+
+// signing is which of the key's certificates an app is signed with, and why (pack.Options).
+type signing struct {
+	cert pack.Cert
+	why  string
 }
 
 // pack packs the opened app file in with the runtime and key, keeping the signed APKs in
 // workDir when given; with that and no output asked for, they are all it makes.
-func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input, progress func(core.Step), workDir string) (pack.Result, error) {
+func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input, progress func(core.Step), workDir string, how signing) (pack.Result, error) {
 	b, err := s.bundle()
 	if err != nil {
 		return pack.Result{}, err
@@ -202,8 +231,8 @@ func (s *Service) pack(ctx context.Context, opts core.PackOptions, in *apk.Input
 		k, made, err = s.key()
 		return k, err
 	}
-	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, MakeKey: makeKey, Version: s.opts.Version,
-		Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == "", In: in})
+	res, err := pack.Pack(ctx, pack.Options{PackOptions: opts, Runtime: b, Key: k, Cert: how.cert, CertWhy: how.why, MakeKey: makeKey,
+		Version: s.opts.Version, Progress: progress, WorkDir: workDir, APKsOnly: workDir != "" && opts.Output == "", In: in})
 	// Said once, with the first app signed: whoever loses the key cannot update the apps.
 	res.NewKey = made
 	return res, err
@@ -275,7 +304,12 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 		return core.InstallResult{}, err
 	}
 	defer os.RemoveAll(work)
-	res, err := s.pack(ctx, opts, in, progress, work)
+	// Signed as the app on the device is, so that it updates it and keeps its data.
+	how, err := s.signingFor(ctx, c, d, in.Base().Info.Package)
+	if err != nil {
+		return core.InstallResult{}, err
+	}
+	res, err := s.pack(ctx, opts, in, progress, work, how)
 	// A key made on the way is told with every failure below: no later pack tells it again.
 	failed := core.InstallResult{Pack: core.PackResult{NewKey: res.NewKey}}
 	if err != nil {
@@ -309,6 +343,44 @@ func (s *Service) Install(ctx context.Context, serial string, opts core.PackOpti
 	// The ones copied before a failure are still reported.
 	out.OBBs, out.OBBsKept, err = s.pushOBBs(ctx, c, serial, pkg, in, work, updated, progress)
 	return out, err
+}
+
+// signingFor is the certificate an app is signed with for a device: the key's own, shared one where an app that an
+// arm32on64 before 0.4.1 packed with this key is there, and one of the app's own otherwise, for a new app and an update of
+// one packed since.
+func (s *Service) signingFor(ctx context.Context, c *adb.Client, d core.Device, pkg string) (signing, error) {
+	own := signing{cert: pack.CertOwn}
+	k, err := s.keyThere()
+	// No key yet: nothing on the device can be signed with it.
+	if err != nil || k == nil {
+		return own, err
+	}
+	p, there, err := c.PackageInfo(ctx, d.Serial, pkg)
+	if err != nil || !there {
+		return own, err
+	}
+	shared := signing{cert: pack.CertShared, why: "the app on " + d.Serial + " has it"}
+	// What the package manager says: the hash of each certificate the app is signed with.
+	if len(p.Signatures) > 0 {
+		if len(p.Signatures) == 1 && p.Signatures[0] == adb.SignatureHash(k.Cert.Raw) {
+			return shared, nil
+		}
+		return own, nil
+	}
+	// An Android that does not say: the certificate in the app's APK on the device, read in the few blocks it is in.
+	apks, err := c.APKs(ctx, d.Serial, pkg)
+	if err != nil || len(apks) == 0 {
+		return own, err
+	}
+	cert, err := apksig.Certificate(c.OpenFile(ctx, d.Serial, d.SDK, apks[0]), apks[0].Size)
+	if err == nil && k.Shared(cert) {
+		return shared, nil
+	}
+	// The device gone, or the person stopped it: nothing is known.
+	if ctx.Err() != nil || adb.Lost(err) {
+		return own, err
+	}
+	return own, nil
 }
 
 // otherKey says what is in the way when Android refuses a packed app for its key: the

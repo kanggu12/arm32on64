@@ -61,6 +61,9 @@ bundle: `.apks`, `.xapk` or `.apkm`. A bundle gives an `.apks` file, with its ex
 | `--dry-run` | say what packing would change, and write nothing |
 | `--host-abi ABI` | `arm64-v8a` (the default) for phones; `x86_64` makes a test build for an x86_64 emulator |
 
+The packed app is signed with your key, in a certificate of the app's own, or in the key's own where the app updates one
+that arm32on64 0.4.0 or earlier packed ([which, and why](setup.md#the-signing-key)). The last line printed says which.
+
 **`arm32on64 install FILE`** packs an app for the connected device and installs it, splits and expansion files
 included. An app installed before from the same key is updated and keeps its data.
 

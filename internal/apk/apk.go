@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/kanggu12/arm32on64/internal/apksig"
 	"github.com/kanggu12/arm32on64/internal/arsc"
 	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/backup"
@@ -51,6 +52,10 @@ type APK struct {
 	Libs     map[string][]string // library file names by ABI folder (Library), sorted
 	src      io.ReaderAt         // its bytes, for WriteAPKs
 }
+
+// Certificate is the certificate the APK is signed with by the APK signature schemes, unchecked
+// (apksig.Certificate).
+func (a *APK) Certificate() ([]byte, error) { return apksig.Certificate(a.src, a.Size) }
 
 // OBB is one expansion file that comes with the app.
 type OBB struct {
