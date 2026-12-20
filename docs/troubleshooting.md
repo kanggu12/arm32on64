@@ -140,7 +140,7 @@ Messages say what happened and what to do next; this page has the longer story, 
    before that log began; then `logcat.txt` has what Android said as it crashed. These lines name the usual causes:
 
    | In the log | What it means |
-   |:---|:---|
+   |:---:|:---|
    | `cannot load the 32-bit libgame.so: library "libvulkan.so" not found` | the app uses a system library that is [not covered yet](compatibility.md#not-covered-yet) |
    | `cannot load the 32-bit libgame.so: cannot locate symbol ...` | it uses a system function that Android never offered to apps, or that came after Android 11 |
    | `the app calls ACameraManager_create, which has nothing behind it here` | it uses a part of Android that is [not covered yet](compatibility.md#not-covered-yet); the app goes on without it |
