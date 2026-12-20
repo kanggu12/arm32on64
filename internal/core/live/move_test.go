@@ -1294,6 +1294,37 @@ func TestAFolderWhoseDeviceGoesAway(t *testing.T) {
 	}
 }
 
+// TestAFolderWhoseStorageGoesAway has the shared storage go away while a folder is copied, as it does when the part of
+// Android behind it ends: the copy begins again once it is back, and one that stays away is told as that.
+func TestAFolderWhoseStorageGoesAway(t *testing.T) {
+	s, dir := mover(t)
+	was := placeTime
+	placeTime = time.Millisecond
+	t.Cleanup(func() { placeTime = was })
+	file := made(t, dir, 7, true, map[string]string{movedApp + "/scores": "1000"})
+	const away = "adb: error: failed to copy 'scores' to '/sdcard/.arm32on64-new-org.example.sample/./scores': remote couldn't create file: Software caused connection abort\n" +
+		"adb: error: failed to read copy response: EOF\n"
+	for _, times := range []int{placeTries - 1, placeTries} {
+		own := append([]adbtest.Rule{
+			{Match: ` push `, Err: away, Code: 1, Times: times}, {Match: ` push `},
+			{Match: ` shell if \[ -e `, Out: "done\n"}, {Match: ` shell \{ \[ -e `}, {Match: ` shell rm -rf `}, {Match: ` shell dumpsys package .* \| grep _EXTERNAL_STORAGE:$`},
+		}, takes(newPhone, "ok")...)
+		f := adbtest.New(t, rules(own, phone{serial: newPhone, sdk: 35, there: true, packed: true})...)
+		res, err := s.Restore(context.Background(), newPhone, file, core.RestoreOptions{NoApp: true, Replace: true}, nil)
+		pushes := len(slices.DeleteFunc(f.Calls(), func(c string) bool { return !strings.Contains(c, " push ") }))
+		if times < placeTries {
+			if err != nil || len(res.Folders) != 1 || pushes != times+1 {
+				t.Errorf("back after %d times: %+v, %v, %d copies", times, res, err, pushes)
+			}
+			continue
+		}
+		if err == nil || err.Error() != "the device's shared storage was away while the folder "+movedApp+" was copied, and the app has the data it had: run this again" ||
+			pushes != placeTries || f.Called(`shell -T`) {
+			t.Errorf("away for good: %v, %d copies", err, pushes)
+		}
+	}
+}
+
 // TestRestoreGivesTheStorageItsFoldersNeed has an app that is there without the shared storage get it, before the data
 // starts it anew, and one that has it, or never asks for it, left as it is.
 func TestRestoreGivesTheStorageItsFoldersNeed(t *testing.T) {

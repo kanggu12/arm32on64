@@ -60,4 +60,10 @@ func TestLostOnTheWay(t *testing.T) {
 	if err := c.Push(ctx, "emulator-5554", t.TempDir(), "/sdcard/x"); !adb.Lost(err) {
 		t.Errorf("a copy that got no answer: %v", err)
 	}
+	// The device said why it stopped, and is there.
+	there := &adb.Error{Args: []string{"push"}, Msg: "adb: error: failed to copy 'x/f888.txt' to '/sdcard/x/f888.txt': remote couldn't create file: Software caused connection abort\n" +
+		"adb: error: failed to read copy response: EOF"}
+	if adb.Lost(there) {
+		t.Errorf("a copy whose device said why: %v", there)
+	}
 }

@@ -110,6 +110,8 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **"the connection to the device was lost while"** the data or a folder was copied: the cable came loose, or the phone
   left the network. The app has the data it had. Connect the phone and run it again, which also clears away what was
   copied.
+- **"shared storage was away"**: the part of Android behind the phone's shared storage ended again and again while a
+  folder was copied. The app has the data it had: run it again.
 - **"is a folder in the backup and a file on"** the new phone, or the other way round: rename the one on the new phone
   with a file manager, then run it again. Nothing was changed yet.
 - **The app starts like new** although its data came along: it keeps its saves in a folder of another name in the shared

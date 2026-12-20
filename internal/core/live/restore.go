@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -598,8 +599,7 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 			drop(nil)
 			return nil, nil, apk.TempRoom(err)
 		}
-		// With the dot adb copies what is in the folder, not the folder into the one that is there.
-		err := c.Push(ctx, serial, local+string(filepath.Separator)+".", f.fresh+"/")
+		err := pushFolder(ctx, c, serial, local, f)
 		// A copy cut off on its way goes on arriving for a moment: what adb had taken of it the device still writes.
 		var cut *staged
 		if err != nil {
@@ -615,6 +615,33 @@ func (s *Service) copyFolders(ctx context.Context, c *adb.Client, to target, b *
 		tell(i + 1)
 	}
 	return out, refused, nil
+}
+
+// pushFolder copies a folder of this computer into its copy on a device. The shared storage can go away for some seconds in
+// the middle, as the part of Android behind it ends at times when many files move: the copy begins again then, over what
+// came of it, as placeFolders tries again.
+func pushFolder(ctx context.Context, c *adb.Client, serial, local string, f staged) error {
+	for try := 0; ; try++ {
+		// With the dot adb copies what is in the folder, not the folder into the one that is there.
+		err := c.Push(ctx, serial, local+string(filepath.Separator)+".", f.fresh+"/")
+		if err == nil || !storageAway(err) || try+1 == placeTries || ctx.Err() != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(placeTime << try):
+		}
+	}
+}
+
+// awayWords are how the device words its shared storage while the part of Android behind it is away: the file system
+// says that its other end is gone.
+var awayWords = regexp.MustCompile(`Software caused connection abort|Transport endpoint is not connected`)
+
+// storageAway reports whether err is a device's shared storage that was away.
+func storageAway(err error) bool {
+	return err != nil && awayWords.MatchString(err.Error())
 }
 
 // stage is a folder of the shared storage on its way to a device, by its name there: beside its place, under names of
@@ -793,6 +820,9 @@ func notCopied(folder string, err error) error {
 	if adb.Lost(err) {
 		// What was copied stays there until the next restore of the app clears it away.
 		return fmt.Errorf("the connection to the device was lost while the folder %s was copied, and the app has the data it had: connect it again, then run this again", folder)
+	}
+	if storageAway(err) {
+		return fmt.Errorf("the device's shared storage was away while the folder %s was copied, and the app has the data it had: run this again", folder)
 	}
 	return copyingFolder(folder, err)
 }

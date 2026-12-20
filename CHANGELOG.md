@@ -57,6 +57,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
   removal of a big folder half way. Both give it up to five minutes, enough for a folder of tens of thousands of files.
 - A phone that goes away while `restore` or `move` copies the app's data or one of its folders is said to be gone,
   with what to do, in place of adb's own words (`exit status 255`, `failed to read copy response`).
+- A folder's copy that the phone's shared storage cut off, as it is away for some seconds when the part of Android behind
+  it ends, begins again once the storage is back, up to five times, as putting the folder in place goes on. It ended the
+  restore with adb's words.
 
 ### Security
 
