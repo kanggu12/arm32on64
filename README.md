@@ -140,12 +140,13 @@ to the newest release.
 
 Packing adds a 64-bit library folder beside the app's 32-bit one. In it, under the name of each of the app's
 libraries, sits a small proxy that starts the runtime; the app's Java code stays as it is and loads what it always
-loaded.
+loaded. Beside that code, the bootstrap runs first: it keeps the settings, has the settings panel, and puts restored data
+in place.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img alt="Inside a packed app on a phone that only runs 64-bit code, drawn as three shapes set into one another. The outermost is the phone: at its side the app's Java code runs on the phone's own ART, and along its foot are the CPU, the Linux kernel and the system libraries. Seated in it is the runtime, libarm32.so, and seated in the runtime the app's 32-bit side, 4 GB of memory of its own. Three things pass from that side through the runtime to the phone. The app's own library, libgame.so, has the instruction vadd.f32 s0, s1, s2; Dynarmic translates it, and the CPU runs fadd s0, s1, s2. The C library of Android 6.0 makes the system call mmap2; the runtime converts it, and the kernel gets mmap. A stand-in for libGLESv2.so takes the call glDrawArrays; a bridge passes it on to the phone's libGLESv2.so. Between the Java code and the 32-bit side the runtime's JNI bridge carries calls both ways." src="docs/assets/architecture-light.svg" width="100%">
+    <img alt="Inside a packed app on a phone that only runs 64-bit code, drawn as three shapes set into one another. The outermost is the phone: on its shoulder the app's Java code, kept as it was, and the bootstrap that packing added, with the settings, the settings panel on the phone and restored data, both run on the phone's own ART; along its foot are the CPU, the Linux kernel and the system libraries. Seated in it is the runtime, libarm32.so, and seated in the runtime the app's 32-bit side, 4 GB of memory of its own. Three things pass from that side through the runtime to the phone. The app's own library, libgame.so, has the instruction vadd.f32 s0, s1, s2; Dynarmic translates it, keeps the translation in the app's code_cache folder for the next start, and the CPU runs fadd s0, s1, s2. The C library of Android 6.0 makes the system call mmap2; the runtime converts it, and the kernel gets mmap. A stand-in for libGLESv2.so takes the call glDrawArrays; a bridge passes it on to the phone's libGLESv2.so, and decodes PVRTC, ATC and S3TC textures that the phone's GPU does not take. Between the Java code and the 32-bit side the runtime's JNI bridge carries calls both ways." src="docs/assets/architecture-light.svg" width="100%">
   </picture>
 </p>
 
