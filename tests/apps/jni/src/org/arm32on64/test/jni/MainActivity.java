@@ -6,6 +6,10 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
 import android.widget.TextView;
 
 import java.io.BufferedReader;
@@ -15,10 +19,12 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * Calls the app's 32-bit JNI library and shows what came back. Every line also goes to
- * the log under the tag "a32test", where tests read it.
+ * the log under the tag "a32test", where tests read it, and so does every touch, key and
+ * controller move the app gets.
  */
 public class MainActivity extends Activity {
     /** The log tag the tests look for. */
@@ -56,6 +62,53 @@ public class MainActivity extends Activity {
         view.setTextSize(18);
         view.setPadding(32, 32, 32, 32);
         setContentView(view);
+    }
+
+    /**
+     * Every touch the app gets, in a line, so that a test sees what reached it: the action, the finger it is about, the
+     * window's size and each finger as id@x,y.
+     */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        View decor = getWindow().getDecorView();
+        StringBuilder s = new StringBuilder("input touch " + action(e.getActionMasked()) + " " + e.getActionIndex() + " "
+                + decor.getWidth() + "x" + decor.getHeight() + ":");
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            s.append(String.format(Locale.ROOT, " %d@%.0f,%.0f", e.getPointerId(i), e.getX(i), e.getY(i)));
+        }
+        Log.i(TAG, s.toString());
+        return super.dispatchTouchEvent(e);
+    }
+
+    /** A key the app gets, a controller's among them. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        Log.i(TAG, "input key " + e.getKeyCode() + " " + (e.getAction() == KeyEvent.ACTION_DOWN ? "down" : "up"));
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** A controller's move the app gets: its sticks and its d-pad. */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if ((e.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0) {
+            Log.i(TAG, String.format(Locale.ROOT, "input joystick x=%.2f y=%.2f z=%.2f rz=%.2f hat=%.0f,%.0f", e.getAxisValue(MotionEvent.AXIS_X),
+                    e.getAxisValue(MotionEvent.AXIS_Y), e.getAxisValue(MotionEvent.AXIS_Z), e.getAxisValue(MotionEvent.AXIS_RZ),
+                    e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y)));
+        }
+        return super.dispatchGenericMotionEvent(e);
+    }
+
+    /** A motion action's name, as the tests read it. */
+    private static String action(int a) {
+        switch (a) {
+            case MotionEvent.ACTION_DOWN: return "down";
+            case MotionEvent.ACTION_UP: return "up";
+            case MotionEvent.ACTION_MOVE: return "move";
+            case MotionEvent.ACTION_CANCEL: return "cancel";
+            case MotionEvent.ACTION_POINTER_DOWN: return "pointer_down";
+            case MotionEvent.ACTION_POINTER_UP: return "pointer_up";
+            default: return "other";
+        }
     }
 
     /** Adds a line to the screen's text and to the log. */

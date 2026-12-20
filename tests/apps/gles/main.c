@@ -2,12 +2,14 @@
 // small one rising from its seat in the large one and settling again, drawn as fast as the display
 // takes frames. Every 120 frames it logs the frame count, the mean and the longest frame time,
 // under the tag "a32test", so that a test reads from the log that the app runs and how smoothly,
-// and whether the window has the pixels it drew and the state it set was still there after the swap.
+// and whether the window has the pixels it drew and the state it set was still there after the swap. It logs every
+// touch, key and controller move it gets too.
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <android/log.h>
 #include <android_native_app_glue.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
@@ -378,6 +380,46 @@ static void frame(struct scene* sc) {
     }
 }
 
+// A motion action's name, as the tests read it.
+static const char* action_name(int32_t action) {
+    switch (action) {
+    case AMOTION_EVENT_ACTION_DOWN: return "down";
+    case AMOTION_EVENT_ACTION_UP: return "up";
+    case AMOTION_EVENT_ACTION_MOVE: return "move";
+    case AMOTION_EVENT_ACTION_CANCEL: return "cancel";
+    case AMOTION_EVENT_ACTION_POINTER_DOWN: return "pointer_down";
+    case AMOTION_EVENT_ACTION_POINTER_UP: return "pointer_up";
+    }
+    return "other";
+}
+
+// Every touch, key and controller move the app gets, in a line each, so that a test sees what reached it: a touch with its
+// action, the finger it is about, the window's size and each finger as id@x,y. Touches are taken; the rest is left to
+// Android, as an app that does not know a controller leaves it.
+static int32_t on_input(struct android_app* app, AInputEvent* e) {
+    if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
+        LOG("input key %d %s", AKeyEvent_getKeyCode(e), AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_DOWN ? "down" : "up");
+        return 0;
+    }
+    if (AInputEvent_getSource(e) & AINPUT_SOURCE_CLASS_JOYSTICK) {
+        LOG("input joystick x=%.2f y=%.2f z=%.2f rz=%.2f hat=%.0f,%.0f", AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0),
+            AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0),
+            AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0),
+            AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0));
+        return 0;
+    }
+    char line[512];
+    const int32_t action = AMotionEvent_getAction(e);
+    int n = snprintf(line, sizeof line, "input touch %s %d %dx%d:", action_name(action & AMOTION_EVENT_ACTION_MASK),
+                     (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT,
+                     app->window ? ANativeWindow_getWidth(app->window) : 0, app->window ? ANativeWindow_getHeight(app->window) : 0);
+    for (size_t i = 0; i < AMotionEvent_getPointerCount(e) && n > 0 && n < (int)sizeof line - 32; i++) {
+        n += snprintf(line + n, sizeof line - n, " %d@%.0f,%.0f", AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i));
+    }
+    LOG("%s", line);
+    return 1;
+}
+
 // The window's comings and goings.
 static void on_command(struct android_app* app, int32_t cmd) {
     struct scene* sc = (struct scene*)app->userData;
@@ -390,6 +432,7 @@ void android_main(struct android_app* app) {
     struct scene sc = {EGL_NO_DISPLAY, EGL_NO_SURFACE, EGL_NO_CONTEXT};
     app->userData = &sc;
     app->onAppCmd = on_command;
+    app->onInputEvent = on_input;
     LOG("android_main: built for %s", BUILT_FOR);
     for (;;) {
         int events;

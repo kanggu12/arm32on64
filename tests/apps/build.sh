@@ -7,6 +7,9 @@
 #   armv6-test.apk    the Java app again with its library built for ARMv6, in lib/armeabi
 #   split-test.xapk   the Java app again as a bundle: a base APK, a split APK with the
 #                     library, and the expansion file
+#   pad-x86_64, pad-arm64-v8a
+#                     a game controller for the tests, made through uinput on the device
+#                     (pad/pad.c), for an emulator and for a phone
 #
 # They have only 32-bit ARM code: the inputs packing is for. Needs a JDK, the Android
 # SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or where Android
@@ -140,3 +143,12 @@ JSON
 rm -f "$out/split-test.xapk"
 (cd "$work/xapk" && zip -q -r -D "$out/split-test.xapk" manifest.json base.apk config.armeabi_v7a.apk Android)
 echo "built build/test-apps/split-test.xapk"
+
+# The test controller, a program of the device's own: for an x86-64 emulator and for a phone, laid out for pages of
+# 16 KB, which newer devices have and which run programs laid out for 4 KB not at all.
+for target in x86_64 aarch64; do
+    abi=$target
+    [ "$target" = aarch64 ] && abi=arm64-v8a
+    "$llvm/bin/$target-linux-android24-clang" -O2 -Wall -Wl,-z,max-page-size=16384 "$here/pad/pad.c" -o "$out/pad-$abi"
+done
+echo "built build/test-apps/pad-x86_64 and pad-arm64-v8a"
