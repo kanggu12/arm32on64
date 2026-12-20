@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 )
@@ -224,26 +225,85 @@ func parseStart(chunk []byte, hsize int) (*Node, error) {
 	return n, nil
 }
 
-// parsePool reads the string pool.
-func (d *Document) parsePool(chunk []byte) error {
+// ErrPoolTooLarge is a string pool whose strings would come to far more than the bytes it has: its offsets lead to the
+// same text, or into one another's, over and over. Android reads such a pool one string at a time, and an app's own pools
+// hold each string once, so only a file made to fill the memory of whoever reads it has one.
+var ErrPoolTooLarge = errors.New("its strings would come to far more than the room they take, which no app's do: the file is damaged, or made to fill the memory")
+
+// poolMost is how many bytes the strings of a pool of that size may be read from together: an app's pool holds each of
+// its strings once, so that what it reads comes to its size at the most, and the rest is room to spare.
+func poolMost(size int) int { return 4*size + 64<<10 }
+
+// Pool is a string pool read one string at a time, as Android reads it: for a resource table, of which only a few strings
+// are ever wanted. It is not for several goroutines at once.
+type Pool struct {
+	chunk  []byte // the pool's bytes
+	starts []byte // the offsets of the strings, 4 bytes each
+	base   int    // where the strings' offsets count from
+	utf8   bool   // the strings are UTF-8, not UTF-16
+	spent  int    // the bytes of text read so far, which poolMost bounds
+}
+
+// NewPool reads a string pool chunk's header, and none of its strings.
+func NewPool(chunk []byte) (*Pool, error) {
 	if len(chunk) < 28 {
-		return errors.New("damaged string pool")
+		return nil, errors.New("damaged string pool")
 	}
 	hsize := int(binary.LittleEndian.Uint16(chunk[2:]))
-	count := int(binary.LittleEndian.Uint32(chunk[8:]))
+	// Counted as 64-bit numbers: a count near 2^32 must not wrap round on a 32-bit computer.
+	count := int64(binary.LittleEndian.Uint32(chunk[8:]))
+	styleCount := int64(binary.LittleEndian.Uint32(chunk[12:]))
+	// The offsets follow the header: strings first, then styles.
+	if int64(hsize)+4*(count+styleCount) > int64(len(chunk)) {
+		return nil, errors.New("damaged string pool: offsets past its end")
+	}
+	return &Pool{chunk: chunk, starts: chunk[hsize : hsize+4*int(count)], base: int(binary.LittleEndian.Uint32(chunk[20:])),
+		utf8: binary.LittleEndian.Uint32(chunk[16:])&0x100 != 0}, nil
+}
+
+// Len is the number of strings.
+func (p *Pool) Len() int { return len(p.starts) / 4 }
+
+// Get reads string i. Strings read from far more bytes than the pool holds, one by one or
+// the same ones many times over, end in ErrPoolTooLarge.
+func (p *Pool) Get(i int) (string, error) {
+	if i < 0 || i >= p.Len() {
+		return "", errors.New("no such string")
+	}
+	off := p.base + int(binary.LittleEndian.Uint32(p.starts[4*i:]))
+	start, size, err := stringAt(p.chunk, off, p.utf8)
+	if err != nil {
+		return "", err
+	}
+	// Counted before it is decoded: what a string takes as text goes with the bytes it has.
+	if p.spent += size; p.spent > poolMost(len(p.chunk)) {
+		return "", ErrPoolTooLarge
+	}
+	if p.utf8 {
+		return decodeModified(p.chunk[start : start+size]), nil
+	}
+	return decodeUTF16(p.chunk[start : start+size]), nil
+}
+
+// parsePool reads the string pool, every string of it: a manifest's are all needed to write it again.
+func (d *Document) parsePool(chunk []byte) error {
+	pool, err := NewPool(chunk)
+	if err != nil {
+		return err
+	}
+	hsize := int(binary.LittleEndian.Uint16(chunk[2:]))
+	count := pool.Len()
 	styleCount := int(binary.LittleEndian.Uint32(chunk[12:]))
 	d.poolFlags = binary.LittleEndian.Uint32(chunk[16:])
-	stringsStart := int(binary.LittleEndian.Uint32(chunk[20:]))
 	stylesStart := int(binary.LittleEndian.Uint32(chunk[24:]))
-	d.utf8 = d.poolFlags&0x100 != 0
-	// The offsets follow the header: strings first, then styles.
-	if hsize+4*(count+styleCount) > len(chunk) {
-		return errors.New("damaged string pool: offsets past its end")
-	}
+	d.utf8 = pool.utf8
 	d.Strings = make([]string, count)
 	for i := 0; i < count; i++ {
-		off := stringsStart + int(binary.LittleEndian.Uint32(chunk[hsize+4*i:]))
-		s, err := readString(chunk, off, d.utf8)
+		// Together they stay near what the pool holds, or the pool is refused.
+		s, err := pool.Get(i)
+		if errors.Is(err, ErrPoolTooLarge) {
+			return err
+		}
 		if err != nil {
 			return fmt.Errorf("string %d: %w", i, err)
 		}
@@ -261,8 +321,20 @@ func (d *Document) parsePool(chunk []byte) error {
 
 // readString reads one pool string at off.
 func readString(chunk []byte, off int, isUTF8 bool) (string, error) {
+	start, size, err := stringAt(chunk, off, isUTF8)
+	if err != nil {
+		return "", err
+	}
+	if isUTF8 {
+		return decodeModified(chunk[start : start+size]), nil
+	}
+	return decodeUTF16(chunk[start : start+size]), nil
+}
+
+// stringAt finds the bytes of the pool string at off, after its length: where they start, and how many there are.
+func stringAt(chunk []byte, off int, isUTF8 bool) (int, int, error) {
 	if off < 0 || off >= len(chunk) {
-		return "", errors.New("offset past the pool")
+		return 0, 0, errors.New("offset past the pool")
 	}
 	if isUTF8 {
 		// The length in UTF-16 units, then in bytes, each one or two bytes long.
@@ -270,31 +342,51 @@ func readString(chunk []byte, off int, isUTF8 bool) (string, error) {
 		blen, n2 := utf8Len(chunk, off+n1)
 		start := off + n1 + n2
 		if n1 == 0 || n2 == 0 || start+blen > len(chunk) {
-			return "", errors.New("string runs past the pool")
+			return 0, 0, errors.New("string runs past the pool")
 		}
-		return decodeModified(chunk[start : start+blen]), nil
+		return start, blen, nil
 	}
 	// UTF-16: the length in units, one or two 16-bit words, then the units.
 	if off+2 > len(chunk) {
-		return "", errors.New("string runs past the pool")
+		return 0, 0, errors.New("string runs past the pool")
 	}
 	n := int(binary.LittleEndian.Uint16(chunk[off:]))
 	start := off + 2
 	if n&0x8000 != 0 {
 		if off+4 > len(chunk) {
-			return "", errors.New("string runs past the pool")
+			return 0, 0, errors.New("string runs past the pool")
 		}
 		n = (n&0x7FFF)<<16 | int(binary.LittleEndian.Uint16(chunk[off+2:]))
 		start = off + 4
 	}
 	if start+2*n > len(chunk) {
-		return "", errors.New("string runs past the pool")
+		return 0, 0, errors.New("string runs past the pool")
 	}
-	units := make([]uint16, n)
-	for i := range units {
-		units[i] = binary.LittleEndian.Uint16(chunk[start+2*i:])
+	return start, 2 * n, nil
+}
+
+// decodeUTF16 reads little-endian UTF-16 as utf16.Decode does, a surrogate without its pair becoming U+FFFD, straight
+// into the string: no copy of the units, and no slice of runes four times their size.
+func decodeUTF16(b []byte) string {
+	var out strings.Builder
+	// Each unit is a byte of UTF-8 at least: room for all of them at once, in the common case.
+	out.Grow(len(b) / 2)
+	for i := 0; i+1 < len(b); i += 2 {
+		u := rune(binary.LittleEndian.Uint16(b[i:]))
+		if utf16.IsSurrogate(u) {
+			// A pair is one character; anything else in its place is none.
+			if i+3 < len(b) {
+				if r := utf16.DecodeRune(u, rune(binary.LittleEndian.Uint16(b[i+2:]))); r != utf8.RuneError {
+					out.WriteRune(r)
+					i += 2
+					continue
+				}
+			}
+			u = utf8.RuneError
+		}
+		out.WriteRune(u)
 	}
-	return string(utf16.Decode(units)), nil
+	return out.String()
 }
 
 // decodeModified reads the UTF-8 of a string pool, which is Java's: a character past
@@ -757,14 +849,4 @@ func (d *Document) Children(parent *Node, name string) []*Node {
 		}
 	}
 	return out
-}
-
-// ParseStringPool reads a string pool chunk on its own, as a resource table has one:
-// the strings, in order.
-func ParseStringPool(chunk []byte) ([]string, error) {
-	d := &Document{}
-	if err := d.parsePool(chunk); err != nil {
-		return nil, err
-	}
-	return d.Strings, nil
 }

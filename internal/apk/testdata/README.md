@@ -17,3 +17,6 @@ aapt2 compile --dir src/backup-rules/res -o res.zip
 aapt2 link -I "$ANDROID_HOME/platforms/android-34/android.jar" \
     --manifest src/backup-rules/AndroidManifest.xml -o backup-rules.apk res.zip
 ```
+
+`pool-bomb.apk` is `backup-rules.apk` with a manifest of 16 MB whose string pool has two million offsets, all to one
+string of four million letters: 17 KB that would come to 8 TB of strings read the way they were before 0.4.1.

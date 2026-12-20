@@ -30,6 +30,11 @@ and gets its data, and app files and phones made to harm the computer are refuse
 
 ### Security
 
+- An app file made to fill the memory of whoever reads it is refused, or read without its icon: a manifest whose strings
+  all lead to one long string (17 KB that came to terabytes), a resource table whose entries are one entry a million
+  times, an icon of 40000 pixels a side. `inspect`, `pack`, `install`, `scan`, `move` and the interface's file page took
+  memory until the system stopped them. Resource tables are now read as Android reads them, one value at a time, which
+  also takes less time and memory for large real apps.
 - A bundle whose compressed APKs would unpack to far more than any app (an APK of zeros, 6 MB that unpack to 6 GB) is
   refused before anything is written, with words that say the file is not right. `inspect`, `pack`, `install` and the
   interface's file page unpacked it into the temporary folder until the disk was full, and then asked for more room.

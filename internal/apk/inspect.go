@@ -19,6 +19,10 @@ import (
 // list, and small enough to pass around.
 const iconSize = 192
 
+// iconMost is the most pixels a side of an icon that is read: launchers show 192 at the most, and apps carry 1024 at the
+// most for stores. A picture larger than this is not an icon.
+const iconMost = 4096
+
 // Info says what the app file is, as core.ApkInfo. It is worked out once: the icon alone
 // is a picture to read, shrink and write, and a pack asks for the app's name several times.
 // Its lists are shared: whoever changes one copies it first.
@@ -152,12 +156,15 @@ func (in *Input) icon(tables []*arsc.Table) []byte {
 		if err != nil {
 			continue
 		}
-		var img image.Image
+		decode, size := png.Decode, png.DecodeConfig
 		if strings.HasSuffix(name, ".webp") {
-			img, err = webp.Decode(bytes.NewReader(data))
-		} else {
-			img, err = png.Decode(bytes.NewReader(data))
+			decode, size = webp.Decode, webp.DecodeConfig
 		}
+		// The picture's size first: a few MB of PNG can say 40000 pixels a side, which take gigabytes once decoded.
+		if c, err := size(bytes.NewReader(data)); err != nil || c.Width > iconMost || c.Height > iconMost {
+			continue
+		}
+		img, err := decode(bytes.NewReader(data))
 		if err != nil {
 			continue
 		}

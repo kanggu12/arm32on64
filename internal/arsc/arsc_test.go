@@ -75,9 +75,22 @@ func TestDamagedAnywhere(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		for id := range table.values {
+		for _, id := range table.ids() {
 			table.String(id)
 			table.Files(id)
 		}
 	}
+}
+
+// ids lists the resources of the table's types, up to a few thousand of each.
+func (t *Table) ids() []uint32 {
+	var out []uint32
+	for key, configs := range t.types {
+		for _, k := range configs {
+			for i := range min(k.count, 4096) {
+				out = append(out, key<<16|uint32(i))
+			}
+		}
+	}
+	return out
 }
