@@ -244,6 +244,21 @@ public final class SettingsTest {
         } catch (IOException e) {
             expect(e.getMessage().contains("64 KB"), "refused: " + e.getMessage());
         }
+        // Put back works on a file past 64 KB: it keeps the settings the runtime reads of it, less the one put back, and
+        // nothing else, so that a change is taken after it; the lines past 64 KB, which it never read, stay out of reach.
+        putBytes(file, longer);
+        same(Store.unset(app, "framerate"), 1, "a setting put back in a file past 64 KB");
+        expect(!file.exists(), "a file past 64 KB with no setting left stays");
+        Store.set(app, map("framerate", "60"));
+        same(Store.read(file), map("framerate", "60"), "a change after it");
+        putBytes(file, "stats=on\nhud=on\n" + x + "xxxxxx\nhud=off\n");
+        same(Store.unset(app, "hud"), 1, "one of two settings put back in a file past 64 KB");
+        same(getBytes(file), "stats=on\n", "the other, alone");
+        Store.set(app, map("hud", "off"));
+        same(getBytes(file), "stats=on\nhud=off\n", "a change after it");
+        putBytes(file, "hud=on\n" + x + "\nstats=on\n");
+        same(Store.unset(app, null), 1, "all put back in a file past 64 KB");
+        expect(!file.exists(), "a file past 64 KB with all put back stays");
     }
 
     /**

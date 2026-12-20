@@ -397,15 +397,24 @@ final class Store {
 
     /**
      * Puts one setting back to the packed value, or all with a key of null, by taking their lines out; the file's other
-     * lines stay. Returns how many were set before.
+     * lines stay. A file over 64 KB, which nothing but the app itself or root makes, and which set and the panel do not
+     * change, keeps only the lines of the settings that still apply among what the runtime reads of it, its first 64 KB:
+     * the runtime then reads the same settings less those put back, and the next change is taken. Returns how many were
+     * set before.
      */
     static synchronized int unset(Context context, String key) throws IOException {
         File file = file(context);
         int before = read(file).size();
-        List<String> lines = lines(changeable(text(file)));
+        String text = text(file);
+        // What the runtime reads: nothing past it may come into its reach as lines go.
+        List<String> lines = lines(head(text));
+        boolean over = text.length() > MOST;
         for (int i = lines.size() - 1; i >= 0; i--) {
             String k = keyOf(lines.get(i));
-            if (key == null ? pattern(k) != null : k.equals(key)) {
+            // The lines of the setting, or of all of them.
+            boolean back = key == null ? pattern(k) != null : k.equals(key);
+            // In a file over 64 KB also every line that is no setting a device sets.
+            if (back || over && pattern(k) == null) {
                 lines.remove(i);
             }
         }

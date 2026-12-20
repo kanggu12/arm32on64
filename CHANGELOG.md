@@ -104,6 +104,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
 - A restore into a packed app that was given up, of data with nothing for the app's own folder, no longer leaves its
   copy in the app's folder of the shared storage (`Android/data/PACKAGE/arm32on64-restore`): the app's next start
   removes it.
+- `set KEY=` puts a setting back to its packed value also where a packed app's settings file on the phone is over
+  64 KB, which only root or the app itself can make, and which `set` and the panel do not change otherwise. The file
+  keeps the settings that still apply, and takes changes again.
 
 ### Security
 
