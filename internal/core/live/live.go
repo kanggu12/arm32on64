@@ -466,19 +466,38 @@ func (s *Service) sharedOnDevice(ctx context.Context, c *adb.Client, d core.Devi
 func (s *Service) samePublisher(ctx context.Context, c *adb.Client, d core.Device, p adb.Package, in *apk.Input, file string) error {
 	pkg := p.Name
 	// What its packing kept, in its library folder, which the shell may read on every Android.
-	out, err := c.Shell(ctx, d.Serial, "cat "+adb.Quote(p.CodePath)+"/lib/*/"+pack.SettingsLib)
-	if ctx.Err() != nil || adb.Lost(err) {
-		return err
-	}
-	facts, _ := pack.ParseSettingsFile([]byte(out))
-	installed, kept := apksig.ParseRecord(facts.Signer, facts.Lineage)
-	// Not packed, which Android itself keeps from other publishers, or packed before such words were kept.
-	if err != nil || !kept {
-		return nil
+	out, readErr := c.Shell(ctx, d.Serial, "cat "+adb.Quote(p.CodePath)+"/lib/*/"+pack.SettingsLib)
+	if ctx.Err() != nil || adb.Lost(readErr) {
+		return readErr
 	}
 	k, err := s.keyThere()
 	if err != nil {
 		return err
+	}
+	facts, _ := pack.ParseSettingsFile([]byte(out))
+	installed, kept := apksig.ParseRecord(facts.Signer, facts.Lineage)
+	if readErr != nil || strings.TrimSpace(out) == "" {
+		// Nothing there to read. An app with a certificate of its own was packed since 0.4.1, and kept whose app it was
+		// packed from: its APK is gone, as after an uninstall that kept its data, which goes to whatever is installed now.
+		if !ownOnDevice(p, k) {
+			return nil
+		}
+		next, err := pack.Origin(ctx, in, k)
+		if err != nil {
+			return apk.Damaged(file, err)
+		}
+		there := "was packed by arm32on64 0.4.1 or later, and what it kept of whose app it was packed from cannot be read there"
+		// The package manager knows it, and no longer lists it for the user: uninstalled with its data kept.
+		if listed, err := c.Installed(ctx, d.Serial, pkg); err == nil && !listed {
+			there = "was uninstalled with its data kept, and nothing there says any more whose app it was packed from"
+		} else if ctx.Err() != nil || adb.Lost(err) {
+			return err
+		}
+		return &core.PublisherError{Package: pkg, Serial: d.Serial, There: there, File: filepath.Base(file), Says: next.Says, Unsure: true}
+	}
+	// Not packed, which Android itself keeps from other publishers, or packed before such words were kept.
+	if !kept {
+		return nil
 	}
 	next, err := pack.Origin(ctx, in, k)
 	if err != nil {
@@ -492,6 +511,16 @@ func (s *Service) samePublisher(ctx context.Context, c *adb.Client, d core.Devic
 		there = "was packed from an app signed by " + installed.Short()
 	}
 	return &core.PublisherError{Package: pkg, Serial: d.Serial, There: there, File: filepath.Base(file), Says: next.Says, Unsure: !next.Known}
+}
+
+// ownOnDevice reports whether the package manager says that an app is signed with the certificate k makes for it, which
+// only a pack since 0.4.1 gives.
+func ownOnDevice(p adb.Package, k *sign.Key) bool {
+	if k == nil {
+		return false
+	}
+	own, err := k.ForPackage(p.Name)
+	return err == nil && slices.Contains(p.Signatures, adb.SignatureHash(own.Cert.Raw))
 }
 
 // otherKey says what is in the way when Android refuses a packed app for its key: the

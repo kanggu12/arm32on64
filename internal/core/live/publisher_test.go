@@ -12,9 +12,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/arm32on64/internal/adb"
 	"github.com/kanggu12/arm32on64/internal/adb/adbtest"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/runtime/runtimetest"
+	"github.com/kanggu12/arm32on64/internal/sign"
 )
 
 // certDigest is the SHA-256 of a certificate of the signature tests, in hex.
@@ -119,6 +121,73 @@ func TestAnotherPublishersAppIsRefused(t *testing.T) {
 			}
 			if !strings.HasPrefix(err.Error(), want+", and "+c.says+": someone else's app would get its data, and --other-publisher lets it") {
 				t.Errorf("%v", err)
+			}
+			if f.Called(`install`) {
+				t.Error("installed")
+			}
+		})
+	}
+}
+
+// TestKeptDataIsNotLetThrough refuses an app file over an app packed since 0.4.1 whose word of whose app it was packed
+// from cannot be read: its APK gone, as after an uninstall that kept its data, or its folder closed. Android gives the kept
+// data to whatever is installed with the same certificate, which a pack gives any file. An app packed before 0.4.1 has
+// the key's own certificate, and kept nothing to read anyway.
+func TestKeptDataIsNotLetThrough(t *testing.T) {
+	dir := t.TempDir()
+	rt := filepath.Join(dir, "runtime")
+	runtimetest.Write(t, rt)
+	keyFile := filepath.Join(dir, "signing-key.pem")
+	k, _, err := sign.LoadOrCreate(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := k.ForPackage("org.example.sample")
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Version: "0.4.1", RuntimeDir: rt, KeyPath: keyFile}
+	unsigned, _ := withoutSignature(t, dir)
+	dumpsys := func(cert []byte, installed string) string {
+		return "Packages:\n  Package [org.example.sample] (1):\n    codePath=/data/app/~~a==/org.example.sample-b==\n" +
+			"    versionCode=7 minSdk=24 targetSdk=24\n    signatures=PackageSignatures{1 version:3, signatures:[" + adb.SignatureHash(cert) +
+			"], past signatures:[]}\n    User 0: ceDataInode=1 installed=" + installed + " hidden=false\n"
+	}
+	for _, c := range []struct {
+		name, dumpsys string
+		listed, other bool
+		there         string // what the refusal says of the app there; "" for none
+	}{
+		{"uninstalled, its data kept", dumpsys(own.Cert.Raw, "true"), false, false,
+			"was uninstalled with its data kept, and nothing there says any more whose app it was packed from"},
+		{"its folder closed", dumpsys(own.Cert.Raw, "true"), true, false,
+			"was packed by arm32on64 0.4.1 or later, and what it kept of whose app it was packed from cannot be read there"},
+		{"told to", dumpsys(own.Cert.Raw, "true"), false, true, ""},
+		{"packed before 0.4.1", dumpsys(k.Cert.Raw, "true"), false, false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			listed := ""
+			if c.listed {
+				listed = "package:org.example.sample\n"
+			}
+			f := adbtest.New(t, append(adbtest.DeviceRules(),
+				adbtest.Rule{Match: `pm list packages`, Out: listed},
+				adbtest.Rule{Match: `shell dumpsys package org\.example\.sample$`, Out: c.dumpsys},
+				adbtest.Rule{Match: `shell cat `, Err: "cat: /data/app/~~a==/org.example.sample-b==/lib/*/libarm32on64-settings.so: No such file or directory", Code: 1},
+				adbtest.Rule{Match: `shell pm path`, Code: 1})...)
+			_, err := New(opts).Install(context.Background(), "emulator-5554",
+				core.PackOptions{Input: unsigned, HostABI: "arm64-v8a", OtherPublisher: c.other}, nil)
+			var pe *core.PublisherError
+			if c.there == "" {
+				if errors.As(err, &pe) || err == nil || !strings.Contains(err.Error(), "no native code") {
+					t.Fatalf("%v", err)
+				}
+				return
+			}
+			want := "org.example.sample on emulator-5554 " + c.there + ", and unsigned.apk is not signed: it may be another " +
+				"publisher's app, which would get its data, and --other-publisher lets it"
+			if !errors.As(err, &pe) || err.Error() != want {
+				t.Errorf("got  %v\nwant %s", err, want)
 			}
 			if f.Called(`install`) {
 				t.Error("installed")

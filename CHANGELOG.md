@@ -92,7 +92,9 @@ longer goes over a packed one, and harmful app files, backups and callers are re
   it all the same, and the interface asks. Android refuses such an update of an app by its signature, which packing
   replaces with yours: a copy of an app changed by anyone, packed by you, went over the app as an update and got its
   data. Each packed app now keeps who signed the app it was packed from, after checking the signature as Android does.
-  Apps packed by 0.4.0 and earlier keep nothing, and take an update as before until they are installed by this version.
+  An app uninstalled with its data kept says nothing any more, and its data goes only to an app installed with
+  `--other-publisher`. Apps packed by 0.4.0 and earlier keep nothing, and take an update as before until they are
+  installed by this version.
 - The command line prints app names, version names, packages, device models and the names that errors quote without
   their escape sequences and control characters, as the interface did already: an app file could set the clipboard or
   the terminal's title, or write over a line, through its name. `--json` keeps the values exact and escapes those
