@@ -6,15 +6,33 @@
 // called by a host function that stands in for it, with the guest's function and data. The poll functions are reentrant
 // (guest/libandroid.list marks them): they may run those guest callbacks, and while they wait, the guest thread is free
 // for its signals.
+//
+// With a controller's mapping (controller.h), the input queue hands the guest touches in place of the controller's keys
+// and moves that the mapping takes: events of the runtime's own, which every getter answers for, merged with the screen's
+// touches into one stream. A controller's motion event that the mapping takes a part of goes to the guest with that part
+// at rest, and as handled to Android, which would otherwise make d-pad keys of it.
 #include "android_numbers.h"
+#include "controller.h"
 #include "gl_bridge.h"
 #include "looper_callbacks.h"
+#include "own_fds.h"
 #include "pacing.h"
+#include "pad_input.h"
+#include "settings.h"
 
 #include <android/input.h>
+#include <android/keycodes.h>
 #include <android/looper.h>
+#include <atomic>
+#include <deque>
+#include <fcntl.h>
 #include <map>
 #include <mutex>
+#include <sys/eventfd.h>
+#include <time.h>
+#include <unistd.h>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace arm32 {
 
@@ -163,6 +181,252 @@ std::uint64_t a_ALooper_pollAll(Thread& t) {
 #pragma clang diagnostic pop
 }
 
+// ---- a controller's mapping
+
+// A touch the runtime hands the guest: one the mapping makes of a controller, or the screen's own merged with those. The
+// screen's event it stands for, if any, is finished with the guest's answer when the guest finishes this one.
+struct VirtualEvent {
+    pad::Touch touch;
+    std::int32_t device = 0;
+    AInputEvent* real = nullptr;
+};
+
+// Everything below, under one lock: the guest's input thread reads events, the app's main thread tells of the window
+// and the focus.
+std::mutex g_pad_lock;
+pad::Pad g_pad;
+// Whether a mapping with places was read in this process: until then every event goes to the guest as it is, and no
+// getter looks further.
+std::atomic<bool> g_pad_on{false};
+// The mapping file's text as last read, to say in the log when it changes.
+std::string g_pad_text;
+bool g_pad_read = false;
+// Events made and waiting for the guest's next call to AInputQueue_getEvent, in order: virtual ones, and the
+// controller's own motion events, which go after the touches made of them.
+std::deque<const void*> g_pending;
+// The runtime's events the guest holds now, and the controller's events whose parts the mapping takes, by event.
+std::unordered_set<const void*> g_virtual;
+std::unordered_map<const void*, unsigned> g_masked;
+// How many of those two the guest holds: while none, the getters ask nothing more.
+std::atomic<int> g_held{0};
+// The screen's device, and how far its raw coordinates lie from the window's, from its last touch: what the runtime's
+// touches say of themselves.
+std::int32_t g_touch_device = 0;
+float g_raw_dx = 0, g_raw_dy = 0;
+
+// The queue the guest reads, its looper, and a descriptor added to that looper with the queue's ident, callback and
+// data, which is readable while events wait: a guest that reads one event each time its looper wakes gets them too.
+AInputQueue* g_queue = nullptr;
+ALooper* g_looper = nullptr;
+int g_ident = 0;
+LooperCallback g_queue_cb{nullptr, nullptr};
+int g_wake = -1;
+
+// Now, on the clock of Android's input events (CLOCK_MONOTONIC), in nanoseconds: the time of the touches the runtime
+// makes without an event of the controller's, as its fingers lift.
+std::int64_t now_ns() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<std::int64_t>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+}
+
+// The descriptor that wakes the looper, made and added once there is a mapping and a looper. g_pad_lock is held.
+void wake_add() {
+    if (!g_pad_on.load() || !g_looper || g_wake >= 0) return;
+    const int fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+    if (fd < 0) return;
+    // Above where the guest's own descriptors are, and kept from its close.
+    const int high = fcntl(fd, F_DUPFD_CLOEXEC, 1000);
+    close(fd);
+    if (high < 0) return;
+    own_fd(high, true);
+    if (ALooper_addFd(g_looper, high, g_ident, ALOOPER_EVENT_INPUT, g_queue_cb.fn, g_queue_cb.data) != 1) {
+        own_fd(high, false);
+        close(high);
+        return;
+    }
+    g_wake = high;
+}
+
+void wake_remove() {
+    if (g_wake < 0) return;
+    if (g_looper) ALooper_removeFd(g_looper, g_wake);
+    own_fd(g_wake, false);
+    close(g_wake);
+    g_wake = -1;
+}
+
+// Readable while events wait, and not once they are all taken. g_pad_lock is held.
+void wake_set() {
+    if (g_wake < 0) return;
+    std::uint64_t n = 0;
+    if (g_pending.empty()) {
+        while (read(g_wake, &n, sizeof n) > 0) {
+        }
+    } else {
+        n = 1;
+        (void)!write(g_wake, &n, sizeof n);
+    }
+}
+
+// The touches made, as events waiting for the guest; the first stands for `real` where there is one. g_pad_lock is held.
+void enqueue(std::vector<pad::Touch>& touches, AInputEvent* real) {
+    for (pad::Touch& t : touches) {
+        auto* v = new VirtualEvent{std::move(t), g_touch_device, real};
+        real = nullptr;
+        g_pending.push_back(v);
+        g_virtual.insert(v);
+        g_held.fetch_add(1);
+    }
+    touches.clear();
+}
+
+// The mapping file, as the bootstrap keeps it in the app's data, read again: a new mapping goes in place of the one before,
+// whose fingers lift. "" where there is none. g_pad_lock is held.
+void read_mapping(std::vector<pad::Touch>& out) {
+    std::string text;
+    for (const std::string& folder : app_data_folders()) {
+        const int fd = open((folder + "/files/arm32on64/controller").c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        char buf[4096];
+        // One byte more than a mapping may have, which parse refuses.
+        for (ssize_t n; text.size() <= pad::kMostText && (n = read(fd, buf, sizeof buf)) > 0;) text.append(buf, static_cast<std::size_t>(n));
+        close(fd);
+        break;
+    }
+    if (g_pad_read && text == g_pad_text) return;
+    const bool first = !g_pad_read;
+    g_pad_read = true;
+    g_pad_text = text;
+    pad::Mapping m;
+    const std::string err = parse(text, m);
+    if (!err.empty()) {
+        // A file that is wrong anywhere maps nothing: the controller goes to the game as it is.
+        log("controller: the mapping is not used: %s", err.c_str());
+        m = pad::Mapping{};
+    } else if (m.count() > 0) {
+        log("controller: %d places for a window in landscape, %d in portrait", m.shape[pad::kLandscape].count(), m.shape[pad::kPortrait].count());
+        g_pad_on.store(true);
+    } else if (!first) {
+        log("controller: no mapping");
+    }
+    if (!g_pad_on.load()) return;
+    g_pad.set_mapping(m, now_ns(), out);
+    wake_add();
+}
+
+// A key of a controller: one of its buttons, or its d-pad (a keyboard's arrows are not), not one Android made of a
+// stick that the guest did not take (FLAG_FALLBACK).
+bool from_controller(const AInputEvent* e) {
+    if (AKeyEvent_getFlags(e) & AKEY_EVENT_FLAG_FALLBACK) return false;
+    const std::int32_t source = AInputEvent_getSource(e);
+    // The class bits of a gamepad and of a d-pad, beside a keyboard's; a joystick's whole source.
+    return (source & (AINPUT_SOURCE_GAMEPAD & ~AINPUT_SOURCE_CLASS_BUTTON)) != 0 || (source & (AINPUT_SOURCE_DPAD & ~AINPUT_SOURCE_CLASS_BUTTON)) != 0 ||
+           (source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK;
+}
+
+// The axes the parts the mapping takes are read on, which the guest reads at rest.
+bool masked_axis(unsigned parts, std::int32_t axis) {
+    switch (axis) {
+    case AMOTION_EVENT_AXIS_X: case AMOTION_EVENT_AXIS_Y: return parts & pad::kPartLeftStick;
+    case AMOTION_EVENT_AXIS_Z: case AMOTION_EVENT_AXIS_RZ: return parts & pad::kPartRightStick;
+    case AMOTION_EVENT_AXIS_HAT_X: case AMOTION_EVENT_AXIS_HAT_Y: return parts & pad::kPartHat;
+    case AMOTION_EVENT_AXIS_LTRIGGER: case AMOTION_EVENT_AXIS_BRAKE: return parts & pad::kPartLeftTrigger;
+    case AMOTION_EVENT_AXIS_RTRIGGER: case AMOTION_EVENT_AXIS_GAS: return parts & pad::kPartRightTrigger;
+    }
+    return false;
+}
+
+// The next event for the guest, with a mapping: what waits first, then the queue's, each of the controller's that the
+// mapping takes turned into touches, and the screen's merged with those. `given` is what the guest gets.
+int next_event(AInputQueue* queue, const void*& given) {
+    std::vector<pad::Touch> touches;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    for (;;) {
+        if (!g_pending.empty()) {
+            given = g_pending.front();
+            g_pending.pop_front();
+            wake_set();
+            return 0;
+        }
+        AInputEvent* e = nullptr;
+        const int r = AInputQueue_getEvent(queue, &e);
+        if (r < 0 || !e) {
+            wake_set();
+            return r;
+        }
+        given = e;
+        const std::int32_t type = AInputEvent_getType(e);
+        const std::int32_t source = AInputEvent_getSource(e);
+        if (type == AINPUT_EVENT_TYPE_KEY && from_controller(e)) {
+            const std::int32_t action = AKeyEvent_getAction(e);
+            // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
+            if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return r;
+            if (!g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getEventTime(e), touches)) return r;
+            // Taken: Android hears it was handled, and the guest gets the touches, if it made any.
+            AInputQueue_finishEvent(queue, e, 1);
+            enqueue(touches, nullptr);
+            continue;
+        }
+        if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_CLASS_JOYSTICK)) {
+            pad::Axes a;
+            a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
+            a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
+            a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
+            a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
+            a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
+            a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
+            a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
+            a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
+            const unsigned parts = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
+            if (!parts) return r;
+            // The touches first, then the event itself with those parts at rest, for a game that reads the rest.
+            enqueue(touches, nullptr);
+            g_masked[e] = parts;
+            g_held.fetch_add(1);
+            g_pending.push_back(e);
+            continue;
+        }
+        if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN) {
+            pad::Touch t;
+            const std::int32_t action = AMotionEvent_getAction(e);
+            t.action = action & AMOTION_EVENT_ACTION_MASK;
+            t.index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+            t.down_time = AMotionEvent_getDownTime(e);
+            t.time = AMotionEvent_getEventTime(e);
+            const std::size_t n = AMotionEvent_getPointerCount(e);
+            for (std::size_t i = 0; i < n; ++i) t.fingers.push_back({AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i)});
+            g_touch_device = AInputEvent_getDeviceId(e);
+            if (n) {
+                g_raw_dx = AMotionEvent_getRawX(e, 0) - AMotionEvent_getX(e, 0);
+                g_raw_dy = AMotionEvent_getRawY(e, 0) - AMotionEvent_getY(e, 0);
+            }
+            if (!g_pad.touch(t, touches)) return r;
+            if (touches.empty()) {
+                // Merged into nothing (a finger the stream never had): Android hears it was handled.
+                AInputQueue_finishEvent(queue, e, 1);
+                continue;
+            }
+            enqueue(touches, e);
+            continue;
+        }
+        return r;
+    }
+}
+
+const VirtualEvent* as_virtual(const void* e) {
+    if (g_held.load(std::memory_order_acquire) == 0) return nullptr;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    return g_virtual.count(e) ? static_cast<const VirtualEvent*>(e) : nullptr;
+}
+
+unsigned masked_parts(const void* e) {
+    if (g_held.load(std::memory_order_acquire) == 0) return 0;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    auto it = g_masked.find(e);
+    return it == g_masked.end() ? 0 : it->second;
+}
+
 // ---- input queues (handed to the guest by a NativeActivity, native_activity.cpp)
 
 std::uint64_t a_AInputQueue_attachLooper(Thread& t) {
@@ -175,22 +439,73 @@ std::uint64_t a_AInputQueue_attachLooper(Thread& t) {
     const LooperCallback cb = add_looper_callback(fn, data);
     AInputQueue_attachLooper(queue, looper, ident, cb.fn, cb.data);
     keep_looper_callback(cb, queue, -1);
+    // The controller's mapping goes with this queue and looper: read as the guest begins to take input.
+    std::vector<pad::Touch> touches;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    wake_remove();
+    g_queue = queue;
+    g_looper = looper;
+    g_ident = ident;
+    g_queue_cb = cb;
+    read_mapping(touches);
+    enqueue(touches, nullptr);
+    wake_add();
+    wake_set();
     return 0;
 }
 std::uint64_t a_AInputQueue_detachLooper(Thread& t) {
     Words w{t};
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
+    {
+        std::lock_guard<std::mutex> l(g_pad_lock);
+        if (queue == g_queue) {
+            wake_remove();
+            g_queue = nullptr;
+            g_looper = nullptr;
+            // What waits for the guest goes with the queue: the screen's events among it are finished as not handled,
+            // the controller's as handled, as they would have been.
+            for (const void* p : g_pending) {
+                if (g_virtual.erase(p)) {
+                    auto* v = static_cast<const VirtualEvent*>(p);
+                    if (v->real) AInputQueue_finishEvent(queue, v->real, 0);
+                    delete v;
+                    g_held.fetch_sub(1);
+                } else if (g_masked.erase(p)) {
+                    AInputQueue_finishEvent(queue, static_cast<AInputEvent*>(const_cast<void*>(p)), 1);
+                    g_held.fetch_sub(1);
+                }
+            }
+            g_pending.clear();
+        }
+    }
     AInputQueue_detachLooper(queue);
     drop_looper_callback(queue, -1);
     return 0;
 }
 std::uint64_t a_AInputQueue_hasEvents(Thread& t) {
     Words w{t};
-    return static_cast<std::uint32_t>(AInputQueue_hasEvents(static_cast<AInputQueue*>(H(kInputQueue, w.u32()))));
+    auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
+    if (g_pad_on.load()) {
+        std::lock_guard<std::mutex> l(g_pad_lock);
+        if (!g_pending.empty()) return 1;
+    }
+    return static_cast<std::uint32_t>(AInputQueue_hasEvents(queue));
 }
 // With trace on, the presses and releases the guest is handed (not the moves between them, many a second): where an
 // input problem lies, before the app or after the runtime.
-void trace_event(const AInputEvent* e) {
+void trace_event(const void* given) {
+    if (const VirtualEvent* v = as_virtual(given)) {
+        const int action = v->touch.action;
+        if (action == AMOTION_EVENT_ACTION_MOVE) return;
+        const pad::Finger& f = v->touch.fingers[std::min<std::size_t>(v->touch.index, v->touch.fingers.size() - 1)];
+        const char* what = action == AMOTION_EVENT_ACTION_DOWN || action == AMOTION_EVENT_ACTION_POINTER_DOWN ? "down"
+                           : action == AMOTION_EVENT_ACTION_CANCEL                                           ? "cancel"
+                                                                                                             : "up";
+        log("trace: input: touch %s at %.0f,%.0f, of %zu, with the controller's", what, static_cast<double>(f.x), static_cast<double>(f.y),
+            v->touch.fingers.size());
+        return;
+    }
+    const auto* e = static_cast<const AInputEvent*>(given);
     if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
         log("trace: input: key %d %s", AKeyEvent_getKeyCode(e), AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_DOWN ? "down" : "up");
         return;
@@ -206,21 +521,36 @@ std::uint64_t a_AInputQueue_getEvent(Thread& t) {
     Words w{t};
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
     const gaddr out = w.u32();
-    AInputEvent* event = nullptr;
-    const int r = AInputQueue_getEvent(queue, &event);
-    if (r >= 0 && event && g_trace) trace_event(event);
-    if (r >= 0 && event && g_stats && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION &&
-        (AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_DOWN) {
-        pacing_touched(AMotionEvent_getEventTime(event));
+    const void* given = nullptr;
+    int r;
+    if (g_pad_on.load()) {
+        r = next_event(queue, given);
+    } else {
+        AInputEvent* event = nullptr;
+        r = AInputQueue_getEvent(queue, &event);
+        given = event;
     }
-    if (out) *gmem().ptr<std::uint32_t>(out) = r >= 0 ? PUT(kInputEvent, event) : 0;
+    if (r >= 0 && given && g_trace) trace_event(given);
+    if (r >= 0 && given && g_stats) {
+        if (const VirtualEvent* v = as_virtual(given)) {
+            if (v->touch.action == AMOTION_EVENT_ACTION_DOWN) pacing_touched(v->touch.time);
+        } else {
+            const auto* event = static_cast<const AInputEvent*>(given);
+            if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION && (AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_DOWN) {
+                pacing_touched(AMotionEvent_getEventTime(event));
+            }
+        }
+    }
+    if (out) *gmem().ptr<std::uint32_t>(out) = r >= 0 ? PUT(kInputEvent, given) : 0;
     return static_cast<std::uint32_t>(r);
 }
-// Non-zero: the input method took the event and finishes it itself; the app must not touch it again.
+// Non-zero: the input method took the event and finishes it itself; the app must not touch it again. The runtime's
+// touches are no input method's.
 std::uint64_t a_AInputQueue_preDispatchEvent(Thread& t) {
     Words w{t};
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
     const std::uint32_t h = w.u32();
+    if (as_virtual(H(kInputEvent, h))) return 0;
     const int r = AInputQueue_preDispatchEvent(queue, static_cast<AInputEvent*>(handles().part(HandleKind::kInputEvent, h)));
     if (r) handles().drop(HandleKind::kInputEvent, h);
     else handles().join(HandleKind::kInputEvent, h);
@@ -230,112 +560,171 @@ std::uint64_t a_AInputQueue_finishEvent(Thread& t) {
     Words w{t};
     auto* queue = static_cast<AInputQueue*>(H(kInputQueue, w.u32()));
     const std::uint32_t h = w.u32();
-    const auto handled = static_cast<int>(w.u32());
-    AInputQueue_finishEvent(queue, static_cast<AInputEvent*>(handles().part(HandleKind::kInputEvent, h)), handled);
+    auto handled = static_cast<int>(w.u32());
+    void* p = handles().part(HandleKind::kInputEvent, h);
+    AInputEvent* real = static_cast<AInputEvent*>(p);
+    if (g_held.load() > 0) {
+        std::lock_guard<std::mutex> l(g_pad_lock);
+        if (g_virtual.erase(p)) {
+            // The screen's event it stood for takes the guest's answer; one of the controller's had none.
+            auto* v = static_cast<VirtualEvent*>(p);
+            real = v->real;
+            delete v;
+            g_held.fetch_sub(1);
+        } else if (g_masked.erase(p)) {
+            // Handled, whatever the guest says: Android would otherwise make d-pad keys of the parts it did not see.
+            handled = 1;
+            g_held.fetch_sub(1);
+        }
+    }
+    if (real) AInputQueue_finishEvent(queue, real, handled);
     handles().drop(HandleKind::kInputEvent, h);
     return 0;
 }
 
 // ---- input events: getters by their result's type. Arguments are read in order into locals first (the order of a
-// call's arguments is not fixed in C++).
+// call's arguments is not fixed in C++). For a touch of the runtime's, `answer` with the event as v (and the pointer's
+// finger as f); for a controller's event whose parts the mapping takes, what those parts' axes read is 0.
 
 const AInputEvent* event(std::uint32_t h) { return static_cast<const AInputEvent*>(H(kInputEvent, h)); }
 
+// The finger at an index of a touch of the runtime's, the last for one past them.
+const pad::Finger& finger(const VirtualEvent* v, std::size_t p) {
+    static const pad::Finger none{};
+    if (v->touch.fingers.empty()) return none;
+    return v->touch.fingers[std::min(p, v->touch.fingers.size() - 1)];
+}
+
+// The axis an AMotionEvent getter of a place reads, for a controller's event: getX reads AXIS_X.
+constexpr std::int32_t kNoAxis = -1;
+
 // (event) -> int32_t, in r0.
-#define EVENT_I32(name)                                                \
+#define EVENT_I32(name, answer)                                        \
     std::uint64_t a_##name(Thread& t) {                               \
         Words w{t};                                                    \
-        return static_cast<std::uint32_t>(name(event(w.u32())));       \
+        const AInputEvent* e = event(w.u32());                         \
+        if (const VirtualEvent* v = as_virtual(e)) {                   \
+            (void)v;                                                   \
+            return static_cast<std::uint32_t>(answer);                 \
+        }                                                              \
+        return static_cast<std::uint32_t>(name(e));                    \
     }
 // (event) -> int64_t, in r0 and r1.
-#define EVENT_I64(name)                                                \
+#define EVENT_I64(name, answer)                                        \
     std::uint64_t a_##name(Thread& t) {                               \
         Words w{t};                                                    \
-        return static_cast<std::uint64_t>(name(event(w.u32())));       \
+        const AInputEvent* e = event(w.u32());                         \
+        if (const VirtualEvent* v = as_virtual(e)) {                   \
+            (void)v;                                                   \
+            return static_cast<std::uint64_t>(answer);                 \
+        }                                                              \
+        return static_cast<std::uint64_t>(name(e));                    \
     }
 // (event) -> float, its bits in r0 (softfp).
-#define EVENT_F(name)                                                  \
+#define EVENT_F(name, answer)                                          \
     std::uint64_t a_##name(Thread& t) {                               \
         Words w{t};                                                    \
-        return float_bits(name(event(w.u32())));                       \
+        const AInputEvent* e = event(w.u32());                         \
+        if (const VirtualEvent* v = as_virtual(e)) {                   \
+            (void)v;                                                   \
+            return float_bits(answer);                                 \
+        }                                                              \
+        return float_bits(name(e));                                    \
     }
-// (event, pointer index) -> float.
-#define POINTER_F(name)                                                \
+// (event, pointer index) -> float; axis is what it reads of a controller's event.
+#define POINTER_F(name, axis, answer)                                  \
     std::uint64_t a_##name(Thread& t) {                               \
         Words w{t};                                                    \
         const AInputEvent* e = event(w.u32());                         \
         const std::size_t p = w.u32();                                 \
+        if (const VirtualEvent* v = as_virtual(e)) {                   \
+            const pad::Finger& f = finger(v, p);                       \
+            (void)f;                                                   \
+            return float_bits(answer);                                 \
+        }                                                              \
+        if (axis != kNoAxis && masked_axis(masked_parts(e), axis)) {   \
+            return float_bits(0);                                      \
+        }                                                              \
         return float_bits(name(e, p));                                 \
     }
-// (event, pointer index, history index) -> float.
-#define HISTORY_F(name)                                                \
+// (event, pointer index, history index) -> float. A touch of the runtime's has no history.
+#define HISTORY_F(name, axis)                                          \
     std::uint64_t a_##name(Thread& t) {                               \
         Words w{t};                                                    \
         const AInputEvent* e = event(w.u32());                         \
         const std::size_t p = w.u32();                                 \
         const std::size_t h = w.u32();                                 \
+        if (as_virtual(e) || (axis != kNoAxis && masked_axis(masked_parts(e), axis))) { \
+            return float_bits(0);                                      \
+        }                                                              \
         return float_bits(name(e, p, h));                              \
     }
 
-EVENT_I32(AInputEvent_getType)
-EVENT_I32(AInputEvent_getDeviceId)
-EVENT_I32(AInputEvent_getSource)
-EVENT_I32(AKeyEvent_getAction)
-EVENT_I32(AKeyEvent_getFlags)
-EVENT_I32(AKeyEvent_getKeyCode)
-EVENT_I32(AKeyEvent_getScanCode)
-EVENT_I32(AKeyEvent_getMetaState)
-EVENT_I32(AKeyEvent_getRepeatCount)
-EVENT_I64(AKeyEvent_getDownTime)
-EVENT_I64(AKeyEvent_getEventTime)
-EVENT_I32(AMotionEvent_getAction)
-EVENT_I32(AMotionEvent_getFlags)
-EVENT_I32(AMotionEvent_getMetaState)
-EVENT_I32(AMotionEvent_getButtonState)
-EVENT_I32(AMotionEvent_getEdgeFlags)
-EVENT_I64(AMotionEvent_getDownTime)
-EVENT_I64(AMotionEvent_getEventTime)
-EVENT_F(AMotionEvent_getXOffset)
-EVENT_F(AMotionEvent_getYOffset)
-EVENT_F(AMotionEvent_getXPrecision)
-EVENT_F(AMotionEvent_getYPrecision)
+EVENT_I32(AInputEvent_getType, AINPUT_EVENT_TYPE_MOTION)
+EVENT_I32(AInputEvent_getDeviceId, v->device)
+EVENT_I32(AInputEvent_getSource, AINPUT_SOURCE_TOUCHSCREEN)
+// A key's getters of a touch: nothing, as a touch has none of it.
+EVENT_I32(AKeyEvent_getAction, 0)
+EVENT_I32(AKeyEvent_getFlags, 0)
+EVENT_I32(AKeyEvent_getKeyCode, 0)
+EVENT_I32(AKeyEvent_getScanCode, 0)
+EVENT_I32(AKeyEvent_getMetaState, 0)
+EVENT_I32(AKeyEvent_getRepeatCount, 0)
+EVENT_I64(AKeyEvent_getDownTime, 0)
+EVENT_I64(AKeyEvent_getEventTime, 0)
+// The finger an action is about in its second byte, as Android packs it.
+EVENT_I32(AMotionEvent_getAction, v->touch.action | v->touch.index << AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT)
+EVENT_I32(AMotionEvent_getFlags, 0)
+EVENT_I32(AMotionEvent_getMetaState, 0)
+EVENT_I32(AMotionEvent_getButtonState, 0)
+EVENT_I32(AMotionEvent_getEdgeFlags, 0)
+EVENT_I64(AMotionEvent_getDownTime, v->touch.down_time)
+EVENT_I64(AMotionEvent_getEventTime, v->touch.time)
+// The window's coordinates are the screen's with this added.
+EVENT_F(AMotionEvent_getXOffset, -g_raw_dx)
+EVENT_F(AMotionEvent_getYOffset, -g_raw_dy)
+EVENT_F(AMotionEvent_getXPrecision, 1.0f)
+EVENT_F(AMotionEvent_getYPrecision, 1.0f)
 // size_t counts are one word for the guest.
-EVENT_I32(AMotionEvent_getPointerCount)
-EVENT_I32(AMotionEvent_getHistorySize)
-POINTER_F(AMotionEvent_getRawX)
-POINTER_F(AMotionEvent_getRawY)
-POINTER_F(AMotionEvent_getX)
-POINTER_F(AMotionEvent_getY)
-POINTER_F(AMotionEvent_getPressure)
-POINTER_F(AMotionEvent_getSize)
-POINTER_F(AMotionEvent_getTouchMajor)
-POINTER_F(AMotionEvent_getTouchMinor)
-POINTER_F(AMotionEvent_getToolMajor)
-POINTER_F(AMotionEvent_getToolMinor)
-POINTER_F(AMotionEvent_getOrientation)
-HISTORY_F(AMotionEvent_getHistoricalRawX)
-HISTORY_F(AMotionEvent_getHistoricalRawY)
-HISTORY_F(AMotionEvent_getHistoricalX)
-HISTORY_F(AMotionEvent_getHistoricalY)
-HISTORY_F(AMotionEvent_getHistoricalPressure)
-HISTORY_F(AMotionEvent_getHistoricalSize)
-HISTORY_F(AMotionEvent_getHistoricalTouchMajor)
-HISTORY_F(AMotionEvent_getHistoricalTouchMinor)
-HISTORY_F(AMotionEvent_getHistoricalToolMajor)
-HISTORY_F(AMotionEvent_getHistoricalToolMinor)
-HISTORY_F(AMotionEvent_getHistoricalOrientation)
+EVENT_I32(AMotionEvent_getPointerCount, v->touch.fingers.size())
+EVENT_I32(AMotionEvent_getHistorySize, 0)
+POINTER_F(AMotionEvent_getRawX, AMOTION_EVENT_AXIS_X, f.x + g_raw_dx)
+POINTER_F(AMotionEvent_getRawY, AMOTION_EVENT_AXIS_Y, f.y + g_raw_dy)
+POINTER_F(AMotionEvent_getX, AMOTION_EVENT_AXIS_X, f.x)
+POINTER_F(AMotionEvent_getY, AMOTION_EVENT_AXIS_Y, f.y)
+// A fingertip pressing as `input tap` does: fully, with no size of its own.
+POINTER_F(AMotionEvent_getPressure, kNoAxis, 1.0f)
+POINTER_F(AMotionEvent_getSize, kNoAxis, 0.0f)
+POINTER_F(AMotionEvent_getTouchMajor, kNoAxis, 0.0f)
+POINTER_F(AMotionEvent_getTouchMinor, kNoAxis, 0.0f)
+POINTER_F(AMotionEvent_getToolMajor, kNoAxis, 0.0f)
+POINTER_F(AMotionEvent_getToolMinor, kNoAxis, 0.0f)
+POINTER_F(AMotionEvent_getOrientation, kNoAxis, 0.0f)
+HISTORY_F(AMotionEvent_getHistoricalRawX, AMOTION_EVENT_AXIS_X)
+HISTORY_F(AMotionEvent_getHistoricalRawY, AMOTION_EVENT_AXIS_Y)
+HISTORY_F(AMotionEvent_getHistoricalX, AMOTION_EVENT_AXIS_X)
+HISTORY_F(AMotionEvent_getHistoricalY, AMOTION_EVENT_AXIS_Y)
+HISTORY_F(AMotionEvent_getHistoricalPressure, kNoAxis)
+HISTORY_F(AMotionEvent_getHistoricalSize, kNoAxis)
+HISTORY_F(AMotionEvent_getHistoricalTouchMajor, kNoAxis)
+HISTORY_F(AMotionEvent_getHistoricalTouchMinor, kNoAxis)
+HISTORY_F(AMotionEvent_getHistoricalToolMajor, kNoAxis)
+HISTORY_F(AMotionEvent_getHistoricalToolMinor, kNoAxis)
+HISTORY_F(AMotionEvent_getHistoricalOrientation, kNoAxis)
 
 // (event, pointer index) -> int32_t.
 std::uint64_t a_AMotionEvent_getPointerId(Thread& t) {
     Words w{t};
     const AInputEvent* e = event(w.u32());
     const std::size_t p = w.u32();
+    if (const VirtualEvent* v = as_virtual(e)) return static_cast<std::uint32_t>(finger(v, p).id);
     return static_cast<std::uint32_t>(AMotionEvent_getPointerId(e, p));
 }
 std::uint64_t a_AMotionEvent_getToolType(Thread& t) {
     Words w{t};
     const AInputEvent* e = event(w.u32());
     const std::size_t p = w.u32();
+    if (as_virtual(e)) return AMOTION_EVENT_TOOL_TYPE_FINGER;
     return static_cast<std::uint32_t>(AMotionEvent_getToolType(e, p));
 }
 // (event, history index) -> int64_t.
@@ -343,6 +732,7 @@ std::uint64_t a_AMotionEvent_getHistoricalEventTime(Thread& t) {
     Words w{t};
     const AInputEvent* e = event(w.u32());
     const std::size_t h = w.u32();
+    if (as_virtual(e)) return 0;
     return static_cast<std::uint64_t>(AMotionEvent_getHistoricalEventTime(e, h));
 }
 // (event, axis, pointer index) -> float.
@@ -351,6 +741,12 @@ std::uint64_t a_AMotionEvent_getAxisValue(Thread& t) {
     const AInputEvent* e = event(w.u32());
     const auto axis = static_cast<std::int32_t>(w.u32());
     const std::size_t p = w.u32();
+    if (const VirtualEvent* v = as_virtual(e)) {
+        // A touch's place, and its pressure; nothing else.
+        const pad::Finger& f = finger(v, p);
+        return float_bits(axis == AMOTION_EVENT_AXIS_X ? f.x : axis == AMOTION_EVENT_AXIS_Y ? f.y : axis == AMOTION_EVENT_AXIS_PRESSURE ? 1.0f : 0.0f);
+    }
+    if (masked_axis(masked_parts(e), axis)) return float_bits(0);
     return float_bits(AMotionEvent_getAxisValue(e, axis, p));
 }
 // (event, axis, pointer index, history index) -> float.
@@ -360,10 +756,35 @@ std::uint64_t a_AMotionEvent_getHistoricalAxisValue(Thread& t) {
     const auto axis = static_cast<std::int32_t>(w.u32());
     const std::size_t p = w.u32();
     const std::size_t h = w.u32();
+    if (as_virtual(e) || masked_axis(masked_parts(e), axis)) return float_bits(0);
     return float_bits(AMotionEvent_getHistoricalAxisValue(e, axis, p, h));
 }
 
 }  // namespace
+
+void pad_window(int width, int height) {
+    // Kept with or without a mapping: one may come with the next focus.
+    if (width <= 0 || height <= 0) return;
+    std::vector<pad::Touch> touches;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    g_pad.set_window(static_cast<float>(width), static_cast<float>(height), now_ns(), touches);
+    enqueue(touches, nullptr);
+    wake_set();
+}
+
+void pad_focus(bool focused) {
+    std::vector<pad::Touch> touches;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    if (focused) {
+        // Back from the settings screen, or from another app: the mapping as it is now. Not before the guest takes input.
+        if (g_queue) read_mapping(touches);
+    } else if (g_pad_on.load()) {
+        // What the controller held goes: its key ups now go to another window.
+        g_pad.release(now_ns(), touches);
+    }
+    enqueue(touches, nullptr);
+    wake_set();
+}
 
 void input_register() {
 // Each a_<name> under its stub's number (android_numbers.h, made from guest/libandroid.list).

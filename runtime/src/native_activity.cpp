@@ -8,8 +8,10 @@
 #include "android_numbers.h"
 #include "gl_bridge.h"
 #include "jni_bridge.h"
+#include "pad_input.h"
 
 #include <android/native_activity.h>
+#include <jni.h>
 #include <cstdlib>
 #include <mutex>
 #include <unordered_map>
@@ -99,12 +101,71 @@ void on_pause(ANativeActivity* a) { forward(a, kOnPause); }
 void on_stop(ANativeActivity* a) { forward(a, kOnStop); }
 void on_configuration_changed(ANativeActivity* a) { forward(a, kOnConfigurationChanged); }
 void on_low_memory(ANativeActivity* a) { forward(a, kOnLowMemory); }
-void on_window_focus_changed(ANativeActivity* a, int focused) { forward(a, kOnWindowFocusChanged, {static_cast<std::uint32_t>(focused)}); }
+
+// The size of the view an activity's window has, in pixels, which is the space of its touches: by its methods getWindow,
+// getDecorView, getWidth and getHeight. 0 by 0 where any of them is not there or throws. Each call only after the one
+// before went well: no JNI call may be made while Java has an exception pending.
+void decor_size(JNIEnv* env, jobject activity, int& width, int& height) {
+    // A method of an object, or null with nothing pending.
+    auto method = [&](jobject o, const char* name, const char* signature) -> jmethodID {
+        jclass c = env->GetObjectClass(o);
+        jmethodID m = c ? env->GetMethodID(c, name, signature) : nullptr;
+        if (c) env->DeleteLocalRef(c);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return nullptr;
+        }
+        return m;
+    };
+    // An object a method gives, or null with nothing pending.
+    auto object = [&](jobject o, jmethodID m) -> jobject {
+        jobject r = m ? env->CallObjectMethod(o, m) : nullptr;
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return nullptr;
+        }
+        return r;
+    };
+    jobject window = object(activity, method(activity, "getWindow", "()Landroid/view/Window;"));
+    jobject decor = window ? object(window, method(window, "getDecorView", "()Landroid/view/View;")) : nullptr;
+    jmethodID get_width = decor ? method(decor, "getWidth", "()I") : nullptr;
+    jmethodID get_height = decor ? method(decor, "getHeight", "()I") : nullptr;
+    if (get_width && get_height) {
+        width = env->CallIntMethod(decor, get_width);
+        height = env->CallIntMethod(decor, get_height);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            width = height = 0;
+        }
+    }
+    if (decor) env->DeleteLocalRef(decor);
+    if (window) env->DeleteLocalRef(window);
+}
+
+// Tells the controller's mapping the activity's window size, on the app's main thread, where the host calls. The buffers'
+// size says nothing of it: an app may set its own (ANativeWindow_setBuffersGeometry).
+void window_size(ANativeActivity* a) {
+    if (!a->env || !a->clazz) return;
+    int width = 0, height = 0;
+    decor_size(a->env, a->clazz, width, height);
+    pad_window(width, height);
+}
+
+// The controller's mapping hears of the focus first: back from the settings screen, the game's next input goes by the
+// mapping made there.
+void on_window_focus_changed(ANativeActivity* a, int focused) {
+    if (focused) window_size(a);
+    pad_focus(focused != 0);
+    forward(a, kOnWindowFocusChanged, {static_cast<std::uint32_t>(focused)});
+}
 
 // The window as the handle eglCreateWindowSurface and the ANativeWindow functions take (egl_bridge.cpp). The handle
 // stays after the window is destroyed, as after ANativeWindow_release: the same window, if it comes back, gets it again.
 void on_window_created(ANativeActivity* a, ANativeWindow* w) { forward(a, kOnNativeWindowCreated, {PUT(kWindow, w)}); }
-void on_window_resized(ANativeActivity* a, ANativeWindow* w) { forward(a, kOnNativeWindowResized, {PUT(kWindow, w)}); }
+void on_window_resized(ANativeActivity* a, ANativeWindow* w) {
+    window_size(a);
+    forward(a, kOnNativeWindowResized, {PUT(kWindow, w)});
+}
 void on_window_redraw_needed(ANativeActivity* a, ANativeWindow* w) { forward(a, kOnNativeWindowRedrawNeeded, {PUT(kWindow, w)}); }
 void on_window_destroyed(ANativeActivity* a, ANativeWindow* w) { forward(a, kOnNativeWindowDestroyed, {PUT(kWindow, w)}); }
 
@@ -117,8 +178,10 @@ void on_input_queue_destroyed(ANativeActivity* a, AInputQueue* q) {
     handles().drop(HandleKind::kInputQueue, h);
 }
 
-// The rectangle (four int32s, the same on both sides) is copied into the activity's block for the call.
+// The rectangle (four int32s, the same on both sides) is copied into the activity's block for the call. It changes as the
+// window's views are laid out: the window's size is known then.
 void on_content_rect_changed(ANativeActivity* a, const ARect* rect) {
+    window_size(a);
     gaddr guest = 0, fn = 0;
     if (!find(a, kOnContentRectChanged, guest, fn) || !fn || !rect) return;
     std::memcpy(gmem().host(guest + kRectAt), rect, sizeof(ARect));
