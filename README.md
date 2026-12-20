@@ -128,8 +128,8 @@ debugging and other ways to install.
   take those formats.
 - **Settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start and lasts
   through updates.
-- **Settings on the phone.** A long press on the app's icon opens its settings over the running game, with the words of
-  the interface, in English or Korean.
+- **Settings on the phone.** A long press on the app's icon (Android 7.1 and later) shows **arm32on64 settings**, which
+  opens its settings over the running game, with the words of the interface, in English or Korean.
 - **A look inside.** The performance HUD draws the frame rate, the frame times and the CPU use over the app, and
   `arm32on64 report` collects the runtime's logs into a zip to attach to an issue.
 
