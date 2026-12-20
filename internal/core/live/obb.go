@@ -304,6 +304,12 @@ const stallTries = 3
 // errStalled is a copy that stood still.
 var errStalled = errors.New("the copy stood still")
 
+// errNoWrite is a device whose content tool cannot write a file to an app (before Android 9): the shell copies it there.
+var errNoWrite = errors.New("the device's content tool cannot write")
+
+// noWrite is what the content tool of Android 8 and older prints for a write, ending with status 0 all the same.
+const noWrite = "Unsupported operation: write"
+
 // counter passes reads through and reports how many bytes have gone, about every MiB:
 // often enough for a progress bar, rarely enough not to flood whoever listens.
 type counter struct {
@@ -362,6 +368,7 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 	}
 	// Android 10 and older: the shell may write the folder itself. Android 11 and later keep
 	// it from the shell (a folder is made there, a file is refused), and only the app may.
+	// Before Android 9 the content tool cannot write, and this is the way.
 	dir := c.Storage(ctx, serial) + "/Android/obb/" + pkg
 	refused := func() error {
 		// The app installed as it is: only a USB file transfer is left, which the phone allows.
@@ -402,10 +409,60 @@ func pushOBB(ctx context.Context, c *adb.Client, serial, pkg, work string, o apk
 		}
 		return fmt.Errorf("copying %s: %w", o.Name, err)
 	}
+	// An app that takes a copy beside its file, on a device whose content tool cannot write it there: the app checks the
+	// shell's copy as it checks its own, puts it in place and keeps its hash, so that the next install finds the same
+	// file there and copies nothing.
+	if errors.Is(viaProvider, errNoWrite) && there.parts {
+		err := placeOBB(ctx, c, serial, pkg, o)
+		switch {
+		case err == nil:
+			return nil
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case adb.Lost(err):
+			return lostCopying(o.Name)
+		// The bytes on the device are not the file's: the copy is gone, and nothing else would put it right.
+		case strings.Contains(err.Error(), "came with other bytes"):
+			return fmt.Errorf("copying %s: %w", o.Name, err)
+		}
+		// The app did not take it: the shell puts it in place, as for an app without a provider, and the next install
+		// copies it again.
+	}
 	if _, err := c.Shell(ctx, serial, "mv -f "+adb.Quote(remote+obbPart)+" "+adb.Quote(remote)); err != nil {
 		return fmt.Errorf("copying %s: %w", o.Name, err)
 	}
 	return nil
+}
+
+// placeOBB has the app put a whole copy of an expansion file, which is beside its file under the copy's name, in its
+// place, with the hash of the file on this computer for the app to check it by and keep.
+func placeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB) error {
+	// Read once more here: the shell's copy took the file without a look at its bytes.
+	hash, err := hashOBB(ctx, o, func(int64) {})
+	if err != nil {
+		return err
+	}
+	return untilWhole(ctx, func() error {
+		_, err := obbCall(ctx, c, serial, pkg, "obb-done", o.Name, fmt.Sprintf(" --extra size:l:%d --extra sha256:s:%s", o.Size, hash))
+		return err
+	})
+}
+
+// untilWhole asks whether a copy is whole until the answer is yes, or one that waiting does not change, for about five
+// seconds: a copy may end before the device has written its last bytes.
+func untilWhole(ctx context.Context, ask func() error) error {
+	for try := 0; ; try++ {
+		err := ask()
+		// Neither a device that went away or is full nor an app without a provider changes by waiting.
+		if err == nil || try == 20 || adb.Lost(err) || full(err) || errors.Is(err, adb.ErrNoProvider) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 }
 
 // writeOBB feeds an expansion file to the app's provider, beside the file that is there when the app takes parts, and
@@ -453,29 +510,25 @@ func writeOBB(ctx context.Context, c *adb.Client, serial, pkg string, o apk.OBB,
 	if err != nil {
 		return in, err
 	}
+	// Android 8 and older say so at once: asking the app for a file that never came would only take time.
+	if strings.Contains(out, noWrite) {
+		return in, errNoWrite
+	}
 	// The content tool ends with status 0 whatever came of it, and may do so before the app has written the last bytes:
 	// the copy counts when the app says that the file is whole, within a few seconds.
-	for try := 0; ; try++ {
+	return in, untilWhole(ctx, func() error {
 		if there.parts {
 			// The app checks the size, puts the copy in its place and keeps the hash.
-			_, err = obbCall(ctx, c, serial, pkg, "obb-done", o.Name, fmt.Sprintf(" --extra size:l:%d --extra sha256:s:%x", o.Size, h.Sum(nil)))
-		} else {
-			// An app packed by 0.1 lists the file under its name, whole or not.
-			var files map[string]int64
-			if files, err = providerFiles(ctx, c, serial, "content://"+pkg+bootstrap.AuthoritySuffix+"/obb"); err == nil && files[o.Name] != o.Size {
-				err = fmt.Errorf("it did not list the file: %s", strings.TrimSpace(out))
-			}
+			_, err := obbCall(ctx, c, serial, pkg, "obb-done", o.Name, fmt.Sprintf(" --extra size:l:%d --extra sha256:s:%x", o.Size, h.Sum(nil)))
+			return err
 		}
-		// Neither a device that went away or is full nor an app without a provider changes by waiting.
-		if err == nil || try == 20 || adb.Lost(err) || full(err) || errors.Is(err, adb.ErrNoProvider) {
-			return in, err
+		// An app packed by 0.1 lists the file under its name, whole or not.
+		files, err := providerFiles(ctx, c, serial, "content://"+pkg+bootstrap.AuthoritySuffix+"/obb")
+		if err == nil && files[o.Name] != o.Size {
+			err = fmt.Errorf("it did not list the file: %s", strings.TrimSpace(out))
 		}
-		select {
-		case <-ctx.Done():
-			return in, ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
+		return err
+	})
 }
 
 // lostCopying says the device went away during an expansion file's copy. The app is

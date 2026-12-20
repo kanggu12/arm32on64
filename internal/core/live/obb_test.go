@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -407,6 +408,72 @@ func TestOBBThroughTheShell(t *testing.T) {
 	)
 	if copied, _, err := pushAll(t, obbInput("data.obb", "data")); err != nil || len(copied) != 1 {
 		t.Errorf("copied %v: %v\n%s", copied, err, strings.Join(fake.Calls(), "\n"))
+	}
+}
+
+// TestOBBWhereContentCannotWrite copies through the shell at once where the device's content tool cannot write (Android 8
+// and older), beside the file that is there, and has the app put the copy in place with the file's hash, which it then
+// keeps for the next install. An app that cannot take the shell's copy has the shell put it in place.
+func TestOBBWhereContentCannotWrite(t *testing.T) {
+	const noWrite = "usage: adb shell content [subcommand] [options]\n\n[ERROR] Unsupported operation: write\n"
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte("data")))
+	for _, c := range []struct {
+		name  string
+		done  adbtest.Rule // what the app says of the shell's copy
+		calls []string     // the calls after the shell's copy, in their order
+		err   string       // what the failure says
+	}{
+		{"the app takes it", adbtest.Rule{Out: "Result: Bundle[mParcelledData=null]\n"}, []string{"obb-done"}, ""},
+		{"the app does not see it", adbtest.Rule{Out: "Error while accessing provider:org.example.sample.arm32on64\n" +
+			"java.lang.IllegalStateException: 0 of 4 bytes of data.obb are there\n"}, []string{"obb-done", "shell mv"}, ""},
+		{"other bytes came", adbtest.Rule{Out: "Error while accessing provider:org.example.sample.arm32on64\n" +
+			"java.lang.IllegalStateException: data.obb came with other bytes than were sent: its SHA-256 is 00\n"}, []string{"obb-done"},
+			"copying data.obb: data.obb came with other bytes than were sent: its SHA-256 is 00"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			done := c.done
+			done.Match = `--method obb-done --arg 'data\.obb' --extra size:l:4 --extra sha256:s:` + hash + `$`
+			fake := adbtest.New(t,
+				adbtest.Rule{Match: `--method obb --arg`, Out: "Result: Bundle[{parts=true, room=1000000}]\n"},
+				adbtest.Rule{Match: `shell -T content write .*/data\.obb\.part'$`, Out: noWrite},
+				adbtest.Rule{Match: `shell mkdir -p /sdcard/Android/obb/org\.example\.sample$`},
+				adbtest.Rule{Match: ` push .+ /sdcard/Android/obb/org\.example\.sample/data\.obb\.part$`},
+				done,
+				adbtest.Rule{Match: `shell mv -f '/sdcard/Android/obb/org\.example\.sample/data\.obb\.part' '/sdcard/Android/obb/org\.example\.sample/data\.obb'$`},
+			)
+			began := time.Now()
+			copied, _, err := pushAll(t, obbInput("data.obb", "data"))
+			calls := fake.Calls()
+			if c.err == "" && (err != nil || len(copied) != 1) || c.err != "" && (err == nil || err.Error() != c.err) {
+				t.Errorf("copied %v: %v\n%s", copied, err, strings.Join(calls, "\n"))
+			}
+			// What came after the shell's copy: the app asked once where it takes the copy, and for about five seconds
+			// where it does not see it.
+			var after []string
+			for i, call := range calls {
+				if strings.Contains(call, " push ") {
+					for _, later := range calls[i+1:] {
+						if strings.Contains(later, "obb-done") && (len(after) == 0 || after[len(after)-1] != "obb-done") {
+							after = append(after, "obb-done")
+						} else if strings.Contains(later, "shell mv") {
+							after = append(after, "shell mv")
+						}
+					}
+				}
+			}
+			if strings.Join(after, " ") != strings.Join(c.calls, " ") {
+				t.Errorf("after the shell's copy: %v, want %v\n%s", after, c.calls, strings.Join(calls, "\n"))
+			}
+			// The write the device cannot do is not waited for: the app is asked about the file only once the shell has it.
+			pushed := slices.IndexFunc(calls, func(call string) bool { return strings.Contains(call, " push ") })
+			asked := slices.IndexFunc(calls, func(call string) bool { return strings.Contains(call, "obb-done") })
+			if pushed < 0 || asked < pushed {
+				t.Errorf("asked the app before the shell's copy:\n%s", strings.Join(calls, "\n"))
+			}
+			if c.name == "the app takes it" && time.Since(began) > 4*time.Second {
+				t.Errorf("took %v", time.Since(began))
+			}
+		})
 	}
 }
 

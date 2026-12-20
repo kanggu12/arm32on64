@@ -97,8 +97,9 @@ the other.
 
 arm32on64 runs `adb` and reads what it prints. Since Android 11 the shell may not read or write another app's folders,
 so settings, expansion files and reports go through the packed app's own content provider (`content write`, `content
-read`), and expansion files by `adb push` where an app has none. An expansion file can be gigabytes, so it is copied
-with care:
+read`), and expansion files by `adb push` where an app has none. Before Android 9 the content tool cannot write, and
+`adb push` leaves the copy beside the app's file for the provider to check and put in place. An expansion file can be
+gigabytes, so it is copied with care:
 
 1. The provider is asked for the size and hash of the file it has, and for the free room. A file with the same contents
    is not copied again. The same question before the app is installed stops an install whose files would not fit.

@@ -12,6 +12,10 @@ Small fixes found after 0.4.1.
 ### Fixed
 
 - A single byte of data is counted as "1 byte", not "1 bytes".
+- `install` on Android 7 and 8 copies an app's expansion file once, and an update finds it there and leaves it. Their
+  content tool cannot write a file to an app: `install` waited some seconds for a copy that never came, then copied the
+  file with `adb push`, without the hash that the packed app keeps to know it again, and so copied it anew at every
+  install. Now it goes by `adb push` at once, and the app checks the copy's SHA-256 and keeps it, as on newer Android.
 
 ## [0.4.1] - 2026-12-20
 
