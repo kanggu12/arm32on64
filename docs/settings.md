@@ -179,7 +179,8 @@ targets below 23, and Android 15 can refuse one below 24. Packing raises such a 
 phone that installs it. It is the one setting `arm32on64 set` does not take: pack the app again to change it.
 
 At such an app's first start, newer Android still says that it was built for an older version. <kbd>OK</kbd> closes
-that note for good.
+that note for good. Back closes it for that time only: it comes again over each of the app's screens that opens, the
+[settings panel](#on-the-phone) too.
 
 Google Play Protect, on a phone that has it, asks about any app whose target is more than two versions below the
 phone's Android, which is 35 on Android 17. The install waits for the answer on the phone: <kbd>More details</kbd>,
@@ -208,7 +209,9 @@ Every setting is read once, when the app starts, so a choice applies from the ap
 says how many choices wait for it, and <kbd>Restart</kbd> starts the app again with them. Opened while the app is not
 running, the panel comes alone, and <kbd>Start</kbd> starts the app once the choices are made: started behind the panel
 at once, the app would have read the old values. Back, <kbd>Close</kbd> or a tap beside the panel closes it, and the app
-goes on as it was, in full screen if it was. The panel takes the app's orientation, so it never turns the screen.
+goes on as it was, in full screen if it was. While Android's note that the app was built for an older version
+([Target SDK](#target-sdk)) lies over the panel, the first Back closes the note. The panel takes the app's
+orientation, so it never turns the screen.
 
 A gray dot after a setting marks a value that is not the default, and a blue one a choice that waits for the app's next
 start; the foot of the panel says so while a page shows one. A value held by a [system property](#which-value-wins)

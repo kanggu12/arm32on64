@@ -166,10 +166,10 @@ for app in json.load(sys.stdin):
 # pid_of PACKAGE: the app's process, or nothing when it does not run.
 pid_of() { "$adb" shell pidof "$1" | tr -d '\r'; }
 
-# ui_tap ATTRIBUTE VALUE: taps the middle of the first view on the screen whose ATTRIBUTE (content-desc, resource-id) is
-# VALUE, an extended regular expression, as uiautomator finds it; fails when there is none, and sets last to what
-# uiautomator said. Once: wait_until tries again.
-ui_tap() {
+# ui_find ATTRIBUTE VALUE: whether the window in front has a view whose ATTRIBUTE (content-desc, resource-id) is VALUE, an
+# extended regular expression, as uiautomator finds it; its bounds go into bounds, four numbers. Sets last to what
+# uiautomator said where there is none. Once: wait_until tries again.
+ui_find() {
     # In the shell's own folder, which is there for it on every Android, and not in the shared storage.
     last=$("$adb" shell uiautomator dump /data/local/tmp/e2e-ui.xml 2>&1 | tr -d '\r')
     bounds=$("$adb" shell cat /data/local/tmp/e2e-ui.xml 2>/dev/null | tr -d '\r' | tr '>' '\n' | grep -E "$1=\"$2\"" |
@@ -180,6 +180,11 @@ ui_tap() {
     fi
     "$adb" shell rm -f /data/local/tmp/e2e-ui.xml
     [ -n "$bounds" ] || { last="no view with $1=\"$2\": $last"; return 1; }
+}
+
+# ui_tap ATTRIBUTE VALUE: taps the middle of the first view that ui_find finds; fails when there is none.
+ui_tap() {
+    ui_find "$1" "$2" || return 1
     # shellcheck disable=SC2086 # the four numbers, each a word
     set -- $bounds
     "$adb" shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
@@ -380,18 +385,16 @@ tap_exact() {
     return 1
 }
 check "a tap on the screen stores the choice" wait_until 60 tap_exact
-# Back, and Back again only where the panel is still in front 15 s after it, as a note over the panel took it: one
-# more on the app would end it.
-back_out() {
-    in_front "$gles/android.app.NativeActivity" && return 0
-    if in_front "$gles/arm32on64.Panel" && [ "$(date +%s)" -ge $((pressed + 15)) ]; then
-        "$adb" shell input keyevent KEYCODE_BACK
-        pressed=$(date +%s)
-    fi
-    return 1
-}
-pressed=0
-check "Back leaves the app in front" wait_until 60 back_out
+# One Back goes up from that page to the list, and one more closes the panel: each is seen to do its part before the
+# next, and none is pressed twice. A note of Android's over the panel would take a Back for itself: in_front answers it
+# first, as a person would, so none is lost to it.
+on_page() { in_front "$gles/arm32on64.Panel" && ui_find content-desc "CPU accuracy: Exact"; }
+on_list() { in_front "$gles/arm32on64.Panel" && ui_find content-desc "CPU accuracy, [^\"]*"; }
+check "the panel shows the CPU accuracy page" wait_until 60 on_page
+"$adb" shell input keyevent KEYCODE_BACK
+check "Back goes up to the list" wait_until 30 on_list
+"$adb" shell input keyevent KEYCODE_BACK
+check "Back from the list leaves the app in front" wait_until 30 in_front "$gles/android.app.NativeActivity"
 check "in the same process" same_process
 if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 25 ]; then
     # Published in a thread of its own as the app starts.
