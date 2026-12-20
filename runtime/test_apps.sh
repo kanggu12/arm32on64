@@ -57,13 +57,15 @@ await() {
     done
 }
 now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
-# Waits until the app has no process left, for at most 10 seconds.
+# Waits until the app has no process left, for at most 10 seconds, and then for the next second: now gives whole
+# seconds, so a line the process logged in the second it ended would be after a start time taken in that same second.
 gone() {
     tries=0
     while $adb shell pidof $package >/dev/null 2>&1 && [ $tries -lt 50 ]; do
         sleep 0.2
         tries=$((tries + 1))
     done
+    sleep 1
 }
 
 # Start: the scene's first line, then a frame line every 120 frames (two seconds at 60 Hz).
