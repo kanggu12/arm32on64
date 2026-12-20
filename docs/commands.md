@@ -272,9 +272,9 @@ interface packs for the device), `--as-is` for an app that was packed already, `
 | Devices | <kbd>↑</kbd> <kbd>↓</kbd> select, <kbd>tab</kbd> devices or their apps, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll the details, <kbd>enter</kbd> the app's settings, <kbd>p</kbd> pack an app or restore a backup, <kbd>m</kbd> move an app, <kbd>f</kbd> refresh the app, or with the devices selected all older ones, <kbd>s</kbd> start the app, <kbd>k</kbd> signing key, <kbd>u</kbd> update arm32on64 when there is a newer release, <kbd>r</kbd> read the devices again, <kbd>q</kbd> quit |
 | Pack an app | <kbd>enter</kbd> open, choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten files or scroll, <kbd>←</kbd> up a folder, <kbd>/</kbd> type a path, <kbd>~</kbd> home folder, <kbd>r</kbd> read the devices again, <kbd>p</kbd> pack from the settings page, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop packing |
 | Move an app | <kbd>enter</kbd> choose or go on, <kbd>↑</kbd> <kbd>↓</kbd> choose, <kbd>pgup</kbd> <kbd>pgdn</kbd> ten apps, <kbd>r</kbd> read the phone again, <kbd>backspace</kbd> back a page, <kbd>esc</kbd> close, or stop |
-| App settings | the arrow keys choose, <kbd>enter</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>f</kbd> refresh it, <kbd>esc</kbd> back |
+| App settings | the arrow keys choose, <kbd>enter</kbd> or <kbd>space</kbd> change, <kbd>pgup</kbd> <kbd>pgdn</kbd> scroll, <kbd>a</kbd> apply, <kbd>u</kbd> undo, <kbd>r</kbd> save a report, <kbd>s</kbd> start the app, <kbd>f</kbd> refresh it, <kbd>esc</kbd> back |
 | Signing key | <kbd>e</kbd> export, <kbd>i</kbd> import, <kbd>esc</kbd> back |
-| Boxes | <kbd>enter</kbd> do it, <kbd>tab</kbd> next field, <kbd>ctrl</kbd>+<kbd>u</kbd> clear the field, <kbd>esc</kbd> cancel |
+| Boxes | <kbd>enter</kbd> do it, <kbd>tab</kbd> next field, <kbd>ctrl</kbd>+<kbd>u</kbd> clear the field, <kbd>o</kbd> open the folder of a saved report, <kbd>esc</kbd> cancel |
 
 ## In scripts
 
