@@ -19,7 +19,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/code-dark.svg">
-    <img alt="The parts of the command, from top to bottom. The command line, internal/cli, and the interface, internal/tui, stand on one core.Service, whose actions are Devices, Inspect, Plan, Pack, Install, List, Set, Report, Start, Scan, Backup, Restore, Move and Refresh, and those for the signing key and for updates. Under it are two parts. internal/pack goes from an app file to the packed one in four steps: apk reads it, axml changes its manifest, bootstrap and runtime are added, and zipx and sign write it. internal/adb runs adb, which talks to the phone." src="assets/code-light.svg" width="100%">
+    <img alt="The parts of the command, from top to bottom. The command line, internal/cli, and the interface, internal/tui, stand on one core.Service, whose actions are Devices, Inspect, Plan, Pack, Install, List, Set, Report, Start, Scan, Backup, Restore, Move, Refresh, KeyInfo, ExportKey, ImportKey, UpdateTool and LatestRelease. Under it are two parts. internal/pack goes from an app file to the packed one in four steps: apk reads it, axml changes its manifest, bootstrap and runtime are added, and zipx and sign write it. internal/adb runs adb, which talks to the phone." src="assets/code-light.svg" width="100%">
   </picture>
 </p>
 
