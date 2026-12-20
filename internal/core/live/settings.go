@@ -1,10 +1,12 @@
 package live
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"github.com/kanggu12/arm32on64/internal/bootstrap"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/pack"
+	"github.com/kanggu12/arm32on64/internal/version"
 )
 
 // propPrefix starts the system properties a developer may set to override a packed app's
@@ -56,6 +59,11 @@ func (st appState) effective() core.Settings {
 // withSources is effective with where each value comes from (core.SourcePacked, ...).
 func (st appState) withSources() (core.Settings, map[string]string) {
 	out, from := core.Settings{}, map[string]string{}
+	// As the app's own runtime takes a value: one before 0.4.0 compares most words as they are written.
+	take := core.TakenValue
+	if runtime := cmp.Or(st.facts.Runtime, st.facts.Packer); runtime != "" && version.Newer(anyCase, runtime) {
+		take = takenBefore
+	}
 	// The runtime's own read order, lowest first, so a later layer overwrites an earlier one.
 	for _, layer := range []struct {
 		values map[string]string
@@ -64,7 +72,7 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 		for k, v := range layer.values {
 			// As the runtime takes it, whatever case it was written or set in, and whatever bootstrap
 			// read it: an app packed before reads its file without lowering the values.
-			v = core.TakenValue(k, v)
+			v = take(k, v)
 			// Only the runtime's settings: a packing-only key in the packed file changes nothing.
 			if info, ok := core.Setting(k); ok && !info.Packing && v != "" {
 				out[k], from[k] = v, layer.source
@@ -72,6 +80,35 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 		}
 	}
 	return out, from
+}
+
+// anyCase is the first runtime that takes a setting's value in any case: what comes before it is older, its own builds
+// on the way to it are not.
+const anyCase = "0.4.0-0"
+
+// takenBefore is a value as a runtime before 0.4.0 takes it (runtime/src/settings.cpp of those versions): without the white
+// space at its ends, a setting of on and off in any case, as its setting_on lowered them, and a word of the others only as
+// it is written. One it does not know in that case runs as the setting's default, but for unityfps and framerate, which
+// take what is no number for auto.
+func takenBefore(key, value string) string {
+	v := core.TrimBlank(value)
+	info, ok := core.Setting(key)
+	switch {
+	case !ok || v == "":
+		return v
+	case len(info.Values) == 2 && info.Values[0] == "on" && info.Values[1] == "off":
+		return core.TakenValue(key, v)
+	case slices.Contains(info.Values, v):
+		return v
+	}
+	// A number is a number in any case.
+	if _, err := strconv.Atoi(v); err == nil && (info.Rate || info.Max > 0) {
+		return v
+	}
+	if key == core.KeyUnityFPS || key == core.KeyFrameRate {
+		return "auto"
+	}
+	return info.Default
 }
 
 // silentApp is the error for a packed app whose provider Android cannot find: it starts the

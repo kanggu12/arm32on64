@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/pack"
 )
 
 // TestEffectiveTakesValuesAsTheRuntime checks that list shows values in capitals, from a
@@ -24,5 +25,40 @@ func TestEffectiveTakesValuesAsTheRuntime(t *testing.T) {
 	}
 	if from["latency"] != core.SourceProperty || from["accuracy"] != core.SourceDevice {
 		t.Errorf("sources: %v", from)
+	}
+}
+
+// TestEffectiveOfAnOlderRuntime checks that list shows values as the runtime of an app packed by 0.1.0 to 0.3.0 runs them:
+// it compares words as they are written, and runs one in capitals as the default, or as auto where it reads what is no
+// number so; on and off it takes in any case. Its own builds on the way to 0.4.0, and 0.4.0, take every value in any case.
+func TestEffectiveOfAnOlderRuntime(t *testing.T) {
+	st := appState{
+		packed: core.Settings{"upscale": "NIS", "sharpness": "70", "scale": "auto"},
+		device: core.Settings{"accuracy": "Exact", "framerate": "OFF", "hud": "Yes", "unityfps": "Off", "antialias": " smaa "},
+		global: map[string]string{},
+		props:  map[string]string{"latency": "Low"},
+	}
+	for runtime, want := range map[string]core.Settings{
+		"0.3.0": {"upscale": "fsr", "sharpness": "70", "scale": "auto", "accuracy": "fast", "framerate": "auto", "hud": "on", "unityfps": "auto",
+			"antialias": "smaa", "latency": "normal"},
+		"0.4.0-dev+a6c7a7e": {"upscale": "nis", "accuracy": "exact", "framerate": "off", "hud": "on", "unityfps": "off", "latency": "low"},
+		"0.4.0":             {"upscale": "nis", "accuracy": "exact", "framerate": "off", "hud": "on", "unityfps": "off", "latency": "low"},
+	} {
+		st.facts.Runtime = runtime
+		got, from := st.withSources()
+		for k, v := range want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", runtime, k, got[k], v)
+			}
+		}
+		// Where it comes from stays: the value there goes over those below it, whatever the runtime makes of it.
+		if from["latency"] != core.SourceProperty || from["accuracy"] != core.SourceDevice {
+			t.Errorf("%s: sources %v", runtime, from)
+		}
+	}
+	// Without a word of its runtime, the version that packed it tells.
+	st.facts = pack.Facts{Packer: "0.2.1"}
+	if got, _ := st.withSources(); got["accuracy"] != "fast" {
+		t.Errorf("packed by 0.2.1: %v", got)
 	}
 }

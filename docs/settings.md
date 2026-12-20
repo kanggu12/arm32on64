@@ -259,7 +259,9 @@ adb shell "setprop debug.arm32on64.hud ''"
 The double quotes keep the two single ones for the phone, in every shell.
 
 `arm32on64 set` removes a property that goes over a value it saves, one for every app too, and names it.
-`arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. So does the app's page in
+`arm32on64 list` shows what each app runs with, and `list --json` where each value comes from. The runtime takes a value
+in any case, `Exact` as `exact`. That of an app packed by 0.1.0 to 0.3.0 takes `on`, `off` and the words for them in any
+case, and other words only as they are written: it runs `accuracy=Exact` as `fast`, and `list` says so. So does the app's page in
 the interface: a value that is not the default is *from packing*, *set on this phone*, by `set`, the interface or the
 panel, or *from a system property*. One just changed waits for <kbd>a</kbd>.
 

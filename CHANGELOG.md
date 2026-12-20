@@ -67,6 +67,9 @@ and gets its data, and app files and phones made to harm the computer are refuse
   names that app and says that the name is the packed app's, also where Android does not name it.
 - `install --set` and `refresh --set` name a setting that a value set on the phone, or a system property, goes over, as
   the app runs with that one, and say how to let the packed value through. They said nothing, and the app ran as before.
+- `list`, `report` and the interface show the values of an app packed by 0.1.0 to 0.3.0 as its runtime takes them: it
+  compares most words as they are written, so `accuracy=Exact` runs as `fast` there, and they showed `exact`. `refresh`
+  gives such an app the runtime that takes them in any case.
 
 ### Security
 
