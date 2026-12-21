@@ -157,23 +157,34 @@ type_into() {
 }
 # home: the app in front, as its launcher opens it.
 home() { notes; sh_ am start -W -n "$pkg/arm32on64.Home" >/dev/null 2>&1; sleep 1; notes; }
-# give FILE: lays the file in the app's own folder of the shared storage, made the app's, and hands it to the app as "open
-# with" does. The folder is made as root, which only lays it out; the app reads it as itself.
-give() {
-    uid=$(sh_ pm list packages -U "$pkg" | sed -n "s/^package:$pkg uid:\([0-9]*\).*/\1/p")
-    folder=/data/media/0/Android/data/$pkg/files
+# lay PACKAGE FILE: lays the file in an app's own folder of the shared storage, made the app's. The folder is made as
+# root, which only lays it out; the app reads it as itself.
+lay() {
+    uid=$(sh_ pm list packages -U "$1" | sed -n "s/^package:$1 uid:\([0-9]*\).*/\1/p")
+    folder=/data/media/0/Android/data/$1/files
     timeout 30 "$adb" root >/dev/null 2>&1
     wait_until 60 sh_ true >/dev/null
     sleep 2
     sh_ mkdir -p "$folder"
-    timeout 120 "$adb" push "$1" "$folder/" >/dev/null 2>&1
-    sh_ chown -R "$uid:1078" "/data/media/0/Android/data/$pkg"
+    timeout 120 "$adb" push "$2" "$folder/" >/dev/null 2>&1
+    sh_ chown -R "$uid:1078" "/data/media/0/Android/data/$1"
     timeout 30 "$adb" unroot >/dev/null 2>&1
     wait_until 60 sh_ true >/dev/null
     sleep 2
+}
+# give FILE: lays the file in the app's folder, and hands it to the app as "open with" does.
+give() {
+    lay "$pkg" "$1"
     sh_ am start -a android.intent.action.VIEW -d "file:///sdcard/Android/data/$pkg/files/$(basename "$1")" \
         -t application/vnd.android.package-archive -n "$pkg/arm32on64.Home" >/dev/null 2>&1
 }
+# manager FILE: opens a file laid in Squat Test's folder from that app's own screen, in its task, as a file manager does;
+# a shell's `am start` always asks for a task of its own, which hides what becomes of a second screen.
+manager() {
+    sh_ am start -n "$squat/.Manager" -e doc "content://$squat.doc/file/$1" -e to "$pkg/arm32on64.Home" >/dev/null 2>&1
+}
+# icon: the app in front from its icon, as the launcher starts it.
+icon() { sh_ monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 # confirm: answers Android's question to install or update with yes, when it comes.
 confirm() { notes; in_front 'packageinstaller' && { ui_tap resource-id 'android:id/button1' || ui_tap text 'Install|Update'; }; }
 # app_log PACKAGE: starts the packed app and sets log to its lines once it says it ran, or after 60 seconds; then answers
@@ -202,6 +213,8 @@ android_page() { ui_find text 'Allow from this source' || ui_find text 'Always a
 allow_switch() { ui_tap text 'Allow from this source' || ui_tap text 'Always allow'; }
 # nothing_goes: no install question in front, and the sheet still offers Pack and install.
 nothing_goes() { ! in_front packageinstaller && ui_find text 'Pack and install'; }
+# away: the app is out of sight, with nothing of Android's installer in its place.
+away() { ! in_front "$pkg|packageinstaller"; }
 # new_process: whether the app runs in another process than before, which is in before.
 new_process() {
     now=$(sh_ pidof "$pkg")
@@ -301,11 +314,39 @@ ui_tap text 'Pack and install'
 wait_until 120 in_front packageinstaller
 sh_ input keyevent KEYCODE_HOME
 sleep 2
-sh_ monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+icon
 check "back from its icon, Android's question is there again" wait_until 30 confirm
 check "and the app is updated" wait_until 120 ui_find text 'Updated, with its data kept'
 sleep 4
 check "nothing is asked after the answer" in_front "$pkg/arm32on64.Home"
+ui_tap text 'Done'
+sleep 1
+sh_ input keyevent KEYCODE_BACK
+sleep 2
+check "Back leaves the app: no question that was answered lies under it, nor an old screen" away
+
+# A second file, from a file manager's own screen, while the first one's sheet is open: the app shows the file opened
+# last, from its icon too, and its button packs that one.
+lay $squat "$apps/jni-test.apk"
+give "$apps/armv6-test.apk"
+check "a first file's sheet" wait_until 60 ui_find text 'ARMv6 Test'
+sh_ input keyevent KEYCODE_HOME
+sleep 1
+manager jni-test.apk
+check "a file manager opens a second file: its sheet" wait_until 60 ui_find text 'JNI Test'
+sh_ input keyevent KEYCODE_HOME
+sleep 1
+icon
+sleep 2
+check "from its icon, the app shows the file opened last" ui_find text 'JNI Test'
+last=$(sh_ dumpsys activity activities | grep 'Hist .*arm32on64.Home')
+check "on the one screen it has" [ "$(printf '%s\n' "$last" | grep -c .)" = 1 ]
+ui_tap text 'Pack and install'
+check "and packs it" wait_until 120 confirm
+check "it is the file shown that is updated" wait_until 120 ui_find text 'Updated, with its data kept'
+last=$(sh_ pm list packages "$v6")
+check "and not the first" [ -z "$last" ]
+home
 ui_tap text 'Done'
 
 # A bundle with an expansion file: the APKs in one session, the file where the app reads it.

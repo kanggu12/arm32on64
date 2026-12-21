@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -20,6 +21,8 @@ import java.util.List;
  * /slow/BYTES/NAME neither, and comes 64 KB at a time, three seconds apart, as one over a stalled network would: the
  * screen of the app that reads it is still between, for a test to read. Each read logs
  * how it ended under the test apps' tag: "doc: sent N bytes", or "doc: stopped after N bytes" when the reader let go.
+ * /file/NAME is the file of that name in this app's folder of the shared storage, where a test lays app files; each
+ * opening of it logs "doc: opened NAME".
  */
 public final class Doc extends ContentProvider {
     private static final String TAG = "a32test";
@@ -33,6 +36,9 @@ public final class Doc extends ContentProvider {
     public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
         List<String> seg = uri.getPathSegments();
         MatrixCursor out = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
+        if (seg.size() == 2 && "file".equals(seg.get(0))) {
+            out.addRow(new Object[] {seg.get(1), Long.valueOf(laid(seg.get(1)).length())});
+        }
         if (seg.size() == 3) {
             out.addRow(new Object[] {seg.get(2), "sized".equals(seg.get(0)) ? Long.valueOf(seg.get(1)) : null});
         }
@@ -42,6 +48,10 @@ public final class Doc extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         List<String> seg = uri.getPathSegments();
+        if (seg.size() == 2 && "file".equals(seg.get(0))) {
+            Log.i(TAG, "doc: opened " + seg.get(1));
+            return ParcelFileDescriptor.open(laid(seg.get(1)), ParcelFileDescriptor.MODE_READ_ONLY);
+        }
         if (seg.size() != 3) {
             throw new FileNotFoundException(uri.toString());
         }
@@ -53,6 +63,11 @@ public final class Doc extends ContentProvider {
         } catch (IOException e) {
             throw new FileNotFoundException(e.getMessage());
         }
+    }
+
+    /** A file laid in this app's folder of the shared storage. */
+    private File laid(String name) {
+        return new File(getContext().getExternalFilesDir(null), name);
     }
 
     /** Writes the bytes into the pipe, and logs how it ended; a named class, as d8 trips over anonymous ones. */

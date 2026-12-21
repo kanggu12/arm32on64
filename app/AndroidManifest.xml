@@ -26,10 +26,13 @@
         android:extractNativeLibs="true"
         android:localeConfig="@xml/locales"
         android:supportsRtl="true">
+        <!-- One screen, in a task of its own, whichever app or icon opens it: there is one file on its way in at a time, and
+             a second screen would show another than its buttons work on. What the icon closes over it on the way back,
+             such as Android's question to install, the screen opens again (Home.resumeInstall). -->
         <activity
             android:name="arm32on64.Home"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|locale|layoutDirection|density|fontScale|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

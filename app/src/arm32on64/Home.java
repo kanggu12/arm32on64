@@ -105,6 +105,10 @@ public final class Home extends Activity implements Job.Listener {
         Job.listen(this);
         // A job kept from before the app ended, or one that went on while this was away.
         Job j = Job.current(this);
+        // The sheet of a job that is gone, or gave way to another, goes with it.
+        if (sheet instanceof Job && sheet != j) {
+            sheet = null;
+        }
         if (j != null && sheet == null) {
             sheet = j;
             slid = false;
@@ -1012,10 +1016,10 @@ public final class Home extends Activity implements Job.Listener {
         body.addView(v, Parts.wide());
         View primary = null, secondary = null;
         if (Verdict.NEEDS.equals(verdict) || Verdict.PACKED.equals(verdict)) {
-            secondary = p.pill(Say.t("save_packed"), look.ink, new Tap(this, Tap.SAVE, null));
-            primary = p.pill(Say.t("pack_install"), look.brand, new Tap(this, Tap.PACK, null));
+            secondary = p.pill(Say.t("save_packed"), look.ink, new Tap(this, Tap.SAVE, j));
+            primary = p.pill(Say.t("pack_install"), look.brand, new Tap(this, Tap.PACK, j));
         } else if (Verdict.AS_IS.equals(verdict)) {
-            primary = p.pill(Say.t("install_as_is"), look.brand, new Tap(this, Tap.AS_IS, null));
+            primary = p.pill(Say.t("install_as_is"), look.brand, new Tap(this, Tap.AS_IS, j));
         }
         body.addView(actions(secondary, primary), Parts.wide());
     }
@@ -1032,7 +1036,7 @@ public final class Home extends Activity implements Job.Listener {
         }
         body.addView(c, Parts.wide());
         if (j.stage == Job.PACKING) {
-            body.addView(actions(p.pill(Say.t("stop"), look.ink, new Tap(this, Tap.STOP, null))), Parts.wide());
+            body.addView(actions(p.pill(Say.t("stop"), look.ink, new Tap(this, Tap.STOP, j))), Parts.wide());
         } else if (j.stage == Job.INSTALLING) {
             TextView w = p.text(Say.t("confirm"), 14, look.onGlass, false);
             w.setPadding(p.dp(20), p.dp(10), p.dp(20), 0);
@@ -1145,7 +1149,7 @@ public final class Home extends Activity implements Job.Listener {
         c.addView(outcome(Say.t("failed_" + (j.failedAt.isEmpty() ? "pack" : j.failedAt)), p.fail), Parts.wide());
         c.addView(message(j.error, look.ink), Parts.wide());
         body.addView(c, Parts.wide());
-        body.addView(actions(p.pill(Say.t("again"), look.ink, new Tap(this, Tap.AGAIN, null))), Parts.wide());
+        body.addView(actions(p.pill(Say.t("again"), look.ink, new Tap(this, Tap.AGAIN, j))), Parts.wide());
     }
 
     /** A line of how it ended, with its mark. */
@@ -1245,8 +1249,9 @@ public final class Home extends Activity implements Job.Listener {
         String password;
         String title = "", text = "";
         boolean bad;
-        /** What to do once the person allowed installing apps: one of the Job's modes. */
+        /** What to do once the person allowed installing apps: one of the Job's modes, and the job it is for. */
         int then;
+        Job job;
 
         Ask(int kind, Uri uri) {
             this.kind = kind;
@@ -1433,6 +1438,14 @@ public final class Home extends Activity implements Job.Listener {
 
     private void tap(int what, Object arg) throws Exception {
         Job j = Job.current(this);
+        // A button of a file's sheet works on that file alone: where another took its place, that one's sheet comes.
+        Object of = arg instanceof Ask && ((Ask) arg).job != null ? ((Ask) arg).job : arg;
+        if (of instanceof Job && of != j) {
+            sheet = j;
+            slid = false;
+            show();
+            return;
+        }
         switch (what) {
             case Tap.SETTINGS:
                 page = SETTINGS;
@@ -1546,6 +1559,7 @@ public final class Home extends Activity implements Job.Listener {
         if (!getPackageManager().canRequestPackageInstalls()) {
             Ask a = new Ask(Ask.ALLOW, null);
             a.then = mode;
+            a.job = j;
             ask(a);
             return false;
         }
