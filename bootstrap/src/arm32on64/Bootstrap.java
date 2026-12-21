@@ -136,7 +136,7 @@ public final class Bootstrap extends ContentProvider {
     /** The most bytes of such a name: a file system takes 255, and a copy on its way needs room for PART. */
     private static final int OBB_NAME_BYTES = 250;
     /** What follows the name of an expansion file while its bytes come in. */
-    private static final String PART = ".part";
+    static final String PART = ".part";
     @Override
     public boolean onCreate() {
         try {
@@ -618,17 +618,17 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /** Whether a name is one an expansion file may have (OBB_NAME). */
-    private static boolean isObbName(String name) {
+    static boolean isObbName(String name) {
         return name.matches(OBB_NAME) && name.getBytes(StandardCharsets.UTF_8).length <= OBB_NAME_BYTES;
     }
 
     /** A file name without the PART at its end, when it has one. */
-    private static String withoutPart(String name) {
+    static String withoutPart(String name) {
         return name.endsWith(PART) ? name.substring(0, name.length() - PART.length()) : name;
     }
 
     /** The app's folder for expansion files, made when it is not there. */
-    private static File obbFolder(Context context) throws IOException {
+    static File obbFolder(Context context) throws IOException {
         File dir = context.getObbDir();
         // No shared storage, or one that is full or read-only.
         if (dir == null || !dir.isDirectory() && !dir.mkdirs()) {
@@ -682,7 +682,7 @@ public final class Bootstrap extends ContentProvider {
      * What is here under an expansion file's name: its size, and its hash when it is the file that was copied here. And
      * how many bytes there is room for. A copy that was cut off is removed first, which nothing would ever finish.
      */
-    private static Bundle findObb(Context context, String name) throws IOException {
+    static Bundle findObb(Context context, String name) throws IOException {
         // A copy begins: what an earlier one was refused with no longer speaks for it.
         Obb.forget(name);
         File dir = obbFolder(context);
@@ -713,7 +713,7 @@ public final class Bootstrap extends ContentProvider {
      * Puts the copy of an expansion file in its place when all its bytes are here and they are those that were sent;
      * before that, says how many are.
      */
-    private static Bundle placeObb(Context context, String name, Bundle extras) throws IOException {
+    static Bundle placeObb(Context context, String name, Bundle extras) throws IOException {
         File f = new File(obbFolder(context), name);
         File part = new File(f.getPath() + PART);
         long size = extras == null ? -1 : extras.getLong("size", -1);

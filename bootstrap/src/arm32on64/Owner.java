@@ -37,8 +37,13 @@ import java.util.List;
  *   call  panel                        the settings panel, as a PendingIntent of the app's own under "panel"
  *   query content://PACKAGE.arm32on64.owner/report            lists the reports, as the bootstrap's provider does
  *   read  content://PACKAGE.arm32on64.owner/report/NAME       reads one
+ *   call  obb      NAME                what the app has of an expansion file, and the room there is
+ *   write content://PACKAGE.arm32on64.owner/obb/NAME.part     a copy of one, beside the file the app has
+ *   call  obb-done NAME  size, sha256  puts the copy in that file's place, once it is whole
  *
- * Nothing else is here: the app's data, its expansion files and its settings stay with the bootstrap's provider, for adb.
+ * The expansion files go as the bootstrap's provider takes them from adb, through the same code: the app writes them in
+ * its own folder, which Android may keep from the app that installed it. Nothing else is here: the app's data and its
+ * settings stay with the bootstrap's provider.
  * Whatever goes wrong is the caller's to hear; the app goes on.
  */
 @SuppressWarnings("deprecation")
@@ -81,6 +86,19 @@ public final class Owner extends ContentProvider {
             out.putParcelable("panel", panel(context));
             return out;
         }
+        if ("obb".equals(method) || "obb-done".equals(method)) {
+            ownerOnly(uid, now);
+            String name = arg == null ? "" : Uri.decode(arg);
+            if (context == null || !Bootstrap.isObbName(name)) {
+                throw new IllegalArgumentException(name + " is not a name of an expansion file");
+            }
+            try {
+                return "obb".equals(method) ? Bootstrap.findObb(context, name) : Bootstrap.placeObb(context, name, extras);
+            } catch (java.io.IOException e) {
+                // The caller is told, in the words the computer hears too; the app goes on.
+                throw new IllegalStateException(e.getMessage());
+            }
+        }
         throw new IllegalArgumentException("no method " + method);
     }
 
@@ -100,16 +118,34 @@ public final class Owner extends ContentProvider {
         return out;
     }
 
-    /** Opens a report to read, for a caller that has answered. Nothing is written here. */
+    /**
+     * Opens a report to read, or a copy of an expansion file to write beside the file of its name, for a caller that has
+     * answered. Nothing else is written here, and an expansion file only under its own name and PART, which obb-done
+     * puts in place once its bytes are those that were sent.
+     */
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         ownerOnly(Binder.getCallingUid(), SystemClock.elapsedRealtime());
         List<String> seg = uri.getPathSegments();
+        Context context = getContext();
         if ("r".equals(mode) && !seg.isEmpty() && "report".equals(seg.get(0))) {
-            File f = Bootstrap.under(Bootstrap.reportFolder(getContext()), seg);
+            File f = Bootstrap.under(Bootstrap.reportFolder(context), seg);
             if (f != null && f.isFile()) {
                 return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
             }
+        }
+        if (context != null && mode.startsWith("w") && seg.size() == 2 && "obb".equals(seg.get(0)) && seg.get(1).endsWith(Bootstrap.PART)
+                && Bootstrap.isObbName(Bootstrap.withoutPart(seg.get(1)))) {
+            File f;
+            try {
+                f = new File(Bootstrap.obbFolder(context), seg.get(1));
+            } catch (java.io.IOException e) {
+                throw new FileNotFoundException(e.getMessage());
+            }
+            Log.i(TAG, "writing " + f);
+            // Always from the start: a copy written again must not keep an old tail.
+            return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_WRITE_ONLY | ParcelFileDescriptor.MODE_CREATE
+                    | ParcelFileDescriptor.MODE_TRUNCATE);
         }
         throw new FileNotFoundException(uri.toString());
     }
