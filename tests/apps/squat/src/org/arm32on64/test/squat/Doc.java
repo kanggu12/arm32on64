@@ -17,7 +17,8 @@ import java.util.List;
 /**
  * Documents of any size, made up as they are read, for the tests of what an app does with what it is handed:
  * content://org.arm32on64.test.squat.doc/sized/BYTES/NAME says its size, /stream/BYTES/NAME does not, and
- * /slow/BYTES/NAME neither, and comes at some megabytes a second, as one from the network would. Each read logs
+ * /slow/BYTES/NAME neither, and comes 64 KB at a time, three seconds apart, as one over a stalled network would: the
+ * screen of the app that reads it is still between, for a test to read. Each read logs
  * how it ended under the test apps' tag: "doc: sent N bytes", or "doc: stopped after N bytes" when the reader let go.
  */
 public final class Doc extends ContentProvider {
@@ -76,7 +77,7 @@ public final class Doc extends ContentProvider {
                     out.write(b, 0, n);
                     sent += n;
                     if (slow) {
-                        Thread.sleep(10);
+                        Thread.sleep(3000);
                     }
                 }
                 Log.i(TAG, "doc: sent " + sent + " bytes");

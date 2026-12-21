@@ -85,13 +85,21 @@ password=correcthorsebattery9
 # ui_find ATTRIBUTE VALUE: whether the screen has a view whose ATTRIBUTE (text, content-desc, resource-id) matches VALUE,
 # an extended regular expression; its bounds go into bounds. The views TalkBack reads, as it reads them: what a sheet
 # covers is not among them, so a word under the sheet is not taken for the sheet's own.
+# A screen that never stands still is not read at all ("could not get idle state"): the file of the last one read is
+# removed first, so it is not taken for this one.
 ui_find() {
-    last=$(sh_ uiautomator dump --compressed /data/local/tmp/app-e2e-ui.xml 2>&1)
-    bounds=$(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null | tr '>' '\n' | grep -E "$1=\"$2\"" | head -n 1 |
+    sh_ rm -f /data/local/tmp/app-e2e-ui.xml
+    said=$(sh_ uiautomator dump --compressed /data/local/tmp/app-e2e-ui.xml 2>&1)
+    screen=$(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null | tr '>' '\n')
+    bounds=$(printf '%s\n' "$screen" | grep -E "$1=\"$2\"" | head -n 1 |
         sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
     [ -n "$bounds" ] || {
-        last="no view with $1=\"$2\" in front of $(front), which says: $(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null |
-            tr '>' '\n' | sed -n 's/.* text="\([^"][^"]*\)".*/\1/p' | head -n 12 | tr '\n' '|')"
+        if [ -z "$screen" ]; then
+            last="the screen was not read: $said"
+        else
+            last="no view with $1=\"$2\" in front of $(front), which says: $(printf '%s\n' "$screen" |
+                sed -n 's/.* text="\([^"][^"]*\)".*/\1/p' | head -n 12 | tr '\n' '|')"
+        fi
         return 1
     }
 }
@@ -439,7 +447,7 @@ ui_tap text 'Close'
 timeout 10 "$adb" logcat -c
 sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/slow/6000000000/game.apk" --grant-read-uri-permission \
     -n "$pkg/arm32on64.Home" >/dev/null 2>&1
-wait_until 30 ui_find text 'Reading the file'
+check "a document that does not end is read" wait_until 30 ui_find text 'Reading the file'
 sleep 2
 ui_tap text 'Close'
 stopped_reading() {
