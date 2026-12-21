@@ -104,7 +104,7 @@ func (s *Service) Controls(ctx context.Context, serial, pkg string) (core.Contro
 }
 
 // SetControls puts a mapping in the place of a packed app's own, through its provider, which checks it whole before it
-// keeps it; an empty one removes it. The app reads it as its window next gets the focus.
+// keeps it; an empty one removes it. An app that runs takes it at its controller's next press.
 func (s *Service) SetControls(ctx context.Context, serial, pkg string, m core.Controls) (core.ControlsResult, error) {
 	// Checked here too: a program calling the service has no command line to check it.
 	m, err := core.ParseControls(m.Text())

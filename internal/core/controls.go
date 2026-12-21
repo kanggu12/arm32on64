@@ -321,8 +321,8 @@ type ControlsResult struct {
 	Controls Controls `json:"controls"`
 }
 
-// Controller reads and changes the game controller's mapping of a packed app on a device. The app reads it when it
-// starts and whenever its window gets the focus back: a change applies at once, as the app comes back to the front.
+// Controller reads and changes the game controller's mapping of a packed app on a device. A change applies at once: an
+// app that runs takes it at its controller's next press.
 type Controller interface {
 	// Controls reads an app's mapping; an app without one has an empty one.
 	Controls(ctx context.Context, serial, pkg string) (ControlsResult, error)

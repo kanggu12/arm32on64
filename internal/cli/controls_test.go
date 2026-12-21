@@ -38,7 +38,7 @@ func TestControls(t *testing.T) {
 	}
 	// Into another app, then that app's as JSON.
 	code, out, _ = runWith(t, s, "controls", "-s", "R5CX10ABCDE", "com.example.fieldnotes", "--import", file)
-	if code != 0 || out != "set the controller mapping of com.example.fieldnotes on R5CX10ABCDE: 5 places in landscape; the app takes it as it comes to the front\n" {
+	if code != 0 || out != "set the controller mapping of com.example.fieldnotes on R5CX10ABCDE: 5 places in landscape\n" {
 		t.Errorf("import: %d %q", code, out)
 	}
 	code, out, _ = runWith(t, s, "controls", "-s", "R5CX10ABCDE", "com.example.fieldnotes", "--json")

@@ -28,8 +28,9 @@ its layout, and one shown in the shape that has no layout gets the controller as
 fraction of the window's shorter side, so that it stays round.
 
 It works where the runtime runs the app, in apps whose screens are Java views and in those built around
-`NativeActivity` alike, and is read when the app starts and whenever its window gets the focus back: a change applies
-as soon as the game is in front again. On a phone that runs the app's 32-bit code itself there is none.
+`NativeActivity` alike. A change applies at once: the game reads the mapping when it starts, when its window gets the
+focus back, and at the controller's next press after `arm32on64 controls` changed it. On a phone that runs the app's
+32-bit code itself there is none.
 
 Like the settings, the mapping is kept in the app's private data, on the phone, and the [backups](commands.md#to-another-phone)
 leave it out with them: another phone's screen may want other places. `controls --export` and `--import` take it there.
@@ -50,7 +51,8 @@ controller mapping of com.example.game on R5CX10ABCDE: 5 places in landscape
 ```
 
 `--export FILE` writes it to a file, `--import FILE` puts a file's in the place of the app's own, checked whole first,
-and `--clear` removes it. `-` is standard output or input. A change applies as the game comes to the front again.
+and `--clear` removes it. `-` is standard output or input. A game that runs takes a change at its controller's next
+press.
 
 ```sh
 arm32on64 controls com.example.game --export game-controls.txt

@@ -26,8 +26,8 @@ func cmdControls(g *globals) *cobra.Command {
 a packed app's window, as the app's settings screen on the phone placed them.
 --export writes them to a file, --import puts a file's in their place, on this
 phone or another, and --clear removes them; FILE - is standard output or input.
-The app takes a change as it comes to the front again. docs/controller.md has the
-file's format.`,
+An app that runs takes a change at its controller's next press. docs/controller.md
+has the file's format.`,
 		Example: `  arm32on64 controls com.example.game
   arm32on64 controls com.example.game --export game-controls.txt
   arm32on64 controls com.example.game --import game-controls.txt`,
@@ -98,7 +98,7 @@ file's format.`,
 			case export != "":
 				fmt.Fprintf(out, "wrote the controller mapping of %s on %s to %s: %s\n", pkg, dev, export, res.Controls.Words())
 			case from != "":
-				fmt.Fprintf(out, "set the controller mapping of %s on %s: %s; the app takes it as it comes to the front\n", pkg, dev, res.Controls.Words())
+				fmt.Fprintf(out, "set the controller mapping of %s on %s: %s\n", pkg, dev, res.Controls.Words())
 			case clear:
 				fmt.Fprintf(out, "cleared the controller mapping of %s on %s\n", pkg, dev)
 			default:

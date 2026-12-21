@@ -11,6 +11,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 - [Textures are black or missing](#textures-are-black-or-missing)
 - [The settings shortcut is not on the icon](#the-settings-shortcut-is-not-on-the-icon)
 - [A setting does not apply](#a-setting-does-not-apply)
+- [The controller presses nothing](#the-controller-presses-nothing)
 - [Sign-in or purchases fail](#sign-in-or-purchases-fail)
 - [The report is empty](#the-report-is-empty)
 - [Opening an issue](#opening-an-issue)
@@ -211,6 +212,19 @@ say so in an [issue](#opening-an-issue), with the report.
   `arm32on64 refresh PACKAGE` gives it this version's runtime, with its data kept.
 - **"settings change nothing there"**: the phone runs the app's 32-bit code itself,
   [without the runtime](compatibility.md#phones).
+
+## The controller presses nothing
+
+- A mapping has a layout for a window wider than tall and one for the rest: the game, as it stands now, takes the one of
+  its shape. `arm32on64 controls PACKAGE` lists both.
+- **"has no controller mapping"** with `refresh`: an older arm32on64 packed the app, before there were mappings.
+  `arm32on64 refresh PACKAGE` gives it this version's runtime and bootstrap, with its data kept.
+- **"changes nothing there"**: the phone runs the app's 32-bit code itself,
+  [without the runtime](compatibility.md#phones).
+- The left stick is read on `AXIS_X` and `AXIS_Y`, the right one on `AXIS_Z` and `AXIS_RZ`, as Android reports a
+  standard controller. A controller that reports them elsewhere moves no stick; its buttons still press.
+- The [session log](settings.md#logs) says how many places the runtime read at the game's start, and why it took
+  none from a file that is wrong.
 
 ## Sign-in or purchases fail
 

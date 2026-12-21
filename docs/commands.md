@@ -193,8 +193,9 @@ arm32on64 set com.example.game hud=
 
 **`arm32on64 controls PACKAGE`** shows where a game controller presses an app's window: the places of its
 [mapping](controller.md), a layout at a time. `--export FILE` writes them to a file, `--import FILE` puts a file's in
-their place, checked whole first, and `--clear` removes them; `-` is standard output or input. The app takes a change as
-it comes to the front again. On a device that runs the app's 32-bit code itself it says so and changes nothing.
+their place, checked whole first, and `--clear` removes them; `-` is standard output or input. An app that runs takes a
+change at its controller's next press. On a device that runs the app's 32-bit code itself it says so and changes
+nothing.
 
 ```sh
 arm32on64 controls com.example.game --export game-controls.txt

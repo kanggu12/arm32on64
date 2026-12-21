@@ -84,6 +84,9 @@ final class Pad {
         private final Controls.Fingers fingers = new Controls.Fingers();
         /** Whether the mapping was read for this window: at its first event, and again with each focus. */
         private boolean read;
+        /** The mapping file as it was read (identity), and when it was last looked at, on the clock of input events. */
+        private String seen = "";
+        private long looked;
         /** The screen's device, from its last touch: what the touches made say of themselves. */
         private int device = -1;
 
@@ -92,15 +95,24 @@ final class Pad {
             this.activity = new WeakReference<Activity>(activity);
         }
 
-        /** The mapping and the window's size, read where they may have changed; whether the mapping has places for it. */
+        /**
+         * The mapping and the window's size, read where they may have changed; whether the mapping has places for it. A
+         * mapping that `arm32on64 controls` changed while the app is in front applies from the controller's next press:
+         * the file is looked at once in half a second at most, as a controller's sticks send events many times a second.
+         */
         private boolean ready(long time, ArrayList<Controls.Touch> out) {
             Activity a = activity.get();
             if (a == null) {
                 return false;
             }
-            if (!read) {
-                read = true;
-                fingers.mapping(Store.controller(a), time, out);
+            if (!read || time - looked >= 500 || time < looked) {
+                looked = time;
+                String id = identity(Store.controllerFile(a));
+                if (!read || !id.equals(seen)) {
+                    read = true;
+                    seen = id;
+                    fingers.mapping(Store.controller(a), time, out);
+                }
             }
             View decor = a.getWindow().getDecorView();
             fingers.window(decor.getWidth(), decor.getHeight(), time, out);
@@ -199,6 +211,8 @@ final class Pad {
                     Activity a = activity.get();
                     if (a != null) {
                         read = true;
+                        seen = identity(Store.controllerFile(a));
+                        looked = now;
                         Controls m = Store.controller(a);
                         if (!m.format().equals(fingers.mapping().format())) {
                             fingers.mapping(m, now, out);
@@ -361,6 +375,19 @@ final class Pad {
         @Override
         public void onPointerCaptureChanged(boolean hasCapture) {
             inner.onPointerCaptureChanged(hasCapture);
+        }
+    }
+
+    /**
+     * What tells one mapping file from the next, which the bootstrap writes anew and renames over the old one: its inode,
+     * size and time; "" for none.
+     */
+    static String identity(java.io.File f) {
+        try {
+            android.system.StructStat st = android.system.Os.stat(f.getPath());
+            return st.st_ino + ":" + st.st_size + ":" + st.st_mtime;
+        } catch (Exception e) {
+            return f.exists() ? f.length() + ":" + f.lastModified() : "";
         }
     }
 

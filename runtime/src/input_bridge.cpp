@@ -29,6 +29,7 @@
 #include <map>
 #include <mutex>
 #include <sys/eventfd.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 #include <unordered_map>
@@ -281,10 +282,43 @@ void enqueue(std::vector<pad::Touch>& touches, AInputEvent* real) {
     touches.clear();
 }
 
+// The mapping file, in the app's data folder where the bootstrap keeps it.
+std::string mapping_file() {
+    for (const std::string& folder : app_data_folders()) {
+        std::string path = folder + "/files/arm32on64/controller";
+        if (access(path.c_str(), F_OK) == 0) return path;
+    }
+    return {};
+}
+
+// What tells one mapping file from the next: the bootstrap writes a new file and renames it over the old one.
+struct FileId {
+    ino_t inode = 0;
+    off_t size = 0;
+    std::int64_t mtime = 0;
+    bool operator==(const FileId& o) const { return inode == o.inode && size == o.size && mtime == o.mtime; }
+};
+FileId g_file_id;
+// When the file was last looked at, on the clock of input events.
+std::int64_t g_file_looked = 0;
+
+FileId file_id() {
+    FileId id;
+    struct stat st{};
+    const std::string path = mapping_file();
+    if (!path.empty() && stat(path.c_str(), &st) == 0) {
+        id.inode = st.st_ino;
+        id.size = st.st_size;
+        id.mtime = static_cast<std::int64_t>(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec;
+    }
+    return id;
+}
+
 // The mapping file, as the bootstrap keeps it in the app's data, read again: a new mapping goes in place of the one before,
 // whose fingers lift. "" where there is none. g_pad_lock is held.
 void read_mapping(std::vector<pad::Touch>& out) {
     std::string text;
+    g_file_id = file_id();
     for (const std::string& folder : app_data_folders()) {
         const int fd = open((folder + "/files/arm32on64/controller").c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0) continue;
@@ -325,6 +359,22 @@ bool from_controller(const AInputEvent* e) {
            (source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK;
 }
 
+// Whether a controller's event at `time` finds the mapping file another one than was read, which `arm32on64 controls`
+// has the bootstrap write while the game is in front: looked at once in half a second at most, as a controller's sticks
+// send events many times a second. g_pad_lock is held.
+bool mapping_changed(std::int64_t time) {
+    if (g_file_looked != 0 && time - g_file_looked < 500000000 && time >= g_file_looked) return false;
+    g_file_looked = time;
+    return !(file_id() == g_file_id);
+}
+
+// Whether an event is a controller's: a key of one (from_controller), or its sticks, d-pad and triggers.
+bool controllers(const AInputEvent* e) {
+    const std::int32_t type = AInputEvent_getType(e);
+    if (type == AINPUT_EVENT_TYPE_KEY) return from_controller(e);
+    return type == AINPUT_EVENT_TYPE_MOTION && (AInputEvent_getSource(e) & AINPUT_SOURCE_CLASS_JOYSTICK);
+}
+
 // The axes the parts the mapping takes are read on, which the guest reads at rest.
 bool masked_axis(unsigned parts, std::int32_t axis) {
     switch (axis) {
@@ -337,11 +387,76 @@ bool masked_axis(unsigned parts, std::int32_t axis) {
     return false;
 }
 
-// The next event for the guest, with a mapping: what waits first, then the queue's, each of the controller's that the
-// mapping takes turned into touches, and the screen's merged with those. `given` is what the guest gets.
-int next_event(AInputQueue* queue, const void*& given) {
+// An event of the queue's, with a mapping: one of the controller's that the mapping takes turned into touches, and the
+// screen's merged with those, which wait for the guest. True when the guest gets the event itself; false when it went
+// into what waits, or was finished. g_pad_lock is held.
+bool take(AInputQueue* queue, AInputEvent* e) {
     std::vector<pad::Touch> touches;
-    std::lock_guard<std::mutex> l(g_pad_lock);
+    const std::int32_t type = AInputEvent_getType(e);
+    const std::int32_t source = AInputEvent_getSource(e);
+    // A mapping changed from the computer while the game is in front applies from the controller's next press.
+    if (controllers(e) && mapping_changed(type == AINPUT_EVENT_TYPE_KEY ? AKeyEvent_getEventTime(e) : AMotionEvent_getEventTime(e))) {
+        read_mapping(touches);
+        enqueue(touches, nullptr);
+    }
+    if (type == AINPUT_EVENT_TYPE_KEY && from_controller(e)) {
+        const std::int32_t action = AKeyEvent_getAction(e);
+        // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
+        if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return true;
+        if (!g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getEventTime(e), touches)) return true;
+        // Taken: Android hears it was handled, and the guest gets the touches, if it made any.
+        AInputQueue_finishEvent(queue, e, 1);
+        enqueue(touches, nullptr);
+        return false;
+    }
+    if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_CLASS_JOYSTICK)) {
+        pad::Axes a;
+        a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
+        a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
+        a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
+        a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
+        a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
+        a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
+        a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
+        a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
+        const unsigned parts = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
+        if (!parts) return true;
+        // The touches first, then the event itself with those parts at rest, for a game that reads the rest.
+        enqueue(touches, nullptr);
+        g_masked[e] = parts;
+        g_held.fetch_add(1);
+        g_pending.push_back(e);
+        return false;
+    }
+    if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN) {
+        pad::Touch t;
+        const std::int32_t action = AMotionEvent_getAction(e);
+        t.action = action & AMOTION_EVENT_ACTION_MASK;
+        t.index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+        t.down_time = AMotionEvent_getDownTime(e);
+        t.time = AMotionEvent_getEventTime(e);
+        const std::size_t n = AMotionEvent_getPointerCount(e);
+        for (std::size_t i = 0; i < n; ++i) t.fingers.push_back({AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i)});
+        g_touch_device = AInputEvent_getDeviceId(e);
+        if (n) {
+            g_raw_dx = AMotionEvent_getRawX(e, 0) - AMotionEvent_getX(e, 0);
+            g_raw_dy = AMotionEvent_getRawY(e, 0) - AMotionEvent_getY(e, 0);
+        }
+        if (!g_pad.touch(t, touches)) return true;
+        if (touches.empty()) {
+            // Merged into nothing (a finger the stream never had): Android hears it was handled.
+            AInputQueue_finishEvent(queue, e, 1);
+            return false;
+        }
+        enqueue(touches, e);
+        return false;
+    }
+    return true;
+}
+
+// The next event for the guest, with a mapping: what waits first, then the queue's, each taken (take). `given` is what
+// the guest gets. g_pad_lock is held.
+int next_event(AInputQueue* queue, const void*& given) {
     for (;;) {
         if (!g_pending.empty()) {
             given = g_pending.front();
@@ -356,61 +471,7 @@ int next_event(AInputQueue* queue, const void*& given) {
             return r;
         }
         given = e;
-        const std::int32_t type = AInputEvent_getType(e);
-        const std::int32_t source = AInputEvent_getSource(e);
-        if (type == AINPUT_EVENT_TYPE_KEY && from_controller(e)) {
-            const std::int32_t action = AKeyEvent_getAction(e);
-            // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
-            if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return r;
-            if (!g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getEventTime(e), touches)) return r;
-            // Taken: Android hears it was handled, and the guest gets the touches, if it made any.
-            AInputQueue_finishEvent(queue, e, 1);
-            enqueue(touches, nullptr);
-            continue;
-        }
-        if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_CLASS_JOYSTICK)) {
-            pad::Axes a;
-            a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
-            a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
-            a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
-            a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
-            a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
-            a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
-            a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
-            a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
-            const unsigned parts = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
-            if (!parts) return r;
-            // The touches first, then the event itself with those parts at rest, for a game that reads the rest.
-            enqueue(touches, nullptr);
-            g_masked[e] = parts;
-            g_held.fetch_add(1);
-            g_pending.push_back(e);
-            continue;
-        }
-        if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN) {
-            pad::Touch t;
-            const std::int32_t action = AMotionEvent_getAction(e);
-            t.action = action & AMOTION_EVENT_ACTION_MASK;
-            t.index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-            t.down_time = AMotionEvent_getDownTime(e);
-            t.time = AMotionEvent_getEventTime(e);
-            const std::size_t n = AMotionEvent_getPointerCount(e);
-            for (std::size_t i = 0; i < n; ++i) t.fingers.push_back({AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i)});
-            g_touch_device = AInputEvent_getDeviceId(e);
-            if (n) {
-                g_raw_dx = AMotionEvent_getRawX(e, 0) - AMotionEvent_getX(e, 0);
-                g_raw_dy = AMotionEvent_getRawY(e, 0) - AMotionEvent_getY(e, 0);
-            }
-            if (!g_pad.touch(t, touches)) return r;
-            if (touches.empty()) {
-                // Merged into nothing (a finger the stream never had): Android hears it was handled.
-                AInputQueue_finishEvent(queue, e, 1);
-                continue;
-            }
-            enqueue(touches, e);
-            continue;
-        }
-        return r;
+        if (take(queue, e)) return r;
     }
 }
 
@@ -524,11 +585,23 @@ std::uint64_t a_AInputQueue_getEvent(Thread& t) {
     const void* given = nullptr;
     int r;
     if (g_pad_on.load()) {
+        std::lock_guard<std::mutex> l(g_pad_lock);
         r = next_event(queue, given);
     } else {
         AInputEvent* event = nullptr;
         r = AInputQueue_getEvent(queue, &event);
         given = event;
+        // A mapping made from the computer while the game, without one, is in front: read at the controller's next press,
+        // which it then takes.
+        if (r >= 0 && event && controllers(event)) {
+            std::lock_guard<std::mutex> l(g_pad_lock);
+            const bool key = AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY;
+            if (g_queue && mapping_changed(key ? AKeyEvent_getEventTime(event) : AMotionEvent_getEventTime(event))) {
+                std::vector<pad::Touch> none;
+                read_mapping(none);
+                if (g_pad_on.load() && !take(queue, event)) r = next_event(queue, given);
+            }
+        }
     }
     if (r >= 0 && given && g_trace) trace_event(given);
     if (r >= 0 && given && g_stats) {
