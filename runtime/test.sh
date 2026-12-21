@@ -400,13 +400,13 @@ if [ "$mode" = adb ]; then
     sdk=$($adb shell getprop ro.build.version.sdk | tr -d '\r')
     if [ "$sdk" -ge 33 ] && [ -f "$out/$abi/libcodec-native.so" ]; then
         $adb push -q "$out/$abi/libcodec-native.so" "$app/"
-        native=$(jni media-native)
+        own=$(jni media-native)
         # The descriptors one run kept after its codecs: the second number of its line less the first.
         kept() { echo "$1" | sed -n 's/.* codecs: descriptors \([0-9]*\) to \([0-9]*\),.*/\2 \1/p' | awk '{ print $1 - $2 }'; }
         with=$(kept "$text")
-        without=$(kept "$native")
-        echo "$native" | grep -q "ALL CHECKS PASSED" && [ -n "$with" ] && [ -n "$without" ] && [ "$with" -le $((without + 4)) ] && code=0 || code=1
-        result "$code" "media, the same from code of the phone's own: ${with:-?} descriptors kept by 60 codecs with the runtime, ${without:-?} without" "$native"
+        without=$(kept "$own")
+        echo "$own" | grep -q "ALL CHECKS PASSED" && [ -n "$with" ] && [ -n "$without" ] && [ "$with" -le $((without + 4)) ] && code=0 || code=1
+        result "$code" "media, the same from code of the phone's own: ${with:-?} descriptors kept by 60 codecs with the runtime, ${without:-?} without" "$own"
     else
         echo "SKIP media from code of the phone's own (Android 13 and later)"
     fi
