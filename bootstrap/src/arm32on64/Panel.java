@@ -1198,6 +1198,14 @@ public final class Panel extends Activity {
         }
 
         @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            // Rows scrolled out of sight end at the top and bottom edges, not over the head: the sheet lets its parts draw
+            // past their edges, for the cards' shadows at the sides, which stay.
+            setClipBounds(new android.graphics.Rect(-w, 0, 2 * w, h));
+        }
+
+        @Override
         public void onDrawForeground(android.graphics.Canvas c) {
             // Over the rows' fading edges, which would fade the bar's ends too.
             super.onDrawForeground(c);

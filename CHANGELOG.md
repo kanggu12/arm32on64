@@ -23,6 +23,11 @@ places on the game's window, as fingers would.
   exports, imports and clears it; <kbd>c</kbd> on an app's page in the interface does the same
   ([Game controllers](docs/controller.md)).
 
+### Fixed
+
+- The settings panel on the phone keeps its head, with the app's name and Close, in sight while its rows are scrolled:
+  rows scrolled up drew over it.
+
 ## [0.4.3] - 2026-12-21
 
 32-bit apps no longer close at random on x86-64 emulators of older Android versions when their threads get signals, and
