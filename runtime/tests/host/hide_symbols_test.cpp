@@ -2,7 +2,7 @@
 // libraries laid out here byte by byte as a linker loads them: with the SysV hash table, with the GNU one alone, at an
 // address other than 0, and damaged in each of their tables:
 //   c++ -std=c++20 -Isrc tests/host/hide_symbols_test.cpp src/hide_symbols.cpp -o hide_symbols_test && ./hide_symbols_test
-// With HIDE_FUZZ=<rounds> in the environment it also changes random bytes of such a library before each call (built with
+// With HIDE_FUZZ=<times> in the environment it also changes random bytes of such a library before each call (built with
 // -fsanitize=address,undefined, that finds a read or write outside it).
 #include "hide_symbols.h"
 
@@ -176,14 +176,14 @@ void damaged() {
 
 // Random bytes of a library changed, many times over: every answer is -1 with nothing changed, or a number of symbols, and
 // nothing outside the library is touched.
-void fuzz(int rounds) {
+void fuzz(int times) {
     std::mt19937 random(12345);
-    for (int round = 0; round < rounds; ++round) {
-        std::vector<std::uint8_t> image = library(round & 1, (round & 2) ? 0x10000 : 0);
+    for (int time = 0; time < times; ++time) {
+        std::vector<std::uint8_t> image = library(time & 1, (time & 2) ? 0x10000 : 0);
         for (int n = 1 + static_cast<int>(random() % 8); n > 0; --n) image[random() % image.size()] = static_cast<std::uint8_t>(random());
         // A buffer of exactly its size, so that a read past it is one past the allocation.
         std::vector<std::uint8_t> exact(image);
-        const std::size_t readable = (round % 5 == 0) ? random() % exact.size() : exact.size();
+        const std::size_t readable = (time % 5 == 0) ? random() % exact.size() : exact.size();
         const int taken = arm32::hide_symbols(exact.data(), up_to(readable), kHide);
         if (taken < 0 && exact != image) {
             check(false, "a refused library is left as it was");
@@ -191,7 +191,7 @@ void fuzz(int rounds) {
         }
     }
     check(true, "random damage");
-    std::printf("%d rounds of random damage\n", rounds);
+    std::printf("%d libraries damaged at random\n", times);
 }
 
 }  // namespace
@@ -199,7 +199,7 @@ void fuzz(int rounds) {
 int main() {
     each_kind();
     damaged();
-    if (const char* rounds = std::getenv("HIDE_FUZZ")) fuzz(std::atoi(rounds));
+    if (const char* times = std::getenv("HIDE_FUZZ")) fuzz(std::atoi(times));
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return g_failures ? 1 : 0;
 }
