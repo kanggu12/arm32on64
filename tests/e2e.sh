@@ -1,8 +1,8 @@
 #!/bin/sh
 # The command line against an Android emulator, end to end: install the test apps (tests/apps/build.sh), run them with
 # the runtime, change settings and see the runtime read them, restart the device and see them kept, update an app and
-# see its data kept, copy expansion files, start a NativeActivity app that draws with GLES and its overlay, and collect
-# a report.
+# see its data kept, copy expansion files, start a NativeActivity app that draws with GLES and its overlay, press both
+# apps with a game controller, and collect a report.
 #
 #   ANDROID_SERIAL=emulator-5554 tests/e2e.sh
 #
@@ -67,7 +67,7 @@ seen=$("$adb" devices | sed -n '2,$s/[[:space:]].*//p' | grep -v '^$' | tr '\n' 
     exit 2
 }
 [ -x "$bin" ] || { say "e2e: no command at $bin: make build (with the runtime), or set ARM32ON64"; exit 2; }
-for f in jni-test.apk armv6-test.apk split-test.xapk gles-test.apk main.1.org.arm32on64.test.jni.obb; do
+for f in jni-test.apk armv6-test.apk split-test.xapk gles-test.apk main.1.org.arm32on64.test.jni.obb pad-x86_64 pad-arm64-v8a; do
     [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }
 done
 # A key of the test's own, so the user's key is neither made nor used.
@@ -425,6 +425,136 @@ if [ "$("$adb" shell getprop ro.build.version.sdk | tr -d '\r')" -ge 25 ]; then
 fi
 run_frames $gles
 check "the app's next start reads the choice" has "$log" "accuracy=exact (saved)"
+
+# A game controller, made through uinput by a program of the device's own (tests/apps/pad), presses both test apps where
+# a mapping says: one from a file on the computer, then one made on the settings panel. Each press waits until the app
+# has logged it, and the controller is made again once where nothing came: Android may take its time to find it on a
+# busy computer.
+case "$("$adb" shell getprop ro.product.cpu.abi | tr -d '\r')" in
+    x86_64) padbin=$apps/pad-x86_64 ;;
+    *) padbin=$apps/pad-arm64-v8a ;;
+esac
+"$adb" push "$padbin" /data/local/tmp/arm32on64-pad >/dev/null 2>&1
+# pad STEP...: the controller made, then its steps after 2.5 seconds, in which Android finds it, each one word for the shell.
+pad() {
+    steps=
+    for st in "$@"; do steps="$steps '$st'"; done
+    "$adb" shell "/data/local/tmp/arm32on64-pad 'wait 2500'$steps" >/dev/null 2>&1
+}
+# pressed WINDOW UNTIL STEP...: with WINDOW in front, the controller's steps, and input set to the input lines the app
+# logged, once one of them has UNTIL in it or after 15 seconds; the steps again once where it did not come.
+pressed() {
+    front=$1 until=$2
+    shift 2
+    input=
+    for _ in 1 2; do
+        wait_until 60 in_front "$front" || return 1
+        "$adb" logcat -c
+        pad "$@"
+        i=0
+        while [ $i -lt 15 ]; do
+            input=$("$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r' | grep ' input ')
+            has "$input" "$until" && { last=$input; return 0; }
+            sleep 1
+            i=$((i + 1))
+        done
+    done
+    last=$input
+    return 1
+}
+# touched ACTION FX FY [DX]: whether the app got a touch ACTION (down, pointer_down, move) with a finger at FX, FY of its
+# window and DX of its shorter side to the right, within 2 pixels: each line has the window's size.
+touched() {
+    printf '%s\n' "$input" | awk -v act="$1" -v fx="$2" -v fy="$3" -v dx="${4:-0}" '
+        index($0, "input touch " act " ") {
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^[0-9]+x[0-9]+:$/) { split($i, s, "[x:]"); w = s[1]; h = s[2] }
+                if ($i ~ /^[0-9]+@/) {
+                    split($i, p, "[@,]")
+                    x = fx * w + dx * (w < h ? w : h)
+                    if ((p[2] - x) ^ 2 + (p[3] - fy * h) ^ 2 < 5) found = 1
+                }
+            }
+        }
+        END { exit !found }'
+}
+# no_key CODE: whether the app got no key CODE; no_touch: whether it got no touch.
+no_key() { ! has "$input" "input key $1 "; }
+no_touch() { ! has "$input" "input touch"; }
+# screen: the screen's width and height as it stands now, into w and h.
+screen() {
+    # shellcheck disable=SC2046 # the two numbers, a word each
+    set -- $("$adb" shell wm size | tr -d '\r' | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)
+    w=$1 h=$2
+    case "$("$adb" shell dumpsys input | tr -d '\r' | sed -n 's/.*SurfaceOrientation: \([0-9]\).*/\1/p' | head -n 1)" in
+        1 | 3) w=$2 h=$1 ;;
+    esac
+}
+# The same places in both layouts, so that the checks hold whichever way the emulator stands.
+places="a 0.5 0.5
+b 0.25 0.25
+lstick 0.3 0.7 0.1"
+printf 'landscape\n%s\nportrait\n%s\n' "$places" "$places" >"$work/controls.txt"
+# Without a mapping the app gets the controller as it is.
+"$bin" start $gles >/dev/null 2>&1
+check "with no mapping, a controller's button goes to the app" pressed "$gles/android.app.NativeActivity" "input key 96 up" \
+    "a 1" "wait 100" "a 0"
+check "and presses nothing" no_touch
+out=$("$bin" controls $gles --import "$work/controls.txt" 2>&1)
+last=$out
+check "controls --import sets a mapping" has "$out" "set the controller mapping of $gles on $serial: 3 places in landscape, 3 in portrait"
+out=$("$bin" controls $gles --json 2>&1)
+last=$out
+check "controls --json reads it back" has "$out" '"radius": 0.1'
+out=$("$bin" controls $jni --import "$work/controls.txt" 2>&1)
+last=$out
+check "and sets it for the app of Java views" has "$out" "set the controller mapping of $jni"
+for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
+    to=${app%%/*}
+    "$bin" start "$to" >/dev/null 2>&1
+    check "$to: the controller presses the app" pressed "$app" "input key 99 up" "a 1" "wait 300" "b 1" "wait 300" "a 0" \
+        "wait 100" "b 0" "wait 300" "lx 1" "wait 300" "lx 0" "wait 300" "x 1" "wait 100" "x 0"
+    check "$to: A presses the middle of its window" touched down 0.5 0.5
+    check "$to: B held with it is a second finger" touched pointer_down 0.25 0.25
+    check "$to: the stick holds a finger down at its centre" touched down 0.3 0.7
+    check "$to: and moves it within its radius" touched move 0.3 0.7 0.1
+    check "$to: X, which has no place, goes to the app" has "$input" "input key 99 down"
+    check "$to: A, which has one, does not" no_key 96
+done
+# Made on the phone: the controller's page of the settings panel over the game, Y pressed, then a tap where it should
+# press. The game takes it as the panel closes.
+"$bin" start $gles >/dev/null 2>&1
+wait_until 60 in_front "$gles/android.app.NativeActivity" >/dev/null
+"$adb" shell am start -n $gles/arm32on64.Panel -a arm32on64.SETTINGS >/dev/null 2>&1
+# to_controller: the controller's row, the list's last, scrolled to where the panel lies (along the right of a wide
+# screen, along the bottom of a tall one) and tapped, and its page in front, which says what to do in its description.
+to_controller() {
+    ui_find content-desc "Press a button on the controller.*|Connect a controller.*|Drag a place.*" && return 0
+    in_front "$gles/arm32on64.Panel" || return 1
+    screen
+    x=$((w / 2))
+    [ "$w" -gt "$h" ] && x=$((w * 3 / 4))
+    for _ in 1 2 3; do "$adb" shell input swipe $x $((h * 4 / 5)) $x $((h / 5)) 200; done
+    ui_tap content-desc "Controller, [^\"]*"
+    return 1
+}
+check "the panel opens the controller's page" wait_until 60 to_controller
+armed() { ui_find content-desc "Y: tap where it should press\."; }
+pad "y 1" "wait 100" "y 0"
+check "a button pressed there waits for a tap" wait_until 30 armed
+screen
+"$adb" shell input tap $((w / 2)) $((h / 2))
+y_set() { has "$("$bin" controls $gles --json 2>&1)" '"control": "y"'; }
+check "the tap places it, where controls finds it" wait_until 30 y_set
+"$adb" shell input keyevent KEYCODE_BACK
+wait_until 30 in_front "$gles/arm32on64.Panel" >/dev/null
+"$adb" shell input keyevent KEYCODE_BACK
+check "the game, in front again, takes it at once" pressed "$gles/android.app.NativeActivity" "input touch up" "y 1" "wait 200" "y 0"
+check "and Y does not reach it as a key" no_key 100
+for p in $gles $jni; do "$bin" controls $p --clear >/dev/null 2>&1; done
+"$bin" start $jni >/dev/null 2>&1
+check "cleared, the controller goes to the app as it is again" pressed "$jni/$jni.MainActivity" "input key 96 up" "a 1" "wait 100" "a 0"
+"$adb" shell rm -f /data/local/tmp/arm32on64-pad
 
 # A report: the summary, the log, the runtime's sessions; no serial number in any of it.
 out=$("$bin" report $jni -o "$work" 2>&1)
