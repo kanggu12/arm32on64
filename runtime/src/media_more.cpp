@@ -1078,7 +1078,8 @@ INFO_NUMBER(getMaxSupportedInstances)
         Words w{t};                                                                            \
         const AMediaCodecInfo* info = info_of(w.u32());                                        \
         const char* feature = ptr<const char>(w.u32());                                        \
-        return fn && info && feature ? answer(fn(info, feature)) : static_cast<std::uint32_t>(-1); \
+        if (!fn) return 0;                                                                     \
+        return info && feature ? answer(fn(info, feature)) : static_cast<std::uint32_t>(-1);  \
     }
 INFO_FEATURE(isFeatureSupported)
 INFO_FEATURE(isFeatureRequired)
@@ -1088,7 +1089,8 @@ std::uint64_t m_AMediaCodecInfo_isFormatSupported(Thread& t) {
     Words w{t};
     const AMediaCodecInfo* info = info_of(w.u32());
     AMediaFormat* format = media_format(w.u32());
-    return fn && info && format ? answer(fn(info, format)) : static_cast<std::uint32_t>(-1);
+    if (!fn) return 0;
+    return info && format ? answer(fn(info, format)) : static_cast<std::uint32_t>(-1);
 }
 // The capabilities of each kind, as handles that last: (info, const T** out).
 #define INFO_CAPS(name, type, kind)                                                              \
@@ -1246,7 +1248,7 @@ std::uint64_t m_ACodecPerformancePoint_create(Thread& t) {
     const auto width = static_cast<std::int32_t>(w.u32());
     const auto height = static_cast<std::int32_t>(w.u32());
     const auto rate = static_cast<std::int32_t>(w.u32());
-    return fn ? PUT(kPerformancePoint, fn(width, height, rate)) : 0;
+    return fn ? PUT(kPerformancePoint, fn(width, height, rate)) : media_nothing();
 }
 std::uint64_t m_ACodecPerformancePoint_destroy(Thread& t) {
     MEDIA_FN(void (*)(ACodecPerformancePoint*), ACodecPerformancePoint_destroy);

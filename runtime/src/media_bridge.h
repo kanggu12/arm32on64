@@ -22,6 +22,9 @@ void* media_proc(const char* name);
 constexpr std::uint32_t kMediaUnsupported = static_cast<std::uint32_t>(AMEDIA_ERROR_UNSUPPORTED);
 // For a handle that stands for nothing, where the phone's library would have been given null.
 constexpr std::uint32_t kMediaInvalid = static_cast<std::uint32_t>(AMEDIA_ERROR_INVALID_OBJECT);
+// What a function that makes something answers on a phone without it, as its stand-in in libarm32absent.so does: an
+// object of zero bytes, which nothing else takes for one of its own.
+gaddr media_nothing();
 
 // The host's format behind a guest handle, and a host format's handle.
 AMediaFormat* media_format(std::uint32_t handle);

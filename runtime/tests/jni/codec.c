@@ -51,6 +51,11 @@ __attribute__((weak)) media_status_t AMediaCodecInfo_getVideoCapabilities(const 
 __attribute__((weak)) media_status_t ACodecVideoCapabilities_getSupportedWidths(const ACodecVideoCapabilities* caps, AIntRange* range);
 __attribute__((weak)) int32_t ACodecVideoCapabilities_isSizeSupported(const ACodecVideoCapabilities* caps, int32_t width, int32_t height);
 __attribute__((weak)) extern const char* AMediaCodecInfo_FEATURE_AdaptivePlayback;
+typedef struct ACodecPerformancePoint ACodecPerformancePoint;
+__attribute__((weak)) ACodecPerformancePoint* ACodecPerformancePoint_create(int32_t width, int32_t height, int32_t rate);
+// Android 14's.
+__attribute__((weak)) media_status_t AImageReader_newWithDataSpace(int32_t width, int32_t height, uint64_t usage, int32_t most, uint32_t format,
+                                                                   int32_t space, AImageReader** reader);
 
 enum { W = 96, H = 64, FRAMES = 10, FRAME_BYTES = W * H * 3 / 2 };
 // The checksums (CRC-32) of each decoded frame, its planes Y, U and V one after the other, as make.sh printed them.
@@ -1059,7 +1064,24 @@ static void by_name(void) {
     check(!lib || !!dlsym(lib, "AMediaCodec_setAsyncNotifyCallback") == (api >= 28), "the asynchronous mode by name where the phone has it");
     check(!lib || !!dlsym(lib, "AMediaCodec_setOnFrameRenderedCallback") == (api >= 33), "frame callbacks by name where the phone has them");
     check(!lib || !!dlsym(lib, "AMediaCodecStore_getCodecInfo") == (api >= 36), "the codec store by name where the phone has it");
-    // Not even there for the program without the runtime, whose NDK is older.
+    // What functions newer than the phone answer when the app's library is linked to them, as on such a phone. Not
+    // even there for the program without the runtime, whose NDK is older than some of them.
+    if (api < 29) {
+        AMediaFormat* f = AMediaFormat_new();
+        check(AMediaFormat_copy(f, f) == AMEDIA_ERROR_UNSUPPORTED, "no copy of settings before Android 10");
+        check(AMediaDataSource_newUri("file:///nothing", 0, NULL) != NULL, "a source by its address before Android 10 is only a name");
+        AMediaFormat_delete(f);
+    }
+    if (api < 33) {
+        AMediaCodec* codec = AMediaCodec_createDecoderByType("video/avc");
+        check(codec && AMediaCodec_setOnFrameRenderedCallback(codec, on_rendered, NULL) == AMEDIA_ERROR_UNSUPPORTED, "no frame reports before Android 13");
+        if (codec) AMediaCodec_delete(codec);
+    }
+    if (api < 34 && AImageReader_newWithDataSpace) {
+        AImageReader* reader = NULL;
+        check(AImageReader_newWithDataSpace(W, H, 3, 2, 0x23, 0, &reader) == AMEDIA_ERROR_UNSUPPORTED && !reader, "no reader by its data space before Android 14");
+    }
+    if (api < 36 && ACodecPerformancePoint_create) check(ACodecPerformancePoint_create(W, H, 30) != NULL, "a performance point before Android 16 is only what it was made with");
     if (!AMediaCodecStore_getCodecInfo) return;
     const AMediaCodecInfo* info = NULL;
     const media_status_t r = AMediaCodecStore_getCodecInfo("c2.android.avc.decoder", &info);

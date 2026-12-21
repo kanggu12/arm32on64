@@ -12,7 +12,7 @@ ACodecPerformancePoint_create
 
 = 0
 # Settings: kept nowhere, and not found (false).
-AMediaFormat_clear AMediaFormat_copy AMediaFormat_delete
+AMediaFormat_clear AMediaFormat_delete
 AMediaFormat_getBuffer AMediaFormat_getDouble AMediaFormat_getFloat AMediaFormat_getInt32 AMediaFormat_getInt64
 AMediaFormat_getRect AMediaFormat_getSize AMediaFormat_getString
 AMediaFormat_setBuffer AMediaFormat_setDouble AMediaFormat_setFloat AMediaFormat_setInt32 AMediaFormat_setInt64
@@ -52,6 +52,7 @@ AMediaExtractor_getSampleTrackIndex AMediaExtractor_readSampleData
 
 # AMEDIA_ERROR_UNSUPPORTED
 = -10002
+AMediaFormat_copy
 AMediaCodec_configure AMediaCodec_createInputSurface AMediaCodec_createPersistentInputSurface
 AMediaCodec_dequeueInputBuffer AMediaCodec_dequeueOutputBuffer AMediaCodec_flush AMediaCodec_getName
 AMediaCodec_queueInputBuffer AMediaCodec_queueSecureInputBuffer AMediaCodec_releaseCrypto AMediaCodec_releaseOutputBuffer

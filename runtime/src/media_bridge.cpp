@@ -54,6 +54,12 @@ void* media_proc(const char* name) {
 AMediaFormat* media_format(std::uint32_t handle) { return static_cast<AMediaFormat*>(handles().get(HandleKind::kMediaFormat, handle)); }
 std::uint32_t media_format_handle(AMediaFormat* format) { return handles().put(HandleKind::kMediaFormat, format); }
 
+gaddr media_nothing() {
+    // The bridges' own memory, zeros that nobody writes.
+    static const gaddr nothing = arena_alloc(256);
+    return nothing;
+}
+
 gaddr media_heap_copy(const void* data, std::size_t size) {
     if (size > kMediaMost) return 0;
     const gaddr g = Guest::get().malloc(static_cast<std::uint32_t>(size ? size : 1));
@@ -751,7 +757,9 @@ std::uint64_t m_AMediaCodec_getName(Thread& t) {
 std::uint64_t m_AMediaCodec_releaseName(Thread& t) {
     Words w{t};
     w.u32();  // the codec: the name is the guest's copy
-    media_heap_free(w.u32());
+    const gaddr name = w.u32();
+    // A phone without the function frees nothing, as it handed out nothing (getName).
+    if (media_proc("AMediaCodec_releaseName")) media_heap_free(name);
     return 0;
 }
 
@@ -1107,7 +1115,8 @@ ssize_t source_get_available(void* context, off64_t offset) {
 std::uint64_t m_AMediaDataSource_new(Thread&) {
     MEDIA_FN(AMediaDataSource* (*)(), AMediaDataSource_new);
     static auto set_context = reinterpret_cast<void (*)(AMediaDataSource*, void*)>(media_proc("AMediaDataSource_setUserdata"));
-    AMediaDataSource* source = fn ? fn() : nullptr;
+    if (!fn) return media_nothing();
+    AMediaDataSource* source = fn();
     if (!source) return 0;
     auto s = std::make_shared<Source>();
     keep_source(s);
@@ -1125,7 +1134,8 @@ std::uint64_t m_AMediaDataSource_newUri(Thread& t) {
     const char* uri = ptr<const char>(w.u32());
     const auto count = static_cast<std::int32_t>(w.u32());
     const gaddr pairs = w.u32();
-    if (!fn || !uri || count < 0 || count > (1 << 12) || (count && !pairs)) return 0;
+    if (!fn) return media_nothing();
+    if (!uri || count < 0 || count > (1 << 12) || (count && !pairs)) return 0;
     std::vector<const char*> words(static_cast<std::size_t>(count) * 2);
     for (std::size_t i = 0; i < words.size(); ++i) words[i] = ptr<const char>(*gmem().ptr<std::uint32_t>(pairs + static_cast<gaddr>(i * 4)));
     return PUT(kDataSource, fn(uri, count, words.data()));
@@ -1343,7 +1353,7 @@ std::uint64_t m_AMediaExtractor_getSampleSize(Thread& t) {
     MEDIA_FN(ssize_t (*)(AMediaExtractor*), AMediaExtractor_getSampleSize);
     Words w{t};
     AMediaExtractor* extractor = extractor_of(w.u32());
-    return answer(extractor ? fn(extractor) : -1);
+    return answer(fn && extractor ? fn(extractor) : -1);
 }
 // The 64-bit ones in r0 and r1.
 std::uint64_t m_AMediaExtractor_getSampleTime(Thread& t) {
@@ -1356,7 +1366,7 @@ std::uint64_t m_AMediaExtractor_getCachedDuration(Thread& t) {
     MEDIA_FN(std::int64_t (*)(AMediaExtractor*), AMediaExtractor_getCachedDuration);
     Words w{t};
     AMediaExtractor* extractor = extractor_of(w.u32());
-    return static_cast<std::uint64_t>(extractor ? fn(extractor) : -1);
+    return static_cast<std::uint64_t>(fn && extractor ? fn(extractor) : -1);
 }
 std::uint64_t m_AMediaExtractor_advance(Thread& t) {
     MEDIA_FN(bool (*)(AMediaExtractor*), AMediaExtractor_advance);
@@ -1377,7 +1387,8 @@ std::uint64_t m_AMediaExtractor_getFileFormat(Thread& t) {
     MEDIA_FN(AMediaFormat* (*)(AMediaExtractor*), AMediaExtractor_getFileFormat);
     Words w{t};
     AMediaExtractor* extractor = extractor_of(w.u32());
-    return fn && extractor ? media_format_handle(fn(extractor)) : 0;
+    if (!fn) return media_nothing();
+    return extractor ? media_format_handle(fn(extractor)) : 0;
 }
 std::uint64_t m_AMediaExtractor_getSampleFormat(Thread& t) {
     MEDIA_FN(media_status_t (*)(AMediaExtractor*, AMediaFormat*), AMediaExtractor_getSampleFormat);
