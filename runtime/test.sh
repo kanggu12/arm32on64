@@ -28,7 +28,7 @@ if [ "${1:-}" = host ]; then
     for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp scale_follow_test:src/scale_follow.cpp just_in_time_test:src/just_in_time.cpp \
         memory_test:src/memory.cpp thread_id_test: growing_table_test: trap_code_test: tzdata_test:src/tzdata.cpp frame_scale_test: \
         shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp texture_decode_test:src/texture_decode.cpp code_cache_test:src/code_cache.cpp settings_test: report_sessions_test: settings_started_test:src/settings.cpp \
-        controller_test:src/controller.cpp; do
+        controller_test:src/controller.cpp hide_symbols_test:src/hide_symbols.cpp; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src
@@ -43,19 +43,27 @@ if [ "${1:-}" = host ]; then
         fi
     done
     # The texture decoders once more, built to stop at the first read or write outside a buffer or undefined arithmetic,
-    # and fed random blocks at random sizes. A compiler without these checks leaves them out.
-    if ${CXX:-c++} -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$here/src" -o "$out/host/texture_decode_fuzz" \
-        "$here/tests/host/texture_decode_test.cpp" "$here/src/texture_decode.cpp" 2> "$out/host/texture_decode_fuzz.build.log"; then
-        if TEXTURE_FUZZ=100000 "$out/host/texture_decode_fuzz" > "$out/host/texture_decode_fuzz.log" 2>&1; then
-            echo "PASS texture_decode_fuzz ($(grep " checks$" "$out/host/texture_decode_fuzz.log"))"
+    # and fed random blocks at random sizes; the same for taking functions out of a loaded library, with libraries damaged
+    # at random. A compiler without these checks leaves them out.
+    for t in texture_decode:src/texture_decode.cpp:TEXTURE_FUZZ=100000 hide_symbols:src/hide_symbols.cpp:HIDE_FUZZ=200000; do
+        name=${t%%:*}
+        rest=${t#*:}
+        src=${rest%%:*}
+        [ -n "$src" ] && src=$here/$src
+        # shellcheck disable=SC2086 # src is one path or nothing
+        if ${CXX:-c++} -std=c++20 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -I"$here/src" -o "$out/host/${name}_fuzz" \
+            "$here/tests/host/${name}_test.cpp" $src 2> "$out/host/${name}_fuzz.build.log"; then
+            if env "${rest#*:}" "$out/host/${name}_fuzz" > "$out/host/${name}_fuzz.log" 2>&1; then
+                echo "PASS ${name}_fuzz ($(grep " checks$" "$out/host/${name}_fuzz.log"))"
+            else
+                echo "FAIL ${name}_fuzz"
+                sed 's/^/    /' "$out/host/${name}_fuzz.log"
+                status=1
+            fi
         else
-            echo "FAIL texture_decode_fuzz"
-            sed 's/^/    /' "$out/host/texture_decode_fuzz.log"
-            status=1
+            echo "SKIP ${name}_fuzz (no -fsanitize=address,undefined here)"
         fi
-    else
-        echo "SKIP texture_decode_fuzz (no -fsanitize=address,undefined here)"
-    fi
+    done
     exit $status
 fi
 runs=${SIGNAL_RUNS:-5}
