@@ -7,6 +7,7 @@ runs 64-bit code only. `arm32on64 devices` and `arm32on64 inspect FILE` say whic
 - [Apps](#apps)
 - [Engines](#engines)
 - [System libraries](#system-libraries)
+- [Video and sound](#video-and-sound)
 - [Compressed textures](#compressed-textures)
 - [Not covered yet](#not-covered-yet)
 - [Signatures](#signatures)
@@ -97,7 +98,35 @@ These are what the 32-bit side offers an app:
 | `libjnigraphics` | the pixels of Java bitmaps |
 | `libOpenSLES` | the phone's sound output: players of files and of buffers, with volume, seeking, looping, playback rate, muted channels, prefetch state and metadata |
 | `libaaudio` | the phone's, playing and recording, on Android 8 and later |
+| `libmediandk` | the phone's codecs, files and the rest of its native media interfaces, up to Android 16 ([more](#video-and-sound)) |
 | JNI | Java on the phone's ART, in both directions |
+
+## Video and sound
+
+A game or a player that decodes video or sound through Android's native media interfaces (`libmediandk`) gets the
+phone's own codecs, hardware ones included, for every type the phone has a codec for:
+
+| What | Covered |
+|:---:|:---|
+| codecs (`AMediaCodec`) | decoding and encoding into buffers, into a window (the app's own, or a `SurfaceTexture`'s, as players draw video) and from a window, the asynchronous mode with its callbacks, frames reported as they reach the screen, protected input |
+| files (`AMediaExtractor`, `AMediaMuxer`) | reading a file, a part of one or an address, or the app's own source of data through its callbacks; writing MP4, WebM and 3GP files, and adding to them |
+| settings (`AMediaFormat`) | numbers of every size, strings, bytes and rectangles, copied and cleared |
+| images (`AImageReader`, `AImage`) | frames out of a window, their planes and their listeners |
+| protected content (`AMediaDrm`, `AMediaCrypto`) | every function, with its listeners; the tests open a session of ClearKey, ask for a key request and make a crypto object for it, where the phone has ClearKey. Playing protected content has not been tried |
+| what each codec can do (`AMediaCodecStore`, `AMediaCodecInfo`) | on Android 16 and later |
+
+A codec's buffers are the phone's, so the app gets its own copy of each: what it puts in an input buffer goes to the
+codec when it queues it, and what the codec puts in an output buffer comes when the app asks for that buffer. Frames that
+go to a window are not copied. The same for an image's planes, which keep their places relative to one another.
+
+A function newer than the phone's Android is not there, as on such a phone: an app that looks it up by name does not
+find it, and one that is linked to it is told that it is not supported. The session log says how many functions that
+leaves out (`media: 44 functions newer than the phone's libmediandk are left out of the 32-bit one`, on Android 15).
+
+OpenMAX AL (`libOpenMAXAL`) has no bridge. It is Android 4.0's interface for playing video from native code, which few
+apps used and later ones replaced with the codecs above. It is all objects and interfaces, as OpenSL ES is, and a bridge
+of it would be as large as that one, for few apps. An app that has it is told that the phone does not have the media
+engine, and takes its other way.
 
 ## Compressed textures
 
@@ -135,13 +164,13 @@ the one an app calls:
 | What | How it answers |
 |:---:|:---|
 | `libcamera2ndk` | as a phone without cameras |
-| `libmediandk`, `libOpenMAXAL` | as a phone without a codec for any type, and without files it can read |
+| `libOpenMAXAL` | as a phone without a media engine ([why](#video-and-sound)) |
 | `libamidi` | no device can be opened |
 | of `libandroid`: hardware buffers, surface control, surface textures, fonts, the thermal service, expansion files mounted as disks, and a network of the app's choice | the call fails |
 | of `libjnigraphics`: the image decoder of Android 11 | no format is supported |
 
 That is for an app that is linked to them. One that opens the library and looks for a function by name does not find it,
-as on an older Android, and takes the other way it has: a game engine that prefers the native codecs plays its video
+as on an older Android, and takes the other way it has: an app that would open the camera from its native code opens it
 through Java. An app's Java code plays video and opens the camera as before; only the native interfaces above are meant
 here.
 
@@ -175,6 +204,13 @@ for ARMv6, the same app as a bundle with an expansion file, and a native app tha
 Android 7.0, the oldest a packed app installs on, and on Android 8.0 and 9; the runtime's own tests run on Android 11 and
 later, as no phone before that needs the runtime, and pass on the Android 8.0 and 9 emulators too, which run no 32-bit
 ARM code of their own.
+
+Among the runtime's tests, 32-bit code decodes two clips of its own with the emulators' codecs, on Android 8.0, 15 and
+17: H.264 and VP9 to the same bits as any decoder gives, AAC and Opus to a second of sound, the H.264 one also in the
+asynchronous mode, from the app's own source of data, into an image reader and into a texture that OpenGL ES reads back.
+It encodes frames of its own into H.264 and decodes them again, writes a file with the muxer, opens a ClearKey session
+where the emulator has one, and makes and deletes 60 codecs. The same test built for the phone itself gives the same
+answers, and its process keeps as many of the media services' descriptors as the runtime's does.
 
 Beside those, 24 open-source 32-bit apps were packed with 0.2.0 and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its

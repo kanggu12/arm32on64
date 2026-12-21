@@ -213,6 +213,8 @@ its window having the focus, and the page takes them; it keeps each change throu
 | `android_bridge.cpp`, `android_newer.cpp`, `input_bridge.cpp` | the phone's libandroid, what came after Android 6 in a file of its own |
 | `controller.cpp`, `pad_input.h` | a game controller's mapping and the touches it makes ([A game controller](#a-game-controller)) |
 | `opensl_bridge.cpp`, `aaudio_bridge.cpp` | the phone's sound |
+| `media_bridge.cpp`, `media_more.cpp`, `media_copy.h` | the phone's codecs, files, images, DRM and the codecs' capabilities, with copies of their buffers |
+| `hide_symbols.cpp` | takes the functions out of the guest's libmediandk that the phone's lacks |
 | `native_activity.cpp` | apps built around `NativeActivity` |
 | `pacing.cpp`, `follow.cpp`, `window_rate.cpp`, `unity.cpp` | frame pacing, following the display, the Unity cap |
 | `just_in_time.cpp` | when a frame starts with `latency` at `low` |
@@ -232,7 +234,7 @@ The scripts in `runtime/tools` write what is too long to write by hand, and chan
 | In `runtime/tools` | What it does |
 |:---:|:---|
 | `gen_gl.py` | writes the OpenGL ES bridge from the headers, function by function; `gl_special.cpp` has those that need more than converted arguments |
-| `gen_stubs.py` | writes the 32-bit stand-ins from the lists in `guest/` |
+| `gen_stubs.py` | writes the 32-bit stand-ins from the lists in `guest/`, with the names of settings that libmediandk exports |
 | `gen_absent.py` | writes those of functions with nothing behind them, from the lists in `guest/absent/` |
 | `check_symbols.py` | compares the guest's libraries with all that the NDK lets an app link to |
 | `add_needed.py` | has the 32-bit libc bring along `guest/compat.c`, the functions the C library gained after Android 6 (`guest/compat.map` lists them) |
@@ -244,6 +246,13 @@ The scripts in `runtime/tools` write what is too long to write by hand, and chan
 along. So the linker finds them for an app linked to them, while `dlsym` on their own library does not, and an app that
 can do without them takes its other way. If the linker misses even one name a library needs, that library does not load
 at all: that is why `check_symbols.py` runs in the build, and a test loads libraries that refer to every one of them.
+
+**Functions newer than the phone** go the same way. The guest's libmediandk has every function up to Android 16, and
+`libarm32absent.so` has each of them too, answering as a phone without it. At the start, before any library of the
+app's is loaded, the runtime loads the guest's libmediandk and makes the functions the phone's own library lacks
+undefined in its table of symbols, which every Android linker skips (`hide_symbols.cpp`). The linker then binds an app
+linked to one to its stand-in, as it searches a library's dependencies in breadth before the C library's, and `dlsym`
+on libmediandk does not find it, as on a phone of that version. A phone with every function loads nothing.
 
 **Frame pacing** looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
 between swaps can be half a refresh off while every frame still gets its own refresh.
@@ -329,7 +338,7 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 | `internal/tui` | each screen against its picture in `testdata/golden`, in two sizes |
 | `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, run by the runtime on Linux and on the emulator |
 | `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate and the file of kept translations |
-| `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, and the drawing app with the performance HUD |
+| `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, the phone's codecs (compared with the same test built for the phone), and the drawing app with the performance HUD |
 | `bootstrap/test/controller` | a controller's mapping and the touches it makes, the cases that the runtime's host test, the bootstrap's and the tool's read alike |
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps |
 

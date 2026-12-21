@@ -1,11 +1,13 @@
 // Exercises the arm32 JNI bridge from ART: native methods implemented in a 32-bit library,
 // called from Java with every kind of argument, calling back into Java.
 //
-//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures]
+//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures | media | media-native]
 //
 // With "hud", only the performance overlay's check, for a run with the setting hud on. With "picture", only what an app
 // finds in a window, for runs with the picture's settings (scale and the like) as their properties have them. With
-// "textures", only the compressed textures of older GPUs, uploaded, drawn and read back.
+// "textures", only the compressed textures of older GPUs, uploaded, drawn and read back. With "media", only the phone's
+// codecs, with the clips in the folder; with "media-native", the same checks built for the phone itself
+// (libcodec-native.so), to compare with.
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -94,6 +96,8 @@ public class Arm32JniTest {
     static native String picture(android.view.Surface s, int es, int samples, int[] colours);
     static native int gles1();
     static native String textures(android.view.Surface s, int es);
+    static native String codecs(String folder, int api);
+    static native String codecChurn(String folder, int cycles, int api);
     static native int bitmap(android.graphics.Bitmap b);
     static native int window(android.view.Surface s);
     static native int androidRest(android.content.res.AssetManager a);
@@ -418,7 +422,23 @@ public class Arm32JniTest {
         }
     }
 
+    // What the 32-bit code said: what went wrong, a bar, and the lines of numbers it measured, each printed.
+    static void said(String name, String text) {
+        final String[] parts = text.split("\\|", -1);
+        check(name + (parts[0].isEmpty() ? "" : ": " + parts[0]), parts.length == 2 && parts[0].isEmpty());
+        if (parts.length == 2) for (String line : parts[1].split("\n")) if (!line.isEmpty()) System.out.println("     " + line);
+    }
+
     public static void main(String[] args) throws java.io.IOException, ReflectiveOperationException {
+        // The codecs' checks built for the phone itself, without the runtime, to compare with.
+        if (args.length > 1 && args[1].equals("media-native")) {
+            System.load(args[0] + "/libcodec-native.so");
+            final int api = android.os.Build.VERSION.SDK_INT;
+            said("the phone's codecs, extractor, muxer and image reader from code of the phone's own", codecs(args[0], api));
+            said("60 codecs one after the other, from code of the phone's own", codecChurn(args[0], 60, api));
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
         System.load(args[0] + "/libarm32.so");
         // The library exports a thousand names beside its natives: what Java allocates while they are looked up shows
         // whether a class's methods are listed once or again for every name.
@@ -436,6 +456,13 @@ public class Arm32JniTest {
         }
         if (args.length > 1 && args[1].equals("textures")) {
             textureChecks();
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
+        if (args.length > 1 && args[1].equals("media")) {
+            final int api = android.os.Build.VERSION.SDK_INT;
+            said("the phone's codecs, extractor, muxer and image reader from 32-bit code", codecs(args[0], api));
+            said("60 codecs one after the other leave nothing of the runtime's behind", codecChurn(args[0], 60, api));
             System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
             System.exit(failures == 0 ? 0 : 1);
         }

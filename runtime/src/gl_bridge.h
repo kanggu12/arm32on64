@@ -1,4 +1,4 @@
-// Shared by the system API bridges (EGL, OpenGL ES, libandroid, OpenSL ES): argument reading,
+// Shared by the system API bridges (EGL, OpenGL ES, libandroid, OpenSL ES, media): argument reading,
 // pointer translation, long-lived guest memory and 32-bit handles for host objects.
 #pragma once
 
@@ -88,5 +88,7 @@ void native_activity_register();
 void opensl_register();
 void pixels_register();
 void aaudio_register();
+// Also takes the functions the phone's libmediandk lacks out of the guest's, before any library of the app's is loaded.
+void media_register();
 
 }  // namespace arm32

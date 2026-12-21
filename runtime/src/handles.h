@@ -19,6 +19,9 @@ enum class HandleKind : std::uint8_t {
     kEglDisplay, kEglConfig, kEglContext, kEglSurface, kEglImage, kEglSync, kGlSync,
     kWindow, kAssetManager, kAsset, kAssetDir, kConfiguration, kInputEvent, kInputQueue, kLooper,
     kSensorManager, kSensor, kSensorQueue, kChoreographer, kAudioBuilder, kAudioStream,
+    // The media library's (media_bridge.cpp, media_more.cpp).
+    kMediaFormat, kMediaCodec, kCryptoInfo, kMediaExtractor, kDataSource, kMediaMuxer, kMediaCrypto, kMediaDrm,
+    kImageReader, kImage, kHardwareBuffer, kCodecInfo, kAudioCaps, kVideoCaps, kEncoderCaps, kPerformancePoint,
     kCount
 };
 

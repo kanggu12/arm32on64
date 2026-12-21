@@ -6,8 +6,7 @@
 #include <android/log.h>
 #include <camera/NdkCameraManager.h>
 #include <dlfcn.h>
-#include <media/NdkMediaCodec.h>
-#include <media/NdkMediaExtractor.h>
+#include <media/NdkMediaFormat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,26 +48,15 @@ static void camera(void) {
     CHECK("no cameras by name", cameras && !dlsym(cameras, "ACameraManager_create"));
 }
 
+// The codecs are the phone's (src/media_bridge.cpp), which this program has not: only what needs no phone is checked here,
+// and OpenMAX AL, which has nothing behind it.
 static void media(void) {
-    CHECK("no codec", !AMediaCodec_createDecoderByType("video/avc"));
-    AMediaExtractor* file = AMediaExtractor_new();
-    CHECK("no tracks in a file", file && AMediaExtractor_setDataSource(file, "/nothing.mp4") == AMEDIA_ERROR_UNSUPPORTED &&
-                                         AMediaExtractor_getTrackCount(file) == 0);
-    // A 64-bit answer, in two registers.
-    CHECK("the end of the file", AMediaExtractor_getSampleTime(file) == -1 && !AMediaExtractor_advance(file));
-    AMediaExtractor_delete(file);
-    AMediaFormat* format = AMediaFormat_new();
-    int32_t width = 7;
-    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, 64);
-    CHECK("settings that nothing keeps", format && !AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_WIDTH, &width) && width == 7 &&
-                                                 !strcmp(AMediaFormat_toString(format), ""));
     CHECK("the names of settings", !strcmp(AMEDIAFORMAT_KEY_MIME, "mime") && !strcmp(AMEDIAFORMAT_KEY_DURATION, "durationUs"));
-    AMediaFormat_delete(format);
     XAObjectItf engine = NULL;
     CHECK("no media engine", xaCreateEngine(&engine, 0, NULL, 0, NULL, NULL) == XA_RESULT_FEATURE_UNSUPPORTED);
-    // By name they are not there, so that an app that has another way, through Java, takes that one.
-    void* codecs = dlopen("libmediandk.so", RTLD_NOW);
-    CHECK("no codecs by name", codecs && !dlsym(codecs, "AMediaCodec_createDecoderByType") && !dlsym(codecs, "AMEDIAFORMAT_KEY_MIME"));
+    // By name it is not there, so that an app that has another way, through Java, takes that one.
+    void* engines = dlopen("libOpenMAXAL.so", RTLD_NOW);
+    CHECK("no media engine by name", engines && !dlsym(engines, "xaCreateEngine"));
     CHECK("an interface ID of its own each", XA_IID_ENGINE && XA_IID_ENGINE != XA_IID_PLAY && memcmp(XA_IID_ENGINE, XA_IID_PLAY, sizeof *XA_IID_PLAY));
 }
 

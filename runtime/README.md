@@ -49,11 +49,23 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   `ANativeActivity` of its own, and each of the host's callbacks (start, pause, window, input queue, focus, saved
   state and the rest) calls the guest's with guest handles for the window and the input queue.
 - **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv1_CM, libGLESv2/3,
-  libandroid, libjnigraphics, libOpenSLES and libaaudio are stubs that trap into the runtime, which calls the phone's
-  own libraries with converted arguments. What else an app may link to is there without a bridge, in a library of its own
-  (`libarm32absent.so`), and answers as on a phone without the part (`guest/absent/*.list`, `tools/gen_absent.py`). Sound
-  callbacks run the app's code on the phone's audio thread. Pixels an app draws with the CPU, into a locked window or a
-  Java bitmap, go through a copy in guest memory. JNI goes through `src/jni_bridge.cpp` in both directions.
+  libandroid, libjnigraphics, libOpenSLES, libaaudio and libmediandk are stubs that trap into the runtime, which calls
+  the phone's own libraries with converted arguments. What else an app may link to is there without a bridge, in a
+  library of its own (`libarm32absent.so`), and answers as on a phone without the part (`guest/absent/*.list`,
+  `tools/gen_absent.py`). Sound callbacks run the app's code on the phone's audio thread. Pixels an app draws with the
+  CPU, into a locked window or a Java bitmap, go through a copy in guest memory. JNI goes through `src/jni_bridge.cpp` in
+  both directions.
+- **Media** (`src/media_bridge.cpp`, `src/media_more.cpp`): the phone's codecs, extractor, muxer, image reader, DRM and,
+  on Android 16, what each codec can do. A codec's buffers are the phone's, outside the 4 GB, and come and go with the
+  codec (one of Android 10 and later hands out new memory for each input), so the guest has a buffer of its own for each
+  index, as large as the codec's: an input buffer goes to the codec when the app queues it, the part it filled, and an
+  output buffer comes when the app asks for it, the part the codec filled. A codec that draws into a window copies
+  nothing. An image's planes are one copy, in which they keep their places relative to one another. The callbacks of
+  codecs, image readers, DRM and the app's own sources of data run on the threads the phone calls them on, as guest
+  threads. Text and bytes the phone's library keeps (a setting's string, a codec's name) are copies in the guest's heap,
+  freed with what they belong to. The phone's library has the functions of its Android version only: at the start, those
+  it lacks are taken out of the guest's (`src/hide_symbols.cpp`), so that the linker finds them in `libarm32absent.so`,
+  where they answer as on an older phone, and `dlsym` does not find them at all.
 - **Compressed textures** (`src/gl_textures.cpp`, `src/texture_decode.cpp`): a texture in PVRTC 1, ATC or S3TC that the
   phone's GPU does not take (neither in `GL_COMPRESSED_TEXTURE_FORMATS` nor by its extension) is checked as the format's
   extension asks, decoded to 8-bit RGBA, on up to four threads when it is big, and handed to the driver as an ordinary
@@ -199,7 +211,13 @@ scales and with each filter, and through the runtime's buffer at the window's ow
 compressed textures of older GPUs (`tests/jni/textures.c`: each format uploaded, drawn and read back in OpenGL ES 1, 2
 and 3, from an unpack buffer, set aside and filled, in a 2D array, the errors of wrong sizes, with every format decoded
 the same pixels, and frames in a window at half the render scale and with the HUD, where the copy of the app's GL state
-stays equal to the driver's), and the benchmark against the same code built natively, with each line's ratio. The guest
+stays equal to the driver's), the phone's codecs (`tests/jni/codec.c`: an H.264 and AAC clip and a VP9 and Opus one
+decoded into buffers, every frame the same to the bit as the checksums of `tests/jni/media/make.sh`, in the asynchronous
+mode, from a source of the app's own, into an image reader's window and into a texture that OpenGL ES reads back;
+frames encoded and decoded again, settings of every kind, a file written by the muxer and read again, a ClearKey
+session, the functions the phone lacks not found by name, and 60 codecs made and deleted, after which the runtime's
+threads and buffers are gone and the process keeps no more descriptors than the same test built for the phone keeps,
+from Android 13 on), and the benchmark against the same code built natively, with each line's ratio. The guest
 programs run with the speed-ups an app has by default, and those about memory, NEON and atomic operations without them
 too; the benchmark runs both with an app's default settings and with `accuracy=exact`. Beside plain loops it times calls
 through pointers, calls of the runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a
@@ -250,8 +268,8 @@ names the first thread whose id is larger.
 | Path | What |
 |:---:|:---|
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
-| `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES and libaaudio (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
-| `tests/` | guest test programs; `tests/jni` the JNI test; `tests/host` unit tests for this machine |
+| `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES, libaaudio and libmediandk (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
+| `tests/` | guest test programs; `tests/jni` the JNI test, with the clips the codecs decode in `tests/jni/media`; `tests/host` unit tests for this machine |
 | `tools/` | generators of the GL bridge and the stubs, the three that change the guest's libc and linker (`add_needed.py`, `move_errno.py`, `host_strings.py`), the check that an app finds all its NDK lets it link to (`check_symbols.py`), and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
 

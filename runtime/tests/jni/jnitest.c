@@ -37,6 +37,8 @@ jint android_newer(JNIEnv* e, jclass c, jobject surface);
 jint android_loopers(JNIEnv* e, jclass c);
 jint aaudio_play(JNIEnv* e, jclass c, jint want, jboolean record);
 jint aaudio_write(JNIEnv* e, jclass c);
+jstring codecs_run(JNIEnv* e, jclass c, jstring folder, jint api);
+jstring codec_churn(JNIEnv* e, jclass c, jstring folder, jint cycles, jint api);
 
 static JavaVM* vm;
 static jclass test_class;
@@ -561,6 +563,8 @@ JNIEXPORT jint JNI_OnLoad(JavaVM* v, void* reserved) {
         {"picture", "(Landroid/view/Surface;II[I)Ljava/lang/String;", (void*)picture_run},
         {"gles1", "()I", (void*)media_gles1},
         {"textures", "(Landroid/view/Surface;I)Ljava/lang/String;", (void*)textures_run},
+        {"codecs", "(Ljava/lang/String;I)Ljava/lang/String;", (void*)codecs_run},
+        {"codecChurn", "(Ljava/lang/String;II)Ljava/lang/String;", (void*)codec_churn},
         {"bitmap", "(Landroid/graphics/Bitmap;)I", (void*)pixels_bitmap},
         {"window", "(Landroid/view/Surface;)I", (void*)pixels_window},
         {"androidRest", "(Landroid/content/res/AssetManager;)I", (void*)android_rest},

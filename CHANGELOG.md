@@ -22,11 +22,42 @@ places on the game's window, as fingers would.
   removed and tested, and a stick made a joystick or four directions. `arm32on64 controls PACKAGE` shows a mapping, and
   exports, imports and clears it; <kbd>c</kbd> on an app's page in the interface does the same
   ([Game controllers](docs/controller.md)).
+- 32-bit apps get the phone's own codecs through `libmediandk`, where they had a stand-in that answered as a phone
+  without any: decoding and encoding into buffers and windows, the asynchronous mode, reading files and the app's own
+  sources of data, writing files, images out of a window, DRM, and on Android 16 what each codec can do. A game or a
+  player that decodes its video natively shows it now instead of falling back or showing nothing. Functions that came
+  after the phone's Android version are not there, as on such a phone
+  ([video and sound](docs/compatibility.md#video-and-sound)).
 
 ### Fixed
 
 - The settings panel on the phone keeps its head, with the app's name and Close, in sight while its rows are scrolled:
   rows scrolled up drew over it.
+
+### Added
+
+- A game controller for games with buttons on the screen. A mapping gives the controls of a Bluetooth or USB controller
+  places on the game's window: a button presses its place while it is held, a stick holds a finger down and moves it as
+  a joystick or presses four places, and several at once are several fingers, in one stream with the person's own.
+  Places are fractions of the window, with a layout for a window wider than tall and one for the rest. It works in apps
+  of Java views and in `NativeActivity` games alike, and a change applies at once. A game gets the controller as before
+  until it has a mapping, and arm32on64 brings none for any app. The settings panel on the phone has a **Controller**
+  page over the game: a button pressed on the controller, then a tap, gives it its place; places can be dragged,
+  removed and tested, and a stick made a joystick or four directions. `arm32on64 controls PACKAGE` shows a mapping, and
+  exports, imports and clears it; <kbd>c</kbd> on an app's page in the interface does the same
+  ([Game controllers](docs/controller.md)).
+- 32-bit apps get the phone's own codecs through `libmediandk`, where they had a stand-in that answered as a phone
+  without any: decoding and encoding into buffers and windows, the asynchronous mode, reading files and the app's own
+  sources of data, writing files, images out of a window, DRM, and on Android 16 what each codec can do. A game or a
+  player that decodes its video natively shows it now instead of falling back or showing nothing. Functions that came
+  after the phone's Android version are not there, as on such a phone
+  ([video and sound](docs/compatibility.md#video-and-sound)).
+
+### Fixed
+
+- The settings panel on the phone keeps its head, with the app's name and Close, in sight while its rows are scrolled:
+  rows scrolled up drew over it.
+
 
 ## [0.4.3] - 2026-12-21
 

@@ -106,6 +106,7 @@ run gen "
   python3 runtime/tools/gen_stubs.py runtime/guest/libOpenSLES.list 0x103000 0x201200 \$gen/opensl.S \$gen/opensl_numbers.h kSl_
   python3 runtime/tools/gen_stubs.py runtime/guest/libjnigraphics.list 0x104000 0x201300 \$gen/jnigraphics.S \$gen/jnigraphics_numbers.h kBitmap_
   python3 runtime/tools/gen_stubs.py runtime/guest/libaaudio.list 0x105000 0x201400 \$gen/aaudio.S \$gen/aaudio_numbers.h kAudio_
+  python3 runtime/tools/gen_stubs.py runtime/guest/libmediandk.list 0x107000 0x204000 \$gen/media.S \$gen/media_numbers.h kMedia_
   cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang
   lib=build/runtime/sysroot/lib
   python3 runtime/tools/gen_absent.py runtime/guest/absent/libEGL.list \$gen/egl_more.S
@@ -118,6 +119,8 @@ run gen "
   \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S
   \$cc -shared -nostdlib -Wl,-soname,libjnigraphics.so -o \$lib/libjnigraphics.so \$gen/jnigraphics.S
   \$cc -shared -nostdlib -Wl,-soname,libaaudio.so -o \$lib/libaaudio.so \$gen/aaudio.S
+  # With the SysV hash table too, whose size is the number of symbols: the runtime takes some out at the start.
+  \$cc -shared -nostdlib -Wl,-soname,libmediandk.so -Wl,--hash-style=both -o \$lib/libmediandk.so \$gen/media.S
   # What an app may link to and has nothing behind it here (guest/absent), in a library that libarm32compat brings along:
   # the linker finds the functions there, and an app that asks their own library for one by name (dlsym) does not. The
   # libraries that have nothing else are there and empty, as one that an app links to has to be.
@@ -129,6 +132,9 @@ run gen "
   python3 runtime/tools/gen_absent.py runtime/guest/absent/libarm32absent.list \$gen/absent/libarm32absent.S
   for name in libcamera2ndk libmediandk libOpenMAXAL libamidi libsync; do
     python3 runtime/tools/gen_absent.py runtime/guest/absent/\$name.list \$gen/absent/\$name.S
+  done
+  # libmediandk.so has its stubs above; the functions of its list here are those an older phone lacks.
+  for name in libcamera2ndk libOpenMAXAL libamidi libsync; do
     \$cc -shared -nostdlib -Wl,-soname,\$name.so -o \$lib/\$name.so -x c /dev/null
   done
   \$cc -shared -nostdlib -Wl,-soname,libarm32absent.so -Wl,--no-undefined -o \$lib/libarm32absent.so \$gen/absent/*.S \$gen/absent/*.o -ldl
@@ -192,9 +198,12 @@ esac
 
 # Guest test programs, 32-bit ARM, the same for every host; the benchmark also as a native program of this host, to
 # compare with (on Linux the container's compiler, on Android the NDK's for the ABI).
+# The codecs' checks are built for the phone itself too, as a library for the JNI test, to compare with (tests/jni/codec.c):
+# for Android 13 and later, whose functions they use.
+media_cc=
 case "$abi" in
-    arm64-v8a) native_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang ;;
-    x86_64) native_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang ;;
+    arm64-v8a) native_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang media_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android33-clang ;;
+    x86_64) native_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang media_cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android33-clang ;;
     linux) native_cc=gcc ;;
     linux-arm64) native_cc="aarch64-linux-gnu-gcc -static" ;;
 esac
@@ -257,18 +266,22 @@ run guest "
   done
   \$cc -O2 -o \$out/arm32-agent runtime/guest/agent.c runtime/guest/traps.S
   # AAudio is newer than the rest: its test is compiled for Android 8 and linked with the guest's own library. The same
-  # for the functions of libandroid and libEGL that came after Android 6, the last of them with Android 11.
+  # for the functions of libandroid and libEGL that came after Android 6, the last of them with Android 11, and for the
+  # codecs, whose test is compiled for Android 13, the newest this NDK knows.
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang -O2 -fPIC -c -o \$out/aaudio.o \$t/jni/aaudio.c
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fPIC -c -o \$out/newer_android.o \$t/jni/newer.c
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi33-clang -O2 -fPIC -Wall -Wextra -c -o \$out/codec.o \$t/jni/codec.c
   \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \$t/jni/picture.c \$t/jni/textures.c \
-    \$out/aaudio.o \$out/newer_android.o build/runtime/sysroot/lib/libEGL.so -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
-    build/runtime/sysroot/lib/libaaudio.so
-  rm \$out/aaudio.o \$out/newer_android.o
+    \$out/aaudio.o \$out/newer_android.o \$out/codec.o build/runtime/sysroot/lib/libEGL.so -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
+    build/runtime/sysroot/lib/libaaudio.so build/runtime/sysroot/lib/libmediandk.so
+  rm \$out/aaudio.o \$out/newer_android.o \$out/codec.o
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
   # Aligned for Android on 16 KB pages, as the runner is.
   $native_cc -O2 -fno-vectorize -fno-slp-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||
-    $native_cc -O2 -fno-tree-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c"
+    $native_cc -O2 -fno-tree-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c
+  [ -z \"$media_cc\" ] || $media_cc -O2 -shared -fPIC -Wall -Wextra -DCODEC_NATIVE -Wl,-z,max-page-size=16384 -o build/runtime/$abi/libcodec-native.so \$t/jni/codec.c \
+    -lmediandk -landroid -lEGL -lGLESv2"
 # The Java side of the JNI test, as dex for app_process. Needs an SDK platform and build-tools;
 # without them only that test is left out (the runtime does not need it).
 if [ "${abi#linux}" = "$abi" ]; then
