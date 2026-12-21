@@ -59,7 +59,12 @@ final class Names {
      */
     static boolean takes(String scheme, String authority, String path, String own, String storage) {
         if ("content".equals(scheme)) {
-            return authority != null && !authority.equals(own) && !authority.startsWith(own + ".");
+            if (authority == null) {
+                return false;
+            }
+            // Another user's documents have that user's number before the provider's name: 10@name.
+            String provider = authority.substring(authority.lastIndexOf('@') + 1);
+            return !provider.equals(own) && !provider.startsWith(own + ".");
         }
         if ("file".equals(scheme) && path != null) {
             return under(canonicalOf(path), storage);

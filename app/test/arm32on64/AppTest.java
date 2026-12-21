@@ -205,6 +205,9 @@ public final class AppTest {
             expect(Names.takes("content", "com.android.externalstorage.documents", "/document/x", own, storage), "a document of another app");
             expect(!Names.takes("content", own + ".files", "/report.zip", own, storage), "a document of its own provider");
             expect(!Names.takes("content", own, "/x", own, storage), "a document of its own name");
+            expect(!Names.takes("content", "0@" + own + ".files", "/report.zip", own, storage), "its own provider, by a user's number");
+            expect(!Names.takes("content", "x@10@" + own, "/x", own, storage), "its own name, by more than that");
+            expect(Names.takes("content", "10@com.android.externalstorage.documents", "/document/x", own, storage), "another user's document");
             expect(!Names.takes("content", null, "/x", own, storage), "a document of no app");
             expect(Names.takes("file", null, storage + "/Download/game.apk", own, storage), "a file of the shared storage");
             expect(!Names.takes("file", null, "/data/user/0/" + own + "/files/key/signing-key.pem", own, storage), "the app's own key");

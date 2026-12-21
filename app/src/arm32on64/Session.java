@@ -126,8 +126,6 @@ final class Session {
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(pkg);
         params.setInstallReason(android.content.pm.PackageManager.INSTALL_REASON_USER);
-        // An update of an app this app installed goes in without a question, where Android allows it for the app's target.
-        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         if (Build.VERSION.SDK_INT >= 33) {
             // A file of the person's, as Android tells apps from a store and from a file apart.
             params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);

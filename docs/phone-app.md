@@ -74,9 +74,8 @@ that runs, and the sheet is back where it was.
   arm32on64 start itself again first: Android lets it into other apps' folders of expansion files only from its next
   start after it was allowed. A packed app takes its files itself.
 - **Android asks again** for each install, in its own words, with the app's name and icon: one tap on Install or Update.
-  Left unanswered, the question is there again when you come back to arm32on64; **Close** gives the install up. An update
-  of an app that this app installed may go in without the question where Android allows it for the app's target; a
-  packed app's target is that of an old app, so Android asks.
+  Left unanswered, the question is there again when you come back to arm32on64; **Close** gives the install up, at
+  any moment. An update is asked about like a first install.
 - **The packed app is the computer's**: the same changes, the same runtime and the same kind of signature. The sheet
   lists the changes at the end, as `arm32on64 pack` prints them, with **Open**.
 
