@@ -861,8 +861,12 @@ final class ControllerPage extends FrameLayout {
             label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         }
 
-        /** A disc and its shadow, in a picture of its own: the panel draws its soft shadows on the CPU (Soft). */
-        private Bitmap disc(int color) {
+        /**
+         * A disc and its shadow, in a picture of its own: the panel draws its soft shadows on the CPU (Soft). Its edge is a
+         * ring of the ink, as far from its face as the words on it are, so that its round shows over a game of any color:
+         * a game too near the ring in lightness is far from the face.
+         */
+        private Bitmap disc(int color, int edge) {
             Soft s = new Soft(page.look, Soft.RAISED, color, -1, pad, page.dp(3), page.dp(7));
             int whole = size + 2 * pad + 2 * s.room();
             Bitmap b = Bitmap.createBitmap(whole, whole, Bitmap.Config.ARGB_8888);
@@ -870,14 +874,19 @@ final class ControllerPage extends FrameLayout {
             c.translate(s.room(), s.room());
             s.setBounds(0, 0, size + 2 * pad, size + 2 * pad);
             s.draw(c);
+            Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(page.dp(1.5f));
+            ring.setColor(edge);
+            c.drawCircle(pad + size / 2f, pad + size / 2f, size / 2f - page.dp(0.75f), ring);
             return b;
         }
 
         @Override
         protected void onDraw(Canvas c) {
             if (up == null) {
-                up = disc(page.look.surface);
-                down = disc(page.look.brand);
+                up = disc(page.look.surface, page.look.ink);
+                down = disc(page.look.brand, page.look.surface);
             }
             Look look = page.look;
             for (int i = 0; i < Controls.NAMES.length; i++) {
@@ -888,14 +897,18 @@ final class ControllerPage extends FrameLayout {
                 float x = page.px(p[0]), y = page.py(p[1]);
                 boolean pressed = page.testing && page.fingers.held(i);
                 if (Controls.joystick(i)) {
-                    // The ring the knob moves in: pressed into the dim, with a line at its edge.
+                    // The ring the knob moves in: pressed into the dim, with a line at its edge, which a halo of the
+                    // other lightness keeps apart from a game of any color.
                     float r = page.radius(p);
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor(Look.alpha(look.sunken, 0.55f));
                     c.drawCircle(x, y, r, paint);
                     paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(page.dp(4f));
+                    paint.setColor(look.dark ? 0x99000000 : 0xD9FFFFFF);
+                    c.drawCircle(x, y, r, paint);
                     paint.setStrokeWidth(page.dp(1.5f));
-                    paint.setColor(Look.alpha(look.surface, 0.9f));
+                    paint.setColor(look.ink);
                     c.drawCircle(x, y, r, paint);
                     float[] at = page.testing ? page.fingers.finger(i) : null;
                     if (at != null) {

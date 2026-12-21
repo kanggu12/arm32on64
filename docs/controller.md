@@ -42,16 +42,17 @@ leave it out with them: another phone's screen may want other places. `controls 
 
 ## On the phone
 
-The [settings panel](settings.md#on-the-phone) over the game has **Controller** as its last row. It opens a page over the
-whole screen, with the game dimmed under it and each place of the mapping where it presses, for the way the game's
-window stands now. The system's bars that lie over the game are hidden there, and come back with a swipe from an edge,
-so that a place under them can be picked up too. The bar of the page goes where no place lies under it: along the top,
-else along the bottom, at a side or across the middle; while a place is dragged it fades almost away.
+The [settings panel](settings.md#on-the-phone) over the game has **Controller** as its last row. It opens a page over
+the whole screen, with the game dimmed under it and each place of the mapping where it presses, for the way the game's
+window stands now: a key with an edge in the color of the words on it, which shows over a game of any color. The
+system's bars that lie over the game are hidden there, and come back with a swipe from an edge, so that a place under
+them can be picked up too. The bar of the page goes where no place lies under it: along the top, else along the bottom,
+at a side or across the middle; while a place is dragged it fades almost away.
 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/controller-dark.png">
-    <img alt="A game held sideways under the controller's page, its picture dimmed and the system's bars hidden. Along the top, on frosted glass between two places at the corners: Back, Controller, sideways, and Drag a place to move it, or tap it for more, with Test and Clear. Over the game, raised round keys where a game has its buttons: Select at the top left and Start at the top right, R1 at the right edge, and A, B, X and Y as a diamond at the bottom right; at the bottom left a joystick, a ring with its knob L, ringed in blue as the selected place. Beside it, clear of the other places, its card: Left stick, Remove, a switch of Joystick and Four directions with Joystick chosen, and Radius 12 % between a minus and a plus." src="assets/controller-light.png" width="100%">
+    <img alt="A game held sideways under the controller's page, its picture dimmed and the system's bars hidden. Along the top, on frosted glass between two places at the corners: Back, Controller, sideways, and Drag a place to move it, or tap it for more, with Test and Clear. Over the game, raised round keys with an edge of their own, where a game has its buttons: Select at the top left and Start at the top right, R1 at the right edge, and A, B, X and Y as a diamond at the bottom right; at the bottom left a joystick, a ring with its knob L, ringed in blue as the selected place. Beside it, clear of the other places, its card: Left stick, Remove, a switch of Joystick and Four directions with Joystick chosen, and Radius 12 % between a minus and a plus." src="assets/controller-light.png" width="100%">
   </picture>
 </p>
 
