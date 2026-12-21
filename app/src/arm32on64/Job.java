@@ -435,10 +435,13 @@ final class Job {
         }
     }
 
-    /** Packs and installs it, installs it as it is, or packs it into the document chosen, in a thread of its own. */
-    synchronized void go(int how, Uri to) {
+    /**
+     * Packs and installs it, installs it as it is, or packs it into the document chosen, in a thread of its own; says
+     * whether it began, which it does not while another run goes on.
+     */
+    synchronized boolean go(int how, Uri to) {
         if (stage != READY && stage != FAILED) {
-            return;
+            return false;
         }
         mode = how;
         session = -1;
@@ -458,6 +461,7 @@ final class Job {
         total = 0;
         changed();
         new Thread(new Work(this, ++run, how, to), "arm32on64 pack").start();
+        return true;
     }
 
     /** Whether a run of go() is over: stopped, given up, or its job cleared away. */
@@ -493,6 +497,8 @@ final class Job {
         private final Job job;
         private final int mine, how;
         private final Uri to;
+        /** Whether the document was begun, and whether all of the packed file is in it. */
+        private boolean begun, whole;
 
         Work(Job job, int mine, int how, Uri to) {
             this.job = job;
@@ -515,6 +521,10 @@ final class Job {
             }
             // What it packed is in the session or the document by now, or for nothing.
             delete(out);
+            // Stopped or failed: no empty or half file stays under the packed file's name.
+            if (to != null && !whole) {
+                Picked.gone(job.app, to, begun);
+            }
         }
 
         @Override
@@ -574,6 +584,7 @@ final class Job {
                 bytes = true;
                 changed();
                 save(packedFile, w);
+                w.whole = true;
                 if (next(w.mine, DONE, "")) {
                     changed();
                 }
@@ -618,6 +629,7 @@ final class Job {
         if (out == null) {
             throw new IOException(Say.t("cannot_write"));
         }
+        w.begun = true;
         try {
             InputStream in = new FileInputStream(from);
             try {

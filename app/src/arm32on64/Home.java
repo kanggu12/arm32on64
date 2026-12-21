@@ -313,8 +313,9 @@ public final class Home extends Activity implements Job.Listener {
                 begin(uris);
                 break;
             case SAVE:
-                if (j != null) {
-                    j.go(Job.TO_FILE, uris.get(0));
+                // The file it was picked for may be gone, as Android empties an app's cache.
+                if (j == null || !j.go(Job.TO_FILE, uris.get(0))) {
+                    Picked.unused(this, uris.get(0));
                 }
                 break;
             case EXPORT:
@@ -324,6 +325,10 @@ public final class Home extends Activity implements Job.Listener {
                     pendingExport = null;
                     a.uri = uris.get(0);
                     runKey(a);
+                } else {
+                    // Android ended the app meanwhile: the password is gone with it, and there is nothing to write.
+                    Picked.unused(this, uris.get(0));
+                    ask(Ask.message(Say.t("failed_export"), Say.t("export_ended"), false));
                 }
                 break;
             case IMPORT:

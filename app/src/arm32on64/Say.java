@@ -137,6 +137,9 @@ final class Say {
         w("exported", "Exported", "내보냈습니다");
         w("exported_words", "Keep the file and its password: they update the apps packed with this key, here or on a computer.",
                 "파일과 암호를 잘 두세요. 이 키로 변환한 앱을 여기나 컴퓨터에서 업데이트할 때 씁니다.");
+        w("failed_export", "Not exported", "내보내지 못했습니다");
+        w("export_ended", "Android ended arm32on64 while the file was chosen, and the password went with it: export the key again.",
+                "파일을 고르는 동안 Android가 arm32on64를 끝내 암호가 사라졌습니다. 키를 다시 내보내 주세요.");
         w("imported", "Imported", "가져왔습니다");
         w("no_key_file", "There is no signing key on this phone yet.", "이 폰에는 아직 서명 키가 없습니다.");
         // Allowing installs.

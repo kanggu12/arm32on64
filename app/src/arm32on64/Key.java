@@ -135,13 +135,15 @@ final class Key {
                 // The key asked for, the one in use or one kept, as the command keeps and reads them.
                 Tool.Result r = t.run(Tool.args("key", "export", "--json", f.getPath()), password, null, keyFile == null ? t.key : keyFile);
                 if (r.status != 0) {
-                    gone(c, doc);
+                    Picked.gone(c, doc, false);
                     return Home.Ask.message(Say.t("export_title"), r.error(), true);
                 }
+                OutputStream to = null;
                 try {
-                    copy(new FileInputStream(f), c.getContentResolver().openOutputStream(doc, "wt"));
+                    to = c.getContentResolver().openOutputStream(doc, "wt");
+                    copy(new FileInputStream(f), to);
                 } catch (IOException e) {
-                    gone(c, doc);
+                    Picked.gone(c, doc, to != null);
                     throw e;
                 }
                 return Home.Ask.message(Say.t("exported"), Say.t("exported_words"), false);
@@ -155,15 +157,6 @@ final class Key {
             return Home.Ask.message(Say.t("imported"), Say.imported(Json.text(got, "fingerprint"), !Json.text(got, "replaced").isEmpty()), false);
         } finally {
             Job.delete(dir);
-        }
-    }
-
-    /** Removes the document Android's picker made for an export that did not come about: no empty key file stays. */
-    static void gone(Context c, Uri doc) {
-        try {
-            android.provider.DocumentsContract.deleteDocument(c.getContentResolver(), doc);
-        } catch (Exception e) {
-            // A provider that cannot remove it leaves it empty.
         }
     }
 
