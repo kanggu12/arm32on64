@@ -1,11 +1,16 @@
 package release
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/pem"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +24,7 @@ func checkout(t *testing.T, code, changelog, pages string) string {
 	dir := t.TempDir()
 	root := filepath.Join("..", "..")
 	for _, name := range []string{"scripts/release-check.sh", "scripts/release-prepare.sh", "scripts/release-notes.sh",
-		"internal/version/version.go", "README.md", "docs/setup.md", "docs/assets/badges/release.svg"} {
+		"scripts/app-key-check.sh", "internal/version/version.go", "README.md", "docs/setup.md", "docs/assets/badges/release.svg"} {
 		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
@@ -173,6 +178,8 @@ func TestReleaseCheckNamesTheAppsCertificate(t *testing.T) {
 		{"", false},
 		{"0123", false},
 		{strings.Repeat("AB", 32) + "\n", false},
+		{"a note\n" + strings.Repeat("ab", 32) + "\n", false},
+		{strings.Repeat("ab", 32) + "\n" + strings.Repeat("cd", 32) + "\n", false},
 		{strings.Repeat("ab", 32) + "\n", true},
 	} {
 		if c.cert != "" {
@@ -181,6 +188,66 @@ func TestReleaseCheckNamesTheAppsCertificate(t *testing.T) {
 		out, code := releaseScript(t, dir, "UTC", "release-check.sh", "v1.10.0")
 		if c.ok != (code == 0) || !c.ok && !strings.Contains(out, "app/release-certificate.txt: no SHA-256 of the certificate the phone app is signed with") {
 			t.Errorf("%q: %d %s", c.cert, code, out)
+		}
+		// No command writes that line.
+		if strings.Contains(out, "release-prepare") {
+			t.Errorf("%q: sent to release-prepare: %s", c.cert, out)
+		}
+	}
+}
+
+// TestAppKeyCheck stops a release whose secrets cannot sign the phone app with the release's key, before CI runs.
+func TestAppKeyCheck(t *testing.T) {
+	if _, err := exec.LookPath("openssl"); err != nil || runtime.GOOS != "linux" {
+		t.Skip("the release runs it on Linux, with openssl")
+	}
+	dir := checkout(t, "1.10.0", released(notes), "1.10.0")
+	if err := os.Chmod(filepath.Join(dir, "scripts", "app-key-check.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Two keystores as keytool makes them, and the digest of each one's certificate.
+	keystore := func(name string) (b64, digest string) {
+		at := func(ext string) string { return filepath.Join(dir, name+ext) }
+		for _, args := range [][]string{
+			{"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + name, "-days", "30", "-keyout", at(".key"), "-out", at(".pem")},
+			{"pkcs12", "-export", "-name", "arm32on64", "-inkey", at(".key"), "-in", at(".pem"), "-passout", "pass:a password", "-out", at(".p12")},
+		} {
+			if out, err := exec.Command("openssl", args...).CombinedOutput(); err != nil {
+				t.Fatalf("openssl %s: %v\n%s", args[0], err, out)
+			}
+		}
+		p, err := os.ReadFile(at(".p12"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		block, _ := pem.Decode([]byte(text(t, dir, name+".pem")))
+		return base64.StdEncoding.EncodeToString(p), fmt.Sprintf("%x", sha256.Sum256(block.Bytes))
+	}
+	b64, digest := keystore("release")
+	other, _ := keystore("other")
+	run := func(b64, password string) (string, int) {
+		return start(t, exec.Command(filepath.Join(dir, "scripts", "app-key-check.sh")),
+			[]string{"PATH=" + os.Getenv("PATH"), "ARM32ON64_APP_KEYSTORE_BASE64=" + b64, "ARM32ON64_APP_KEYSTORE_PASSWORD=" + password})
+	}
+	// A tree without the app needs none of it.
+	if out, code := run("", ""); code != 0 || !strings.Contains(out, "no app in this tree") {
+		t.Errorf("without the app: %d %s", code, out)
+	}
+	write(t, dir, map[string]string{"app/release-certificate.txt": digest + "\n"})
+	for _, c := range []struct {
+		name, b64, password string
+		code                int
+		says                string
+	}{
+		{"the release's key", b64, "a password", 0, "the secrets hold the key"},
+		{"no secret", "", "", 1, "no secret ARM32ON64_APP_KEYSTORE_BASE64 ARM32ON64_APP_KEYSTORE_PASSWORD"},
+		{"no password", b64, "", 1, "no secret ARM32ON64_APP_KEYSTORE_PASSWORD"},
+		{"another password", b64, "another", 1, "does not open"},
+		{"not base64", "%%%", "a password", 1, "not base64"},
+		{"another key", other, "a password", 1, "not the release's " + digest},
+	} {
+		if out, code := run(c.b64, c.password); code != c.code || !strings.Contains(out, c.says) {
+			t.Errorf("%s: %d %s", c.name, code, out)
 		}
 	}
 }

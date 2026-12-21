@@ -16,22 +16,29 @@ permissions:
 jobs:
   # A wrong tag stops here, before all that CI runs.
   tag:
-    name: the tag, the code's version and the notes agree
+    name: the tag, the code's version, the notes and the app's key agree
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The tag is vX.Y.Z, the code says X.Y.Z, and CHANGELOG.md has a dated section for
       # it whose notes open with what the release is.
       - run: scripts/release-check.sh "$GITHUB_REF_NAME"
+      # The key the phone app is signed with is there, and is the release's.
+      - run: scripts/app-key-check.sh
+        env:
+          ARM32ON64_APP_KEYSTORE_BASE64: ${{ secrets.ARM32ON64_APP_KEYSTORE_BASE64 }}
+          ARM32ON64_APP_KEYSTORE_PASSWORD: ${{ secrets.ARM32ON64_APP_KEYSTORE_PASSWORD }}
 
   # A release is built only from a commit that passes every check, on Linux, macOS,
   # Windows and the emulator.
   ci:
     needs: tag
     uses: ./.github/workflows/ci.yml
-    # The release's key for the phone app, which the build signs it with on a tag; a called workflow gets no secret that
-    # is not passed on.
-    secrets: inherit
+    # The release's key for the phone app, which the build signs it with on a tag, and no other secret: a called
+    # workflow gets those that are passed on.
+    secrets:
+      ARM32ON64_APP_KEYSTORE_BASE64: ${{ secrets.ARM32ON64_APP_KEYSTORE_BASE64 }}
+      ARM32ON64_APP_KEYSTORE_PASSWORD: ${{ secrets.ARM32ON64_APP_KEYSTORE_PASSWORD }}
 
   release:
     needs: ci

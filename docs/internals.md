@@ -442,7 +442,9 @@ give the same archives, and the same app where both are signed with one key. `sc
 a person would. A tag runs all of CI, publishes the files that run built with the changelog's section as the notes, and
 then downloads and runs each program and installer from the published release. The app is published only when it is
 signed with the release's own key, whose certificate's SHA-256 is in `app/release-certificate.txt`: an app signed with
-a key made for one build could never be updated by the next release. A tag on a tree without that file stops in its
-first minute (`scripts/release-check.sh`). The release passes its secrets on to CI, whose build signs the app with the
-keystore in `ARM32ON64_APP_KEYSTORE_BASE64` and its password in `ARM32ON64_APP_KEYSTORE_PASSWORD` on a tag, and with a
-key made for that build alone otherwise. A release of the command alone goes out from a tree without `app/`.
+a key made for one build could never be updated by the next release. That file is one line, made once from the key:
+`keytool -exportcert -keystore FILE -alias arm32on64 | sha256sum | cut -d ' ' -f 1`. The key is in two of the
+repository's secrets, `ARM32ON64_APP_KEYSTORE_BASE64`, the PKCS#12 keystore, and `ARM32ON64_APP_KEYSTORE_PASSWORD`. A tag
+on a tree without that line (`scripts/release-check.sh`), or with a secret missing or of another key
+(`scripts/app-key-check.sh`), stops in its first minute. The release passes the two on to CI, whose build signs the app
+with them on a tag; any other build has neither, and signs with a key made for it alone. A release of the command alone goes out from a tree without `app/`.

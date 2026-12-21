@@ -56,12 +56,18 @@ if [ $# -eq 1 ]; then
   done
   # A tree with the app for the phone releases it too, signed with the release's own key, whose certificate is named
   # here: a release that could not publish the app stops now, not after all of CI.
+  unnamed=0
   if [ -d app ]; then
     cert=$(cat app/release-certificate.txt 2>/dev/null) || cert=
-    echo "$cert" | grep -Eqx '[0-9a-f]{64}' ||
-      differs "app/release-certificate.txt: no SHA-256 of the certificate the phone app is signed with, 64 hex digits"
+    # The file is that one line and nothing else, as the release compares it whole.
+    if [ "$(printf '%s\n' "$cert" | grep -c '')" -ne 1 ] || ! printf '%s\n' "$cert" | grep -Eqx '[0-9a-f]{64}'; then
+      echo "release-check: app/release-certificate.txt: no SHA-256 of the certificate the phone app is signed with, 64 hex digits in one line" >&2
+      unnamed=1
+    fi
   fi
   [ "$wrong" -eq 0 ] || fail "$wrong of these to set for $tag: make release-prepare VERSION=$version does it"
+  # Which no command writes: it comes from the release's key.
+  [ "$unnamed" -eq 0 ] || fail "$tag needs that line, made once from the release's key (docs/internals.md, A release)"
   echo "release-check: $tag, the code's version, the notes and the pages agree"
   exit 0
 fi

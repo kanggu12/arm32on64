@@ -232,7 +232,8 @@ jobs:
       # The app for the phone among them, built with JDK 21.
       - name: every file a release carries
         env:
-          ARM32ON64_APP_KEYSTORE_PASSWORD: ${{ secrets.ARM32ON64_APP_KEYSTORE_PASSWORD }}
+          # On a tag alone, as the keystore it opens.
+          ARM32ON64_APP_KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ARM32ON64_APP_KEYSTORE_PASSWORD || '' }}
         run: JAVA_HOME=$JAVA_HOME_21_X64 make dist
       # As a person receives them: the names, the checksums, what each archive holds, the
       # system each executable is for, and the Linux one running, inspecting and packing.
