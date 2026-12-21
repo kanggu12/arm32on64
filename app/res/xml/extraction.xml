@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android takes of the app to the cloud and to another phone: never the signing keys, which go to another phone
+     by an export, sealed with the person's own password. Without these rules, a phone-to-phone transfer of Android 12
+     and later carries the app's files, the keys among them, whatever allowBackup says. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="key/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="key/" />
+    </device-transfer>
+</data-extraction-rules>

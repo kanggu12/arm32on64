@@ -15,12 +15,14 @@
         </intent>
     </queries>
 
-    <!-- No backups: the signing key goes to another phone by its export, sealed with the person's own password. -->
+    <!-- No backups, and no signing key in a phone-to-phone transfer either (res/xml/extraction.xml): a key goes to another
+         phone by its export, sealed with the person's own password. -->
     <application
         android:label="arm32on64"
         android:icon="@mipmap/icon"
         android:theme="@style/Look"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/extraction"
         android:extractNativeLibs="true"
         android:localeConfig="@xml/locales"
         android:supportsRtl="true">

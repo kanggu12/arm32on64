@@ -117,8 +117,8 @@ it was made, and:
   replaces stays inside the app.
 
 So one key can pack on the phone and on a computer: export it on one, import it on the other, and either updates the
-apps the other installed. Android's own backups leave the app out, the key included: uninstalling the app loses the key
-unless it was exported.
+apps the other installed. Android's own backups leave the app out, and its transfer of apps and data to a new phone
+leaves the keys out: uninstalling the app, or a new phone, loses the keys unless they were exported.
 
 **Language** follows the phone's, English or Korean; on Android 13 and later the row opens Android's choice of a language
 for this app alone.
