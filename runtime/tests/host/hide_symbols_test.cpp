@@ -125,7 +125,7 @@ void each_kind() {
 }
 
 // A symbol's place in a library, and the linker's own entry for a function of libdl.
-void finding() {
+void places() {
     for (const std::uint32_t base : {0u, 0x10000u}) {
         const std::vector<std::uint8_t> image = library(false, base);
         check(arm32::symbol_place(image.data(), up_to(image.size()), "keep_e") == 0x100 + 5 * 4, "a symbol's place in its library");
@@ -220,7 +220,7 @@ void fuzz(int times) {
 
 int main() {
     each_kind();
-    finding();
+    places();
     damaged();
     if (const char* times = std::getenv("HIDE_FUZZ")) fuzz(std::atoi(times));
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
