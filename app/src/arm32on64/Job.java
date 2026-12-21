@@ -33,6 +33,10 @@ import java.util.zip.ZipOutputStream;
  * that the import sheet comes back after Android ended the app, as it does when the person allows it to install apps.
  */
 final class Job {
+    /** The most a document may be: no app file comes near it, and a document that never ends stops there. */
+    static final long MOST = 8L << 30;
+    /** The room a copy leaves on the phone, at the least. */
+    static final long ROOM = 256L << 20;
     /** Where it is: reading the file, ready to pack, packing, installing, copying expansion files, done, failed. */
     static final int READING = 0, READY = 1, PACKING = 2, INSTALLING = 3, COPYING = 4, DONE = 5, FAILED = 6;
     /** What is done with it: packed and installed, installed as it is, or packed into a file the person chose. */
@@ -198,7 +202,21 @@ final class Job {
         File file = null;
         long all = 0;
         for (Uri u : uris) {
-            all += Math.max(0, size(cr, u));
+            // An address of a file of this app's own, or another app's, is none to read: the files of the shared storage
+            // alone, and documents other apps hand over.
+            if (!Names.takes(u.getScheme(), u.getAuthority(), u.getPath(), app.getPackageName(), canonical(Environment.getExternalStorageDirectory()))) {
+                throw new IOException(Say.t("not_here") + ": " + u);
+            }
+            // What is no app file is known by its name, before anything of it is read.
+            String kind = Names.kind(Names.file(name(cr, u)));
+            if (kind.isEmpty()) {
+                throw new IOException(Say.t("not_app") + ": " + Names.file(name(cr, u)));
+            }
+            long size = size(cr, u);
+            if (size > MOST) {
+                throw new IOException(Say.t("too_big") + ": " + Names.file(name(cr, u)));
+            }
+            all += Math.max(0, size);
         }
         step = "Reading";
         total = all;
@@ -237,6 +255,11 @@ final class Job {
         Tool.Result r = tool().run(Tool.args("inspect", "--json", file.getPath()), null, null);
         if (r.status != 0) {
             fail("read", r.error());
+            return;
+        }
+        // A package name is a file name here and there: one Android would not install is refused before any of that.
+        if (!Names.packageName(Json.text(r.json(), "package"))) {
+            fail("read", Say.t("bad_package") + ": " + Json.text(r.json(), "package"));
             return;
         }
         info = r.json();
@@ -292,13 +315,26 @@ final class Job {
         if (in == null) {
             throw new IOException(Say.t("cannot_read") + ": " + u);
         }
+        boolean whole = false;
         try {
             OutputStream out = new FileOutputStream(to);
             try {
                 byte[] b = new byte[1 << 16];
                 int n;
-                long told = 0;
+                long told = 0, got = 0;
                 while ((n = in.read(b)) > 0) {
+                    // Closed meanwhile: the job is gone, and so is what it read.
+                    if (!current()) {
+                        throw new IOException(Say.t("stopped"));
+                    }
+                    got += n;
+                    // No more than an app file can be, nor than the room there is: a document may never end.
+                    if (got > MOST) {
+                        throw new IOException(Say.t("too_big") + ": " + to.getName());
+                    }
+                    if ((got & ((1 << 26) - 1)) < n && to.getUsableSpace() < ROOM) {
+                        throw new IOException(Say.t("no_room"));
+                    }
                     out.write(b, 0, n);
                     done += n;
                     // A few times a second is enough for a bar.
@@ -307,11 +343,31 @@ final class Job {
                         changed();
                     }
                 }
+                whole = true;
             } finally {
                 out.close();
             }
         } finally {
             in.close();
+            if (!whole && to.exists() && !to.delete()) {
+                Log.w(TAG, "cannot remove " + to);
+            }
+        }
+    }
+
+    /** Whether this is the job there is: one that was closed stops reading. */
+    private boolean current() {
+        synchronized (Job.class) {
+            return now == this;
+        }
+    }
+
+    /** A file's path with its links followed, or its path as it is where that cannot be had. */
+    static String canonical(File f) {
+        try {
+            return f.getCanonicalPath();
+        } catch (IOException e) {
+            return f.getAbsolutePath();
         }
     }
 
@@ -417,7 +473,7 @@ final class Job {
                 throw new IOException("cannot make " + out);
             }
             boolean bundle = !Json.texts(info, "splits").isEmpty();
-            File packedFile = new File(out, pkg() + (bundle ? ".apks" : ".apk"));
+            File packedFile = new File(out, bundle ? "app.apks" : "app.apk");
             // An app installed with a key this app keeps is packed with that key, which Android takes for its update; a
             // new one with the key in use.
             File key = installed() == null ? null : Key.forApp(app, pkg());

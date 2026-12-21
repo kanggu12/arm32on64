@@ -52,6 +52,39 @@ final class Names {
         return s;
     }
 
+    /**
+     * Whether an address handed to the app is one it reads: a document of another app's, or a file of the shared storage
+     * (root, which a file manager may still name as file://); never a file of the app's own, nor a document of its own
+     * provider, whichever app names it.
+     */
+    static boolean takes(String scheme, String authority, String path, String own, String storage) {
+        if ("content".equals(scheme)) {
+            return authority != null && !authority.equals(own) && !authority.startsWith(own + ".");
+        }
+        if ("file".equals(scheme) && path != null) {
+            return under(canonicalOf(path), storage);
+        }
+        return false;
+    }
+
+    /** Whether a path with its links followed lies inside a folder, also given with its links followed. */
+    static boolean under(String path, String folder) {
+        return folder != null && !folder.isEmpty() && path.startsWith(folder.endsWith("/") ? folder : folder + "/");
+    }
+
+    private static String canonicalOf(String path) {
+        try {
+            return new java.io.File(path).getCanonicalPath();
+        } catch (java.io.IOException e) {
+            return "";
+        }
+    }
+
+    /** Whether a package name is one Android installs: words of letters, digits and _, two or more, joined by dots. */
+    static boolean packageName(String pkg) {
+        return pkg != null && pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
+    }
+
     /** The name the packed file gets in the folder a person saves it to: the app's name and -arm32on64. */
     static String packed(String label, String pkg, boolean bundle) {
         String base = label == null || label.trim().isEmpty() ? pkg : label.trim();

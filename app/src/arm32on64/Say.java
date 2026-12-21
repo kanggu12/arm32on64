@@ -150,6 +150,11 @@ final class Say {
         w("not_app", "Not an app file (.apk, .apks, .xapk, .apkm) or an expansion file (.obb)", "앱 파일(.apk, .apks, .xapk, .apkm)이나 확장 파일(.obb)이 아닙니다");
         w("no_app", "No app file among them, only expansion files", "앱 파일 없이 확장 파일만 있습니다");
         w("cannot_read", "The file cannot be read", "파일을 읽을 수 없습니다");
+        w("not_here", "Not a file this app reads: a file of the shared storage, or a document another app hands over", "이 앱이 읽는 파일이 아닙니다. 공유 저장소의 파일이나 다른 앱이 넘긴 문서만 읽습니다");
+        w("too_big", "Larger than any app file, 8 GB", "앱 파일로는 너무 큽니다(8 GB 초과)");
+        w("no_room", "Not enough room on this phone", "이 폰에 자리가 모자랍니다");
+        w("stopped", "Stopped", "멈췄습니다");
+        w("bad_package", "Not an app Android installs: its package name", "Android 가 설치하지 않는 앱입니다. 패키지 이름");
         w("cannot_write", "The file cannot be written", "파일을 쓸 수 없습니다");
         w("no_obb_folder", "Android opens the folder for expansion files to arm32on64 from its next start", "Android 는 다음 실행부터 arm32on64 에 확장 파일 폴더를 엽니다");
     }

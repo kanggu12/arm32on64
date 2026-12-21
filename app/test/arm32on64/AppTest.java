@@ -192,6 +192,49 @@ public final class AppTest {
         }
     }
 
+    /**
+     * What the app reads: documents of other apps, and files of the shared storage, followed through their links; never
+     * a file or a document of its own. And package names Android installs, which become file names.
+     */
+    private static void testTakes() throws IOException {
+        String own = "io.github.kanggu12.arm32on64";
+        java.io.File root = Files.createTempDirectory("storage").toFile().getCanonicalFile();
+        java.io.File other = Files.createTempDirectory("data").toFile().getCanonicalFile();
+        try {
+            String storage = root.getPath();
+            expect(Names.takes("content", "com.android.externalstorage.documents", "/document/x", own, storage), "a document of another app");
+            expect(!Names.takes("content", own + ".files", "/report.zip", own, storage), "a document of its own provider");
+            expect(!Names.takes("content", own, "/x", own, storage), "a document of its own name");
+            expect(!Names.takes("content", null, "/x", own, storage), "a document of no app");
+            expect(Names.takes("file", null, storage + "/Download/game.apk", own, storage), "a file of the shared storage");
+            expect(!Names.takes("file", null, "/data/user/0/" + own + "/files/key/signing-key.pem", own, storage), "the app's own key");
+            expect(!Names.takes("file", null, storage + "/../" + other.getName() + "/x.apk", own, storage), "a way out of the storage");
+            expect(!Names.takes("file", null, storage, own, storage), "the storage's folder itself");
+            // A link in the shared storage to a file elsewhere is that file.
+            java.nio.file.Path link = new java.io.File(root, "link.apk").toPath();
+            Files.write(new java.io.File(other, "secret.apk").toPath(), new byte[] {1});
+            Files.createSymbolicLink(link, new java.io.File(other, "secret.apk").toPath());
+            expect(!Names.takes("file", null, link.toString(), own, storage), "a link out of the storage");
+            expect(!Names.takes("http", "example.org", "/x.apk", own, storage) && !Names.takes(null, null, null, own, storage), "other addresses");
+        } finally {
+            for (java.io.File d : new java.io.File[] {root, other}) {
+                java.io.File[] in = d.listFiles();
+                for (java.io.File f : in == null ? new java.io.File[0] : in) {
+                    f.delete();
+                }
+                d.delete();
+            }
+        }
+        for (String ok : new String[] {"org.arm32on64.test.jni", "com.example.game_2", "a.b"}) {
+            expect(Names.packageName(ok), "refused " + ok);
+        }
+        for (String no : new String[] {"../../../../files/zzzz", "game", "com..example", "com.example.", ".com.example", "com.1example", "com.exa mple",
+            "com/example", "", null}) {
+            expect(!Names.packageName(no), "took " + no);
+        }
+        expect(Job.MOST == 8L << 30 && Job.ROOM > 0, "the limits");
+    }
+
     /** A report takes the files the runtime makes, and leaves e-mail addresses out. */
     private static void testReport() {
         for (String ok : new String[] {"session-20261221-104500.log", "hang/dump.1.txt", "a_b-c.d"}) {
@@ -243,6 +286,7 @@ public final class AppTest {
         testReport();
         testBundleEntries();
         testQuestion();
+        testTakes();
         System.out.println("AppTest: " + checks + " checks passed");
     }
 }
