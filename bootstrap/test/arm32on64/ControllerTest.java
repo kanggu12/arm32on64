@@ -84,7 +84,7 @@ public final class ControllerTest {
     }
 
     private static String written(Controls.Touch t) {
-        StringBuilder s = new StringBuilder(ACTIONS[t.action] + " " + t.index + ":");
+        StringBuilder s = new StringBuilder(ACTIONS[t.action] + " " + t.index + ((t.flags & Controls.FLAG_CANCELED) != 0 ? " canceled:" : ":"));
         for (int i = 0; i < t.ids.length; i++) {
             s.append(' ').append(t.ids[i]).append('@').append(num(t.xs[i])).append(',').append(num(t.ys[i]));
         }

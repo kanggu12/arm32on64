@@ -63,6 +63,8 @@ std::string format(const Mapping& m);
 // Android's numbers that a controller is read by (android/keycodes.h, android/input.h), here so that this part needs no
 // Android header.
 namespace android {
+// A gesture's finger that goes away without being lifted (MotionEvent.FLAG_CANCELED).
+constexpr int kFlagCanceled = 0x20;
 constexpr int kKeyDpadUp = 19, kKeyDpadDown = 20, kKeyDpadLeft = 21, kKeyDpadRight = 22;
 constexpr int kKeyA = 96, kKeyB = 97, kKeyX = 99, kKeyY = 100, kKeyL1 = 102, kKeyR1 = 103, kKeyL2 = 104, kKeyR2 = 105;
 constexpr int kKeyThumbL = 106, kKeyThumbR = 107, kKeyStart = 108, kKeySelect = 109;
@@ -95,6 +97,8 @@ struct Finger {
 struct Touch {
     int action = android::kMove;
     int index = 0;
+    // kFlagCanceled on a finger that goes up without being lifted, where others stay.
+    int flags = 0;
     std::int64_t down_time = 0, time = 0;
     std::vector<Finger> fingers;
 };
@@ -120,8 +124,9 @@ public:
     // A touch of the screen's. Returns true when it is merged: the game gets `out` in its place. False: it goes to the
     // game as it is.
     bool touch(const Touch& real, std::vector<Touch>& out);
-    // The window lost the focus, and with it the rest of what the controller does: its fingers lift, and every control
-    // counts as let go.
+    // The window lost the focus, and with it the rest of what the controller does: its fingers go away as an interrupted
+    // gesture's do (a cancel, where the screen has no finger down, else each one up as canceled), and every control counts
+    // as let go.
     void release(std::int64_t time, std::vector<Touch>& out);
     // Whether a control is held down now, for a test of the mapping.
     bool held(Control c) const { return keys_[c] || moved_[c]; }
@@ -150,8 +155,6 @@ private:
     // Fingers of the controller.
     void press(int control, float x, float y, std::int64_t time, std::vector<Touch>& out);
     void lift(int control, std::int64_t time, std::vector<Touch>& out);
-    // Every finger of the controller lifts.
-    void lift_all(std::int64_t time, std::vector<Touch>& out);
     // The event with every finger as it is now.
     Touch now(int action, int index, std::int64_t time) const;
     int free_id() const;

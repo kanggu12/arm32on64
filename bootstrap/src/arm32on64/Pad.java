@@ -246,7 +246,7 @@ final class Pad {
                     coords[i].pressure = 1;
                 }
                 MotionEvent m = MotionEvent.obtain(t.downTime, t.time, t.action | t.index << MotionEvent.ACTION_POINTER_INDEX_SHIFT, n,
-                        props, coords, 0, 0, 1, 1, device(), 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+                        props, coords, 0, 0, 1, 1, device(), 0, InputDevice.SOURCE_TOUCHSCREEN, t.flags);
                 try {
                     inner.dispatchTouchEvent(m);
                 } finally {

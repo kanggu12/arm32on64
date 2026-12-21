@@ -334,14 +334,27 @@ void Pad::trigger(Control c, float v, std::int64_t time, std::vector<Touch>& out
 }
 
 void Pad::release(std::int64_t time, std::vector<Touch>& out) {
-    lift_all(time, out);
+    const bool screen = std::any_of(slots_.begin(), slots_.end(), [](const Slot& s) { return s.control < 0; });
+    const bool controller = std::any_of(slots_.begin(), slots_.end(), [](const Slot& s) { return s.control >= 0; });
+    if (controller && !screen) {
+        // Only the controller's fingers: the gesture ends as Android ends one it interrupts, so that a game acting on a
+        // lift (a button that fires as it is let go) does nothing.
+        out.push_back(now(android::kCancel, 0, time));
+        slots_.clear();
+    } else if (controller) {
+        // The screen's fingers stay: each of the controller's goes up, marked as canceled.
+        for (int c = 0; c < kControls; ++c) {
+            Slot* s = control_slot(c);
+            if (!s) continue;
+            Touch t = now(android::kPointerUp, index_of(s), time);
+            t.flags = android::kFlagCanceled;
+            out.push_back(std::move(t));
+            slots_.erase(slots_.begin() + index_of(s));
+        }
+    }
     std::fill(std::begin(keys_), std::end(keys_), false);
     std::fill(std::begin(moved_), std::end(moved_), false);
     engaged_[0] = engaged_[1] = false;
-}
-
-void Pad::lift_all(std::int64_t time, std::vector<Touch>& out) {
-    for (int c = 0; c < kControls; ++c) lift(c, time, out);
 }
 
 bool Pad::touch(const Touch& real, std::vector<Touch>& out) {

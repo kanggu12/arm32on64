@@ -33,8 +33,9 @@ final class Controls {
     static final int KEY_DPAD_UP = 19, KEY_DPAD_DOWN = 20, KEY_DPAD_LEFT = 21, KEY_DPAD_RIGHT = 22;
     static final int KEY_A = 96, KEY_B = 97, KEY_X = 99, KEY_Y = 100, KEY_L1 = 102, KEY_R1 = 103, KEY_L2 = 104, KEY_R2 = 105;
     static final int KEY_THUMBL = 106, KEY_THUMBR = 107, KEY_START = 108, KEY_SELECT = 109;
-    /** Android's motion actions (MotionEvent). */
+    /** Android's motion actions (MotionEvent), and the flag of a finger that goes without being lifted. */
     static final int DOWN_ACTION = 0, UP_ACTION = 1, MOVE = 2, CANCEL = 3, POINTER_DOWN = 5, POINTER_UP = 6;
+    static final int FLAG_CANCELED = 0x20;
     /** The parts of a controller's motion event a mapping takes, which the game then reads at rest. */
     static final int PART_LEFT_STICK = 1, PART_RIGHT_STICK = 2, PART_HAT = 4, PART_LEFT_TRIGGER = 8, PART_RIGHT_TRIGGER = 16;
 
@@ -301,6 +302,8 @@ final class Controls {
     static final class Touch {
         int action;
         int index;
+        /** FLAG_CANCELED on a finger that goes up without being lifted, where others stay. */
+        int flags;
         long downTime, time;
         int[] ids;
         float[] xs, ys;
@@ -532,10 +535,33 @@ final class Controls {
             }
         }
 
-        /** The window lost the focus: the controller's fingers lift, and every control counts as let go. */
+        /**
+         * The window lost the focus: the controller's fingers go as an interrupted gesture's do (a cancel where the screen
+         * has no finger down, else each one up as canceled), and every control counts as let go.
+         */
         void release(long time, ArrayList<Touch> out) {
-            for (int c = 0; c < NAMES.length; c++) {
-                lift(c, time, out);
+            boolean screen = false, controller = false;
+            for (Slot s : slots) {
+                screen |= s.control < 0;
+                controller |= s.control >= 0;
+            }
+            if (controller && !screen) {
+                // Only the controller's fingers: the gesture ends as Android ends one it interrupts, so that a game acting
+                // on a lift (a button that fires as it is let go) does nothing.
+                out.add(now(CANCEL, 0, time));
+                slots.clear();
+            } else if (controller) {
+                // The screen's fingers stay: each of the controller's goes up, marked as canceled.
+                for (int c = 0; c < NAMES.length; c++) {
+                    Slot s = controlSlot(c);
+                    if (s == null) {
+                        continue;
+                    }
+                    Touch t = now(POINTER_UP, slots.indexOf(s), time);
+                    t.flags = FLAG_CANCELED;
+                    out.add(t);
+                    slots.remove(s);
+                }
             }
             Arrays.fill(keys, false);
             Arrays.fill(moved, false);

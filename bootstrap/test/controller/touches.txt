@@ -10,7 +10,8 @@
 #                             parts the mapping takes (lstick, rstick, hat, l2, r2), or takes nothing
 #   touch EVENT               a touch of the screen's: -> taken (the game gets what follows in its place), or game
 #   release                   the window lost the focus
-# then the events the game gets: the action, the index of the finger it is about, and each finger down as id@x,y.
+# then the events the game gets: the action, the index of the finger it is about (and canceled, for a finger that goes
+# without being lifted), and each finger down as id@x,y.
 # A step with no -> makes no event. A line that begins with # is a comment.
 
 case a button presses its point while it is held
@@ -48,14 +49,14 @@ window 1000 500
 key a down -> game
 window 500 1000
 key a down -> taken ; down 0: 0@250,500
-window 1000 500 -> up 0: 0@250,500
+window 1000 500 -> cancel 0: 0@250,500
 key a up -> game
 
 case a new mapping lifts the fingers of the old one
 map landscape|a 0.5 0.5
 window 1000 500
 key a down -> taken ; down 0: 0@500,250
-map landscape|a 0.1 0.1 -> up 0: 0@500,250
+map landscape|a 0.1 0.1 -> cancel 0: 0@500,250
 key a down -> taken ; down 0: 0@100,50
 
 case a stick holds a finger down at its center and moves it within the radius
@@ -134,7 +135,7 @@ map landscape|a 0.5 0.5|b 0.1 0.1
 window 1000 500
 touch down 0: 0@10,10 -> game
 key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
-release -> pointer_up 1: 0@10,10 1@500,250
+release -> pointer_up 1 canceled: 0@10,10 1@500,250
 key a up -> taken
 touch up 0: 0@10,10 -> game
 
@@ -145,3 +146,13 @@ touch down 0: 0@10,10 -> game
 key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
 touch cancel 0: 0@10,10 -> taken ; pointer_up 0: 0@10,10 1@500,250
 key a up -> taken ; up 0: 1@500,250
+
+case the window loses the focus with only the controller's fingers: the gesture is canceled
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+key b down -> taken ; pointer_down 1: 0@500,250 1@100,50
+release -> cancel 0: 0@500,250 1@100,50
+key a up -> taken
+key b up -> taken
+key a down -> taken ; down 0: 0@500,250

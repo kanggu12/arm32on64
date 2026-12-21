@@ -19,6 +19,9 @@ game's window, as a finger would.
   a slant presses two.
 - **Several at once** are several fingers, and the person's own fingers on the screen go to the game in the same stream,
   each with an id of its own: the game gets what it would get from a hand.
+- **When the game's window loses the focus**, as the settings panel opens or the person goes to the home screen, what
+  the controller holds lets go the way Android lets go of a touch it interrupts: the game hears the touch canceled, and a
+  button of the screen's that acts as it is let go does nothing.
 - **A control with no place** goes to the game as it did before. A game with its own support for controllers keeps it
   whole while it has no mapping, and arm32on64 brings none for any app: nothing changes until someone makes one.
 

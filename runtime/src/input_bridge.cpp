@@ -747,7 +747,8 @@ EVENT_I64(AKeyEvent_getDownTime, 0)
 EVENT_I64(AKeyEvent_getEventTime, 0)
 // The finger an action is about in its second byte, as Android packs it.
 EVENT_I32(AMotionEvent_getAction, v->touch.action | v->touch.index << AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT)
-EVENT_I32(AMotionEvent_getFlags, 0)
+// A finger of the controller's that goes as the focus does, beside the screen's, is canceled.
+EVENT_I32(AMotionEvent_getFlags, v->touch.flags)
 EVENT_I32(AMotionEvent_getMetaState, 0)
 EVENT_I32(AMotionEvent_getButtonState, 0)
 EVENT_I32(AMotionEvent_getEdgeFlags, 0)

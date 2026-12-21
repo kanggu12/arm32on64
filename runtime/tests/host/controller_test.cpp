@@ -98,7 +98,7 @@ std::string num(float v) {
 const char* const kActions[] = {"down", "up", "move", "cancel", "", "pointer_down", "pointer_up"};
 
 std::string written(const Touch& t) {
-    std::string s = std::string(kActions[t.action]) + " " + std::to_string(t.index) + ":";
+    std::string s = std::string(kActions[t.action]) + " " + std::to_string(t.index) + (t.flags & android::kFlagCanceled ? " canceled:" : ":");
     for (const Finger& f : t.fingers) s += " " + std::to_string(f.id) + "@" + num(f.x) + "," + num(f.y);
     return s;
 }
