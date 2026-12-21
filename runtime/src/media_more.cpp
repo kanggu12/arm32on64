@@ -355,7 +355,8 @@ IMAGE_NUMBER(getTimestamp, std::int64_t)
 IMAGE_NUMBER(getCropRect, AImageCropRect)
 IMAGE_NUMBER(getDataSpace, std::int32_t)
 #undef IMAGE_NUMBER
-// A plane's numbers: (image, int plane, int32_t*).
+// A plane's numbers: (image, int plane, int32_t*). The phone locks the image's buffer for them first, which waits for the
+// buffer's fence when the image was taken without waiting (acquire*ImageAsync): they are reentrant for that.
 #define PLANE_NUMBER(name)                                                                  \
     std::uint64_t m_AImage_##name(Thread& t) {                                              \
         MEDIA_FN(media_status_t (*)(const AImage*, int, std::int32_t*), AImage_##name);     \

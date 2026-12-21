@@ -171,8 +171,8 @@ AImage_getFormat
 AImage_getCropRect
 AImage_getTimestamp
 AImage_getNumberOfPlanes
-AImage_getPlanePixelStride
-AImage_getPlaneRowStride
+!AImage_getPlanePixelStride
+!AImage_getPlaneRowStride
 !AImage_getPlaneData
 AImage_getHardwareBuffer
 AImage_getDataSpace
