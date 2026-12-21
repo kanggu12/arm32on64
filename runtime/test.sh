@@ -399,7 +399,10 @@ if [ "$mode" = adb ]; then
     # may keep descriptors of the media services' for each one, and an emulator's do, with or without the runtime: the
     # runtime keeps no more of them.
     sdk=$($adb shell getprop ro.build.version.sdk | tr -d '\r')
-    if [ "$sdk" -ge 33 ] && [ -f "$out/$abi/libcodec-native.so" ]; then
+    if [ "$sdk" -lt 33 ]; then
+        # Nothing left out: this Android has no such functions, and SKIP is for what could have run (CI fails on it).
+        echo "no media from code of the phone's own, which takes Android 13"
+    elif [ -f "$out/$abi/libcodec-native.so" ]; then
         $adb push -q "$out/$abi/libcodec-native.so" "$app/"
         own=$(jni media-native)
         # The descriptors one run kept after its codecs: the second number of its line less the first.
@@ -409,7 +412,7 @@ if [ "$mode" = adb ]; then
         echo "$own" | grep -q "ALL CHECKS PASSED" && [ -n "$with" ] && [ -n "$without" ] && [ "$with" -le $((without + 4)) ] && code=0 || code=1
         result "$code" "media, the same from code of the phone's own: ${with:-?} descriptors kept by 60 codecs with the runtime, ${without:-?} without" "$own"
     else
-        echo "SKIP media from code of the phone's own (Android 13 and later)"
+        echo "SKIP media from code of the phone's own (no libcodec-native.so in build/runtime/$abi)"
     fi
     if [ "$can_report" = 1 ]; then
         # Two more sessions: four in all, of which the report folder keeps the last three, each starting with the header.
