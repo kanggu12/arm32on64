@@ -155,7 +155,7 @@ in place.
 
 The runtime gives the app's libraries the 32-bit Android 6.0 they were built for, linker and C library included.
 [Dynarmic](https://github.com/azahar-emu/dynarmic) translates their ARM, Thumb and NEON code to the phone's arm64, and
-bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors and the kernel.
+bridges pass their calls on to the phone: Java, OpenGL ES, sound, video, input, sensors and the kernel.
 [How it works](docs/how-it-works.md) follows an app from the file to the first frame.
 
 ## What it runs on
@@ -176,7 +176,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, input, sensors
 | [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |
 | [Game controllers](docs/controller.md) | a controller pressing a game's buttons on the screen, its mapping and the file of it |
 | [How it works](docs/how-it-works.md) | what packing changes in an app, how the runtime runs its code, how frames are paced |
-| [Compatibility](docs/compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered, compressed textures |
+| [Compatibility](docs/compatibility.md) | phones and Android versions, kinds of apps, the system libraries covered, video and sound, compressed textures |
 | [Troubleshooting](docs/troubleshooting.md) | a phone that is not listed, an app that is not packed, installed or moved, or does not run well |
 | [Internals](docs/internals.md) | the packages and source files, the tests, how a release is built |
 
