@@ -121,6 +121,9 @@ public:
     bool key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out);
     // The axes of a controller's motion event. Returns the parts the mapping takes (Part), which the game reads at rest.
     unsigned axes(const Axes& a, std::int64_t time, std::vector<Touch>& out);
+    // The controller went (unplugged, out of battery): what its sticks, d-pad and triggers held lifts, as no event of it
+    // comes any more to say they came back to rest.
+    void gone(std::int64_t time, std::vector<Touch>& out);
     // A touch of the screen's. Returns true when it is merged: the game gets `out` in its place. False: it goes to the
     // game as it is.
     bool touch(const Touch& real, std::vector<Touch>& out);

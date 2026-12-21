@@ -307,6 +307,11 @@ unsigned Pad::axes(const Axes& a, std::int64_t time, std::vector<Touch>& out) {
     return parts;
 }
 
+void Pad::gone(std::int64_t time, std::vector<Touch>& out) {
+    // As if every stick, the hat and the triggers came back to rest.
+    axes(Axes{}, time, out);
+}
+
 void Pad::stick(Control c, float x, float y, std::int64_t time, std::vector<Touch>& out, bool& moved) {
     const int k = c == kLStick ? 0 : 1;
     const float m = std::sqrt(x * x + y * y);

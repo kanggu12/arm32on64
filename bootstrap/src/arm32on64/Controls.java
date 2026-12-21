@@ -513,6 +513,14 @@ final class Controls {
             return parts;
         }
 
+        /**
+         * The controller went (unplugged, out of battery): what its sticks, d-pad and triggers held lifts, as no event of
+         * it comes any more to say they came back to rest.
+         */
+        void gone(long time, ArrayList<Touch> out) {
+            axes(new Axes(), time, out);
+        }
+
         private static boolean any(float[][] l, int from) {
             return l[from] != null || l[from + 1] != null || l[from + 2] != null || l[from + 3] != null;
         }

@@ -155,6 +155,8 @@ void touch_cases() {
             pad.set_window(std::stof(w[1]), std::stof(w[2]), time, out);
         } else if (w[0] == "release") {
             pad.release(time, out);
+        } else if (w[0] == "gone") {
+            pad.gone(time, out);
         } else if (w[0] == "key") {
             got.push_back(pad.key(keycode_of(w[1]), w[2] == "down", time, out) ? "taken" : "game");
         } else if (w[0] == "axes") {

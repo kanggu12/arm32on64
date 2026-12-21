@@ -22,6 +22,7 @@ game's window, as a finger would.
 - **When the game's window loses the focus**, as the settings panel opens or the person goes to the home screen, what
   the controller holds lets go the way Android lets go of a touch it interrupts: the game hears the touch canceled, and a
   button of the screen's that acts as it is let go does nothing.
+- **A controller that goes**, unplugged or out of battery, lets go of everything it held, sticks and triggers too.
 - **A control with no place** goes to the game as it did before. A game with its own support for controllers keeps it
   whole while it has no mapping, and arm32on64 brings none for any app: nothing changes until someone makes one.
 

@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.NativeActivity;
 import android.content.Context;
+import android.hardware.input.InputManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.ActionMode;
@@ -32,6 +35,10 @@ import java.util.ArrayList;
  *
  * The mapping is read when the app starts and each time the window gets the focus back: one made on the settings screen
  * applies as the screen closes. Whatever goes wrong here is logged, and the event goes to the app as it came.
+ *
+ * A controller that goes (unplugged, out of battery) sends nothing more to say its sticks are back at rest: Android tells
+ * of it here (InputManager.InputDeviceListener), and the fingers its sticks, d-pad and triggers held lift, in the
+ * windows of Java views and, through controllerGone, in the runtime's.
  */
 final class Pad {
     /** The log tag, the same as the runtime's reports go by. */
@@ -40,11 +47,58 @@ final class Pad {
     private Pad() {
     }
 
+    /** The callbacks in front of the app's windows, to tell of a controller that went. */
+    private static final ArrayList<WeakReference<Callback>> CALLBACKS = new ArrayList<WeakReference<Callback>>();
+
     /** Has every screen of the app that opens from now on take the controller, where the runtime runs the app. */
     static void follow(Context context) {
         Context app = context.getApplicationContext();
         if (app instanceof Application) {
             ((Application) app).registerActivityLifecycleCallbacks(new Screens());
+        }
+        try {
+            InputManager im = (InputManager) context.getSystemService(Context.INPUT_SERVICE);
+            if (im != null) {
+                // On the main thread, where the windows' callbacks run.
+                im.registerInputDeviceListener(new Devices(), new Handler(Looper.getMainLooper()));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "controller", t);
+        }
+    }
+
+    /**
+     * The runtime's part of a controller that went, for a NativeActivity's window: registered by the runtime as it
+     * starts (runtime/src/input_bridge.cpp), and not there before.
+     */
+    private static native void controllerGone(int device);
+
+    /** Hears of controllers that come and go. */
+    static final class Devices implements InputManager.InputDeviceListener {
+        @Override
+        public void onInputDeviceAdded(int id) {
+        }
+
+        @Override
+        public void onInputDeviceChanged(int id) {
+        }
+
+        @Override
+        public void onInputDeviceRemoved(int id) {
+            for (int i = CALLBACKS.size() - 1; i >= 0; i--) {
+                Callback c = CALLBACKS.get(i).get();
+                if (c == null) {
+                    // A window gone: its entry goes too.
+                    CALLBACKS.remove(i);
+                } else {
+                    c.gone(id);
+                }
+            }
+            try {
+                controllerGone(id);
+            } catch (Throwable t) {
+                // No runtime in this process yet: it has no fingers down either.
+            }
         }
     }
 
@@ -89,10 +143,28 @@ final class Pad {
         private long looked;
         /** The screen's device, from its last touch: what the touches made say of themselves. */
         private int device = -1;
+        /** The controller of the last motion event of a stick, the d-pad or a trigger: the one whose going lifts them. */
+        private int stickDevice = -1;
 
         Callback(Window.Callback inner, Activity activity) {
             this.inner = inner;
             this.activity = new WeakReference<Activity>(activity);
+            CALLBACKS.add(new WeakReference<Callback>(this));
+        }
+
+        /** A device went: if it is the controller whose sticks were read last, what they held lifts. */
+        void gone(int id) {
+            try {
+                if (id != stickDevice) {
+                    return;
+                }
+                stickDevice = -1;
+                ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
+                fingers.gone(SystemClock.uptimeMillis(), out);
+                send(out);
+            } catch (Throwable t) {
+                Log.w(TAG, "controller", t);
+            }
         }
 
         /**
@@ -142,19 +214,23 @@ final class Pad {
         public boolean dispatchGenericMotionEvent(MotionEvent e) {
             MotionEvent rest = null;
             try {
-                if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK && e.getAction() == MotionEvent.ACTION_MOVE) {
+                if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+                    stickDevice = e.getDeviceId();
                     ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
                     int parts = 0;
                     if (ready(e.getEventTime(), out)) {
                         Controls.Axes a = new Controls.Axes();
-                        a.lx = e.getAxisValue(MotionEvent.AXIS_X);
-                        a.ly = e.getAxisValue(MotionEvent.AXIS_Y);
-                        a.rx = e.getAxisValue(MotionEvent.AXIS_Z);
-                        a.ry = e.getAxisValue(MotionEvent.AXIS_RZ);
-                        a.hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
-                        a.hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-                        a.lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
-                        a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+                        // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest.
+                        if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                            a.lx = e.getAxisValue(MotionEvent.AXIS_X);
+                            a.ly = e.getAxisValue(MotionEvent.AXIS_Y);
+                            a.rx = e.getAxisValue(MotionEvent.AXIS_Z);
+                            a.ry = e.getAxisValue(MotionEvent.AXIS_RZ);
+                            a.hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
+                            a.hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+                            a.lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+                            a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+                        }
                         parts = fingers.axes(a, e.getEventTime(), out);
                     }
                     send(out);

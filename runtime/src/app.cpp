@@ -15,6 +15,7 @@
 #include "jni_bridge.h"
 #include "native_activity.h"
 #include "own_frame.h"
+#include "pad_input.h"
 #include "settings.h"
 #include "unity.h"
 
@@ -234,6 +235,8 @@ bool start(JavaVM* vm) {
         JNIEnv* env = nullptr;
         if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) {
             focus_watch_start(vm, env);
+            // A controller that goes, as the bootstrap hears of it.
+            pad_listen(env);
             // The overlay's display density, read here on a Java thread before the app's first frame.
             hud_init(env);
         }

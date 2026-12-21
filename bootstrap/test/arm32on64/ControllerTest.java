@@ -148,6 +148,8 @@ public final class ControllerTest {
                 pad.window(Float.parseFloat(w[1]), Float.parseFloat(w[2]), time, out);
             } else if (w[0].equals("release")) {
                 pad.release(time, out);
+            } else if (w[0].equals("gone")) {
+                pad.gone(time, out);
             } else if (w[0].equals("key")) {
                 got.add(pad.key(keycodeOf(w[1]), w[2].equals("down"), time, out) ? "taken" : "game");
             } else if (w[0].equals("axes")) {

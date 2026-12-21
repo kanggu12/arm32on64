@@ -8,6 +8,7 @@
 #   axes lx= ly= rx= ry= hx= hy= lt= rt=
 #                             the sticks, the d-pad as a hat and the triggers (those not named at rest): -> takes and the
 #                             parts the mapping takes (lstick, rstick, hat, l2, r2), or takes nothing
+#   gone                      the controller went
 #   touch EVENT               a touch of the screen's: -> taken (the game gets what follows in its place), or game
 #   release                   the window lost the focus
 # then the events the game gets: the action, the index of the finger it is about (and canceled, for a finger that goes
@@ -178,3 +179,12 @@ key a down -> game
 key a up -> game
 key a down -> taken ; down 0: 0@500,250
 key a up -> taken ; up 0: 0@500,250
+
+case the controller goes while its stick and a trigger are held: they lift, the buttons' ups come as keys
+map landscape|lstick 0.2 0.6 0.2|r2 0.9 0.5|a 0.5 0.5
+window 1000 500
+axes lx=1 rt=1 -> takes lstick,r2 ; down 0: 0@200,300 ; pointer_down 1: 0@300,300 1@900,250 ; move 0: 0@300,300 1@900,250
+key a down -> taken ; pointer_down 2: 0@300,300 1@900,250 2@500,250
+gone -> pointer_up 0: 0@300,300 1@900,250 2@500,250 ; pointer_up 0: 1@900,250 2@500,250
+key a up -> taken ; up 0: 2@500,250
+gone

@@ -213,6 +213,8 @@ std::atomic<int> g_held{0};
 // The screen's device, and how far its raw coordinates lie from the window's, from its last touch: what the runtime's
 // touches say of themselves.
 std::int32_t g_touch_device = 0;
+// The controller of the last motion event of a stick, the d-pad or a trigger: the one whose going lifts what they held.
+std::int32_t g_stick_device = -1;
 float g_raw_dx = 0, g_raw_dy = 0;
 
 // The queue the guest reads, its looper, and a descriptor added to that looper with the queue's ident, callback and
@@ -410,15 +412,19 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         return false;
     }
     if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_CLASS_JOYSTICK)) {
+        g_stick_device = AInputEvent_getDeviceId(e);
         pad::Axes a;
-        a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
-        a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
-        a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
-        a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
-        a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
-        a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
-        a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
-        a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
+        // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest.
+        if ((AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_MOVE) {
+            a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
+            a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
+            a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
+            a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
+            a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
+            a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
+            a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
+            a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
+        }
         const unsigned parts = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
         if (!parts) return true;
         // The touches first, then the event itself with those parts at rest, for a game that reads the rest.
@@ -858,6 +864,35 @@ void pad_focus(bool focused) {
     }
     enqueue(touches, nullptr);
     wake_set();
+}
+
+namespace {
+
+// arm32on64.Pad.controllerGone(int device): the controller whose sticks were read last went.
+void JNICALL controller_gone(JNIEnv*, jclass, jint device) {
+    std::vector<pad::Touch> touches;
+    std::lock_guard<std::mutex> l(g_pad_lock);
+    if (!g_pad_on.load() || device != g_stick_device) return;
+    g_stick_device = -1;
+    g_pad.gone(now_ns(), touches);
+    enqueue(touches, nullptr);
+    wake_set();
+}
+
+}  // namespace
+
+void pad_listen(JNIEnv* env) {
+    jclass pad = env->FindClass("arm32on64/Pad");
+    if (!pad) {
+        env->ExceptionClear();
+        return;
+    }
+    const JNINativeMethod gone{"controllerGone", "(I)V", reinterpret_cast<void*>(&controller_gone)};
+    if (env->RegisterNatives(pad, &gone, 1) != JNI_OK) {
+        env->ExceptionClear();
+        log("controller: the bootstrap's Pad has no controllerGone");
+    }
+    env->DeleteLocalRef(pad);
 }
 
 void input_register() {
