@@ -1,10 +1,15 @@
 # libmediandk.so for the guest (media_bridge.cpp, media_more.cpp): every function and name of the NDK's media headers up
 # to Android 16, so that a library that looks them up one by one finds what it would on the phone. Those that the phone's
-# own library lacks are taken out of this one when the app starts (media_bridge.cpp), and the linker then finds them in
+# own library lacks are taken out of this one when it is loaded (media_bridge.cpp), and the linker then finds them in
 # libarm32absent.so, which answers as an older phone would (guest/absent/libmediandk.list).
 #
 # With "!", those that may wait (src/thread.h, kReentrantBase): for the codec's own thread or the media services, for a
 # file, for a lock that a callback holds, or that call the app's code or its heap.
+
+# The library's constructor, which the linker runs when it has loaded the library, before the call that loaded it returns:
+# the runtime takes the functions the phone lacks out of it then (media_bridge.cpp). First, for the number the runner
+# answers with nothing (runtime.h, kMediaLoaded).
+init arm32_media_loaded
 
 # Settings. Those that hand out text or bytes put a copy in the guest's heap, tied to the format.
 AMediaFormat_new

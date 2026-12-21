@@ -64,9 +64,10 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   relative to one another. The callbacks of codecs, image readers, DRM and the app's own sources of data run on the
   threads the phone calls them on, as guest threads. Text and bytes the phone's library keeps (a setting's string, a
   codec's name) are copies in the guest's heap, freed with what they belong to. The phone's library has the functions of
-  its Android version only: at the start, those it lacks are taken out of the guest's (`src/hide_symbols.cpp`), so that
-  the linker finds them in `libarm32absent.so`, where they answer as on an older phone, and `dlsym` does not find them
-  at all; the stand-ins of those it has are taken out of `libarm32absent.so`.
+  its Android version only: when the guest's is loaded, those it lacks are taken out of it (`src/hide_symbols.cpp`). The
+  libraries loaded with it then reach the bridge for them, which answers as an older phone does, a library loaded later
+  finds them in `libarm32absent.so`, where they answer the same, and `dlsym` does not find them at all: the guest's own
+  dlsym looks a media name asked for in all libraries at once up in libmediandk alone (`guest/compat.c`).
 - **Compressed textures** (`src/gl_textures.cpp`, `src/texture_decode.cpp`): a texture in PVRTC 1, ATC or S3TC that the
   phone's GPU does not take (neither in `GL_COMPRESSED_TEXTURE_FORMATS` nor by its extension) is checked as the format's
   extension asks, decoded to 8-bit RGBA, on up to four threads when it is big, and handed to the driver as an ordinary

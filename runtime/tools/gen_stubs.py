@@ -8,6 +8,8 @@ The list has one entry per line:
   data NAME HEX     an exported 16-byte constant (an OpenSL interface ID), reached through
                     the exported pointer NAME, as the real library does
   text NAME "..."   an exported pointer to a string (the name of a media setting), as the real library has it
+  init NAME         a function of the library's own, not exported, that the linker runs when it has loaded the
+                    library (its constructor): a stub with the next reentrant number, as it may wait
 Lines starting with # are comments.
 
   gen_stubs.py <list> <simple base> <reentrant base> <out.S> <out.h> <prefix> [<names.h>]
@@ -44,6 +46,15 @@ for line in open(lst):
         exported.append(name)
         data += [f"    .balign 4", f"{name}_value:", "    .byte " + ", ".join(f"0x{value[i:i+2]}" for i in range(0, 32, 2)),
                  f"    .global {name}", f"    .type {name}, %object", f"{name}:", f"    .word {name}_value", f"    .size {name}, 4"]
+        continue
+    if line.startswith("init "):
+        name = line.split()[1]
+        # The trap of guest/traps.S, local, and the linker's list of what it runs once the library is loaded.
+        asm += [f"    .type {name}, %function", "    .balign 4", f"{name}:", "    push {r7, lr}", f"    movw r7, #{reentrant & 0xffff:#x}",
+                f"    movt r7, #{reentrant >> 16:#x}", "    svc #0", "    pop {r7, pc}", f"    .size {name}, . - {name}",
+                '    .section .init_array, "aw"', "    .balign 4", f"    .word {name}", "    .text"]
+        header.append(f"constexpr std::uint32_t {prefix}{name} = {reentrant:#x};")
+        reentrant += 1
         continue
     if line.startswith("!"):
         name, number = line[1:], reentrant

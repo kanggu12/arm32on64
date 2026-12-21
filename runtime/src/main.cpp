@@ -76,12 +76,15 @@ int call_mode(const std::string& sysroot, const std::string& agent, int argc, ch
     _exit(0);
 }
 
-// What the benchmark calls to see what a call of the runtime costs: one function of either kind, and neither does anything.
+// What the benchmark calls to see what a call of the runtime costs: one function of either kind, and neither does anything;
+// and the constructor of the media library, which has nothing to do here.
 void register_nothing() {
     using namespace arm32;
     constexpr std::uint32_t kNothing = 0xfff0;  // within kHostRange, above all that the stub libraries use
     register_host_fn(kHostBase + kNothing, [](Thread&) -> std::uint64_t { return 0; });
     register_host_fn(kReentrantBase + kNothing, [](Thread&) -> std::uint64_t { return 0; });
+    // The constructor of the guest's libmediandk.so, which programs linked to it run: the runner has no media to hide.
+    register_host_fn(kMediaLoaded, [](Thread&) -> std::uint64_t { return 0; });
 }
 
 }  // namespace

@@ -1,7 +1,7 @@
 # The functions of libmediandk.so as a phone without them answers: one without a codec for any type, and without files it
 # can read or write. The guest's libmediandk.so has every one of them, which the phone's own does (media_bridge.cpp); those
-# that the phone's library lacks, as it is older than they are, are taken out of the guest's when the app starts, and an
-# app that is linked to one finds it here. One that asks libmediandk.so for it by name does not, as on such a phone, nor
+# that the phone's library lacks, as it is older than they are, are taken out of the guest's when it is loaded, and an
+# app's library loaded after that and linked to one finds it here. One that asks libmediandk.so for it by name does not, as on such a phone, nor
 # one that asks all libraries at once, which the guest's dlsym answers from libmediandk.so alone (guest/compat.c).
 
 = object

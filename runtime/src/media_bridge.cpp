@@ -16,10 +16,10 @@
 // guest's heap, tied to what they belong to and freed with it; the functions that make them call the guest's malloc,
 // and are reentrant for it (thread.h).
 //
-// Functions newer than the phone: its library lacks them, and at the start they are taken out of the guest's
+// Functions newer than the phone: its library lacks them, and they are taken out of the guest's when it is loaded
 // (hide_symbols.h), so that the linker finds those of libarm32absent.so for an app linked to them, which answer as a
-// phone without them, and an app that looks one up by name does not find it, as on such a phone. The stand-ins of the
-// functions the phone has are taken out of libarm32absent.so in turn.
+// phone without them, and an app that looks one up by name does not find it, as on such a phone. The guest's dlsym looks
+// a media name asked for in all libraries at once up in libmediandk.so alone (guest/compat.c).
 #include "media_bridge.h"
 
 #include "hide_symbols.h"
@@ -1638,38 +1638,46 @@ int hide_in(const std::string& suffix, const std::set<std::string>& names) {
     return hide_symbols(gmem().host(start), readable_from(start, end - start), names);
 }
 
-// Each function of the media library in one place only: the stand-ins of those the phone has go from
-// libarm32absent.so, which the C library brought along at the start, as dlsym of all libraries at once (RTLD_DEFAULT)
-// looks there before it looks in those the app loaded; and those it lacks go from the guest's libmediandk.so, which is
-// loaded for that before any library of the app's, as the linker binds those to what it has then.
-void hide_twice(const std::set<std::string>& missing, const std::set<std::string>& present) {
-    if (hide_in("/libarm32absent.so", present) < 0) log("arm32: media: cannot read the tables of libarm32absent.so");
-    if (missing.empty()) return;
-    Guest& g = Guest::get();
-    if (!g.dlopen("libmediandk.so", RTLD_NOW)) {
-        log("arm32: media: cannot load the 32-bit libmediandk.so: %s", g.dlerror().c_str());
-        return;
-    }
+// The names of the bridge's functions, for the sorting of those the phone has from those it lacks.
+std::vector<const char*> g_media_names;
+
+// The guest's libmediandk.so has been loaded (its constructor, guest/libmediandk.list), by an app's library that needs
+// it or by a dlopen: the functions the phone's own lacks go out of it before that call returns. The linker has bound the
+// libraries loaded with it already, which then call the bridge's functions, and those answer as the stand-ins do where
+// the phone has nothing to call; a library loaded later finds the stand-ins. Only now is the phone's library asked what it
+// has: an app that does not use the media library costs nothing at its start.
+std::uint64_t m_arm32_media_loaded(Thread&) {
+    static const std::set<std::string> missing = [] {
+        std::set<std::string> names;
+        for (const char* name : g_media_names) {
+            if (!media_proc(name)) names.insert(name);
+        }
+        return names;
+    }();
+    if (missing.empty()) return 0;
     const int taken = hide_in("/libmediandk.so", missing);
     if (taken < 0) {
         log("arm32: media: cannot read the tables of the 32-bit libmediandk.so; %zu functions newer than the phone stay in it", missing.size());
-        return;
+        return 0;
     }
     log("arm32: media: %d functions newer than the phone's libmediandk are left out of the 32-bit one", taken);
     if (g_trace) {
         for (const std::string& name : missing) log("trace: media: left out %s", name.c_str());
     }
+    return 0;
 }
 
 }  // namespace
 
 void media_register() {
-    // The functions the phone's library has and those it lacks, by name, for hide_twice.
-    std::set<std::string> missing, present;
-    const auto add = [&missing, &present](const char* name, std::uint32_t number, HostFn fn) {
+    // Each function under its number, its name kept for m_arm32_media_loaded.
+    const auto add = [](const char* name, std::uint32_t number, HostFn fn) {
         register_host_fn(number, fn);
-        (media_proc(name) ? present : missing).insert(name);
+        g_media_names.push_back(name);
     };
+    // The guest library's constructor: the number the runner answers with nothing (main.cpp).
+    static_assert(kMedia_arm32_media_loaded == kMediaLoaded);
+    register_host_fn(kMedia_arm32_media_loaded, &m_arm32_media_loaded);
 // Each m_<name> under its stub's number, kMedia_<name> (media_numbers.h, made from guest/libmediandk.list).
 #define R(name) add(#name, kMedia_##name, &m_##name)
     R(AMediaFormat_new);
@@ -1782,7 +1790,6 @@ void media_register() {
 #undef R
     media_more_register(add);
     lead_dlsym();
-    hide_twice(missing, present);
 }
 
 }  // namespace arm32

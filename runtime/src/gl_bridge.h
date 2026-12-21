@@ -88,7 +88,8 @@ void native_activity_register();
 void opensl_register();
 void pixels_register();
 void aaudio_register();
-// Also takes the functions the phone's libmediandk lacks out of the guest's, before any library of the app's is loaded.
+// Also has the libraries the app loads find the guest's own dlsym (guest/compat.c); the functions the phone's libmediandk
+// lacks go out of the guest's when that is loaded.
 void media_register();
 
 }  // namespace arm32

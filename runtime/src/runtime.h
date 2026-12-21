@@ -361,6 +361,11 @@ struct EntryState {
 };
 bool load_program(Process& proc, EntryState& entry, std::string& error);
 
+// The number of the guest libmediandk.so's constructor (guest/libmediandk.list, the first of the library's reentrant
+// numbers in build.sh): the app's media bridge takes the functions the phone lacks out of the library there, and the
+// runner, which has no bridges, answers with nothing.
+constexpr std::uint32_t kMediaLoaded = 0x00204000;
+
 // Runs ARM EABI system call `number` for thread t; returns the value for r0.
 std::uint32_t do_syscall(Thread& t, std::uint32_t number);
 

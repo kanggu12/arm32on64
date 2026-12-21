@@ -248,17 +248,18 @@ can do without them takes its other way. If the linker misses even one name a li
 at all: that is why `check_symbols.py` runs in the build, and a test loads libraries that refer to every one of them.
 
 **Functions newer than the phone** go the same way. The guest's libmediandk has every function up to Android 16, and
-`libarm32absent.so` has each of them too, answering as a phone without it. At the start, before any library of the
-app's is loaded, the runtime makes each of them undefined in one of the two, in their tables of symbols, which every
-Android linker skips (`hide_symbols.cpp`): those the phone's own library lacks in the guest's libmediandk, which it
-loads for that, and those it has in `libarm32absent.so`. The linker then binds an app linked to one the phone lacks to
-its stand-in, and `dlsym` on libmediandk does not find it, as on a phone of that version. Nor does `dlsym` of all
-libraries at once (RTLD_DEFAULT), which would otherwise find the stand-in in a library the C library brought along: the
-libraries an app loads get `arm32_dlsym` of `libarm32compat.so` in the place of the linker's own, which the runtime
-writes into the linker's table of libdl's functions at the start (`guest/compat.c`). It looks a media name asked for in
-all libraries at once up in libmediandk alone, which it loads for that if the app had not, as on a phone no other
-library has them, and passes every other question to the linker's own by a jump that keeps the caller's address. A
-phone with every function loads nothing more.
+`libarm32absent.so` has each of them too, answering as a phone without it. When the guest's libmediandk is loaded, its
+constructor, which the linker runs before the call that loaded it returns, has the runtime ask the phone's library which
+functions it has, and make those it lacks undefined in the guest's table of symbols, which every Android linker skips
+(`hide_symbols.cpp`). The libraries loaded with it are bound by then: their calls reach the bridge, whose functions
+answer as the stand-ins do where the phone has nothing to call. A library loaded later is bound to the stand-in, and
+`dlsym` on libmediandk does not find the function, as on a phone of that version. Nor does `dlsym` of all libraries at
+once (RTLD_DEFAULT), which would otherwise find the stand-in in a library the C library brought along: the libraries an
+app loads get `arm32_dlsym` of `libarm32compat.so` in the place of the linker's own, which the runtime writes into the
+linker's table of libdl's functions at the start (`guest/compat.c`). It looks a media name asked for in all libraries
+at once up in libmediandk alone, which it loads for that if the app had not, as on a phone no other library has them,
+and passes every other question to the linker's own by a jump that keeps the caller's address. An app that does not use
+the media library costs nothing more at its start.
 
 **Frame pacing** looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
 between swaps can be half a refresh off while every frame still gets its own refresh.
