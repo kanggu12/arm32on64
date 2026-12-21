@@ -47,7 +47,7 @@ else along the bottom, at a side or across the middle; while a place is dragged 
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/controller-dark.png">
-    <img alt="A game held sideways under the controller's page. Along the top, on frosted glass: Back, Controller, sideways, and Drag a place to move it, or tap it for more, with Test and Clear. Over the game, raised round keys where the mapping presses: A, B, X and Y on the right, R1 and Start in the top right corner, and on the left a joystick, a ring with its knob L, ringed in blue as the selected place. Beside it a card: Left stick, Remove, a switch of Joystick and Four directions with Joystick chosen, and Radius 13 % between a minus and a plus." src="assets/controller-light.png" width="100%">
+    <img alt="A game held sideways under the controller's page, its picture dimmed and the system's bars hidden. Along the top, on frosted glass between two places at the corners: Back, Controller, sideways, and Drag a place to move it, or tap it for more, with Test and Clear. Over the game, raised round keys where a game has its buttons: Select at the top left and Start at the top right, R1 at the right edge, and A, B, X and Y as a diamond at the bottom right; at the bottom left a joystick, a ring with its knob L, ringed in blue as the selected place. Beside it, clear of the other places, its card: Left stick, Remove, a switch of Joystick and Four directions with Joystick chosen, and Radius 12 % between a minus and a plus." src="assets/controller-light.png" width="100%">
   </picture>
 </p>
 
@@ -63,7 +63,7 @@ Each change is kept at once, where `arm32on64 controls` reads it, and the game t
 follows the phone's language, Korean or English:
 
 <p>
-  <img alt="The same page on a phone set to Korean: 뒤로, 컨트롤러 가로, 자리를 끌어서 옮기거나, 탭해서 더 바꾸세요, 테스트 and 모두 지우기 on the glass, and the card 왼쪽 스틱 with 지우기, 조이스틱 and 네 방향, and 반경 13 %." src="assets/controller-ko.png" width="100%">
+  <img alt="The same page and places on a phone set to Korean: 뒤로, 컨트롤러 가로, 자리를 끌어서 옮기거나, 탭해서 더 바꾸세요, 테스트 and 모두 지우기 on the glass, and the card 왼쪽 스틱 with 지우기, a switch of 조이스틱 and 네 방향, and 반경 12 %." src="assets/controller-ko.png" width="100%">
 </p>
 
 ## On the computer
