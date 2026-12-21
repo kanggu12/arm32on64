@@ -5,6 +5,7 @@
 #   arm32on64-X.Y.Z-windows-{x64,arm64}.zip            the same for Windows
 #   arm32on64-X.Y.Z-{linux,macos}-installer.sh         installs this release (the same script)
 #   arm32on64-X.Y.Z-windows-installer.ps1              installs this release on Windows
+#   arm32on64-X.Y.Z-android.apk                        the app for the phone (app/build.sh), arm64-v8a
 #   arm32on64-X.Y.Z-checksums.txt                      SHA-256 of all of the above
 #
 #   scripts/dist.sh [X.Y.Z]      (default: version.Release in internal/version/version.go)
@@ -12,7 +13,8 @@
 # Each archive holds a folder of its own name with the executable, LICENSE, CHANGELOG.md,
 # README.md, THIRD_PARTY_NOTICES.md and the runtime's notices in runtime-notices/. The
 # runtime must be in internal/runtime/embedded first (make runtime). The files come out the
-# same from the same commit: fixed times, owners and order, no build ids.
+# same from the same commit: fixed times, owners and order, no build ids; the app too, when it is signed with the
+# same key. The app needs a JDK and the Android SDK and NDK besides.
 set -eu
 
 # Run from anywhere: the repository is the one this script is in.
@@ -107,6 +109,10 @@ scripts/installers.sh "v$version" "$tmp/installers" >/dev/null
 for s in linux-installer.sh macos-installer.sh windows-installer.ps1; do
   cp "$tmp/installers/$s" "$out/arm32on64-$version-$s"
 done
+
+# The app for the phone, with the command for phones in it. It is signed with the key ARM32ON64_APP_KEYSTORE names,
+# or with one made for this build alone (app/build.sh): the release workflow publishes no app signed so.
+VERSION=$version app/build.sh --abi arm64-v8a -o "$out/arm32on64-$version-android.apk"
 
 # The checksums of every other file, in the format sha256sum -c reads, sorted by name.
 # The glob sorts by name already, in the C locale's order.

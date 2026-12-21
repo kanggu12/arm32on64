@@ -54,6 +54,10 @@ jobs:
       # An app's data goes in place whole or not at all, whatever step fails and wherever the app ends.
       - name: the bootstrap puts data in place
         run: JAVA_HOME=$JAVA_HOME_21_X64 bootstrap/test.sh
+      # The app on the phone without its screens: the command's JSON, file names, the words, and the verdict on an app
+      # file against the command's.
+      - name: the app on the phone, its logic
+        run: JAVA_HOME=$JAVA_HOME_21_X64 app/test.sh
       # The code that differs by system compiles for the other systems a release is built for.
       - name: go vet for macOS and Windows
         run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...
@@ -210,8 +214,9 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;25.2.9519653" "platforms;android-34" "build-tools;34.0.0" >/dev/null
           tests/apps/build.sh
+      # The app for the phone among them, built with JDK 21.
       - name: every file a release carries
-        run: make dist
+        run: JAVA_HOME=$JAVA_HOME_21_X64 make dist
       # As a person receives them: the names, the checksums, what each archive holds, the
       # system each executable is for, and the Linux one running, inspecting and packing.
       - name: the files are as they should be
@@ -428,6 +433,11 @@ jobs:
         env:
           # The device's log at each failing check, kept below when the job fails.
           E2E_LOGS: ${{ runner.temp }}/e2e-logs
+      # The app on the phone, tapped through as a person does: an app packed and installed on the device, a bundle with
+      # its expansion file, an app's panel and report, the key to the command and back. On Android 11, which it is not
+      # for, that Android refuses it.
+      - name: the app on the phone, end to end
+        run: JAVA_HOME=$JAVA_HOME_21_X64 app/build.sh --abi x86_64 && app/e2e.sh
       # The NativeActivity test app packed with the runtime: it starts, takes touches, pauses
       # and resumes, and draws the HUD.
       - name: the NativeActivity test app on the emulator

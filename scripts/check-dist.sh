@@ -24,11 +24,11 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 
 # Every name a release carries, all lowercase, the version without its v; nothing else.
 p=arm32on64-$version
-expected="$p-checksums.txt $p-linux-arm64.tar.gz $p-linux-installer.sh $p-linux-x64.tar.gz $p-macos-arm64.tar.gz
+expected="$p-android.apk $p-checksums.txt $p-linux-arm64.tar.gz $p-linux-installer.sh $p-linux-x64.tar.gz $p-macos-arm64.tar.gz
 $p-macos-installer.sh $p-macos-x64.tar.gz $p-windows-arm64.zip $p-windows-installer.ps1 $p-windows-x64.zip"
 have=$(cd "$dist" && for f in *; do printf '%s ' "$f"; done | sed 's/ $//')
 want=$(echo "$expected" | tr '\n' ' ' | tr -s ' ' | sed 's/ $//')
-if [ "$have" = "$want" ]; then ok "the release's ten files, named as installers and docs name them"; else bad "files: $have"; fi
+if [ "$have" = "$want" ]; then ok "the release's eleven files, named as installers and docs name them"; else bad "files: $have"; fi
 
 # The checksums cover every other file and match them.
 listed=$(awk '{ print $2 }' "$dist/$p-checksums.txt" | tr '\n' ' ' | sed 's/ $//')
@@ -83,6 +83,38 @@ for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-ar
   kind=$(file -b "$tmp/$target/$name/$exe")
   if echo "$kind" | grep -Eq "$pattern"; then ok "$name: $kind"; else bad "$name: $kind"; fi
 done
+
+# The app for the phone: signed, for phones (arm64-v8a alone), Android 12 and later, this version, with the command
+# for phones in it, which is a program for Android's own linker, laid out for pages of 16 KB.
+apk=$dist/$p-android.apk
+# shellcheck source=scripts/android.sh
+. scripts/android.sh
+find_sdk
+bt=$sdk/build-tools/34.0.0
+if "$bt/apksigner" verify "$apk" >/dev/null 2>&1; then ok "$p-android.apk is signed"; else bad "$p-android.apk: apksigner verify fails"; fi
+badging=$("$bt/aapt2" dump badging "$apk" 2>&1)
+for want in "package: name='io.github.kanggu12.arm32on64'" "versionName='$version'" "native-code: 'arm64-v8a'"; do
+  case "$badging" in
+    *"$want"*) ok "$p-android.apk: $want" ;;
+    *) bad "$p-android.apk lacks $want" ;;
+  esac
+done
+# The minimum SDK's line is sdkVersion up to build-tools 34 and minSdkVersion from 35 on.
+if printf '%s\n' "$badging" | grep -Eq "^(sdkVersion|minSdkVersion):'31'\$"; then ok "$p-android.apk is for Android 12 and later"; else bad "$p-android.apk: not for Android 12 and later"; fi
+case "$badging" in *alt-native-code*) bad "$p-android.apk has another ABI too" ;; esac
+mkdir -p "$tmp/apk"
+unzip -q "$apk" lib/arm64-v8a/libarm32on64.so -d "$tmp/apk"
+kind=$(file -b "$tmp/apk/lib/arm64-v8a/libarm32on64.so")
+if echo "$kind" | grep -Eq 'ELF 64-bit LSB pie executable, ARM aarch64, .*interpreter /system/bin/linker64'; then
+  ok "the app's command: $kind"
+else
+  bad "the app's command: $kind"
+fi
+if readelf -lW "$tmp/apk/lib/arm64-v8a/libarm32on64.so" | awk '$1 == "LOAD" && $NF != "0x4000" { bad = 1 } END { exit bad }'; then
+  ok "the app's command is laid out for pages of 16 KB"
+else
+  bad "the app's command has a segment not aligned to 16 KB"
+fi
 
 # The installers install this release.
 if grep -qx "release=\"v$version\"" "$dist/$p-linux-installer.sh" && cmp -s "$dist/$p-linux-installer.sh" "$dist/$p-macos-installer.sh"; then

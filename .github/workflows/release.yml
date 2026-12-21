@@ -51,6 +51,20 @@ jobs:
       # They carry this tag's version in their names and installers.
       - name: the files are this release's
         run: scripts/check-dist.sh "$GITHUB_REF_NAME"
+      # The app updates itself from one release to the next only when each is signed with one key: one signed with a key
+      # made for its build alone could never be updated, and a person who uninstalled it to install the next would lose
+      # the key their apps are signed with. app/release-certificate.txt holds the SHA-256 of the release key's
+      # certificate, as apksigner prints it.
+      - name: the app is signed with the release's key
+        run: |
+          want=$(cat app/release-certificate.txt 2>/dev/null) || {
+            echo "::error::no app/release-certificate.txt: the app would be published signed with a key made for one build"
+            exit 1
+          }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;34.0.0" >/dev/null
+          got=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "dist/release/arm32on64-${GITHUB_REF_NAME#v}-android.apk" |
+            sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$got" = "$want" ] || { echo "::error::the app is signed with the certificate $got, not the release's $want"; exit 1; }
       # The attestation below takes a path it cannot read for a list with nothing in it,
       # and signs nothing without a word: a renamed checksums file stops the release here
       # instead. The files' names have the version without its v.
