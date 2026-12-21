@@ -553,7 +553,7 @@ final class Job {
             }
             // A packed app takes them itself, from the holder of its key: Android lets an installer into other apps'
             // folders only from its next start after it was allowed to install.
-            if (Reach.has(app, pkg())) {
+            if (Reach.has(app, pkg()) && Apps.signedWith(app, pkg(), Key.publicKey(Key.file(app)))) {
                 Reach r = new Reach(app, pkg(), Key.file(app));
                 for (String name : obbs) {
                     InputStream in = obbStream(zip, name);

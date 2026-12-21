@@ -61,7 +61,7 @@ final class Apps {
             }
             // A phone that runs 32-bit ARM code itself runs the app's own, as packing asks it to (use32bitAbi).
             a.native32 = Phone.runs32();
-            a.owner = pm.resolveContentProvider(ai.packageName + OWNER, 0) != null;
+            a.owner = Reach.has(c, ai.packageName);
             a.ours = key != null && signedWith(c, ai.packageName, key);
             out.add(a);
         }

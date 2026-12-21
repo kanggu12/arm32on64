@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An app that takes the name of another app's provider for the holder of its key, as any app may take a name that is
+     free: that of Plain Test, which was not packed and has no such provider. Whoever calls it, it answers as if it were
+     that provider and logs each call, so a test sees whether anything was asked of it or sent to it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.arm32on64.test.squat"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+    <application android:label="Squat Test">
+        <provider
+            android:name="org.arm32on64.test.squat.Squat"
+            android:authorities="org.arm32on64.test.plain.arm32on64.owner"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -10,6 +10,8 @@
 #   pad-x86_64, pad-arm64-v8a
 #                     a game controller for the tests, made through uinput on the device
 #                     (pad/pad.c), for an emulator and for a phone
+#   plain-test.xapk   an app with no code, which runs as it is, as a bundle with an expansion file
+#   squat-test.apk    an app that takes the name of Plain Test's provider for the holder of its key
 #
 # They have only 32-bit ARM code: the inputs packing is for. Needs a JDK, the Android
 # SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or where Android
@@ -152,3 +154,19 @@ for target in x86_64 aarch64; do
     "$llvm/bin/$target-linux-android24-clang" -O2 -Wall -Wl,-z,max-page-size=16384 "$here/pad/pad.c" -o "$out/pad-$abi"
 done
 echo "built build/test-apps/pad-x86_64 and pad-arm64-v8a"
+
+# An app that runs as it is, without code, in a bundle with an expansion file: what an install as it is takes.
+plain=org.arm32on64.test.plain
+apk plain-base "$here/plain/AndroidManifest.xml" "$work/none"
+mkdir -p "$work/plain/Android/obb/$plain"
+mv "$out/plain-base.apk" "$work/plain/base.apk"
+cp "$out/main.1.org.arm32on64.test.jni.obb" "$work/plain/Android/obb/$plain/main.1.$plain.obb"
+rm -f "$out/plain-test.xapk"
+(cd "$work/plain" && zip -q -r -D "$out/plain-test.xapk" base.apk Android)
+echo "built build/test-apps/plain-test.xapk"
+
+# An app that takes the name of Plain Test's provider for the holder of its key, and logs what it is asked.
+mkdir -p "$work/squat/classes"
+javac --release 8 -nowarn -Xlint:-options -cp "$jar" -d "$work/squat/classes" "$here"/squat/src/org/arm32on64/test/squat/*.java
+"$bt/d8" --release --min-api 21 --lib "$jar" --output "$work/squat" "$work"/squat/classes/org/arm32on64/test/squat/*.class
+apk squat-test "$here/squat/AndroidManifest.xml" "$work/none" "$work/squat/classes.dex"

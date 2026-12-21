@@ -182,6 +182,16 @@ public final class AppTest {
         expect(Say.verdict(Verdict.NEEDS, "", true).contains("phones without 32-bit support"), "a phone that runs 32-bit code");
     }
 
+    /** The door's question is signed only when it is one: 64 hex digits, and nothing a provider of another app makes up. */
+    private static void testQuestion() {
+        expect(Reach.question("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"), "a question");
+        for (String no : new String[] {null, "", "anything the squatter likes\nsecond line", "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"}) {
+            expect(!Reach.question(no), "signed: " + no);
+        }
+    }
+
     /** A report takes the files the runtime makes, and leaves e-mail addresses out. */
     private static void testReport() {
         for (String ok : new String[] {"session-20261221-104500.log", "hang/dump.1.txt", "a_b-c.d"}) {
@@ -232,6 +242,7 @@ public final class AppTest {
         testWords(args[1]);
         testReport();
         testBundleEntries();
+        testQuestion();
         System.out.println("AppTest: " + checks + " checks passed");
     }
 }

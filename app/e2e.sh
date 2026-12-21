@@ -23,6 +23,8 @@ pkg=io.github.kanggu12.arm32on64
 jni=org.arm32on64.test.jni
 v6=org.arm32on64.test.armv6
 split=org.arm32on64.test.split
+plain=org.arm32on64.test.plain
+squat=org.arm32on64.test.squat
 fails=0
 last=""
 
@@ -69,7 +71,7 @@ if [ "$sdk" -lt 31 ]; then
 fi
 
 [ -x "$bin" ] || { say "e2e: no command at $bin: make build (with the runtime), or set ARM32ON64"; exit 2; }
-for f in jni-test.apk armv6-test.apk split-test.xapk; do
+for f in jni-test.apk armv6-test.apk split-test.xapk plain-test.xapk squat-test.apk; do
     [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }
 done
 work=$(mktemp -d)
@@ -153,6 +155,18 @@ app_log() {
     in_front DeprecatedTargetSdkVersionDialog && ui_tap resource-id 'android:id/button1'
     sh_ am force-stop "$1"
 }
+# android_page, allow_switch: Android's page of this app's leave to install apps, and the switch on it: "Allow from this
+# source" up to Android 16, "Always allow" from Android 17.
+android_page() { ui_find text 'Allow from this source' || ui_find text 'Always allow'; }
+allow_switch() { ui_tap text 'Allow from this source' || ui_tap text 'Always allow'; }
+# nothing_goes: no install question in front, and the sheet still offers Pack and install.
+nothing_goes() { ! in_front packageinstaller && ui_find text 'Pack and install'; }
+# new_process: whether the app runs in another process than before, which is in before.
+new_process() {
+    now=$(sh_ pidof "$pkg")
+    last="before $before, now $now"
+    [ -n "$before" ] && [ -n "$now" ] && [ "$now" != "$before" ]
+}
 # packed_by_app PACKAGE: whether Android says this app installed the package.
 packed_by_app() {
     last=$(sh_ pm list packages -i "$1")
@@ -160,7 +174,7 @@ packed_by_app() {
 }
 
 # A clean start: no test app, no key file of an earlier run in the shared Downloads, English words.
-for p in $jni $v6 $split; do "$adb" uninstall "$p" >/dev/null 2>&1; done
+for p in $jni $v6 $split $plain $squat; do "$adb" uninstall "$p" >/dev/null 2>&1; done
 sh_ rm -f /sdcard/Download/arm32on64-signing-key.json /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
 last=$(timeout 120 "$adb" install "$app" 2>&1)
 check "the app installs" has "$last" "Success"
@@ -183,7 +197,7 @@ check "and its native code" ui_find text 'armeabi-v7a'
 ui_tap text 'Pack and install'
 check "it asks for Android's permission to install apps" wait_until 20 ui_find text 'Allow installing apps'
 ui_tap text "Open Android's setting"
-check "Android's switch for it opens" wait_until 20 ui_find text 'Allow from this source'
+check "Android's switch for it opens" wait_until 20 android_page
 sh_ input keyevent KEYCODE_BACK
 check "back without allowing it, the file waits" wait_until 20 ui_find text 'Pack and install'
 give "$apps/split-test.xapk"
@@ -192,20 +206,42 @@ sh_ input keyevent KEYCODE_HOME
 sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
 home
 sleep 8
-check "allowed later, no file is packed or installed without a tap" eval '! in_front packageinstaller && ui_find text "Pack and install"'
+check "allowed later, no file is packed or installed without a tap" nothing_goes
 sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES default
 ui_tap text 'Close'
-give "$apps/jni-test.apk"
-wait_until 60 ui_find text 'Needs packing'
-# Now allowed in Android's settings on the way: the pack goes on, back in the app.
-ui_tap text 'Pack and install'
+
+# An app that runs as it is, in a bundle with an expansion file, while another app has taken the name of its provider
+# for the holder of its key. Installs are allowed on the way, which Android lets the app's process into other apps'
+# folders of expansion files for only from its next start: the app starts again, and the install goes on there. The
+# file goes to the app's own folder, and nothing goes to the other app, nor is anything signed for it.
+last=$(timeout 120 "$adb" install "$apps/squat-test.apk" 2>&1)
+check "an app takes the name of Plain Test's provider" has "$last" "Success"
+give "$apps/plain-test.xapk"
+check "an app without native code runs as it is" wait_until 60 ui_find text 'Runs as it is'
+timeout 10 "$adb" logcat -c
+before=$(sh_ pidof "$pkg")
+ui_tap text 'Install as it is'
 wait_until 20 ui_find text 'Allow installing apps'
 ui_tap text "Open Android's setting"
-wait_until 20 ui_find text 'Allow from this source'
-ui_tap text 'Allow from this source'
+wait_until 20 android_page
+allow_switch
 sleep 1
 sh_ input keyevent KEYCODE_BACK
-check "back in the app, it packs, and Android asks whether to install" wait_until 120 confirm
+check "back in the app, it starts again and installs, and Android asks whether to install" wait_until 120 confirm
+check "in a process of its own" new_process
+check "installed, with its expansion file" wait_until 120 ui_find text 'copied 1 expansion file'
+check "the app installed it" packed_by_app $plain
+last=$(sh_ ls -l "/sdcard/Android/obb/$plain/" 2>&1)
+check "the expansion file is in the app's own folder" has "$last" "131072"
+last=$(timeout 10 "$adb" logcat -d -s a32test:I | tr -d '\r' | grep 'squat:')
+check "the app that took the name was asked nothing, and given nothing" [ -z "$last" ]
+ui_tap text 'Done'
+
+# A packed app, now that installs are allowed: no question of the app's own.
+give "$apps/jni-test.apk"
+wait_until 60 ui_find text 'Needs packing'
+ui_tap text 'Pack and install'
+check "it packs, and Android asks whether to install" wait_until 120 confirm
 check "installed" wait_until 120 ui_find text 'Installed'
 check "the app installed it" packed_by_app $jni
 check "the sheet lists what packing changed" ui_find text 'signed with the key [0-9a-f]+, in a certificate for this app alone'

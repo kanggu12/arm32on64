@@ -30,13 +30,31 @@ final class Reach {
         base = Uri.parse("content://" + pkg + Apps.OWNER);
     }
 
-    /** Whether the app has the door at all: one packed by 0.6.0 and later. */
+    /**
+     * Whether the app has the door at all, its own: one packed by 0.6.0 and later. A provider's name is any app's to take
+     * first, so one of that name in another package is none.
+     */
     static boolean has(Context c, String pkg) {
-        return c.getPackageManager().resolveContentProvider(pkg + Apps.OWNER, 0) != null;
+        android.content.pm.ProviderInfo pi = c.getPackageManager().resolveContentProvider(pkg + Apps.OWNER, 0);
+        return pi != null && pkg.equals(pi.packageName);
     }
 
-    /** The provider, once it has let this app in. */
+    /** Whether a question is one the door asks: 32 bytes in hex, and nothing else to sign. */
+    static boolean question(String q) {
+        return q != null && q.matches("[0-9a-f]{64}");
+    }
+
+    /**
+     * The provider, once it has let this app in. Before anything is signed or sent: the door is the app's own, and the
+     * app is signed with the key this app signs with.
+     */
     private ContentProviderClient in() throws Exception {
+        if (!has(c, pkg)) {
+            throw new IllegalStateException(Say.t("reach_none"));
+        }
+        if (!Apps.signedWith(c, pkg, Key.publicKey(key))) {
+            throw new SecurityException(Say.t("why_other_key"));
+        }
         ContentProviderClient cp = c.getContentResolver().acquireUnstableContentProviderClient(base);
         if (cp == null) {
             throw new IllegalStateException(Say.t("reach_none"));
@@ -54,7 +72,7 @@ final class Reach {
     private void prove(ContentProviderClient cp) throws Exception {
         Bundle q = cp.call("ask", null, null);
         String question = q == null ? null : q.getString("question");
-        if (question == null) {
+        if (!question(question)) {
             throw new IllegalStateException(Say.t("reach_none"));
         }
         Bundle answer = new Bundle();
@@ -127,7 +145,8 @@ final class Reach {
         try {
             Bundle b = cp.call("panel", null, null);
             Object pi = b == null ? null : pi(b);
-            if (!(pi instanceof PendingIntent)) {
+            // The app's own panel, made by the app: nothing else is started with this app's leave.
+            if (!(pi instanceof PendingIntent) || !pkg.equals(((PendingIntent) pi).getCreatorPackage())) {
                 throw new IllegalStateException(Say.t("reach_none"));
             }
             return (PendingIntent) pi;
