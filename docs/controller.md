@@ -5,6 +5,7 @@ presses them: each button, the sticks, the d-pad and the triggers of a Bluetooth
 game's window, as a finger would.
 
 - [What a mapping does](#what-a-mapping-does)
+- [On the phone](#on-the-phone)
 - [On the computer](#on-the-computer)
 - [The file](#the-file)
 
@@ -29,11 +30,39 @@ fraction of the window's shorter side, so that it stays round.
 
 It works where the runtime runs the app, in apps whose screens are Java views and in those built around
 `NativeActivity` alike. A change applies at once: the game reads the mapping when it starts, when its window gets the
-focus back, and at the controller's next press after `arm32on64 controls` changed it. On a phone that runs the app's
-32-bit code itself there is none.
+focus back, as the settings panel closes, and at the controller's next press after `arm32on64 controls` changed it. On
+a phone that runs the app's 32-bit code itself there is none.
 
 Like the settings, the mapping is kept in the app's private data, on the phone, and the [backups](commands.md#to-another-phone)
 leave it out with them: another phone's screen may want other places. `controls --export` and `--import` take it there.
+
+## On the phone
+
+The [settings panel](settings.md#on-the-phone) over the game has **Controller** as its last row. It opens a page over the
+whole screen, with the game dimmed under it and each place of the mapping where it presses, for the way the game's
+window stands now.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/controller-dark.png">
+    <img alt="A game held sideways under the controller's page. Along the top, on frosted glass: Back, Controller, sideways, and Drag a place to move it, or tap it for more, with Test and Clear. Over the game, raised round keys where the mapping presses: A, B, X and Y on the right, R1 and Start in the top right corner, and on the left a joystick, a ring with its knob L, ringed in blue as the selected place. Beside it a card: Left stick, Remove, a switch of Joystick and Four directions with Joystick chosen, and Radius 13 % between a minus and a plus." src="assets/controller-light.png" width="100%">
+  </picture>
+</p>
+
+- **To place a control**, press it on the controller, then tap where it should press. A stick pushed out waits as its
+  joystick; a d-pad and a trigger as the button they stand for. A control that has a place moves to the tap.
+- **A place** can be dragged elsewhere. A tap on it opens its card: **Remove**, and for a stick **Joystick** or **Four
+  directions**, which turns the joystick into four places around its centre, or four places into a joystick at their
+  middle, and the joystick's radius.
+- **Test** lights each place up while the controller presses it, a joystick's knob where the stick holds the finger.
+  **Clear** removes every place of the layout shown, after it asks.
+
+Each change is kept at once, where `arm32on64 controls` reads it, and the game takes it as the panel closes. The page
+follows the phone's language, Korean or English:
+
+<p>
+  <img alt="The same page on a phone set to Korean: 뒤로, 컨트롤러 가로, 자리를 끌어서 옮기거나, 탭해서 더 바꾸세요, 테스트 and 모두 지우기 on the glass, and the card 왼쪽 스틱 with 지우기, 조이스틱 and 네 방향, and 반경 13 %." src="assets/controller-ko.png" width="100%">
+</p>
 
 ## On the computer
 

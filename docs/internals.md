@@ -188,6 +188,11 @@ process that first draws to a window, where the game runs: the panel's own, or a
 that process runs. The bootstrap adds the shortcut at the app's start, in a thread of its own. Whatever goes wrong in
 the panel ends the panel, not the app.
 
+The panel's controller page (`ControllerPage.java`) takes the whole screen: the window grows over it, and the page draws
+its places over the game's window, which it finds from the app's screen in this process. The controller's keys and
+moves come to the panel, its window having the focus, and the page takes them; it keeps each change through `Store`, as
+the provider does.
+
 ## The runtime
 
 | In `runtime/src` | What it does |
@@ -309,9 +314,10 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 - **The window's size** turns fractions into pixels and picks the layout. The bootstrap reads the screen's decor view;
   the runtime asks the `NativeActivity` for it over JNI, on the app's main thread, as the window is laid out, changes
   size and gets the focus. The size of the window's buffers says nothing: an app may set its own.
-- **The mapping** is read when the app starts taking input and each time its window gets the focus back; and at a
-  controller's event once the file is another, which `arm32on64 controls` has the provider write while the game is in
-  front, looked at once in half a second at most. Without one, nothing on the way changes.
+- **The mapping** is read when the app starts taking input and each time its window gets the focus back, so that one
+  made on the settings panel applies as the panel closes; and at a controller's event once the file is another, which
+  `arm32on64 controls` has the provider write while the game is in front, looked at once in half a second at most.
+  Without one, nothing on the way changes.
 
 ## Tests
 

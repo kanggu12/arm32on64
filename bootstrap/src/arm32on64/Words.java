@@ -151,6 +151,49 @@ final class Words {
         {"nopacing", "no pacing", "페이싱 없음"},
         {"lowlatency", "low latency", "낮은 지연 시간"},
         {"nocache", "no cache", "캐시 없음"},
+        // The controller's page.
+        {"controller", "Controller", "컨트롤러"},
+        {"controllerAbout", "Where a game controller's buttons and sticks press the screen.",
+            "게임 컨트롤러의 버튼과 스틱이 화면을 누르는 자리입니다."},
+        {"none", "None", "없음"},
+        {"places1", "1 place", "1곳"},
+        {"placesN", "%d places", "%d곳"},
+        {"landscape", "sideways", "가로"},
+        {"portrait", "upright", "세로"},
+        {"press", "Press a button on the controller, then tap where it should press.",
+            "컨트롤러의 버튼을 누른 다음, 그 버튼이 누를 곳을 탭하세요."},
+        {"connect", "Connect a controller, then press one of its buttons.", "컨트롤러를 연결한 다음 버튼을 하나 누르세요."},
+        {"tapFor", "%s: tap where it should press.", "%s: 누를 곳을 탭하세요."},
+        {"tapCentre", "%s: tap where its centre should be.", "%s: 가운데가 될 곳을 탭하세요."},
+        {"moveTo", "%s: tap where it should press instead, or drag it.", "%s: 새로 누를 곳을 탭하거나 끌어서 옮기세요."},
+        {"drag", "Drag a place to move it, or tap it for more.", "자리를 끌어서 옮기거나, 탭해서 더 바꾸세요."},
+        {"testing", "Press the controller's buttons and move its sticks.", "컨트롤러의 버튼을 누르고 스틱을 움직여 보세요."},
+        {"test", "Test", "테스트"},
+        {"done", "Done", "완료"},
+        {"clear", "Clear", "모두 지우기"},
+        {"remove", "Remove", "지우기"},
+        {"joystick", "Joystick", "조이스틱"},
+        {"directions", "Four directions", "네 방향"},
+        {"radius", "Radius %d %%", "반경 %d %%"},
+        {"clearAsk", "Remove all %d places for the screen held %s?", "%2$s 화면의 %1$d곳을 모두 지울까요?"},
+        {"cancel", "Cancel", "취소"},
+        {"saveFailed", "Could not save the mapping: %s", "배치를 저장하지 못했습니다: %s"},
+    };
+
+    /**
+     * Each control of a controller, in the order of Controls.NAMES: the label on its place, then its name in English
+     * and in Korean. The English names are the tool's (internal/core/controls.go), which a test of it compares.
+     */
+    static final String[][] CONTROLS = {
+        {"A", "A", "A"}, {"B", "B", "B"}, {"X", "X", "X"}, {"Y", "Y", "Y"},
+        {"L1", "L1", "L1"}, {"R1", "R1", "R1"}, {"L2", "L2", "L2"}, {"R2", "R2", "R2"}, {"L3", "L3", "L3"}, {"R3", "R3", "R3"},
+        {"Start", "Start", "Start"}, {"Select", "Select", "Select"},
+        {"\u2191", "D-pad up", "방향 패드 위"}, {"\u2193", "D-pad down", "방향 패드 아래"},
+        {"\u2190", "D-pad left", "방향 패드 왼쪽"}, {"\u2192", "D-pad right", "방향 패드 오른쪽"},
+        {"L", "Left stick", "왼쪽 스틱"}, {"L\u2191", "Left stick up", "왼쪽 스틱 위"}, {"L\u2193", "Left stick down", "왼쪽 스틱 아래"},
+        {"L\u2190", "Left stick left", "왼쪽 스틱 왼쪽"}, {"L\u2192", "Left stick right", "왼쪽 스틱 오른쪽"},
+        {"R", "Right stick", "오른쪽 스틱"}, {"R\u2191", "Right stick up", "오른쪽 스틱 위"}, {"R\u2193", "Right stick down", "오른쪽 스틱 아래"},
+        {"R\u2190", "Right stick left", "오른쪽 스틱 왼쪽"}, {"R\u2192", "Right stick right", "오른쪽 스틱 오른쪽"},
     };
 
     private Words() {

@@ -224,6 +224,9 @@ shows in amber: the property goes over a choice made here until the device resta
 value the runtime does not take, set as a property or written in the settings file by hand, shows as what the app runs
 with instead: the default, or for a percentage past its ends the nearest end.
 
+The last row, **Controller**, opens the page where a game controller's buttons and sticks get their places on the screen
+([Game controllers](controller.md#on-the-phone)). What is set there applies as soon as the panel closes.
+
 Target SDK is changed only by packing, and is not on the panel. On a phone that runs the app's 32-bit code itself no
 setting is read: the app has no shortcut there, and the panel says so.
 

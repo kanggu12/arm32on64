@@ -162,3 +162,36 @@ func mapsEqual(a, b map[string]string) bool {
 	}
 	return true
 }
+
+// TestPhoneNamesTheControlsAsTheTool holds the controller's page on the phone to the tool: the controls in the order of
+// the mapping file, each named in English as the command line and this interface name it, and with Korean beside it.
+// The bootstrap's own list of names (Controls.NAMES) is checked against the same cases as the tool's.
+func TestPhoneNamesTheControlsAsTheTool(t *testing.T) {
+	rows := javaRows(t, "CONTROLS")
+	if len(rows) != len(core.ControlNames) {
+		t.Fatalf("the phone names %d controls, the tool %d", len(rows), len(core.ControlNames))
+	}
+	for i, name := range core.ControlNames {
+		row := rows[i]
+		if len(row) != 3 || row[0] == "" || row[2] == "" {
+			t.Errorf("%s: the phone has %q", name, row)
+			continue
+		}
+		if row[1] != core.ControlWords[name] {
+			t.Errorf("%s is %q on the phone, %q here", name, row[1], core.ControlWords[name])
+		}
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "bootstrap", "src", "arm32on64", "Controls.java"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(src), "NAMES = {")
+	list, _, _ = strings.Cut(list, "};")
+	var names []string
+	for _, m := range regexp.MustCompile(`"([^"]*)"`).FindAllStringSubmatch(list, -1) {
+		names = append(names, m[1])
+	}
+	if !slices.Equal(names, core.ControlNames) {
+		t.Errorf("the bootstrap's controls are %q, the tool's %q", names, core.ControlNames)
+	}
+}

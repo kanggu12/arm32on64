@@ -16,10 +16,12 @@ places on the game's window, as fingers would.
   places on the game's window: a button presses its place while it is held, a stick holds a finger down and moves it as
   a joystick or presses four places, and several at once are several fingers, in one stream with the person's own.
   Places are fractions of the window, with a layout for a window wider than tall and one for the rest. It works in apps
-  of Java views and in `NativeActivity` games alike, and a change applies at once. A game
-  gets the controller as before until it has a mapping, and arm32on64 brings none for any app.
-  `arm32on64 controls PACKAGE` shows a mapping, and exports, imports and clears it; <kbd>c</kbd> on an app's page in the
-  interface does the same ([Game controllers](docs/controller.md)).
+  of Java views and in `NativeActivity` games alike, and a change applies at once. A game gets the controller as before
+  until it has a mapping, and arm32on64 brings none for any app. The settings panel on the phone has a **Controller**
+  page over the game: a button pressed on the controller, then a tap, gives it its place; places can be dragged,
+  removed and tested, and a stick made a joystick or four directions. `arm32on64 controls PACKAGE` shows a mapping, and
+  exports, imports and clears it; <kbd>c</kbd> on an app's page in the interface does the same
+  ([Game controllers](docs/controller.md)).
 
 ## [0.4.3] - 2026-12-21
 

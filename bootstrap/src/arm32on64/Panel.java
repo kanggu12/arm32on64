@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -22,6 +23,8 @@ import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -103,6 +106,12 @@ public final class Panel extends Activity {
     private boolean resumed;
     /** The panel open now, which a change from the computer has read the settings again. */
     private static WeakReference<Panel> open = new WeakReference<Panel>(null);
+    /** The game controller's page among the pages (ControllerPage), which takes the whole screen. */
+    static final Object CONTROLLER = new Object();
+    /** The controller's page shown, which the controller's keys and moves go to; null on the others. */
+    private ControllerPage pad;
+    /** Whether the window takes the whole screen, for the controller's page, rather than a side. */
+    private boolean full;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -236,10 +245,15 @@ public final class Panel extends Activity {
         // The window's views, made now: the blur below is set on them.
         w.getDecorView();
         glass = new Soft.Glass(look, bottom, dp(28), Math.max(1, dp(1) / 2f));
-        w.setBackgroundDrawable(glass);
+        // The controller's page draws its own surfaces over the whole screen, the game dimmed and sharp under them.
+        w.setBackgroundDrawable(full ? new ColorDrawable(Color.TRANSPARENT) : glass);
         WindowManager.LayoutParams lp = w.getAttributes();
         Configuration c = getResources().getConfiguration();
-        if (bottom) {
+        if (full) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.gravity = Gravity.FILL;
+        } else if (bottom) {
             // At most as wide as a phone, at the foot of the screen.
             lp.width = c.screenWidthDp > 600 ? dp(600) : ViewGroup.LayoutParams.MATCH_PARENT;
             lp.height = Math.round(c.screenHeightDp * 0.66f * density());
@@ -257,10 +271,11 @@ public final class Panel extends Activity {
         if (Build.VERSION.SDK_INT >= 29) {
             Api29.clearBars(w);
         }
-        lp.dimAmount = look.dim;
+        // Dimmer under the controller's page, whose places stand on the game itself.
+        lp.dimAmount = full ? Math.min(0.6f, look.dim + 0.25f) : look.dim;
         w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        // A tap beside the panel ends it, as it does a sheet.
-        setFinishOnTouchOutside(true);
+        // A tap beside the panel ends it, as it does a sheet; the controller's page has nothing beside it.
+        setFinishOnTouchOutside(!full);
         // Out to the screen's edges, under bars and into a cut-out, with what is in it kept clear of them (Insets).
         if (Build.VERSION.SDK_INT >= 30) {
             Api30.edges(w, lp);
@@ -273,7 +288,8 @@ public final class Panel extends Activity {
         w.setAttributes(lp);
         // The blur behind the glass, where the phone has it on (Android 12 and later); the tint is fainter then.
         if (Build.VERSION.SDK_INT >= 31) {
-            follow = Api31.blur(this, w, glass, dp(24), follow);
+            // No blur under the controller's page: the game's buttons are what the places go on.
+            follow = Api31.blur(this, w, glass, full ? 0 : dp(24), follow);
         }
     }
 
@@ -307,6 +323,17 @@ public final class Panel extends Activity {
 
     /** Draws the page on top, scrolled to y: the settings, a tile's settings, or a setting's choices. */
     private void show(int y) {
+        Object top = pages.isEmpty() ? null : pages.get(pages.size() - 1);
+        if (top == CONTROLLER && runtime) {
+            controller();
+            return;
+        }
+        // Back from the controller's page: the panel's side again.
+        pad = null;
+        if (full) {
+            full = false;
+            window();
+        }
         // The text size may have changed since the last page.
         side = 0;
         showsCustom = false;
@@ -360,6 +387,52 @@ public final class Panel extends Activity {
             // On a page under the first, Back goes up to it, also where Android calls no onBackPressed.
             up = Api33.up(this, up, !pages.isEmpty());
         }
+    }
+
+    /** The controller's page, over the whole screen. */
+    private void controller() {
+        if (!full) {
+            full = true;
+            window();
+        }
+        pad = new ControllerPage(this, look, korean);
+        setContentView(pad);
+        bars(getWindow().getDecorView());
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Back goes up to the first page, also where Android calls no onBackPressed.
+            up = Api33.up(this, up, true);
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        // On the controller's page its keys are for the page; elsewhere they go as on any screen.
+        if (pad != null) {
+            try {
+                if (pad.key(e)) {
+                    return true;
+                }
+            } catch (Throwable t) {
+                gone(t);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (pad != null) {
+            try {
+                if (pad.motion(e)) {
+                    return true;
+                }
+            } catch (Throwable t) {
+                gone(t);
+                return true;
+            }
+        }
+        return super.dispatchGenericMotionEvent(e);
     }
 
     /** The head of a page: on the first, the app with its icon and whose settings these are; on the others, Back. */
@@ -421,6 +494,28 @@ public final class Panel extends Activity {
         }
         body.addView(runs, wide());
         body.addView(looks, wide());
+        LinearLayout pads = surface();
+        pads.addView(controllerRow());
+        body.addView(pads, wide());
+    }
+
+    /** The controller's row: how many places its mapping has, and an arrow to its page. */
+    private View controllerRow() {
+        int n = Store.controller(this).count();
+        String said = n == 0 ? Words.text("none", korean) : n == 1 ? Words.text("places1", korean) : String.format(Words.text("placesN", korean), n);
+        LinearLayout row = row();
+        row.setMinimumHeight(dp(60));
+        row.setPadding(dp(16), dp(10), dp(12), dp(10));
+        LinearLayout words = column();
+        String name = Words.text("controller", korean);
+        words.addView(text(name, 15, look.ink, true), wide());
+        TextView v = text(said, 13, look.muted, false);
+        v.setPadding(0, dp(2), 0, 0);
+        words.addView(v, wide());
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(arrow());
+        opens(row, CONTROLLER, name + ", " + said);
+        return row;
     }
 
     /** A tile's page: what its settings do together, and a row for each. */
@@ -1184,7 +1279,7 @@ public final class Panel extends Activity {
     }
 
     /** A switch's track, whose chosen side the track's drawable raises once the sides have their places. */
-    private static final class Segments extends LinearLayout {
+    static final class Segments extends LinearLayout {
         private final Soft track;
         int chosen = -1;
 
