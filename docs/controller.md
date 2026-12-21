@@ -40,7 +40,9 @@ leave it out with them: another phone's screen may want other places. `controls 
 
 The [settings panel](settings.md#on-the-phone) over the game has **Controller** as its last row. It opens a page over the
 whole screen, with the game dimmed under it and each place of the mapping where it presses, for the way the game's
-window stands now.
+window stands now. The system's bars that lie over the game are hidden there, and come back with a swipe from an edge,
+so that a place under them can be picked up too. The bar of the page goes where no place lies under it: along the top,
+else along the bottom, at a side or across the middle; while a place is dragged it fades almost away.
 
 <p>
   <picture>

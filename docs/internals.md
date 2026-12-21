@@ -189,9 +189,11 @@ that process runs. The bootstrap adds the shortcut at the app's start, in a thre
 the panel ends the panel, not the app.
 
 The panel's controller page (`ControllerPage.java`) takes the whole screen: the window grows over it, and the page draws
-its places over the game's window, which it finds from the app's screen in this process. The controller's keys and
-moves come to the panel, its window having the focus, and the page takes them; it keeps each change through `Store`, as
-the provider does.
+its places over the game's window, which it finds from the app's screen in this process. It hides the system's bars that
+lie over that window, and only those: one beside it, hidden, would make the game's window larger behind the page than in
+play. Its own bar goes where no place lies under it, and each place is a node of its own to accessibility services, by
+its name and bounds, which the end-to-end test finds and drags it by. The controller's keys and moves come to the panel,
+its window having the focus, and the page takes them; it keeps each change through `Store`, as the provider does.
 
 ## The runtime
 

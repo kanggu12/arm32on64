@@ -319,6 +319,25 @@ public final class Panel extends Activity {
         }
     }
 
+    /** The system's bars that lie over a game's window hidden on the panel's, coming back with a swipe, before Android 11. */
+    @SuppressWarnings("deprecation")
+    private static void hideBarsOver(View game, View decor) {
+        WindowInsets in = game.getRootWindowInsets();
+        if (in == null) {
+            return;
+        }
+        int flags = 0;
+        if (in.getSystemWindowInsetTop() > 0) {
+            flags |= View.SYSTEM_UI_FLAG_FULLSCREEN;
+        }
+        if (in.getSystemWindowInsetBottom() > 0 || in.getSystemWindowInsetLeft() > 0 || in.getSystemWindowInsetRight() > 0) {
+            flags |= View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+        }
+        if (flags != 0) {
+            decor.setSystemUiVisibility(decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | flags);
+        }
+    }
+
     // ---- the pages
 
     /** Draws the page on top, scrolled to y: the settings, a tile's settings, or a setting's choices. */
@@ -398,6 +417,18 @@ public final class Panel extends Activity {
         pad = new ControllerPage(this, look, korean);
         setContentView(pad);
         bars(getWindow().getDecorView());
+        // The system's bars that lie over the game's window hidden, where a game's own buttons may be under them, so
+        // that its places there can be picked up; they come back with a swipe from an edge, as in a game. A bar beside
+        // the game's window stays: hidden, it would make the window larger behind the page than in play.
+        Activity app = Live.app(this);
+        View game = app == null || app.getWindow() == null ? null : app.getWindow().getDecorView();
+        if (game != null) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Api30.hideBarsOver(game.getRootWindowInsets(), getWindow());
+            } else {
+                hideBarsOver(game, getWindow().getDecorView());
+            }
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             // Back goes up to the first page, also where Android calls no onBackPressed.
             up = Api33.up(this, up, true);
@@ -1565,14 +1596,37 @@ public final class Panel extends Activity {
             c.setSystemBarsAppearance((dark ? 0 : lightNav) | status, lightNav | lightStatus);
             WindowInsets in = app == null ? null : app.getDecorView().getRootWindowInsets();
             if (in == null) {
+                // No app under the panel: the bars show, as they do for any screen, also after the controller's page.
+                c.show(WindowInsets.Type.systemBars());
                 return;
             }
             c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            if (!in.isVisible(WindowInsets.Type.statusBars())) {
-                c.hide(WindowInsets.Type.statusBars());
+            // As the app has them: back from the controller's page, which hides both, those it shows come back.
+            for (int type : new int[] {WindowInsets.Type.statusBars(), WindowInsets.Type.navigationBars()}) {
+                if (in.isVisible(type)) {
+                    c.show(type);
+                } else {
+                    c.hide(type);
+                }
             }
-            if (!in.isVisible(WindowInsets.Type.navigationBars())) {
-                c.hide(WindowInsets.Type.navigationBars());
+        }
+
+        /** The system's bars that lie over a game's window, which takes insets for them, hidden, coming back with a swipe. */
+        static void hideBarsOver(WindowInsets game, Window panel) {
+            WindowInsetsController c = panel.getInsetsController();
+            if (c == null || game == null) {
+                return;
+            }
+            int types = 0;
+            for (int type : new int[] {WindowInsets.Type.statusBars(), WindowInsets.Type.navigationBars()}) {
+                android.graphics.Insets i = game.getInsets(type);
+                if (i.left > 0 || i.top > 0 || i.right > 0 || i.bottom > 0) {
+                    types |= type;
+                }
+            }
+            if (types != 0) {
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(types);
             }
         }
 

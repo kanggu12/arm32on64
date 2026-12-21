@@ -71,6 +71,10 @@ final class ControllerPage extends FrameLayout {
     private final TextView backPill, testPill, clearPill;
     /** A place's options, and Clear's question, over the field where they are open. */
     private LinearLayout options, question;
+    /** What a cut-out and the system's bars that show take of the page at its edges: left, top, right, bottom. */
+    private final int[] safe = new int[4];
+    /** Whether a place is being dragged: the bar gives way meanwhile. */
+    private boolean dragging;
 
     ControllerPage(Panel panel, Look look, boolean korean) {
         super(panel);
@@ -133,10 +137,9 @@ final class ControllerPage extends FrameLayout {
             under.addView(clearPill);
             bar.addView(under, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        LayoutParams lp = new LayoutParams(Math.min(dp(560), getResources().getDisplayMetrics().widthPixels - 2 * dp(12)),
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        lp.topMargin = dp(12);
-        addView(bar, lp);
+        // Where it lies is arrange()'s: along the top, or wherever no place is under it.
+        addView(bar, new LayoutParams(Math.min(dp(560), getResources().getDisplayMetrics().widthPixels - 2 * dp(12)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT));
         // Over the bar, so that a place under it shows; a touch on one of its pills goes to the pill (Field.onTouchEvent).
         field = new Field(this);
         addView(field, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -275,7 +278,10 @@ final class ControllerPage extends FrameLayout {
         update();
     }
 
-    /** A place dragged to x, y; kept once the finger lifts. */
+    /**
+     * A place dragged to x, y; kept once the finger lifts. Meanwhile the bar fades almost away, so that what lies under it
+     * shows, and the place's card waits; once it is kept, the bar goes where no place is under it.
+     */
     void dragged(int c, float x, float y, boolean done) {
         float[] p = at(c);
         if (p == null || testing) {
@@ -284,10 +290,23 @@ final class ControllerPage extends FrameLayout {
         p[0] = fx(x);
         p[1] = fy(y);
         if (done) {
+            giveWay(false);
             save();
         } else {
+            giveWay(true);
             field.invalidate();
-            place(options);
+        }
+    }
+
+    /** The bar and a place's card fade while a place is dragged, and come back once it is put down. */
+    private void giveWay(boolean way) {
+        if (way == dragging) {
+            return;
+        }
+        dragging = way;
+        bar.animate().alpha(way ? 0.12f : 1f).setDuration(120).start();
+        if (options != null) {
+            options.animate().alpha(way ? 0f : 1f).setDuration(120).start();
         }
     }
 
@@ -430,9 +449,72 @@ final class ControllerPage extends FrameLayout {
         testPill.setVisibility(mapping.count(shape) > 0 || testing ? VISIBLE : GONE);
         clearPill.setVisibility(mapping.count(shape) > 0 && !testing ? VISIBLE : GONE);
         setContentDescription(said);
+        arrange();
         showOptions();
         showQuestion();
         field.invalidate();
+        field.excludeGestures();
+    }
+
+    /**
+     * Puts the bar where no place lies under it: along the top in the middle, else along the bottom, else at a side of
+     * either, else across the middle, each 12 dp clear of every place. Where all of them have one, the one with the least
+     * of them; the places are drawn over the bar in any case, and every place can be dragged from under it.
+     */
+    private void arrange() {
+        int w = bar.getWidth(), h = bar.getHeight(), width = getWidth(), height = getHeight();
+        if (w == 0 || h == 0 || width == 0) {
+            // Measured at its first layout, which arranges it.
+            return;
+        }
+        int m = dp(12);
+        float left = safe[0] + m, right = width - safe[2] - m - w, top = safe[1] + m, bottom = height - safe[3] - m - h;
+        float middle = (width - w) / 2f, across = (height - h) / 2f;
+        float[][] tries = {{middle, top}, {middle, bottom}, {left, top}, {right, top}, {left, bottom}, {right, bottom},
+            {middle, across}, {left, across}, {right, across}};
+        float[] best = tries[0];
+        float least = Float.MAX_VALUE;
+        android.graphics.RectF at = new android.graphics.RectF();
+        for (float[] t : tries) {
+            at.set(t[0], t[1], t[0] + w, t[1] + h);
+            float covered = covered(at, -1);
+            if (covered < least) {
+                least = covered;
+                best = t;
+            }
+            if (covered == 0) {
+                break;
+            }
+        }
+        bar.setX(Math.max(0, best[0]));
+        bar.setY(Math.max(0, best[1]));
+    }
+
+    /**
+     * How much of a rectangle of the page the places but one (skip) take, each with 12 dp around it: 0 where none is
+     * under it.
+     */
+    private float covered(android.graphics.RectF r, int skip) {
+        float all = 0;
+        android.graphics.RectF p = new android.graphics.RectF();
+        for (int c = 0; c < Controls.NAMES.length; c++) {
+            if (c == skip || at(c) == null) {
+                continue;
+            }
+            footprint(c, p);
+            if (p.intersect(r)) {
+                all += Math.max(1, p.width() * p.height());
+            }
+        }
+        return all;
+    }
+
+    /** Where a place lies on the page, its disc or a joystick's ring, with 12 dp around it. */
+    void footprint(int c, android.graphics.RectF out) {
+        float[] p = at(c);
+        float x = px(p[0]), y = py(p[1]);
+        float r = Math.max(size() / 2f, Controls.joystick(c) ? radius(p) : 0) + dp(12);
+        out.set(x - r, y - r, x + r, y + r);
     }
 
     /** A selected place's options, by it: its name, what kind of stick it is, a joystick's radius, and Remove. */
@@ -520,7 +602,7 @@ final class ControllerPage extends FrameLayout {
         float x = px(p[0]), y = py(p[1]), w = v.getWidth(), h = v.getHeight();
         // How far from the place's middle the card keeps: past the disc, or the joystick's ring.
         float reach = (Controls.joystick(selected) ? radius(p) : size() / 2f) + dp(12);
-        float top = bar.getBottom() + dp(8), bottom = getHeight() - dp(12), left = dp(12), right = getWidth() - dp(12);
+        float top = safe[1] + dp(12), bottom = getHeight() - safe[3] - dp(12), left = safe[0] + dp(12), right = getWidth() - safe[2] - dp(12);
         float cx = Math.max(left, Math.min(right - w, x - w / 2));
         float cy = Math.max(top, Math.min(bottom - h, y - h / 2));
         float[][] tries = {{cx, y + reach}, {cx, y - reach - h}, {x + reach, cy}, {x - reach - w, cy}};
@@ -530,11 +612,21 @@ final class ControllerPage extends FrameLayout {
             tries[0] = tries[1];
             tries[1] = first;
         }
+        // Inside the page, clear of the bar and of the other places, else of as much of them as it can be.
         float[] at = {cx, Math.max(top, Math.min(bottom - h, y + reach))};
+        float least = Float.MAX_VALUE;
+        android.graphics.RectF r = new android.graphics.RectF();
+        android.graphics.RectF b = new android.graphics.RectF(bar.getX() - dp(12), bar.getY() - dp(12), bar.getX() + bar.getWidth() + dp(12),
+                bar.getY() + bar.getHeight() + dp(12));
         for (float[] t : tries) {
-            if (t[0] >= left && t[0] + w <= right && t[1] >= top && t[1] + h <= bottom) {
+            if (t[0] < left || t[0] + w > right || t[1] < top || t[1] + h > bottom) {
+                continue;
+            }
+            r.set(t[0], t[1], t[0] + w, t[1] + h);
+            float covered = covered(r, selected) + (android.graphics.RectF.intersects(r, b) ? Float.MAX_VALUE / 4 : 0);
+            if (covered < least) {
+                least = covered;
                 at = t;
-                break;
             }
         }
         v.setX(at[0]);
@@ -604,6 +696,7 @@ final class ControllerPage extends FrameLayout {
             shape = game.width() > game.height() ? Controls.LANDSCAPE : Controls.PORTRAIT;
             post(new Updated(this));
         }
+        arrange();
         place(options);
     }
 
@@ -827,6 +920,34 @@ final class ControllerPage extends FrameLayout {
             }
         }
 
+        /**
+         * Keeps Android's gestures from the screen's edges (Back, from a side) off the places near them, so that a place
+         * at an edge is dragged rather than taken for a gesture (Android 10 and later).
+         */
+        void excludeGestures() {
+            if (Build.VERSION.SDK_INT < 29) {
+                return;
+            }
+            java.util.ArrayList<Rect> rects = new java.util.ArrayList<Rect>();
+            android.graphics.RectF f = new android.graphics.RectF();
+            for (int c = 0; c < Controls.NAMES.length; c++) {
+                if (page.at(c) != null) {
+                    page.footprint(c, f);
+                    rects.add(new Rect(Math.round(f.left), Math.round(f.top), Math.round(f.right), Math.round(f.bottom)));
+                }
+            }
+            Api29.exclude(this, rects);
+        }
+
+        /**
+         * Each place as a view of its own to what reads the screen: its control's name and where it is, as a disc's
+         * bounds, so that a screen reader finds it and a test of the page can tap and drag it.
+         */
+        @Override
+        public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+            return new Places(this);
+        }
+
         /** The place under a point: the nearest within a disc's reach, a joystick by its knob. */
         private int hit(float x, float y) {
             int best = -1;
@@ -850,11 +971,12 @@ final class ControllerPage extends FrameLayout {
             float x = e.getX(), y = e.getY();
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    // The bar's pills lie under the field: theirs, as every touch that follows.
-                    if (page.onPill(x, y)) {
+                    held = page.testing || page.asking ? -1 : hit(x, y);
+                    // The bar's pills lie under the field: theirs, as every touch that follows, unless a place is drawn
+                    // over them there, which the finger picks up.
+                    if (held < 0 && page.onPill(x, y)) {
                         return false;
                     }
-                    held = page.testing || page.asking ? -1 : hit(x, y);
                     // A place picked up where the control that waits is another: the tap puts that one there.
                     if (held >= 0 && page.armed >= 0 && page.armed != held) {
                         held = -1;
@@ -889,6 +1011,71 @@ final class ControllerPage extends FrameLayout {
                 default:
                     return true;
             }
+        }
+    }
+
+    /** The places of the field as views of their own, for what reads the screen. */
+    private static final class Places extends android.view.accessibility.AccessibilityNodeProvider {
+        private final Field field;
+
+        Places(Field field) {
+            this.field = field;
+        }
+
+        @Override
+        public android.view.accessibility.AccessibilityNodeInfo createAccessibilityNodeInfo(int id) {
+            ControllerPage page = field.page;
+            android.view.accessibility.AccessibilityNodeInfo info;
+            if (id == View.NO_ID) {
+                // The field itself, with a child for each place.
+                info = android.view.accessibility.AccessibilityNodeInfo.obtain(field);
+                field.onInitializeAccessibilityNodeInfo(info);
+                for (int c = 0; c < Controls.NAMES.length; c++) {
+                    if (page.at(c) != null) {
+                        info.addChild(field, c);
+                    }
+                }
+                return info;
+            }
+            float[] p = id >= 0 && id < Controls.NAMES.length ? page.at(id) : null;
+            if (p == null) {
+                return null;
+            }
+            info = android.view.accessibility.AccessibilityNodeInfo.obtain(field, id);
+            info.setParent(field);
+            info.setPackageName(field.getContext().getPackageName());
+            info.setClassName(View.class.getName());
+            // Its name and where it is, in percent of the game's window, as the computer's words say it.
+            String where = Math.round(p[0] * 100) + " %, " + Math.round(p[1] * 100) + " %";
+            if (Controls.joystick(id)) {
+                where += ", " + String.format(Locale.ROOT, Words.text("radius", page.korean), Math.round(p[2] * 100));
+            }
+            info.setContentDescription(page.name(id) + ", " + where);
+            // The disc, where a finger picks it up.
+            float x = page.px(p[0]), y = page.py(p[1]), r = page.size() / 2f;
+            Rect bounds = new Rect(Math.round(x - r), Math.round(y - r), Math.round(x + r), Math.round(y + r));
+            setParentBounds(info, bounds);
+            int[] on = new int[2];
+            field.getLocationOnScreen(on);
+            bounds.offset(on[0], on[1]);
+            info.setBoundsInScreen(bounds);
+            info.setVisibleToUser(true);
+            info.setEnabled(true);
+            info.setClickable(true);
+            return info;
+        }
+
+        @SuppressWarnings("deprecation")
+        private static void setParentBounds(android.view.accessibility.AccessibilityNodeInfo info, Rect bounds) {
+            info.setBoundsInParent(bounds);
+        }
+    }
+
+    /** The calls of newer Android, in a class of its own that an older phone never loads. */
+    @android.annotation.TargetApi(29)
+    private static final class Api29 {
+        static void exclude(View v, java.util.List<Rect> rects) {
+            v.setSystemGestureExclusionRects(rects);
         }
     }
 
@@ -968,7 +1155,7 @@ final class ControllerPage extends FrameLayout {
         }
     }
 
-    /** Keeps the bar clear of the system's bars and a cut-out. */
+    /** Keeps the bar and the cards clear of the system's bars that show and a cut-out. */
     private static final class Insets implements View.OnApplyWindowInsetsListener {
         private final ControllerPage page;
 
@@ -990,9 +1177,14 @@ final class ControllerPage extends FrameLayout {
                 top = in.getSystemWindowInsetTop();
                 right = in.getSystemWindowInsetRight();
             }
+            int bottom = Build.VERSION.SDK_INT >= 30
+                    ? in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()).bottom : in.getSystemWindowInsetBottom();
+            page.safe[0] = left;
+            page.safe[1] = top;
+            page.safe[2] = right;
+            page.safe[3] = bottom;
             LayoutParams lp = (LayoutParams) page.bar.getLayoutParams();
-            // Centered between what the bars and a cut-out leave at the sides.
-            lp.setMargins(left, page.dp(12) + top, right, 0);
+            // As wide as what the bars and a cut-out leave at the sides allows; arrange() puts it.
             lp.width = Math.min(page.dp(560), page.getResources().getDisplayMetrics().widthPixels - left - right - 2 * page.dp(12));
             page.bar.setLayoutParams(lp);
             return in;
