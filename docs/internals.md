@@ -314,16 +314,26 @@ and each place has the same code for it, written twice, in Java and in C++, and 
   screen in place of the controller's keys and moves that the mapping takes (`Controls.Fingers`), before the app sees
   them.
 - **A `NativeActivity` app** reads its input queue in its 32-bit code, through the runtime's libandroid
-  (`input_bridge.cpp`). `AInputQueue_getEvent` hands it events of the runtime's own in place of the controller's, and
-  every `AMotionEvent` getter answers for those; Android hears the controller's as handled. A descriptor added to the
-  queue's looper is readable while such events wait, for an app that reads one event each time its looper wakes. The
-  bootstrap's callback leaves these screens alone: Android gives their input to the queue before any callback.
-- **The screen's own touches** go to the app as they are while no finger of the controller is down. Then both are
-  rewritten into one stream: a finger of the controller's takes the lowest pointer id that none has, and one of the
-  screen's keeps its own id unless the controller's has it, until it lifts.
-- **A controller's motion event** that the mapping takes a part of goes on with that part at rest, and counts as handled:
-  Android makes d-pad keys of a joystick's moves that nothing handled, which must not press a place a second time. A key
-  Android made that way (`FLAG_FALLBACK`) is not the controller's.
+  (`input_bridge.cpp`). `AInputQueue_getEvent` hands it events of the runtime's own in place of the controller's keys
+  and moves that the mapping takes, and every `AMotionEvent` getter answers for those; Android hears the keys it took as
+  handled. A descriptor added to the queue's looper is readable while such events wait, for an app that reads one event
+  each time its looper wakes. The bootstrap's callback leaves these screens alone: Android gives their input to the
+  queue before any callback.
+- **The screen's own touches** are followed from the first, mapping or not, and go to the app as they are while no
+  finger of the controller is down. Then both are rewritten into one stream: a finger of the controller's takes the
+  lowest pointer id that none has, and one of the screen's keeps its own id unless the controller's has it, until it
+  lifts. The controller's touches have the screen's coordinates as their raw ones, by where the decor view lies on the
+  screen.
+- **A controller's motion event** goes on with the axes the mapping takes at rest (a joystick's both, a direction's axis
+  while it leans that way, a trigger's) and with the game's own answer. Of one the game did not take Android makes d-pad
+  keys of the left stick and the hat (`FLAG_FALLBACK`, in `ViewRootImpl`): both places count them as Android does, from
+  half way, in its order, let go of after an event the game took, and keep from the game those made of what the mapping
+  takes, which must not press a place a second time.
+- **What ends a gesture**: the window losing the focus, a key's up that Android canceled as it does, a new mapping or
+  size. The controller's fingers then go with `ACTION_CANCEL`, or each with `FLAG_CANCELED` where the screen's stay. A
+  controller that goes sends nothing more: the bootstrap hears of it (`InputManager.InputDeviceListener`) and lifts what
+  its sticks, d-pad and triggers held, in the runtime through `Pad.controllerGone`, a native method the runtime
+  registers.
 - **The window's size** turns fractions into pixels and picks the layout. The bootstrap reads the screen's decor view;
   the runtime asks the `NativeActivity` for it over JNI, on the app's main thread, as the window is laid out, changes
   size and gets the focus. The size of the window's buffers says nothing: an app may set its own.
@@ -342,7 +352,7 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 | `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate and the file of kept translations |
 | `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, the phone's codecs (compared with the same test built for the phone), and the drawing app with the performance HUD |
 | `bootstrap/test/controller` | a controller's mapping and the touches it makes, the cases that the runtime's host test, the bootstrap's and the tool's read alike |
-| `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps |
+| `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps (on Android 8, whose shell may not make one, a gamepad's keys from Android's input command) |
 
 ## A release
 
