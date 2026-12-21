@@ -179,6 +179,11 @@ final class Say {
         return (korean ? "판 " : "version ") + n + " (" + code + ")";
     }
 
+    /** A package name that may end a line after any of its dots, and nowhere inside a word. */
+    static String breakable(String pkg) {
+        return pkg == null ? "" : pkg.replace(".", ".\u200B");
+    }
+
     /** A size in bytes, in binary units, as the command writes it. */
     static String size(long n) {
         if (n >= 1L << 30) {

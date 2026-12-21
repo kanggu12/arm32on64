@@ -371,12 +371,15 @@ public final class Home extends Activity implements Job.Listener {
             android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             home.insets = new int[] {i.left, i.top, i.right, i.bottom};
             Parts p = home.p;
-            bar.setPadding(i.left + p.dp(20), i.top + p.dp(12), i.right + p.dp(16), p.dp(12));
+            // The mark, or Back's face, and Settings' face where the cards' faces begin and end, 20 dp in.
+            int pad = p.dp(Parts.PILL_PAD);
+            bar.setPadding(i.left + (home.page == APPS ? p.dp(20) : p.dp(20) - pad), i.top + p.dp(12), i.right + p.dp(20) - pad, p.dp(12));
             // The page starts under the bar and ends above the button, once the bar has its height.
             bar.post(new Pad(home, bar, content, button));
             if (button != null) {
                 FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
-                lp.setMargins(0, 0, i.right + p.dp(16), i.bottom + p.dp(16));
+                // Its face ends with the cards', 20 dp in, past the margin its shadow takes.
+                lp.setMargins(0, 0, i.right + p.dp(20) - p.dp(6), i.bottom + p.dp(16));
                 button.setLayoutParams(lp);
             }
             home.padSheet();
@@ -422,7 +425,7 @@ public final class Home extends Activity implements Job.Listener {
             name.setPadding(p.dp(10), 0, 0, 0);
             title.addView(name);
             // The version beside the name, as large as it reads.
-            TextView v = p.text(version(), 14, look.onGlass, false);
+            TextView v = p.line(version(), 14, look.onGlass, false);
             v.setPadding(p.dp(8), p.dp(3), 0, 0);
             title.addView(v);
             names.addView(title);
@@ -576,10 +579,8 @@ public final class Home extends Activity implements Job.Listener {
         kt.setPadding(p.dp(16), p.dp(12), p.dp(16), p.dp(2));
         k.addView(kt, Parts.wide());
         if (Json.flag(key, "exists")) {
-            LinearLayout fp = p.fact(Say.t("fingerprint"), Say.fingerprint(Json.text(key, "fingerprint")));
-            // Hex reads in columns.
-            ((TextView) fp.getChildAt(1)).setTypeface(android.graphics.Typeface.MONOSPACE);
-            k.addView(fp, Parts.wide());
+            // Under its name, the width of the card: four groups of four to a line, however large the words.
+            k.addView(p.factBelow(Say.t("fingerprint"), Say.fingerprint(Json.text(key, "fingerprint"))), Parts.wide());
             k.addView(p.rule(), p.ruleParams());
             k.addView(p.fact(Say.t("made"), Say.date(Json.text(key, "created"))), Parts.wide());
         } else {
@@ -743,21 +744,22 @@ public final class Home extends Activity implements Job.Listener {
         View scrim = new View(this);
         scrim.setBackgroundColor(Look.alpha(0xFF000000, look.dim));
         scrim.setOnClickListener(new Tap(this, Tap.OUTSIDE, null));
+        // A tap beside the sheet closes it; for what reads aloud, Close does, which the sheet has.
+        scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         sheetLayer.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout s = p.column();
+        // At most most of the screen, the page above in sight; the rows scroll within, under the head, never over it.
+        LinearLayout s = new Capped(this, Math.round(getResources().getDisplayMetrics().heightPixels * 0.88f));
+        s.setOrientation(LinearLayout.VERTICAL);
         Soft.Glass glass = new Soft.Glass(look, true, p.dp(28), Math.max(1, p.dp(1) / 2f));
         // Over a blur: its lighter tint.
         glass.blurred(true);
         s.setBackground(glass);
-        s.setClipChildren(false);
-        s.setClipToPadding(false);
         // Clicks on the sheet stay on it.
         s.setClickable(true);
         Configuration c = getResources().getConfiguration();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(c.screenWidthDp > 600 ? p.dp(600) : ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         ScrollView scroll = new ScrollView(this);
-        scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body = p.column();
@@ -771,13 +773,12 @@ public final class Home extends Activity implements Job.Listener {
         } else if (sheet instanceof Ask) {
             askSheet(s, body, (Ask) sheet);
         }
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        // The rows give way when the sheet is at its most.
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         s.addView(scroll, sp);
-        // At most most of the screen: the page above stays in sight.
         s.setLayoutParams(lp);
         sheetLayer.addView(s, lp);
         s.setTag("sheet");
-        s.post(new Limit(s, scroll, Math.round(getResources().getDisplayMetrics().heightPixels * 0.88f)));
         padSheet();
         if (!slid) {
             slid = true;
@@ -798,27 +799,24 @@ public final class Home extends Activity implements Job.Listener {
                 android.graphics.Shader.TileMode.CLAMP) : null;
         for (View v : under) {
             v.setRenderEffect(e);
+            // Out of reach of what reads the screen aloud while a sheet is over it, as it is of a finger.
+            v.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         }
     }
 
-    /** Keeps a sheet's rows under a height, scrolling within. */
-    private static final class Limit implements Runnable {
-        private final View sheet, scroll;
+    /** A column no taller than a height: a sheet, whose rows scroll within it. */
+    private static final class Capped extends LinearLayout {
         private final int most;
 
-        Limit(View sheet, View scroll, int most) {
-            this.sheet = sheet;
-            this.scroll = scroll;
+        Capped(Home home, int most) {
+            super(home);
             this.most = most;
         }
 
         @Override
-        public void run() {
-            if (sheet.getHeight() > most) {
-                ViewGroup.LayoutParams lp = scroll.getLayoutParams();
-                lp.height = scroll.getHeight() - (sheet.getHeight() - most);
-                scroll.setLayoutParams(lp);
-            }
+        protected void onMeasure(int width, int height) {
+            int h = MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED ? most : Math.min(MeasureSpec.getSize(height), most);
+            super.onMeasure(width, MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST));
         }
     }
 
@@ -829,7 +827,9 @@ public final class Home extends Activity implements Job.Listener {
         }
         View s = sheetLayer.findViewWithTag("sheet");
         if (s != null) {
-            s.setPadding(insets[0], 0, insets[2], insets[3] + p.dp(12));
+            // A sheet narrower than the window stands apart from its edges, and from a cut-out there.
+            boolean full = getResources().getConfiguration().screenWidthDp <= 600;
+            s.setPadding(full ? insets[0] : 0, 0, full ? insets[2] : 0, insets[3] + p.dp(12));
         }
     }
 
@@ -837,7 +837,8 @@ public final class Home extends Activity implements Job.Listener {
     private View sheetHead(Drawable icon, String title, String under, boolean close) {
         LinearLayout r = p.row();
         int pad = p.dp(Parts.PILL_PAD);
-        r.setPadding(p.dp(20), p.dp(18) - pad, p.dp(16) - pad, p.dp(6));
+        // The faces of its pills end where the cards' end, 20 dp in.
+        r.setPadding(p.dp(20), p.dp(18) - pad, p.dp(20) - pad, p.dp(6));
         r.setClipChildren(false);
         r.setClipToPadding(false);
         if (icon != null) {
@@ -871,19 +872,16 @@ public final class Home extends Activity implements Job.Listener {
 
     /** The pills at a sheet's foot, the action it is for last, at the right. */
     private View actions(View... pills) {
-        LinearLayout r = p.row();
-        r.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        r.setPadding(p.dp(16), p.dp(6), p.dp(16), 0);
+        Parts.Pills r = new Parts.Pills(this, p.dp(4));
+        // The faces end where the cards' end, 20 dp in, and where the head's Close ends.
+        int pad = p.dp(Parts.PILL_PAD);
+        r.setPadding(p.dp(20) - pad, p.dp(6), p.dp(20) - pad, 0);
         r.setClipChildren(false);
         r.setClipToPadding(false);
         for (View v : pills) {
-            if (v == null) {
-                continue;
+            if (v != null) {
+                r.addView(v);
             }
-            if (r.getChildCount() > 0) {
-                r.addView(p.gap(4));
-            }
-            r.addView(v);
         }
         return r;
     }
@@ -962,7 +960,7 @@ public final class Home extends Activity implements Job.Listener {
     /** What the app is, what packing will do, and the buttons for it. */
     private void about(LinearLayout body, Job j, Map<String, Object> info) {
         LinearLayout c = p.card();
-        c.addView(p.fact(Say.t("package"), j.pkg()), Parts.wide());
+        c.addView(p.fact(Say.t("package"), Say.breakable(j.pkg())), Parts.wide());
         c.addView(p.rule(), p.ruleParams());
         c.addView(p.fact(Say.t("size"), Say.size(Json.number(info, "size_bytes"))), Parts.wide());
         c.addView(p.rule(), p.ruleParams());
@@ -1198,7 +1196,7 @@ public final class Home extends Activity implements Job.Listener {
         s.addView(sheetHead(a.icon, a.label, a.version, true));
         sheetBody(body);
         LinearLayout info = p.card();
-        info.addView(p.fact(Say.t("package"), a.pkg), Parts.wide());
+        info.addView(p.fact(Say.t("package"), Say.breakable(a.pkg)), Parts.wide());
         info.addView(p.rule(), p.ruleParams());
         info.addView(p.fact(Say.t("packed_by"), "arm32on64 " + a.packedBy), Parts.wide());
         info.addView(p.rule(), p.ruleParams());

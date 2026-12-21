@@ -80,6 +80,8 @@ final class Parts {
     TextView pill(String words, int color, View.OnClickListener click) {
         Soft back = new Soft(look, Soft.RAISED, look.surface, -1, PILL_PAD * density(), dp(2), dp(5));
         TextView t = text(words, 15, color, true);
+        // On one line: where two do not fit side by side, they stand one over the other (Pills).
+        t.setSingleLine(true);
         t.setGravity(Gravity.CENTER);
         t.setBackground(back);
         t.setPadding(dp(18) + back.pad(), back.pad(), dp(18) + back.pad(), back.pad());
@@ -200,6 +202,75 @@ final class Parts {
         v.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         r.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3));
         return r;
+    }
+
+    /** A fact whose value is long: its name, and the value under it, the width of the card, in a face of even letters. */
+    LinearLayout factBelow(String name, CharSequence value) {
+        LinearLayout r = column();
+        r.setPadding(dp(16), dp(12), dp(16), dp(12));
+        r.addView(text(name, 15, look.muted, false), wide());
+        TextView v = text(value, 15, look.ink, false);
+        v.setTypeface(Typeface.MONOSPACE);
+        v.setPadding(0, dp(6), 0, 0);
+        r.addView(v, wide());
+        return r;
+    }
+
+    /**
+     * The pills at a sheet's foot: side by side at its right, the action it is for last; one over the other, each the
+     * row's width, where they do not fit side by side, as on a small screen or with large words.
+     */
+    static final class Pills extends ViewGroup {
+        private final int gap;
+        private boolean stacked;
+
+        Pills(android.content.Context c, int gap) {
+            super(c);
+            this.gap = gap;
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+            int want = 0, n = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                want += v.getMeasuredWidth() + (n++ > 0 ? gap : 0);
+            }
+            stacked = n > 1 && want > room;
+            int h = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (stacked) {
+                    v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    h += v.getMeasuredHeight() + (i > 0 ? gap : 0);
+                } else {
+                    h = Math.max(h, v.getMeasuredHeight());
+                }
+            }
+            setMeasuredDimension(MeasureSpec.getSize(widthSpec), h + getPaddingTop() + getPaddingBottom());
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int top = getPaddingTop();
+            if (stacked) {
+                // The action the sheet is for first, nearest the thumb's reach at the top of the pair.
+                for (int i = getChildCount() - 1; i >= 0; i--) {
+                    View v = getChildAt(i);
+                    v.layout(getPaddingLeft(), top, getPaddingLeft() + v.getMeasuredWidth(), top + v.getMeasuredHeight());
+                    top += v.getMeasuredHeight() + gap;
+                }
+                return;
+            }
+            int right = r - l - getPaddingRight();
+            for (int i = getChildCount() - 1; i >= 0; i--) {
+                View v = getChildAt(i);
+                v.layout(right - v.getMeasuredWidth(), top, right, top + v.getMeasuredHeight());
+                right -= v.getMeasuredWidth() + gap;
+            }
+        }
     }
 
     /** An arrow pointing right, at a row's end: it opens something. */
