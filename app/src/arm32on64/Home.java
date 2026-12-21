@@ -1002,7 +1002,7 @@ public final class Home extends Activity implements Job.Listener {
             sheetBody(body);
             LinearLayout c = p.card();
             if (failed) {
-                c.addView(message(j.error, p.fail), Parts.wide());
+                c.addView(message(j.error, p.fail, true), Parts.wide());
             } else {
                 c.addView(stepRow(j, "Reading", Say.t("step_reading")), Parts.wide());
             }
@@ -1232,7 +1232,7 @@ public final class Home extends Activity implements Job.Listener {
     private void failed(LinearLayout body, Job j) {
         LinearLayout c = p.card();
         c.addView(outcome(Say.t("failed_" + (j.failedAt.isEmpty() ? "pack" : j.failedAt)), p.fail), Parts.wide());
-        c.addView(message(j.error, look.ink), Parts.wide());
+        c.addView(message(j.error, look.ink, false), Parts.wide());
         body.addView(c, Parts.wide());
         body.addView(actions(p.pill(Say.t("again"), look.ink, new Tap(this, Tap.AGAIN, j))), Parts.wide());
     }
@@ -1250,10 +1250,10 @@ public final class Home extends Activity implements Job.Listener {
         return r;
     }
 
-    /** Words of the command or of Android, as they said them. */
-    private View message(String words, int color) {
+    /** Words of the command or of Android, as they said them: alone in their card, or under a line of how it ended. */
+    private View message(String words, int color, boolean alone) {
         TextView t = p.text(words, 15, color, false);
-        t.setPadding(p.dp(16), p.dp(4), p.dp(16), p.dp(16));
+        t.setPadding(p.dp(16), p.dp(alone ? 14 : 4), p.dp(16), p.dp(16));
         return t;
     }
 
@@ -1372,7 +1372,7 @@ public final class Home extends Activity implements Job.Listener {
                         }
                     }
                     LinearLayout k = p.card();
-                    k.addView(message(Say.kept(signs), look.ink), Parts.wide());
+                    k.addView(message(Say.kept(signs), look.ink, true), Parts.wide());
                     body.addView(k, Parts.wide());
                 }
                 LinearLayout c = p.card();
@@ -1397,7 +1397,7 @@ public final class Home extends Activity implements Job.Listener {
             case Ask.ALLOW: {
                 s.addView(sheetHead(null, Say.t("allow_title"), null, true));
                 LinearLayout c = p.card();
-                c.addView(message(Say.t("allow_words"), look.ink), Parts.wide());
+                c.addView(message(Say.t("allow_words"), look.ink, true), Parts.wide());
                 body.addView(c, Parts.wide());
                 body.addView(actions(p.pill(Say.t("allow"), look.brand, new Tap(this, Tap.ALLOW, a))), Parts.wide());
                 break;
@@ -1420,7 +1420,7 @@ public final class Home extends Activity implements Job.Listener {
                 if (a.bad) {
                     c.addView(outcome(Say.t("failed"), p.fail), Parts.wide());
                 }
-                c.addView(message(a.text, look.ink), Parts.wide());
+                c.addView(message(a.text, look.ink, !a.bad), Parts.wide());
                 body.addView(c, Parts.wide());
             }
         }
