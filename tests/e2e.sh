@@ -598,7 +598,9 @@ canceled_at_panel() {
     input=$("$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r' | grep ' input touch ')
     last=$input
     "$adb" shell input keyevent KEYCODE_BACK
-    has "$input" "input touch cancel 0" && ! has "$input" "input touch up"
+    # The last two: A's finger down, then canceled (a log cleared on a busy emulator may still hold lines before them).
+    has "$(printf '%s\n' "$input" | tail -n 2 | head -n 1)" "input touch down 0" &&
+        has "$(printf '%s\n' "$input" | tail -n 1)" "input touch cancel 0"
 }
 for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
     to=${app%%/*}
