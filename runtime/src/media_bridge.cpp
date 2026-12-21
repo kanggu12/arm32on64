@@ -18,7 +18,8 @@
 //
 // Functions newer than the phone: its library lacks them, and at the start they are taken out of the guest's
 // (hide_symbols.h), so that the linker finds those of libarm32absent.so for an app linked to them, which answer as a
-// phone without them, and an app that looks one up by name does not find it, as on such a phone.
+// phone without them, and an app that looks one up by name does not find it, as on such a phone. The stand-ins of the
+// functions the phone has are taken out of libarm32absent.so in turn.
 #include "media_bridge.h"
 
 #include "hide_symbols.h"
@@ -1490,27 +1491,32 @@ std::pair<gaddr, gaddr> library_span(const std::string& suffix) {
     return {start, end};
 }
 
-// Takes the functions the phone's library lacks out of the guest's. It is loaded for that before any library of the
-// app's: the linker binds those to what it has then.
-void hide_missing(const std::set<std::string>& missing) {
+// Takes `names` out of the loaded guest library whose name ends so; the number taken out, or -1 when it could not.
+int hide_in(const std::string& suffix, const std::set<std::string>& names) {
+    const auto span = library_span(suffix);
+    const gaddr start = span.first, end = span.second;
+    if (!start || end <= start) return -1;
+    const std::uint64_t size = end - start;
+    return hide_symbols(
+        gmem().host(start), [&](std::uint64_t offset, std::uint64_t length) {
+            return offset <= size && length <= size - offset && length <= UINT32_MAX && gmem().readable(start + static_cast<gaddr>(offset), static_cast<std::uint32_t>(length));
+        },
+        names);
+}
+
+// Each function of the media library in one place only: the stand-ins of those the phone has go from
+// libarm32absent.so, which the C library brought along at the start, as dlsym of all libraries at once (RTLD_DEFAULT)
+// looks there before it looks in those the app loaded; and those it lacks go from the guest's libmediandk.so, which is
+// loaded for that before any library of the app's, as the linker binds those to what it has then.
+void hide_twice(const std::set<std::string>& missing, const std::set<std::string>& present) {
+    if (hide_in("/libarm32absent.so", present) < 0) log("arm32: media: cannot read the tables of libarm32absent.so");
     if (missing.empty()) return;
     Guest& g = Guest::get();
     if (!g.dlopen("libmediandk.so", RTLD_NOW)) {
         log("arm32: media: cannot load the 32-bit libmediandk.so: %s", g.dlerror().c_str());
         return;
     }
-    const auto span = library_span("/libmediandk.so");
-    const gaddr start = span.first, end = span.second;
-    if (!start || end <= start) {
-        log("arm32: media: the 32-bit libmediandk.so is not where it was loaded");
-        return;
-    }
-    const std::uint64_t size = end - start;
-    const int taken = hide_symbols(
-        gmem().host(start), [&](std::uint64_t offset, std::uint64_t length) {
-            return offset <= size && length <= size - offset && length <= UINT32_MAX && gmem().readable(start + static_cast<gaddr>(offset), static_cast<std::uint32_t>(length));
-        },
-        missing);
+    const int taken = hide_in("/libmediandk.so", missing);
     if (taken < 0) {
         log("arm32: media: cannot read the tables of the 32-bit libmediandk.so; %zu functions newer than the phone stay in it", missing.size());
         return;
@@ -1524,11 +1530,11 @@ void hide_missing(const std::set<std::string>& missing) {
 }  // namespace
 
 void media_register() {
-    // The functions the phone's library lacks, by name, for hide_missing.
-    std::set<std::string> missing;
-    const auto add = [&missing](const char* name, std::uint32_t number, HostFn fn) {
+    // The functions the phone's library has and those it lacks, by name, for hide_twice.
+    std::set<std::string> missing, present;
+    const auto add = [&missing, &present](const char* name, std::uint32_t number, HostFn fn) {
         register_host_fn(number, fn);
-        if (!media_proc(name)) missing.insert(name);
+        (media_proc(name) ? present : missing).insert(name);
     };
 // Each m_<name> under its stub's number, kMedia_<name> (media_numbers.h, made from guest/libmediandk.list).
 #define R(name) add(#name, kMedia_##name, &m_##name)
@@ -1641,7 +1647,7 @@ void media_register() {
     R(AMediaCrypto_delete);
 #undef R
     media_more_register(add);
-    hide_missing(missing);
+    hide_twice(missing, present);
 }
 
 }  // namespace arm32

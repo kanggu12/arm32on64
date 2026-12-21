@@ -1027,6 +1027,8 @@ static void protected_content(void) {
 static void by_name(void) {
     void* lib = dlopen("libmediandk.so", RTLD_NOW);
     check(lib && dlsym(lib, "AMediaCodec_createDecoderByType") && dlsym(lib, "AMEDIAFORMAT_KEY_MIME"), "the media library by name");
+    // In all libraries at once, the one that does the work, not its stand-in for an older phone.
+    check(lib && dlsym(RTLD_DEFAULT, "AMediaCodec_createDecoderByType") == dlsym(lib, "AMediaCodec_createDecoderByType"), "the media library's function in all libraries at once");
     // As the phone's own: Android 9's asynchronous mode, Android 13's frame callbacks, Android 16's codec store.
     check(!lib || !!dlsym(lib, "AMediaCodec_setAsyncNotifyCallback") == (api >= 28), "the asynchronous mode by name where the phone has it");
     check(!lib || !!dlsym(lib, "AMediaCodec_setOnFrameRenderedCallback") == (api >= 33), "frame callbacks by name where the phone has them");

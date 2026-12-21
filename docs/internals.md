@@ -249,10 +249,12 @@ at all: that is why `check_symbols.py` runs in the build, and a test loads libra
 
 **Functions newer than the phone** go the same way. The guest's libmediandk has every function up to Android 16, and
 `libarm32absent.so` has each of them too, answering as a phone without it. At the start, before any library of the
-app's is loaded, the runtime loads the guest's libmediandk and makes the functions the phone's own library lacks
-undefined in its table of symbols, which every Android linker skips (`hide_symbols.cpp`). The linker then binds an app
-linked to one to its stand-in, as it searches a library's dependencies in breadth before the C library's, and `dlsym`
-on libmediandk does not find it, as on a phone of that version. A phone with every function loads nothing.
+app's is loaded, the runtime makes each of them undefined in one of the two, in their tables of symbols, which every
+Android linker skips (`hide_symbols.cpp`): those the phone's own library lacks in the guest's libmediandk, which it
+loads for that, and those it has in `libarm32absent.so`. The linker then binds an app linked to one the phone lacks to
+its stand-in, `dlsym` on libmediandk does not find it, as on a phone of that version, and `dlsym` of all libraries at
+once finds the one that works, where it would otherwise find the stand-in first in a library the C library brought
+along. A phone with every function loads nothing more.
 
 **Frame pacing** looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
 between swaps can be half a refresh off while every frame still gets its own refresh.
