@@ -16,7 +16,8 @@ import java.util.List;
 
 /**
  * Documents of any size, made up as they are read, for the tests of what an app does with what it is handed:
- * content://org.arm32on64.test.squat.doc/sized/BYTES/NAME says its size, /stream/BYTES/NAME does not. Each read logs
+ * content://org.arm32on64.test.squat.doc/sized/BYTES/NAME says its size, /stream/BYTES/NAME does not, and
+ * /slow/BYTES/NAME neither, and comes at some megabytes a second, as one from the network would. Each read logs
  * how it ended under the test apps' tag: "doc: sent N bytes", or "doc: stopped after N bytes" when the reader let go.
  */
 public final class Doc extends ContentProvider {
@@ -46,7 +47,7 @@ public final class Doc extends ContentProvider {
         final long bytes = Long.parseLong(seg.get(1));
         try {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
-            new Thread(new Send(pipe[1], bytes)).start();
+            new Thread(new Send(pipe[1], bytes, "slow".equals(seg.get(0)))).start();
             return pipe[0];
         } catch (IOException e) {
             throw new FileNotFoundException(e.getMessage());
@@ -57,10 +58,12 @@ public final class Doc extends ContentProvider {
     private static final class Send implements Runnable {
         private final ParcelFileDescriptor write;
         private final long bytes;
+        private final boolean slow;
 
-        Send(ParcelFileDescriptor write, long bytes) {
+        Send(ParcelFileDescriptor write, long bytes, boolean slow) {
             this.write = write;
             this.bytes = bytes;
+            this.slow = slow;
         }
 
         @Override
@@ -72,9 +75,12 @@ public final class Doc extends ContentProvider {
                     int n = (int) Math.min(b.length, bytes - sent);
                     out.write(b, 0, n);
                     sent += n;
+                    if (slow) {
+                        Thread.sleep(10);
+                    }
                 }
                 Log.i(TAG, "doc: sent " + sent + " bytes");
-            } catch (IOException e) {
+            } catch (IOException | InterruptedException e) {
                 Log.i(TAG, "doc: stopped after " + sent + " bytes");
             }
         }

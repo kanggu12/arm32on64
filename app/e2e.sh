@@ -127,6 +127,17 @@ notes() {
     fi
     return 0
 }
+# keyboard_up: whether the keyboard is on the screen.
+keyboard_up() { sh_ dumpsys input_method | grep -q 'mInputShown=true'; }
+# type_into HINT TEXT: types TEXT into the empty field that shows HINT, once the keyboard is there for it: what is
+# typed while the keyboard comes up may reach the field in another order.
+type_into() {
+    ui_tap text "$1" || return 1
+    wait_until 10 keyboard_up || { last="no keyboard for the field $1"; return 1; }
+    sleep 1
+    sh_ input text "$2"
+    sleep 1
+}
 # home: the app in front, as its launcher opens it.
 home() { notes; sh_ am start -W -n "$pkg/arm32on64.Home" >/dev/null 2>&1; sleep 1; notes; }
 # give FILE: lays the file in the app's own folder of the shared storage, made the app's, and hands it to the app as "open
@@ -186,7 +197,7 @@ packed_by_app() {
 
 # A clean start: no test app, no key file of an earlier run in the shared Downloads, English words.
 for p in $jni $v6 $split $plain $squat; do "$adb" uninstall "$p" >/dev/null 2>&1; done
-sh_ rm -f /sdcard/Download/arm32on64-signing-key.json /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
+sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
 last=$(timeout 120 "$adb" install "$app" 2>&1)
 check "the app installs" has "$last" "Success"
 sh_ cmd locale set-app-locales "$pkg" --locales en-US
@@ -340,13 +351,8 @@ last=$(sh_ ls /sdcard/Download/)
 check "closed, it leaves no key file" lacks "$last" signing-key
 ui_tap content-desc 'Export, .*'
 wait_until 20 ui_find text 'Export the signing key'
-sleep 2
-sh_ input text "$password"
-sleep 1
-ui_tap text 'Password again'
-sleep 2
-sh_ input text "$password"
-sleep 2
+type_into 'Password' "$password"
+type_into 'Password again' "$password"
 ui_tap text 'Export'
 check "Android asks where the key goes" wait_until 30 ui_find text 'SAVE'
 ui_tap text 'SAVE'
@@ -375,9 +381,7 @@ fi
 check "Android's picker shows the computer's key" wait_until 20 ui_tap text 'computer-key.json'
 check "the app asks for its password" wait_until 20 ui_find text 'Import a signing key'
 check "and says the key in use stays, with the apps it signed" ui_find text 'The key in use stays in this app as an earlier key.*JNI Test, Split Test.*'
-sleep 1
-sh_ input text "$password"
-sleep 1
+type_into 'Password' "$password"
 ui_tap text 'Import'
 check "imported" wait_until 60 ui_find text 'Imported'
 home
@@ -416,7 +420,7 @@ sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/sized/900000
 check "a document larger than any app file is not read" wait_until 30 ui_find text 'Larger than any app file.*'
 ui_tap text 'Close'
 timeout 10 "$adb" logcat -c
-sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/stream/6000000000/game.apk" --grant-read-uri-permission \
+sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/slow/6000000000/game.apk" --grant-read-uri-permission \
     -n "$pkg/arm32on64.Home" >/dev/null 2>&1
 wait_until 30 ui_find text 'Reading the file'
 sleep 2
@@ -442,7 +446,7 @@ check "opened again, the list has the apps" wait_until 30 ui_find content-desc '
 check "all of them" ui_find content-desc 'ARMv6 Test, 1.0'
 
 # What the test laid out goes; the apps stay, for a look after.
-sh_ rm -f /sdcard/Download/arm32on64-signing-key.json /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
+sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
 sh_ cmd locale set-app-locales "$pkg" --locales ""
 if [ "$fails" -gt 0 ]; then
     say "$fails failed"
