@@ -62,6 +62,8 @@ final class Job {
     volatile int mode = INSTALL;
     /** The file's name as the person knows it. */
     volatile String source = "";
+    /** What a person gave, to read it again should the app end before it is read. */
+    volatile List<Uri> given = new ArrayList<Uri>();
     /** The app file in the cache, and the expansion files picked with it beside it. */
     volatile File input;
     /** What inspect said, its icon, and the app it is, when it is installed already. */
@@ -179,6 +181,7 @@ final class Job {
         clear(c);
         File dir = new File(new File(c.getCacheDir(), "jobs"), Long.toString(System.currentTimeMillis()));
         Job j = new Job(c, dir);
+        j.given = uris;
         now = j;
         j.save();
         new Thread(new Read(j, uris), "arm32on64 read").start();

@@ -96,7 +96,34 @@ public final class Home extends Activity implements Job.Listener {
         }
         Job.sweep(this);
         setUp();
-        handle(getIntent());
+        // Made anew by Android, or opened from the recent apps, the screen has the intent it was first opened with once
+        // more: its file was taken then, and what became of it is the job's.
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            handle(getIntent());
+        } else if (state != null && Job.current(this) == null) {
+            // Files whose reading the end of the app cut short, though: nobody closed them, and they are read again.
+            ArrayList<Uri> cut = reading(state);
+            if (cut != null && !cut.isEmpty()) {
+                begin(cut);
+            }
+        }
+    }
+
+    /** The state's list of the files that were being read. */
+    private static final String READING = "reading";
+
+    @SuppressWarnings("deprecation")
+    private static ArrayList<Uri> reading(Bundle state) {
+        return state.getParcelableArrayList(READING);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        Job j = Job.current(this);
+        if (j != null && j.stage == Job.READING) {
+            state.putParcelableArrayList(READING, new ArrayList<Uri>(j.given));
+        }
     }
 
     @Override
