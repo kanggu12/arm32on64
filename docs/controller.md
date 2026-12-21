@@ -46,8 +46,9 @@ The [settings panel](settings.md#on-the-phone) over the game has **Controller** 
 the whole screen, with the game dimmed under it and each place of the mapping where it presses, for the way the game's
 window stands now: a key with an edge in the color of the words on it, which shows over a game of any color. The
 system's bars that lie over the game are hidden there, and come back with a swipe from an edge, so that a place under
-them can be picked up too. The bar of the page goes where no place lies under it: along the top, else along the bottom,
-at a side or across the middle; while a place is dragged it fades almost away.
+them can be picked up too. The bar of the page goes where no place lies under it: along the top, else as near the top or
+the bottom as it fits, beside or between places, and narrower on a small screen; while a place is dragged it fades
+almost away.
 
 <p>
   <picture>

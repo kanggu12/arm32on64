@@ -459,37 +459,91 @@ final class ControllerPage extends FrameLayout {
     }
 
     /**
-     * Puts the bar where no place lies under it: along the top in the middle, else along the bottom, else at a side of
-     * either, else across the middle, each 12 dp clear of every place. Where all of them have one, the one with the least
-     * of them; the places are drawn over the bar in any case, and every place can be dragged from under it.
+     * Puts the bar where no place lies under it, each 12 dp clear of every place: along the top in the middle if it can,
+     * else as near the top or the bottom and the middle as it fits, beside or between places, and on a screen too small
+     * for that, narrower (its words wrap). Where no spot is free, the one with the least of them; the places are drawn
+     * over the bar in any case, and every place can be dragged from under it.
      */
     private void arrange() {
-        int w = bar.getWidth(), h = bar.getHeight(), width = getWidth(), height = getHeight();
-        if (w == 0 || h == 0 || width == 0) {
+        int width = getWidth(), height = getHeight();
+        if (bar.getWidth() == 0 || bar.getHeight() == 0 || width == 0) {
             // Measured at its first layout, which arranges it.
             return;
         }
         int m = dp(12);
-        float left = safe[0] + m, right = width - safe[2] - m - w, top = safe[1] + m, bottom = height - safe[3] - m - h;
-        float middle = (width - w) / 2f, across = (height - h) / 2f;
-        float[][] tries = {{middle, top}, {middle, bottom}, {left, top}, {right, top}, {left, bottom}, {right, bottom},
-            {middle, across}, {left, across}, {right, across}};
-        float[] best = tries[0];
-        float least = Float.MAX_VALUE;
+        float left = safe[0] + m, right = width - safe[2] - m, top = safe[1] + m, bottom = height - safe[3] - m;
+        int widest = Math.max(dp(200), Math.min(dp(560), Math.round(right - left)));
+        float[] best = null;
+        float least = Float.MAX_VALUE, nearest = Float.MAX_VALUE;
         android.graphics.RectF at = new android.graphics.RectF();
-        for (float[] t : tries) {
-            at.set(t[0], t[1], t[0] + w, t[1] + h);
-            float covered = covered(at, -1);
-            if (covered < least) {
-                least = covered;
-                best = t;
+        // Its usual width, then narrower ones, down to where its pills and a few words still fit.
+        for (int w = widest; w >= Math.min(widest, dp(340)); w -= dp(40)) {
+            int h = measuredHeight(bar, w);
+            for (float[] t : spots(w, h, left, right, top, bottom, -1)) {
+                at.set(t[0], t[1], t[0] + w, t[1] + h);
+                float covered = covered(at, -1);
+                // By the edge it keeps to, the top a little before the bottom, then by the middle.
+                float off = Math.min(t[1] - top, bottom - h - t[1] + 1) * 4 + Math.abs(t[0] + w / 2f - width / 2f);
+                if (covered < least || covered == least && off < nearest) {
+                    least = covered;
+                    nearest = off;
+                    best = new float[] {t[0], t[1], w};
+                }
             }
-            if (covered == 0) {
+            // The widest bar that has a free spot.
+            if (least == 0) {
                 break;
             }
         }
+        int w = Math.round(best[2]);
+        if (bar.getLayoutParams().width != w) {
+            // Laid out again at that width, and arranged then.
+            bar.getLayoutParams().width = w;
+            bar.requestLayout();
+        } else {
+            measuredHeight(bar, w);
+        }
         bar.setX(Math.max(0, best[0]));
         bar.setY(Math.max(0, best[1]));
+    }
+
+    /** How tall a view is at a width, measured so. */
+    private static int measuredHeight(View v, int width) {
+        v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        return v.getMeasuredHeight();
+    }
+
+    /**
+     * Spots for a box of w by h within left, right, top and bottom: at the edges and in the middle, and just beside, under
+     * and over each place but one (skip), 12 dp clear of it. A spot is its left and top.
+     */
+    private ArrayList<float[]> spots(float w, float h, float left, float right, float top, float bottom, int skip) {
+        ArrayList<Float> xs = new ArrayList<Float>(), ys = new ArrayList<Float>();
+        xs.add((getWidth() - w) / 2f);
+        xs.add(left);
+        xs.add(right - w);
+        ys.add(top);
+        ys.add(bottom - h);
+        ys.add((getHeight() - h) / 2f);
+        android.graphics.RectF p = new android.graphics.RectF();
+        for (int c = 0; c < Controls.NAMES.length; c++) {
+            if (c == skip || at(c) == null) {
+                continue;
+            }
+            footprint(c, p);
+            xs.add(p.right);
+            xs.add(p.left - w);
+            ys.add(p.bottom);
+            ys.add(p.top - h);
+        }
+        ArrayList<float[]> out = new ArrayList<float[]>();
+        for (float x : xs) {
+            for (float y : ys) {
+                // Inside the page in any case.
+                out.add(new float[] {Math.max(left, Math.min(right - w, x)), Math.max(top, Math.min(bottom - h, y))});
+            }
+        }
+        return out;
     }
 
     /**
