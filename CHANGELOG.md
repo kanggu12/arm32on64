@@ -19,7 +19,7 @@ video and sound with the phone's own codecs.
   of Java views and in `NativeActivity` games alike, and a change applies at once. A game gets the controller as before
   until it has a mapping, and arm32on64 brings none for any app. The settings panel on the phone has a **Controller**
   page over the game: a button pressed on the controller, then a tap, gives it its place; places can be dragged,
-  removed and tested, and a stick made a joystick or four directions. `arm32on64 controls PACKAGE` shows a mapping, and
+  removed and tested, with a screen reader too, and a stick made a joystick or four directions. `arm32on64 controls PACKAGE` shows a mapping, and
   exports, imports and clears it; <kbd>c</kbd> on an app's page in the interface does the same
   ([Game controllers](docs/controller.md)).
 - 32-bit apps get the phone's own codecs through `libmediandk`, where they had a stand-in that answered as a phone

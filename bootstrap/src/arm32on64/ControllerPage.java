@@ -111,6 +111,8 @@ final class ControllerPage extends FrameLayout {
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         hint = text("", 14, look.onGlass, false);
         hint.setLineSpacing(0, 1.1f);
+        // What to do next changes with the controller's presses: a screen reader says it as it does.
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         testPill = pill(Words.text("test", korean), look.ink, TEST);
         clearPill = pill(Words.text("clear", korean), look.ink, CLEAR);
         if (wide) {
@@ -265,6 +267,31 @@ final class ControllerPage extends FrameLayout {
         selected = armed;
         armed = -1;
         save();
+    }
+
+    /**
+     * A place moved a step (STEP of the window) up, down, left or right, in that order, and kept at once: what a screen
+     * reader moves it by. Said again with where it is now.
+     */
+    void nudge(int c, int direction) {
+        float[] p = at(c);
+        if (p == null || testing) {
+            return;
+        }
+        float dx = direction == 2 ? -STEP : direction == 3 ? STEP : 0, dy = direction == 0 ? -STEP : direction == 1 ? STEP : 0;
+        mapping.put(shape, c, p[0] + dx, p[1] + dy, p[2]);
+        save();
+        field.announce(describe(c));
+    }
+
+    /** A place as a screen reader says it: its name and where it is, in percent of the game's window, a radius too. */
+    String describe(int c) {
+        float[] p = at(c);
+        String where = Math.round(p[0] * 100) + " %, " + Math.round(p[1] * 100) + " %";
+        if (Controls.joystick(c)) {
+            where += ", " + String.format(Locale.ROOT, Words.text("radius", korean), Math.round(p[2] * 100));
+        }
+        return name(c) + ", " + where;
     }
 
     /** A place picked up by a finger: its options show. */
@@ -456,6 +483,11 @@ final class ControllerPage extends FrameLayout {
         showQuestion();
         field.invalidate();
         field.excludeGestures();
+        // The places as a screen reader has them, which may have moved, come or gone: what it keeps of them goes.
+        if (field.getParent() != null) {
+            field.getParent().notifySubtreeAccessibilityStateChanged(field, field,
+                    android.view.accessibility.AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE);
+        }
     }
 
     /**
@@ -909,6 +941,9 @@ final class ControllerPage extends FrameLayout {
         private final int size, pad;
         /** The place under the finger, and whether it has moved it yet. */
         private int held = -1;
+        /** The place a screen reader is at, and the one under a finger that explores the screen with it. */
+        int focused = -1;
+        private int hovered = -1;
         private boolean moved;
         private float downX, downY, offsetX, offsetY;
         private final int slop;
@@ -1023,6 +1058,55 @@ final class ControllerPage extends FrameLayout {
             return new Places(this);
         }
 
+        /**
+         * A finger that explores the screen with a screen reader on (hovers): the place under it is what the reader says.
+         * Elsewhere it goes to what lies under the field, the bar's pills.
+         */
+        @Override
+        public boolean dispatchHoverEvent(MotionEvent e) {
+            android.view.accessibility.AccessibilityManager am =
+                    (android.view.accessibility.AccessibilityManager) getContext().getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+            if (am == null || !am.isTouchExplorationEnabled()) {
+                return super.dispatchHoverEvent(e);
+            }
+            int c = e.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT ? -1 : hit(e.getX(), e.getY());
+            if (c != hovered) {
+                int was = hovered;
+                hovered = c;
+                if (c >= 0) {
+                    send(c, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_ENTER);
+                }
+                if (was >= 0) {
+                    send(was, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_HOVER_EXIT);
+                }
+            }
+            return c >= 0 || super.dispatchHoverEvent(e);
+        }
+
+        /** An event of a place's, as a view of its own, to what reads the screen. */
+        @SuppressWarnings("deprecation")
+        void send(int c, int type) {
+            android.view.ViewParent parent = getParent();
+            android.view.accessibility.AccessibilityManager am =
+                    (android.view.accessibility.AccessibilityManager) getContext().getSystemService(android.content.Context.ACCESSIBILITY_SERVICE);
+            if (parent == null || am == null || !am.isEnabled() || page.at(c) == null) {
+                return;
+            }
+            android.view.accessibility.AccessibilityEvent e = android.view.accessibility.AccessibilityEvent.obtain(type);
+            e.setSource(this, c);
+            e.setPackageName(getContext().getPackageName());
+            e.setClassName(View.class.getName());
+            e.setContentDescription(page.describe(c));
+            e.setEnabled(true);
+            parent.requestSendAccessibilityEvent(this, e);
+        }
+
+        /** Words a screen reader says at once: a place where it was moved to. */
+        @SuppressWarnings("deprecation")
+        void announce(String words) {
+            announceForAccessibility(words);
+        }
+
         /** The place under a point: the nearest within a disc's reach, a joystick by its knob. */
         private int hit(float x, float y) {
             int best = -1;
@@ -1089,8 +1173,14 @@ final class ControllerPage extends FrameLayout {
         }
     }
 
-    /** The places of the field as views of their own, for what reads the screen. */
+    /**
+     * The places of the field as views of their own, for what reads the screen: each can be gone to, opened (its card,
+     * as a tap), and moved a step at a time with actions of its own.
+     */
     private static final class Places extends android.view.accessibility.AccessibilityNodeProvider {
+        /** The actions that move a place up, down, left and right: ids from here on, which none of Android's have. */
+        private static final int MOVE = 0x7f0fa000;
+        private static final String[] MOVES = {"moveUp", "moveDown", "moveLeft", "moveRight"};
         private final Field field;
 
         Places(Field field) {
@@ -1121,11 +1211,7 @@ final class ControllerPage extends FrameLayout {
             info.setPackageName(field.getContext().getPackageName());
             info.setClassName(View.class.getName());
             // Its name and where it is, in percent of the game's window, as the computer's words say it.
-            String where = Math.round(p[0] * 100) + " %, " + Math.round(p[1] * 100) + " %";
-            if (Controls.joystick(id)) {
-                where += ", " + String.format(Locale.ROOT, Words.text("radius", page.korean), Math.round(p[2] * 100));
-            }
-            info.setContentDescription(page.name(id) + ", " + where);
+            info.setContentDescription(page.describe(id));
             // The disc, where a finger picks it up.
             float x = page.px(p[0]), y = page.py(p[1]), r = page.size() / 2f;
             Rect bounds = new Rect(Math.round(x - r), Math.round(y - r), Math.round(x + r), Math.round(y + r));
@@ -1137,7 +1223,55 @@ final class ControllerPage extends FrameLayout {
             info.setVisibleToUser(true);
             info.setEnabled(true);
             info.setClickable(true);
+            boolean focused = field.focused == id;
+            info.setAccessibilityFocused(focused);
+            info.addAction(focused ? android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                    : android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS);
+            info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
+            for (int d = 0; d < MOVES.length; d++) {
+                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(MOVE + d, Words.text(MOVES[d], page.korean)));
+            }
             return info;
+        }
+
+        @Override
+        public boolean performAction(int id, int action, android.os.Bundle arguments) {
+            if (id == View.NO_ID) {
+                return field.performAccessibilityAction(action, arguments);
+            }
+            ControllerPage page = field.page;
+            if (id < 0 || id >= Controls.NAMES.length || page.at(id) == null) {
+                return false;
+            }
+            switch (action) {
+                case android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS:
+                    if (field.focused == id) {
+                        return false;
+                    }
+                    field.focused = id;
+                    field.invalidate();
+                    field.send(id, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED);
+                    return true;
+                case android.view.accessibility.AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS:
+                    if (field.focused != id) {
+                        return false;
+                    }
+                    field.focused = -1;
+                    field.invalidate();
+                    field.send(id, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED);
+                    return true;
+                case android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK:
+                    // As a tap: its card opens.
+                    page.picked(id);
+                    field.send(id, android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED);
+                    return true;
+                default:
+                    if (action >= MOVE && action < MOVE + MOVES.length) {
+                        page.nudge(id, action - MOVE);
+                        return true;
+                    }
+                    return false;
+            }
         }
 
         @SuppressWarnings("deprecation")

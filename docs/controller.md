@@ -64,6 +64,8 @@ almost away.
   around its center, or four places into a joystick at their middle, and the joystick's radius.
 - **Test** lights each place up while the controller presses it, a joystick's knob where the stick holds the finger.
   **Clear** removes every place of the layout shown, after it asks.
+- **With a screen reader** each place is an item of its own, named with where it lies, which opens its card as a tap
+  does and has actions to move it a step up, down, left or right. What to do next is said as it changes.
 
 Each change is kept at once, where `arm32on64 controls` reads it, and the game takes it as the panel closes. The page
 follows the phone's language, Korean or English:
