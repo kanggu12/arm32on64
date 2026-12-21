@@ -34,6 +34,11 @@
 
 ## Quick start
 
+**On the phone alone**, without a computer: install
+[arm32on64-0.4.3-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.4.3/arm32on64-0.4.3-android.apk)
+on a phone with Android 12 or later and bring an app in with **Import app**. It packs, signs and installs the app there
+([On the phone](docs/phone-app.md)). With a computer:
+
 **1. Install the command.** On Linux:
 
 ```sh
@@ -73,11 +78,6 @@ instead, with both phones connected:
 arm32on64 scan                     # what is on the old phone
 arm32on64 move com.example.game
 ```
-
-**On the phone alone**, without a computer: download
-[arm32on64-0.4.3-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.4.3/arm32on64-0.4.3-android.apk)
-on a phone with Android 12 or later, open it, and bring an app in with **Import app**. It packs, signs and installs there,
-with the same key as a computer if you carry it over: [On the phone](docs/phone-app.md).
 
 `arm32on64` alone opens the interface above, which goes through the same steps page by page. Both talk to the phone
 through Android's `adb`, and say how to get it when there is none. [Setup](docs/setup.md) covers USB debugging, wireless
