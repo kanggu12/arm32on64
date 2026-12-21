@@ -985,12 +985,17 @@ INFO_SIZES(getEncryptedBytes)
 // context. An extractor that takes the source copies its callbacks and its context, on the phone, and keeps calling them
 // after the app deleted its source or set others: it gets a copy here too, under a number of its own, which lasts as long
 // as the extractor (g_extractor_sources). A number that is no longer here is a source with nothing to read.
+//
+// No lock is held while the guest's code runs: a callback may call its own source's functions, and the extractor may
+// call it from several threads at once, each with a buffer of its own.
 struct Source {
     std::uintptr_t id = 0;
-    std::mutex lock;  // one call of the guest's at a time, with the buffer
+    std::mutex lock;  // the fields
     gaddr context = 0, read_at = 0, get_size = 0, close = 0, get_available = 0;
-    MediaBuffer buffer;  // what the guest reads into, which goes to the host's buffer after
-    ~Source() { buffer.release(); }
+    std::vector<MediaBuffer> spare;  // buffers the guest reads into, which go to the host's after; one for each read at once
+    ~Source() {
+        for (MediaBuffer& b : spare) b.release();
+    }
 };
 std::mutex g_sources_lock;
 std::unordered_map<std::uintptr_t, std::shared_ptr<Source>> g_sources;
@@ -1029,48 +1034,73 @@ void forget_extractor_source(AMediaExtractor* extractor) {
     g_extractor_sources.erase(it);
 }
 
+// A guest callback of a source and its context, read under the source's lock: the guest's code then runs without it.
+gaddr callback_of(Source& s, gaddr Source::*field, gaddr& context) {
+    std::lock_guard<std::mutex> l(s.lock);
+    context = s.context;
+    return s.*field;
+}
+
 // The host's callbacks, on whichever thread reads: the caller's, or one of the media service's binder threads. Without a
 // context of the guest's they answer as the phone's library does without one.
 ssize_t source_read_at(void* context, off64_t offset, void* data, std::size_t size) {
     auto s = source_for(context);
     Thread* t = Guest::get().try_current();
     if (!s || !t || !data) return -1;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (!s->read_at || !s->context) return -1;
+    gaddr guest_context = 0;
+    const gaddr fn = callback_of(*s, &Source::read_at, guest_context);
+    if (!fn || !guest_context) return -1;
+    // A buffer of this read's own, given back after.
+    MediaBuffer buffer;
+    {
+        std::lock_guard<std::mutex> l(s->lock);
+        if (!s->spare.empty()) {
+            buffer = s->spare.back();
+            s->spare.pop_back();
+        }
+    }
     size = std::min(size, kMediaMost);
-    if (!s->buffer.reserve(size)) return -1;
-    const auto at = static_cast<std::uint64_t>(offset);
-    const auto n = static_cast<std::int32_t>(t->call(s->read_at, {s->context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32), s->buffer.at,
-                                                                   static_cast<std::uint32_t>(size)}));
-    // No more than was asked for, whatever the guest says.
-    const std::size_t got = n > 0 ? std::min<std::size_t>(static_cast<std::size_t>(n), size) : 0;
-    if (got) std::memcpy(data, gmem().host(s->buffer.at), got);
-    return n > 0 ? static_cast<ssize_t>(got) : n;
+    ssize_t answer = -1;
+    if (buffer.reserve(size)) {
+        const auto at = static_cast<std::uint64_t>(offset);
+        const auto n = static_cast<std::int32_t>(t->call(fn, {guest_context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32), buffer.at,
+                                                               static_cast<std::uint32_t>(size)}));
+        // No more than was asked for, whatever the guest says.
+        const std::size_t got = n > 0 ? std::min<std::size_t>(static_cast<std::size_t>(n), size) : 0;
+        if (got) std::memcpy(data, gmem().host(buffer.at), got);
+        answer = n > 0 ? static_cast<ssize_t>(got) : n;
+    }
+    std::lock_guard<std::mutex> l(s->lock);
+    if (buffer.at) s->spare.push_back(buffer);
+    return answer;
 }
 // The guest's ssize_t is 32 bits: a size above 2 GB is as a 32-bit phone has it.
 ssize_t source_get_size(void* context) {
     auto s = source_for(context);
     Thread* t = Guest::get().try_current();
     if (!s || !t) return -1;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (!s->get_size || !s->context) return -1;
-    return static_cast<std::int32_t>(t->call(s->get_size, {s->context}));
+    gaddr guest_context = 0;
+    const gaddr fn = callback_of(*s, &Source::get_size, guest_context);
+    if (!fn || !guest_context) return -1;
+    return static_cast<std::int32_t>(t->call(fn, {guest_context}));
 }
 void source_close(void* context) {
     auto s = source_for(context);
     Thread* t = Guest::get().try_current();
     if (!s || !t) return;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (s->close && s->context) t->call(s->close, {s->context});
+    gaddr guest_context = 0;
+    const gaddr fn = callback_of(*s, &Source::close, guest_context);
+    if (fn && guest_context) t->call(fn, {guest_context});
 }
 ssize_t source_get_available(void* context, off64_t offset) {
     auto s = source_for(context);
     Thread* t = Guest::get().try_current();
     if (!s || !t) return -1;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (!s->get_available || !s->context) return -1;
+    gaddr guest_context = 0;
+    const gaddr fn = callback_of(*s, &Source::get_available, guest_context);
+    if (!fn || !guest_context) return -1;
     const auto at = static_cast<std::uint64_t>(offset);
-    return static_cast<std::int32_t>(t->call(s->get_available, {s->context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32)}));
+    return static_cast<std::int32_t>(t->call(fn, {guest_context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32)}));
 }
 
 // new(): the host's source has the number as its context, and the runtime's callbacks once the guest sets its own.
@@ -1159,8 +1189,8 @@ std::uint64_t m_AMediaDataSource_close(Thread& t) {
     AMediaDataSource* source = source_of(w.u32());
     if (!fn || !source) return 0;
     if (auto s = source_state(source)) {
-        std::lock_guard<std::mutex> l(s->lock);
-        if (!s->close) return 0;
+        gaddr context = 0;
+        if (!callback_of(*s, &Source::close, context)) return 0;
     }
     fn(source);
     return 0;

@@ -436,10 +436,17 @@ struct memory_source {
     size_t size;
     atomic_int reads, closed, threads_other;
     pthread_t caller;
+    // The source itself, whose functions the first read calls, as an app may from its callback.
+    AMediaDataSource* self;
 };
+static ssize_t source_size(void* data);
 static ssize_t source_read(void* data, off64_t offset, void* buffer, size_t size) {
     struct memory_source* s = data;
-    atomic_fetch_add(&s->reads, 1);
+    // The source's own setters from inside its callback, on the extractor's thread: they only set its fields.
+    if (atomic_fetch_add(&s->reads, 1) == 0 && s->self) {
+        AMediaDataSource_setUserdata(s->self, s);
+        AMediaDataSource_setGetSize(s->self, source_size);
+    }
     if (!pthread_equal(pthread_self(), s->caller)) atomic_fetch_add(&s->threads_other, 1);
     if (offset < 0) return -1;
     // The end: nothing more. Android reads such a source in pieces, and takes a piece cut short by the end and then
@@ -471,6 +478,7 @@ static void own_source(void) {
         close_clip(&c);
         return;
     }
+    s.self = source;
     AMediaDataSource_setUserdata(source, &s);
     AMediaDataSource_setReadAt(source, source_read);
     AMediaDataSource_setGetSize(source, source_size);
