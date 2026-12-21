@@ -371,6 +371,11 @@ final class Say {
 
     /** What the app says of a file handed to it while another is under way. */
     static String busy(String name) {
+        if (name.isEmpty()) {
+            // Handed over by an app that has not said its name yet.
+            return korean ? "다른 파일 작업이 끝나지 않았습니다. 끝난 뒤 새 파일을 다시 넘겨 주세요."
+                    : "arm32on64 is still busy with another file: hand the new file over again once it is done.";
+        }
         return korean ? name + " 작업이 끝나지 않았습니다. 끝난 뒤 새 파일을 다시 넘겨 주세요."
                 : "arm32on64 is still busy with " + name + ": hand the new file over again once it is done.";
     }

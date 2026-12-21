@@ -239,6 +239,8 @@ final class Job {
             }
             all += Math.max(0, size);
         }
+        // Its name from now on, not only once it is read.
+        source = name(cr, uris.get(0));
         step = "Reading";
         total = all;
         bytes = true;

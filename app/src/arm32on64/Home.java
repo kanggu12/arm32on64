@@ -267,7 +267,9 @@ public final class Home extends Activity implements Job.Listener {
         // One at a time: what another app hands over does not end a pack or an install under way.
         Job now = Job.current(this);
         if (now != null && now.busy()) {
-            ask(Ask.message(Say.t("busy_title"), Say.busy(now.source), true));
+            Ask a = Ask.message(Say.t("busy_title"), Say.busy(now.source), false);
+            a.under = now;
+            ask(a);
             return;
         }
         Job j = Job.start(this, uris);
@@ -1247,7 +1249,7 @@ public final class Home extends Activity implements Job.Listener {
         /** Whether a busy sheet may be closed, which stops its work, and whether it was. */
         boolean closable;
         volatile boolean cancelled;
-        /** The sheet a busy one lies over, which is back when it is closed. */
+        /** The sheet this one lies over, which is back when it is closed: an app's, or that of the file on its way in. */
         Object under;
         /** The key to export, one in use or kept; null for the one in use. And the password once it was given. */
         File key;
@@ -1565,6 +1567,7 @@ public final class Home extends Activity implements Job.Listener {
             Ask a = new Ask(Ask.ALLOW, null);
             a.then = mode;
             a.job = j;
+            a.under = j;
             ask(a);
             return false;
         }
@@ -1609,7 +1612,9 @@ public final class Home extends Activity implements Job.Listener {
             show();
             return;
         }
-        sheet = null;
+        // The file on its way in, which the words lay over, is in sight again, at where it is by now.
+        Object under = sheet instanceof Ask ? ((Ask) sheet).under : null;
+        sheet = under instanceof Job && under == Job.current(this) ? under : null;
         showSheet();
         if (page == SETTINGS) {
             // A key imported or exported shows.
