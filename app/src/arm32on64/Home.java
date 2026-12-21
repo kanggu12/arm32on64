@@ -71,6 +71,8 @@ public final class Home extends Activity implements Job.Listener {
     private final List<View> under = new ArrayList<View>();
     /** What the bars and a cut-out take off the screen: left, top, right, bottom. */
     private int[] insets = {0, 0, 0, 0};
+    /** Whether the keyboard is up, which the lowest of them is then the height of. */
+    private boolean keyboard;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
@@ -413,6 +415,7 @@ public final class Home extends Activity implements Job.Listener {
         public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
             android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             home.insets = new int[] {i.left, i.top, i.right, i.bottom};
+            home.keyboard = in.isVisible(WindowInsets.Type.ime());
             Parts p = home.p;
             // The mark, or Back's face, and Settings' face where the cards' faces begin and end, 20 dp in.
             int pad = p.dp(Parts.PILL_PAD);
@@ -791,7 +794,7 @@ public final class Home extends Activity implements Job.Listener {
         scrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         sheetLayer.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // At most most of the screen, the page above in sight; the rows scroll within, under the head, never over it.
-        LinearLayout s = new Capped(this, Math.round(getResources().getDisplayMetrics().heightPixels * 0.88f));
+        LinearLayout s = new Capped(this);
         s.setOrientation(LinearLayout.VERTICAL);
         Soft.Glass glass = new Soft.Glass(look, true, p.dp(28), Math.max(1, p.dp(1) / 2f));
         // Over a blur: its lighter tint.
@@ -847,23 +850,50 @@ public final class Home extends Activity implements Job.Listener {
         }
     }
 
-    /** A column no taller than a height: a sheet, whose rows scroll within it. */
-    private static final class Capped extends LinearLayout {
-        private final int most;
+    /** The most of the screen's height a sheet takes: the page stays in sight above it, or the status bar over a keyboard. */
+    private int most() {
+        int screen = getResources().getDisplayMetrics().heightPixels;
+        return keyboard && sheetLayer.getHeight() > 0 ? sheetLayer.getHeight() - insets[1] - p.dp(8) : Math.round(screen * 0.88f);
+    }
 
-        Capped(Home home, int most) {
+    /** A column no taller than a sheet may be, whose rows scroll within it. */
+    private static final class Capped extends LinearLayout {
+        private final Home home;
+
+        Capped(Home home) {
             super(home);
-            this.most = most;
+            this.home = home;
         }
 
         @Override
         protected void onMeasure(int width, int height) {
-            int h = MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED ? most : Math.min(MeasureSpec.getSize(height), most);
-            super.onMeasure(width, MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST));
+            // As tall as it would be, when padSheet asks.
+            if (MeasureSpec.getMode(height) == MeasureSpec.UNSPECIFIED) {
+                super.onMeasure(width, height);
+                return;
+            }
+            super.onMeasure(width, MeasureSpec.makeMeasureSpec(Math.min(MeasureSpec.getSize(height), home.most()), MeasureSpec.AT_MOST));
         }
     }
 
-    /** Keeps the sheet's foot clear of the navigation bar and the keyboard. */
+    /** Brings the field that is typed in into sight, once the sheet has its new size over the keyboard. */
+    private static final class Typing implements Runnable {
+        private final View field;
+
+        Typing(View field) {
+            this.field = field;
+        }
+
+        @Override
+        public void run() {
+            field.requestRectangleOnScreen(new android.graphics.Rect(0, 0, field.getWidth(), field.getHeight()), true);
+        }
+    }
+
+    /**
+     * Keeps the sheet's foot clear of the navigation bar and the keyboard. Where the keyboard leaves too little room for
+     * a sheet, as on a small screen with large words, the words under its title give way to its fields.
+     */
     void padSheet() {
         if (sheetLayer == null) {
             return;
@@ -873,6 +903,21 @@ public final class Home extends Activity implements Job.Listener {
             // A sheet narrower than the window stands apart from its edges, and from a cut-out there.
             boolean full = getResources().getConfiguration().screenWidthDp <= 600;
             s.setPadding(full ? insets[0] : 0, 0, full ? insets[2] : 0, insets[3] + p.dp(12));
+            View words = s.findViewWithTag("words");
+            if (words != null && sheet instanceof Ask) {
+                words.setVisibility(View.VISIBLE);
+                int width = full ? sheetLayer.getWidth() : p.dp(600);
+                if (keyboard && width > 0) {
+                    s.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    if (s.getMeasuredHeight() > most()) {
+                        words.setVisibility(View.GONE);
+                    }
+                }
+            }
+            View field = keyboard ? s.findFocus() : null;
+            if (field != null) {
+                field.post(new Typing(field));
+            }
         }
     }
 
@@ -896,6 +941,7 @@ public final class Home extends Activity implements Job.Listener {
         names.addView(t, Parts.wide());
         if (under != null && !under.isEmpty()) {
             TextView u = p.text(under, 14, look.onGlass, false);
+            u.setTag("words");
             u.setMaxLines(3);
             u.setPadding(0, p.dp(5), 0, 0);
             names.addView(u, Parts.wide());
