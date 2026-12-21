@@ -84,17 +84,11 @@ final class Store {
                 return new Controls();
             }
             InputStream in = new FileInputStream(f);
-            ByteArrayOutputStream all = new ByteArrayOutputStream();
             try {
-                byte[] buf = new byte[4096];
-                // One byte more than a mapping may have, which parse refuses: a file of any size is never read whole.
-                for (int n; all.size() <= Controls.MOST && (n = in.read(buf)) > 0;) {
-                    all.write(buf, 0, n);
-                }
+                return Controls.read(in);
             } finally {
                 in.close();
             }
-            return Controls.parse(new String(all.toByteArray(), StandardCharsets.UTF_8));
         } catch (Exception e) {
             Log.w(TAG, "controller: the mapping is not used: " + e.getMessage());
             return new Controls();

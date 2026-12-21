@@ -1,5 +1,9 @@
 package arm32on64;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
@@ -26,7 +30,7 @@ final class Controls {
     /** The two shapes of window a mapping has a layout for: wider than tall, and not. */
     static final String[] SHAPES = {"landscape", "portrait"};
     static final int LANDSCAPE = 0, PORTRAIT = 1;
-    /** The longest mapping file read: every control in both shapes takes about a kilobyte. */
+    /** The longest mapping file read, in bytes: every control in both shapes takes about a kilobyte. */
     static final int MOST = 16384;
 
     /** Android's key codes of a controller (KeyEvent), here so that this class needs no Android. */
@@ -112,12 +116,40 @@ final class Controls {
         return Math.max(0, Math.min(1, v));
     }
 
-    /** Reads a mapping file, in the same words as the runtime and the tool when it is wrong: such a file maps nothing. */
+    /**
+     * Reads a mapping file, in the same words as the runtime and the tool when it is wrong: such a file maps nothing. Its
+     * length goes by its bytes in UTF-8, as the file has them.
+     */
     static Controls parse(String text) {
-        Controls out = new Controls();
-        if (text.length() > MOST) {
-            throw new IllegalArgumentException("the mapping is longer than 16 KB");
+        if (text.getBytes(StandardCharsets.UTF_8).length > MOST) {
+            throw longer();
         }
+        return parseText(text);
+    }
+
+    /**
+     * Reads a mapping file from a stream: no more than one byte past MOST, so that a file of any size is never read whole,
+     * and one past it is refused.
+     */
+    static Controls read(InputStream in) throws IOException {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        for (int n; all.size() <= MOST && (n = in.read(buf, 0, Math.min(buf.length, MOST + 1 - all.size()))) > 0;) {
+            all.write(buf, 0, n);
+        }
+        if (all.size() > MOST) {
+            throw longer();
+        }
+        // Counted as bytes before they are read as text, where what is not UTF-8 would count otherwise.
+        return parseText(new String(all.toByteArray(), StandardCharsets.UTF_8));
+    }
+
+    private static IllegalArgumentException longer() {
+        return new IllegalArgumentException("the mapping is longer than 16 KB");
+    }
+
+    private static Controls parseText(String text) {
+        Controls out = new Controls();
         int shape = -1;
         boolean[] seen = new boolean[2];
         String[] lines = text.split("\n", -1);
@@ -133,7 +165,7 @@ final class Controls {
             if (w.length == 0) {
                 continue;
             }
-            String name = w[0].toLowerCase(Locale.ROOT);
+            String name = lowerAscii(w[0]);
             // A shape's line: the lines after it are its places.
             if (w.length == 1 && (name.equals(SHAPES[0]) || name.equals(SHAPES[1]))) {
                 shape = name.equals(SHAPES[0]) ? LANDSCAPE : PORTRAIT;
@@ -205,6 +237,17 @@ final class Controls {
             i = j;
         }
         return out.toArray(new String[0]);
+    }
+
+    /** A word with A to Z in lower case and nothing else changed, as the runtime and the tool read names. */
+    static String lowerAscii(String s) {
+        char[] c = s.toCharArray();
+        for (int i = 0; i < c.length; i++) {
+            if (c[i] >= 'A' && c[i] <= 'Z') {
+                c[i] = (char) (c[i] - 'A' + 'a');
+            }
+        }
+        return new String(c);
     }
 
     private static boolean blank(char c) {

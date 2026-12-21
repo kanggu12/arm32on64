@@ -210,6 +210,10 @@ int main() {
     Mapping m;
     check(parse(std::string(kMostText + 1, ' '), m) == "the mapping is longer than 16 KB", "a file over 16 KB is refused");
     check(parse(std::string(kMostText, ' '), m).empty(), "a file of 16 KB is read");
+    // Its length goes by bytes: letters of three bytes each in a comment, fewer than 16384 of them, are too many.
+    std::string korean = "landscape\na 0.5 0.5 #";
+    while (korean.size() <= kMostText) korean += "\xea\xb0\x80";
+    check(parse(korean, m) == "the mapping is longer than 16 KB", "a file over 16 KB in bytes is refused");
     // Times: a gesture's first finger, and each event's own.
     Pad pad;
     std::vector<Touch> out;

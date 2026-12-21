@@ -60,6 +60,11 @@ func TestControlsLimits(t *testing.T) {
 	if c, err := ParseControls(strings.Repeat(" ", ControlsMost)); err != nil || c.Count() != 0 {
 		t.Errorf("a file of 16 KB: %v", err)
 	}
+	// Its length goes by bytes: letters of three bytes each in a comment, fewer than 16384 of them, are too many.
+	korean := "landscape\na 0.5 0.5 #" + strings.Repeat("가", ControlsMost/3)
+	if _, err := ParseControls(korean); err == nil || err.Error() != "the mapping is longer than 16 KB" {
+		t.Errorf("a file over 16 KB in bytes: %v", err)
+	}
 }
 
 // TestControlsWords says what a mapping has, and where a place is, for people.

@@ -146,13 +146,24 @@ func ParseControls(text string) (Controls, error) {
 			}
 			v[j-1] = x
 		}
-		for _, p := range *layout {
-			if p.Control == name {
-				return Controls{}, fmt.Errorf("line %d: %s is in %s twice", n, name, shape)
-			}
-			// A stick is a joystick or four directions in one layout, not both.
-			if (joystick(name) && stickOf(p.Control) == name) || (joystick(p.Control) && stickOf(name) == p.Control) {
-				return Controls{}, fmt.Errorf("line %d: %s goes with %s in %s: a stick is a joystick or four directions", n, name, p.Control, shape)
+		has := func(control string) bool {
+			return slices.ContainsFunc(*layout, func(p Place) bool { return p.Control == control })
+		}
+		if has(name) {
+			return Controls{}, fmt.Errorf("line %d: %s is in %s twice", n, name, shape)
+		}
+		// A stick is a joystick or four directions in one layout, not both: the first of its five in their order that
+		// is there is named, as the runtime and the bootstrap name it.
+		stick := name
+		if !joystick(name) {
+			stick = stickOf(name)
+		}
+		if stick != "" {
+			i := slices.Index(ControlNames, stick)
+			for _, o := range ControlNames[i : i+5] {
+				if o != name && has(o) && (joystick(o) || joystick(name)) {
+					return Controls{}, fmt.Errorf("line %d: %s goes with %s in %s: a stick is a joystick or four directions", n, name, o, shape)
+				}
 			}
 		}
 		*layout = append(*layout, Place{Control: name, X: v[0], Y: v[1], Radius: v[2]})

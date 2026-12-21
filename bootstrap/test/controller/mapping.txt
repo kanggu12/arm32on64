@@ -26,6 +26,8 @@ landscape|a 0.1 0.1|portrait|a 0.2 0.2 => ok landscape|a 0.100 0.100|portrait|a 
 
 # What is wrong, by its line.
 landscape|zz 0.5 0.5 => error line 2: zz is not a control of a controller
+# Names in any case of A to Z; a letter beyond them (the Kelvin sign, which Unicode lowers to k) is none of them.
+landscape|lsticK-down 0.5 0.5 => error line 2: lsticK-down is not a control of a controller
 landscape a 0.5 0.5 => error line 1: landscape is not a control of a controller
 a 0.5 0.5 => error line 1: a place before landscape or portrait
  # comment|portrait||mode 0 0 => error line 4: mode is not a control of a controller
@@ -45,3 +47,5 @@ landscape|a 0.1 0.1|A 0.2 0.2 => error line 3: a is in landscape twice
 landscape|a 0.1 0.1|portrait|landscape => error line 4: landscape is there twice
 landscape|lstick 0.2 0.7 0.1|lstick-up 0.2 0.6 => error line 3: lstick-up goes with lstick in landscape: a stick is a joystick or four directions
 portrait|rstick-down 0.2 0.6|rstick 0.2 0.7 0.1 => error line 3: rstick goes with rstick-down in portrait: a stick is a joystick or four directions
+# The first of the stick's directions in their order is named, whatever the order of the lines.
+landscape|lstick-right 0.6 1|lstick-left 0 0.9|lstick 0.6 0.0 0.3 => error line 4: lstick goes with lstick-left in landscape: a stick is a joystick or four directions

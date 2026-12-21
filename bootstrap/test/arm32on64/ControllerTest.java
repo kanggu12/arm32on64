@@ -221,6 +221,35 @@ public final class ControllerTest {
             check(e.getMessage().equals("the mapping is longer than 16 KB"), "a file over 16 KB is refused: " + e.getMessage());
         }
         check(Controls.parse(big.substring(1)).count() == 0, "a file of 16 KB is read");
+        // Its length goes by bytes, as the runtime and the tool count it: letters of three bytes each in a comment, fewer
+        // than 16384 of them, are too many, and a longer file is refused, not read in part.
+        StringBuilder korean = new StringBuilder("landscape\na 0.5 0.5 #");
+        while (korean.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= Controls.MOST) {
+            korean.append('\uac00');
+        }
+        try {
+            Controls.parse(korean.toString());
+            check(false, "a file over 16 KB in bytes is refused");
+        } catch (IllegalArgumentException e) {
+            check(e.getMessage().equals("the mapping is longer than 16 KB"), "a file over 16 KB in bytes is refused: " + e.getMessage());
+        }
+        for (int size : new int[] {Controls.MOST + 1, 20480, 30012}) {
+            byte[] file = new byte[size];
+            byte[] head = "landscape\na 0.5 0.5\n#".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            java.util.Arrays.fill(file, (byte) ' ');
+            System.arraycopy(head, 0, file, 0, head.length);
+            try {
+                Controls.read(new java.io.ByteArrayInputStream(file));
+                check(false, "a file of " + size + " bytes is refused");
+            } catch (IllegalArgumentException | java.io.IOException e) {
+                check("the mapping is longer than 16 KB".equals(e.getMessage()), "a file of " + size + " bytes is refused: " + e.getMessage());
+            }
+        }
+        try {
+            check(Controls.read(new java.io.ByteArrayInputStream("landscape\na 0.5 0.5\n".getBytes("UTF-8"))).count() == 1, "a file is read from a stream");
+        } catch (java.io.IOException e) {
+            check(false, "a file is read from a stream: " + e);
+        }
         // The panel's edits: a joystick takes the place of its directions and the other way round, and a radius stays
         // within its ends.
         Controls m = new Controls();

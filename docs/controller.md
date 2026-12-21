@@ -20,8 +20,8 @@ game's window, as a finger would.
 - **Several at once** are several fingers, and the person's own fingers on the screen go to the game in the same stream,
   each with an id of its own: the game gets what it would get from a hand.
 - **When the game's window loses the focus**, as the settings panel opens or the person goes to the home screen, what
-  the controller holds lets go the way Android lets go of a touch it interrupts: the game hears the touch canceled, and a
-  button of the screen's that acts as it is let go does nothing.
+  the controller holds lets go the way Android lets go of a touch it interrupts: the game hears the touch canceled, and
+  a button of the screen's that acts as it is let go does nothing.
 - **A controller that goes**, unplugged or out of battery, lets go of everything it held, sticks and triggers too.
 - **A control with no place** goes to the game as it did before. A game with its own support for controllers keeps it
   whole while it has no mapping, and arm32on64 brings none for any app: nothing changes until someone makes one.
@@ -119,8 +119,9 @@ down 0.150 0.850
   its radius after them, from 0.01 to 0.5 of the window's shorter side.
 - A number is digits with a point, without a sign or an exponent: `0.5`, `.5` and `1` are fine.
 - A control comes once in a layout, and a stick is a joystick or four directions there, not both.
-- `#` starts a comment, to the end of its line. Names are read in any case, and spaces and tabs part words.
-- The file has at most 16 KB. One that is wrong anywhere maps nothing: `controls --import` refuses it with its line.
+- `#` starts a comment, to the end of its line. Names are read in any case of A to Z, and spaces and tabs part words.
+- The file has at most 16 KB, 16,384 bytes. One that is wrong anywhere maps nothing: `controls --import` refuses it with
+  its line.
 
 | Name | Control | As Android reports it |
 |:---:|:---|:---|
