@@ -141,6 +141,7 @@ final class Say {
         w("allow_words", "Android lets arm32on64 install apps once this is switched on in its settings.",
                 "Android 설정에서 이 앱의 앱 설치를 켜면 설치할 수 있습니다.");
         w("allow", "Open Android's setting", "Android 설정 열기");
+        w("busy_title", "Busy", "아직 하는 중");
         // What goes wrong with files.
         w("one_app", "One app at a time: an app file, or the APKs of one app, with its expansion files", "한 번에 앱 하나: 앱 파일 하나나 한 앱의 APK 들과 확장 파일");
         w("not_app", "Not an app file (.apk, .apks, .xapk, .apkm) or an expansion file (.obb)", "앱 파일(.apk, .apks, .xapk, .apkm)이나 확장 파일(.obb)이 아닙니다");
@@ -348,6 +349,12 @@ final class Say {
                 w = korean ? "Android 가 설치하지 않았습니다." : "Android did not install it.";
         }
         return m.isEmpty() ? w : w + "\n" + m;
+    }
+
+    /** What the app says of a file handed to it while another is under way. */
+    static String busy(String name) {
+        return korean ? name + " 작업이 끝나지 않았습니다. 끝난 뒤 새 파일을 다시 넘겨 주세요."
+                : "arm32on64 is still busy with " + name + ": hand the new file over again once it is done.";
     }
 
     /** Why reaching an app failed. */

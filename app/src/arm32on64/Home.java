@@ -255,6 +255,12 @@ public final class Home extends Activity implements Job.Listener {
 
     /** Reads the files given into a new job, and shows its sheet. */
     private void begin(List<Uri> uris) {
+        // One at a time: what another app hands over does not end a pack or an install under way.
+        Job now = Job.current(this);
+        if (now != null && now.busy()) {
+            ask(Ask.message(Say.t("busy_title"), Say.busy(now.source), true));
+            return;
+        }
         Job j = Job.start(this, uris);
         sheet = j;
         slid = false;

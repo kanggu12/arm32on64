@@ -666,6 +666,11 @@ final class Job {
         changed();
     }
 
+    /** Whether it reads, packs, installs or copies now: another file waits until it is over. */
+    boolean busy() {
+        return stage == READING || stage == PACKING || stage == INSTALLING || stage == COPYING;
+    }
+
     /** Back to where it can be packed again, after a stop or a failure. */
     void again() {
         if (info != null) {
