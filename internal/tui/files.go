@@ -136,12 +136,23 @@ func (osFS) stat(path string) (fileEntry, error) {
 	return fileEntry{name: st.Name(), dir: st.IsDir(), size: st.Size(), mod: st.ModTime()}, nil
 }
 
-// readControls reads a mapping file, as the command line's --import does.
-func (osFS) readControls(path string) (core.Controls, error) { return core.ReadControlsFile(path, nil) }
+// readControls reads a mapping file, as the command line's --import does. A name typed here is a file's: "-", which is
+// standard input on the command line, is a file of that name in the current folder.
+func (osFS) readControls(path string) (core.Controls, error) {
+	return core.ReadControlsFile(fileNamed(path), nil)
+}
 
-// writeControls writes a mapping file, as the command line's --export does.
+// writeControls writes a mapping file, as the command line's --export does, "-" too a file's name.
 func (osFS) writeControls(path string, c core.Controls) error {
-	return core.WriteControlsFile(path, c, nil)
+	return core.WriteControlsFile(fileNamed(path), c, nil)
+}
+
+// fileNamed is a path the core's mapping files read as a file's, "-" among them.
+func fileNamed(path string) string {
+	if path == "-" {
+		return "." + string(filepath.Separator) + path
+	}
+	return path
 }
 
 // home is the home folder, or "" where there is none.

@@ -46,6 +46,7 @@ func TestControllerFileMistakes(t *testing.T) {
 	m.fs.(*memFS).entries["/home/user/empty.txt"] = fileEntry{name: "empty.txt"}
 	for _, tc := range []struct{ typed, want string }{
 		{"", "Type where the file is."},
+		{"-", "Type a file's name."},
 		{"~/none.txt", "No file is at ~/none.txt."},
 		{"~/Saves", "No file is at ~/Saves."},
 		{"~/wrong-controls.txt", "wrong-controls.txt, line 2: turbo is not a control of a controller."},
@@ -62,6 +63,28 @@ func TestControllerFileMistakes(t *testing.T) {
 	}
 	if res, _ := s.Controls(context.Background(), "R5CX10ABCDE", "com.example.fieldnotes"); res.Controls.Count() != 0 {
 		t.Errorf("the device got %q", res.Controls.Text())
+	}
+}
+
+// TestControllerExportToADash refuses "-", the command line's standard output, as a file to save to: the box stays.
+func TestControllerExportToADash(t *testing.T) {
+	m := press(start(newTestService(), 120, 40), strings.Fields("tab enter c i type:~/marble-run-controls.txt enter c e ctrl+u type:- enter")...)
+	if m.dlg == nil || m.dlg.err != "Type a file's name." {
+		t.Errorf("box %+v", m.dlg)
+	}
+}
+
+// TestControlsFileNamedDash holds that a mapping file of the interface's own named "-" is a file in the current folder,
+// never standard input or output.
+func TestControlsFileNamedDash(t *testing.T) {
+	t.Chdir(t.TempDir())
+	c := core.Controls{Landscape: []core.Place{{Control: "a", X: .5, Y: .5}}}
+	if err := (osFS{}).writeControls("-", c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := osFS{}.readControls("-")
+	if err != nil || got.Text() != c.Text() {
+		t.Errorf("read back %q, %v", got.Text(), err)
 	}
 }
 

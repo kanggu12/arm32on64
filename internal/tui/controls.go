@@ -141,6 +141,11 @@ func (m model) importControlsBox() *dialog {
 				m.dlg.err = "Type where the file is."
 				return m, nil
 			}
+			// The command line's standard input, which the interface has none of.
+			if path == "-" {
+				m.dlg.err = "Type a file's name."
+				return m, nil
+			}
 			if e, err := m.fs.stat(path); err != nil || e.dir {
 				m.dlg.err = "No file is at " + m.tilde(path) + "."
 				return m, nil
@@ -172,6 +177,11 @@ func (m model) exportControlsBox(c core.Controls) *dialog {
 			path := paths.untilde(bare(m.dlg.fields[0].text()), home)
 			if path == "" {
 				m.dlg.err = "Type where to save it."
+				return m, nil
+			}
+			// The command line's standard output, which the interface has none of.
+			if path == "-" {
+				m.dlg.err = "Type a file's name."
 				return m, nil
 			}
 			if e, err := m.fs.stat(path); err == nil && e.dir {
