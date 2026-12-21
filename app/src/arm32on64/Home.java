@@ -873,9 +873,10 @@ public final class Home extends Activity implements Job.Listener {
     /** The pills at a sheet's foot, the action it is for last, at the right. */
     private View actions(View... pills) {
         Parts.Pills r = new Parts.Pills(this, p.dp(4));
-        // The faces end where the cards' end, 20 dp in, and where the head's Close ends.
-        int pad = p.dp(Parts.PILL_PAD);
-        r.setPadding(p.dp(20) - pad, p.dp(6), p.dp(20) - pad, 0);
+        // The faces end where the cards' end, 20 dp in, and where the head's Close ends: the row lies in the sheet's
+        // body, 12 dp in, and a pill's face lies its shadow's margin inside it.
+        int in = p.dp(20) - p.dp(12) - p.dp(Parts.PILL_PAD);
+        r.setPadding(in, p.dp(6), in, 0);
         r.setClipChildren(false);
         r.setClipToPadding(false);
         for (View v : pills) {
