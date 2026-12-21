@@ -37,15 +37,17 @@ absent_told:
 2:  add r1, pc, r1
     bl arm32_absent_used
 .endm
-@ A function that answers `value`. A 64-bit answer is the same number.
-.macro answers name, value
+@ A function that answers the number whose halves are `low` and `high`, put in the code itself: a pool of numbers after
+@ all the functions would be out of the reach of the first in a long list. A 64-bit answer is the same number.
+.macro answers name, low, high
     .global \\name
     .type \\name, %function
     .balign 4
 \\name:
     push {r4, lr}
     tells \\name
-    ldr r0, =\\value
+    movw r0, #\\low
+    movt r0, #\\high
     asr r1, r0, #31
     pop {r4, pc}
     .size \\name, . - \\name
@@ -115,7 +117,8 @@ def main():
         elif value is None:
             sys.exit(f"{source}:{number}: a function before the first answer")
         else:
-            out += [f"    gives {name}" if value == "object" else f"    answers {name}, {int(value, 0)}" for name in line.split()]
+            bits = 0 if value == "object" else int(value, 0) & 0xffffffff
+            out += [f"    gives {name}" if value == "object" else f"    answers {name}, {bits & 0xffff:#x}, {bits >> 16:#x}" for name in line.split()]
     out.append('    .section .note.GNU-stack, "", %progbits')
     with open(target, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
