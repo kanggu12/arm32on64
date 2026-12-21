@@ -392,6 +392,22 @@ sleep 1
 give "$apps/armv6-test.apk"
 check "ended while Android asked, the app takes the next file" wait_until 60 ui_find text 'ARMv6 Test'
 ui_tap text 'Close'
+# Ended while it packed, with half a packed file in its folder, laid there as that pack would have left it: packed again.
+manager jni-test.apk
+wait_until 60 ui_find text 'Pack and install'
+sh_ am force-stop "$pkg"
+timeout 30 "$adb" root >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+sh_ "cd /data/data/$pkg/cache/jobs/* && mkdir out-1 && echo half >out-1/app.apk && chown -R \$(stat -c %u:%g job) out-1 && restorecon -R out-1"
+timeout 30 "$adb" unroot >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+home
+wait_until 20 ui_tap text 'Pack and install'
+check "ended while it packed, the app packs the file again" wait_until 120 confirm
+wait_until 120 ui_find text 'Updated, with its data kept'
+ui_tap text 'Done'
 
 # A bundle with an expansion file: the APKs in one session, the file where the app reads it.
 give "$apps/split-test.xapk"

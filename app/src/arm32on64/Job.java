@@ -1020,6 +1020,14 @@ final class Job {
             if (p.getProperty("packed") != null) {
                 j.packed = Json.object(Json.parse(p.getProperty("packed")));
             }
+            // What a pack had written when the app ended is of no use, may be as large as the app, and lies where the
+            // next one writes.
+            File[] left = dirs[0].listFiles();
+            for (File x : left == null ? new File[0] : left) {
+                if (x.getName().startsWith("out-")) {
+                    delete(x);
+                }
+            }
             // Reading ended with the app: what was read is gone with its permission.
             if (j.stage == READING || j.input == null || !j.input.isFile() && j.stage != DONE) {
                 delete(dirs[0]);
