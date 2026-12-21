@@ -211,9 +211,16 @@ final class Job {
                 job.read(uris);
             } catch (Throwable t) {
                 Log.w(TAG, "reading", t);
-                job.fail("read", t.getMessage() == null ? t.toString() : t.getMessage());
+                job.unread(t.getMessage() == null ? t.toString() : t.getMessage());
             }
         }
+    }
+
+    /** Fails to read what was given, and lets go of what was read of it: it may be gigabytes, on a phone that is full. */
+    private void unread(String why) {
+        input = null;
+        delete(new File(dir, "in"));
+        fail("read", why);
     }
 
     private void read(List<Uri> uris) throws IOException, InterruptedException {
@@ -280,12 +287,12 @@ final class Job {
         source = uris.size() == 1 ? name(cr, uris.get(0)) : file.getName();
         Tool.Result r = tool().run(Tool.args("inspect", "--json", file.getPath()), null, null);
         if (r.status != 0) {
-            fail("read", r.error());
+            unread(r.error());
             return;
         }
         // A package name is a file name here and there: one Android would not install is refused before any of that.
         if (!Names.packageName(Json.text(r.json(), "package"))) {
-            fail("read", Say.t("bad_package") + ": " + Json.text(r.json(), "package"));
+            unread(Say.t("bad_package") + ": " + Json.text(r.json(), "package"));
             return;
         }
         info = r.json();
