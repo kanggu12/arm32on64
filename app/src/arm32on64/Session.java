@@ -96,8 +96,32 @@ final class Session {
         return null;
     }
 
-    /** Writes the APKs into a new session and commits it; returns the session's number. Android's answer goes to Done. */
-    static int install(Context c, String pkg, List<Part> parts) throws IOException {
+    /** Hears an install on its way, and says whether it goes on. */
+    interface Watch {
+        /** The session's number, before any of the APKs is in it: who gives the install up ends that session. */
+        void made(int id);
+
+        /** Whether the install was given up: no more is written then, and Android is not asked. */
+        boolean stopped();
+
+        /** Android has every APK, and answers from now on. */
+        void sent();
+    }
+
+    /** Copies an APK's bytes into the session, as long as the install goes on. */
+    static void pour(InputStream in, OutputStream out, Watch w) throws IOException {
+        byte[] b = new byte[1 << 16];
+        int n;
+        while ((n = in.read(b)) > 0) {
+            if (w.stopped()) {
+                throw new java.io.InterruptedIOException(Say.t("stopped"));
+            }
+            out.write(b, 0, n);
+        }
+    }
+
+    /** Writes the APKs into a new session and commits it. Android's answer goes to Done. */
+    static void install(Context c, String pkg, List<Part> parts, Watch w) throws IOException {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(pkg);
@@ -114,10 +138,12 @@ final class Session {
         }
         params.setSize(all);
         int id = pi.createSession(params);
-        PackageInstaller.Session s = pi.openSession(id);
+        PackageInstaller.Session s = null;
         boolean committed = false;
         ZipFile zip = null;
         try {
+            w.made(id);
+            s = pi.openSession(id);
             for (Part p : parts) {
                 if (p.entry != null && zip == null) {
                     zip = new ZipFile(p.file);
@@ -126,11 +152,7 @@ final class Session {
                 try {
                     InputStream in = p.open(zip);
                     try {
-                        byte[] b = new byte[1 << 16];
-                        int n;
-                        while ((n = in.read(b)) > 0) {
-                            out.write(b, 0, n);
-                        }
+                        pour(in, out, w);
                     } finally {
                         in.close();
                     }
@@ -143,17 +165,27 @@ final class Session {
             Intent answer = new Intent(c, Done.class).putExtra(Done.SESSION, id);
             // Changeable, as Android adds its answer to it; explicit, to this app's receiver alone.
             PendingIntent to = PendingIntent.getBroadcast(c, id, answer, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            // Given up while the last of it was written: Android is not asked.
+            if (w.stopped()) {
+                throw new java.io.InterruptedIOException(Say.t("stopped"));
+            }
             s.commit(to.getIntentSender());
             committed = true;
+            w.sent();
         } finally {
             if (zip != null) {
                 zip.close();
             }
             if (!committed) {
-                s.abandon();
+                try {
+                    pi.abandonSession(id);
+                } catch (RuntimeException e) {
+                    // Ended already, by who gave the install up.
+                }
             }
-            s.close();
+            if (s != null) {
+                s.close();
+            }
         }
-        return id;
     }
 }

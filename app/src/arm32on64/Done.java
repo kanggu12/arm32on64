@@ -29,13 +29,15 @@ public final class Done extends BroadcastReceiver {
             if (ask == null) {
                 return;
             }
-            // Kept with the job until the answer comes: the screen asks it again when the person left it unanswered.
+            // The question of an install that was given up, on its way when it was: not asked.
             Job job = Job.current(c);
-            if (job != null && job.session == intent.getIntExtra(SESSION, -1)) {
-                job.asked = ask;
-                job.questioned = true;
-                job.changed();
+            if (job == null || !job.waits(intent.getIntExtra(SESSION, -1))) {
+                return;
             }
+            // Kept with the job until the answer comes: the screen asks it again when the person left it unanswered.
+            job.asked = ask;
+            job.questioned = true;
+            job.changed();
             // Without a screen of this app in front, Android may not let it open another: the question waits for the
             // app's screen to come back, which asks it then.
             Home home = front.get();
@@ -45,7 +47,7 @@ public final class Done extends BroadcastReceiver {
             return;
         }
         Job job = Job.current(c);
-        if (job != null && job.session == intent.getIntExtra(SESSION, -1)) {
+        if (job != null && job.waits(intent.getIntExtra(SESSION, -1))) {
             job.installed(status == PackageInstaller.STATUS_SUCCESS, Say.install(status, message));
         }
     }

@@ -74,6 +74,12 @@ final class Job {
     /** What pack gave, the install's session, and whether it replaced an app that was there. */
     volatile Map<String, Object> packed;
     volatile int session = -1;
+    /** Whether Android has all of the install's APKs, and will answer. */
+    volatile boolean sent;
+    /** Whether the job was read from the cache: the app's process that began it, and what ran there, ended. */
+    private volatile boolean kept;
+    /** Counts the runs of go(), a stop and a give-up too: work of an earlier one changes nothing any more. */
+    private volatile int run;
     /**
      * Android's question to install, kept until its answer comes: the screen asks it again when it comes back to the
      * front after the person left it, and the question with it. Null when there is none.
@@ -94,8 +100,6 @@ final class Job {
     /** Why it failed, in a sentence, and the first words for it. */
     volatile String error = "";
     volatile String failedAt = "";
-    /** The document the packed file goes to, for TO_FILE. */
-    volatile Uri target;
 
     private Job(Context app, File dir) {
         this.app = app.getApplicationContext();
@@ -430,13 +434,14 @@ final class Job {
     }
 
     /** Packs and installs it, installs it as it is, or packs it into the document chosen, in a thread of its own. */
-    void go(int how, Uri to) {
+    synchronized void go(int how, Uri to) {
         if (stage != READY && stage != FAILED) {
             return;
         }
         mode = how;
-        target = to;
         session = -1;
+        sent = false;
+        kept = false;
         afterAllow = -1;
         asked = null;
         questioned = false;
@@ -450,12 +455,30 @@ final class Job {
         done = 0;
         total = 0;
         changed();
-        new Thread(new Work(this), "arm32on64 pack").start();
+        new Thread(new Work(this, ++run, how, to), "arm32on64 pack").start();
+    }
+
+    /** Whether a run of go() is over: stopped, given up, or its job cleared away. */
+    private boolean over(int mine) {
+        return run != mine || !current();
+    }
+
+    /** Takes a run on to its next stage and step, unless it is over. */
+    private synchronized boolean next(int mine, int to, String name) {
+        if (over(mine)) {
+            return false;
+        }
+        stage = to;
+        step = name;
+        done = 0;
+        total = 0;
+        return true;
     }
 
     /** Stops a pack that runs: the command ends and clears what it wrote, and the job is ready again. */
-    void stop() {
+    synchronized void stop() {
         if (stage == PACKING) {
+            run++;
             stage = READY;
             step = "";
             tool.stop();
@@ -463,31 +486,65 @@ final class Job {
         }
     }
 
-    private static final class Work implements Runnable {
+    /** One run of go(): its number, what it does, and the document it writes where it does that. */
+    private static final class Work implements Runnable, Session.Watch {
         private final Job job;
+        private final int mine, how;
+        private final Uri to;
 
-        Work(Job job) {
+        Work(Job job, int mine, int how, Uri to) {
             this.job = job;
+            this.mine = mine;
+            this.how = how;
+            this.to = to;
         }
 
         @Override
         public void run() {
+            File out = new File(job.dir, "out-" + mine);
             try {
-                job.work();
+                job.work(this, out);
             } catch (Throwable t) {
-                Log.w(TAG, "packing", t);
-                job.fail(job.stage == INSTALLING ? "install" : "pack", t.getMessage() == null ? t.toString() : t.getMessage());
+                // One that was stopped or given up says so by itself.
+                if (!job.over(mine)) {
+                    Log.w(TAG, "packing", t);
+                    job.fail(job.stage == INSTALLING ? "install" : "pack", t.getMessage() == null ? t.toString() : t.getMessage());
+                }
+            }
+            // What it packed is in the session or the document by now, or for nothing.
+            delete(out);
+        }
+
+        @Override
+        public void made(int id) {
+            synchronized (job) {
+                if (!job.over(mine)) {
+                    job.session = id;
+                }
+            }
+            // Kept at once: an install whose process ends here is known for one that was cut short.
+            job.changed();
+        }
+
+        @Override
+        public boolean stopped() {
+            return job.over(mine);
+        }
+
+        @Override
+        public void sent() {
+            if (!job.over(mine)) {
+                job.sent = true;
+                job.changed();
             }
         }
     }
 
-    private void work() throws Exception {
+    private void work(Work w, File out) throws Exception {
         List<Session.Part> parts;
-        if (mode == AS_IS) {
+        if (w.how == AS_IS) {
             parts = Session.parts(input, Json.texts(info, "splits"));
         } else {
-            File out = new File(dir, "out");
-            delete(out);
             if (!out.mkdirs()) {
                 throw new IOException("cannot make " + out);
             }
@@ -497,49 +554,54 @@ final class Job {
             // new one with the key in use.
             File key = installed() == null ? null : Key.forApp(app, pkg());
             Tool.Result r = tool().run(Tool.args("pack", "--json", "--steps", "--host-abi", Phone.packAbi(), "-o", packedFile.getPath(),
-                    input.getPath()), null, new Steps(this), key == null ? tool().key : key);
+                    input.getPath()), null, new Steps(this, w.mine), key == null ? tool().key : key);
+            // Stopped by the person: ready again already.
+            if (over(w.mine)) {
+                return;
+            }
             if (r.status != 0) {
-                // Stopped by the person: ready again, as before.
-                if (stage == READY) {
-                    return;
-                }
                 fail("pack", r.error());
                 return;
             }
             packed = r.json();
-            if (mode == TO_FILE) {
-                step = "Saving";
-                done = 0;
+            if (w.how == TO_FILE) {
+                if (!next(w.mine, PACKING, "Saving")) {
+                    return;
+                }
                 total = packedFile.length();
                 bytes = true;
                 changed();
-                save(packedFile, target);
-                stage = DONE;
-                changed();
+                save(packedFile, w);
+                if (next(w.mine, DONE, "")) {
+                    changed();
+                }
                 return;
             }
             parts = Session.parts(packedFile, bundle ? Json.texts(packed, "files") : null);
         }
-        stage = INSTALLING;
-        step = "Installing";
-        done = 0;
-        total = 0;
+        if (!next(w.mine, INSTALLING, "Installing")) {
+            return;
+        }
         changed();
-        session = Session.install(app, pkg(), parts);
-        changed();
+        Session.install(app, pkg(), parts, w);
         // The rest comes with Android's answer (installed).
     }
 
     /** Hears the command's steps. */
     private static final class Steps implements Tool.Steps {
         private final Job job;
+        private final int mine;
 
-        Steps(Job job) {
+        Steps(Job job, int mine) {
             this.job = job;
+            this.mine = mine;
         }
 
         @Override
         public void step(String name, long done, long total, boolean bytes) {
+            if (job.over(mine)) {
+                return;
+            }
             job.step = name;
             job.done = done;
             job.total = total;
@@ -549,8 +611,8 @@ final class Job {
     }
 
     /** Copies the packed file into the document the person chose. */
-    private void save(File from, Uri to) throws IOException {
-        OutputStream out = app.getContentResolver().openOutputStream(to, "wt");
+    private void save(File from, Work w) throws IOException {
+        OutputStream out = app.getContentResolver().openOutputStream(w.to, "wt");
         if (out == null) {
             throw new IOException(Say.t("cannot_write"));
         }
@@ -560,8 +622,14 @@ final class Job {
                 byte[] b = new byte[1 << 16];
                 int n;
                 while ((n = in.read(b)) > 0) {
+                    if (w.stopped()) {
+                        throw new IOException(Say.t("stopped"));
+                    }
                     out.write(b, 0, n);
                     done += n;
+                    if (due()) {
+                        changed();
+                    }
                 }
             } finally {
                 in.close();
@@ -571,11 +639,13 @@ final class Job {
         }
     }
 
+    /** Whether it waits for Android's answer to the install of this session. */
+    boolean waits(int id) {
+        return stage == INSTALLING && id >= 0 && session == id;
+    }
+
     /** Android's answer to the install: done, then the expansion files; or why not. */
     void installed(boolean ok, String message) {
-        if (stage != INSTALLING) {
-            return;
-        }
         asked = null;
         if (!ok) {
             fail("install", message);
@@ -759,19 +829,61 @@ final class Job {
      * Gives up an install whose question is gone, or that the person closed: Android forgets the session, which nothing
      * would answer any more, and the job is ready again.
      */
-    void abandon() {
+    synchronized void abandon() {
         if (stage != INSTALLING) {
             return;
         }
-        try {
-            app.getPackageManager().getPackageInstaller().abandonSession(session);
-        } catch (RuntimeException e) {
-            // Over already, or never made: nothing to give up.
-            Log.i(TAG, "session " + session + ": " + e.getMessage());
+        // What still writes the APKs writes no more, and asks nothing.
+        run++;
+        if (session >= 0) {
+            try {
+                app.getPackageManager().getPackageInstaller().abandonSession(session);
+            } catch (RuntimeException e) {
+                // Over already: nothing to give up.
+                Log.i(TAG, "session " + session + ": " + e.getMessage());
+            }
         }
+        session = -1;
         asked = null;
         questioned = false;
         again();
+    }
+
+    /**
+     * Whether an install was cut short by the end of the app's process: before Android had all of its APKs, or while
+     * its question was out, which ended with the process. Nothing would come of it any more. One the person had said
+     * yes to goes on without the app, and its answer comes.
+     */
+    boolean cut() {
+        if (stage != INSTALLING || !kept || asked != null) {
+            return false;
+        }
+        return session < 0 || !sent || !sessionThere() || questioned && sessionWaiting();
+    }
+
+    /** Whether the sessions of an ended process were looked for: once in each. */
+    private static boolean swept;
+
+    /**
+     * Ends the install sessions of this app that no job knows, once in each process: one made just as the process before
+     * ended, its number not kept yet, would hold the room of a whole app until Android forgets it days later.
+     */
+    static synchronized void sweep(Context c) {
+        if (swept) {
+            return;
+        }
+        swept = true;
+        Job j = current(c);
+        android.content.pm.PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+        for (android.content.pm.PackageInstaller.SessionInfo s : pi.getMySessions()) {
+            if (j == null || j.session != s.getSessionId()) {
+                try {
+                    pi.abandonSession(s.getSessionId());
+                } catch (RuntimeException e) {
+                    // Over by now.
+                }
+            }
+        }
     }
 
     /** Whether Android still has the session: one that ended has given its answer, or will not. */
@@ -814,6 +926,7 @@ final class Job {
         p.setProperty("mode", Integer.toString(mode));
         p.setProperty("source", source);
         p.setProperty("session", Integer.toString(session));
+        p.setProperty("sent", Boolean.toString(sent));
         p.setProperty("questioned", Boolean.toString(questioned));
         p.setProperty("after-allow", Integer.toString(afterAllow));
         p.setProperty("updated", Boolean.toString(updated));
@@ -865,7 +978,9 @@ final class Job {
             j.stage = Integer.parseInt(p.getProperty("stage", "0"));
             j.mode = Integer.parseInt(p.getProperty("mode", "0"));
             j.source = p.getProperty("source", "");
+            j.kept = true;
             j.session = Integer.parseInt(p.getProperty("session", "-1"));
+            j.sent = Boolean.parseBoolean(p.getProperty("sent", "false"));
             j.questioned = Boolean.parseBoolean(p.getProperty("questioned", "false"));
             j.afterAllow = Integer.parseInt(p.getProperty("after-allow", "-1"));
             j.updated = Boolean.parseBoolean(p.getProperty("updated", "false"));

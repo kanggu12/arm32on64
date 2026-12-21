@@ -88,6 +88,13 @@ public final class Home extends Activity implements Job.Listener {
         // Whether this process may install apps from its start: Android opens other apps' folders of expansion files
         // to an installer only from its first start after it was allowed.
         Phone.started(getPackageManager().canRequestPackageInstalls());
+        // An install that the end of the app's process cut short is given up before a file handed over looks for a job
+        // that runs.
+        Job j = Job.current(this);
+        if (j != null && j.cut()) {
+            j.abandon();
+        }
+        Job.sweep(this);
         setUp();
         handle(getIntent());
     }
@@ -135,17 +142,15 @@ public final class Home extends Activity implements Job.Listener {
 
     /**
      * An install that waits for Android's question: asked again when the person left it unanswered and came back (the
-     * launcher may have closed it with the rest of the task), given up when the question ended with the app's process,
-     * and ready again when Android has no such session any more.
+     * launcher closes it with the rest of the task), and ready again when Android has no such session any more. One
+     * that ended with the app's process was given up as the screen was made (onCreate).
      */
     private void resumeInstall(Job j) {
         if (j.asked != null && j.left) {
             j.left = false;
             // A moment for an answer on its way, which ends the session.
             main.postDelayed(new AskAgain(this, j), 700);
-        } else if (j.asked == null && j.questioned) {
-            j.abandon();
-        } else if (j.asked == null && j.session >= 0 && !j.sessionThere()) {
+        } else if (j.asked == null && j.sent && !j.sessionThere()) {
             j.again();
         }
     }

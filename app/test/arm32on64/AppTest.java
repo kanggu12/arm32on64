@@ -315,6 +315,41 @@ public final class AppTest {
         }
     }
 
+    /** An install given up while its APKs are written writes no more: the bytes that follow are left where they are. */
+    private static void testGivenUp() throws IOException {
+        // Stops after so many looks, as a person's Close does at some moment.
+        final class Watch implements Session.Watch {
+            int looks;
+
+            @Override
+            public void made(int id) {
+            }
+
+            @Override
+            public boolean stopped() {
+                return looks-- <= 0;
+            }
+
+            @Override
+            public void sent() {
+            }
+        }
+        byte[] apk = new byte[300000];
+        Watch w = new Watch();
+        w.looks = 1000;
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        Session.pour(new java.io.ByteArrayInputStream(apk), out, w);
+        expect(out.size() == apk.length, "a whole APK: " + out.size());
+        w.looks = 2;
+        out.reset();
+        try {
+            Session.pour(new java.io.ByteArrayInputStream(apk), out, w);
+            expect(false, "written to its end after it was given up");
+        } catch (java.io.InterruptedIOException e) {
+            expect(out.size() == 2 << 16, "written before it was given up: " + out.size());
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         testJson();
         testSteps();
@@ -327,6 +362,7 @@ public final class AppTest {
         testQuestion();
         testTakes();
         testKorean();
+        testGivenUp();
         System.out.println("AppTest: " + checks + " checks passed");
     }
 }

@@ -111,7 +111,10 @@ final class Tool {
             int status = p.waitFor();
             return new Result(status, out.text(), err);
         } finally {
-            running = null;
+            // Another call may run by now, after a stop: that one stays the one to end.
+            if (running == p) {
+                running = null;
+            }
         }
     }
 
