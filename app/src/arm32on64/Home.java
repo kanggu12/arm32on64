@@ -108,6 +108,12 @@ public final class Home extends Activity implements Job.Listener {
             sheet = j;
             slid = false;
         }
+        // Android's question to install, which came while this screen was away.
+        if (j != null && j.stage == Job.INSTALLING && j.asked != null) {
+            android.content.Intent ask = j.asked;
+            j.asked = null;
+            confirm(ask);
+        }
         // Back from Android's setting, allowed: the pack or install that waited for it.
         if (afterAllow >= 0 && j != null && getPackageManager().canRequestPackageInstalls()) {
             int mode = afterAllow;

@@ -32,9 +32,13 @@ public final class Done extends BroadcastReceiver {
             Home home = front.get();
             if (home != null && !home.isFinishing()) {
                 home.confirm(ask);
-            } else {
-                // Without a screen of this app in front, Android's own in a task of its own.
-                c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            }
+            // Without a screen of this app in front, Android may not let it open another: the question waits for the
+            // app's screen to come back, which asks it then.
+            Job job = Job.current(c);
+            if (job != null && job.session == intent.getIntExtra(SESSION, -1)) {
+                job.asked = ask;
             }
             return;
         }

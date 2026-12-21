@@ -70,6 +70,8 @@ final class Job {
     /** What pack gave, the install's session, and whether it replaced an app that was there. */
     volatile Map<String, Object> packed;
     volatile int session = -1;
+    /** Android's question to install, which came while no screen of this app was in front; null when there is none. */
+    volatile android.content.Intent asked;
     volatile boolean updated;
     /** The expansion files copied. */
     final List<String> obbsCopied = new ArrayList<String>();
