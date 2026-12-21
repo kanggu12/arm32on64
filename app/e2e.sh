@@ -99,6 +99,8 @@ trap 'exit 130' INT TERM
 # The computer's side has a key of the test's own.
 export ARM32ON64_KEY="$work/computer-key.pem"
 password=correcthorsebattery9
+# The split app's expansion file as the sheet shows it: after each dot, a mark that nobody sees, where a line may end.
+obb='main[.].*split[.].*obb'
 
 # ui_find ATTRIBUTE VALUE: whether the screen has a view whose ATTRIBUTE (text, content-desc, resource-id) matches VALUE,
 # an extended regular expression; its bounds go into bounds. The views TalkBack reads, as it reads them: what a sheet
@@ -273,7 +275,7 @@ check "Android's switch for it opens" wait_until 20 android_page
 sh_ input keyevent KEYCODE_BACK
 check "back without allowing it, the file waits" wait_until 20 ui_find text 'Pack and install'
 give "$apps/split-test.xapk"
-wait_until 60 ui_find text 'main.1.org.arm32on64.test.split.obb'
+wait_until 60 ui_find text "$obb"
 sh_ input keyevent KEYCODE_HOME
 sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
 home
@@ -411,7 +413,7 @@ ui_tap text 'Done'
 
 # A bundle with an expansion file: the APKs in one session, the file where the app reads it.
 give "$apps/split-test.xapk"
-check "a bundle: it has an expansion file" wait_until 60 ui_find text 'main.1.org.arm32on64.test.split.obb'
+check "a bundle: it has an expansion file" wait_until 60 ui_find text "$obb"
 ui_tap text 'Pack and install'
 check "Android asks whether to install the bundle" wait_until 120 confirm
 check "the bundle is installed, with its expansion file" wait_until 120 ui_find text 'copied 1 expansion file'
