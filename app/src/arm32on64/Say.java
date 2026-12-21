@@ -402,7 +402,7 @@ final class Say {
     }
 
     /** Why reaching an app failed. */
-    static String reach(Exception e) {
+    static String reach(Throwable e) {
         if (e instanceof SecurityException) {
             return t("why_other_key");
         }

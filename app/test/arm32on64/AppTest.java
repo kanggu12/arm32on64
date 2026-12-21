@@ -315,6 +315,35 @@ public final class AppTest {
         }
     }
 
+    /** A log is scrubbed a block at a time as it would be whole, wherever a block ends, and its other bytes stay. */
+    private static void testScrubBlocks() throws IOException {
+        java.util.Random r = new java.util.Random(7);
+        StringBuilder s = new StringBuilder();
+        // Lines, runs without an end of line longer than a block, and bytes that are no text, with addresses among them.
+        while (s.length() < 3 * Report.BLOCK) {
+            int run = r.nextInt(20) == 0 ? 300000 : r.nextInt(200);
+            for (int i = 0; i < run; i++) {
+                s.append(r.nextInt(30) == 0 ? (char) (128 + r.nextInt(128)) : r.nextInt(9) == 0 ? ' ' : (char) ('a' + r.nextInt(26)));
+            }
+            s.append(r.nextBoolean() ? " someone.else@mail.example.org" : "\n");
+        }
+        // And one across the end of every block but the last, however the cuts before moved it: a chain of them.
+        StringBuilder chain = new StringBuilder();
+        while (chain.length() < 3 * Report.BLOCK) {
+            chain.append("a.person@example.com,");
+        }
+        for (String log : new String[] {s.toString(), chain.toString(), "", "x@y.org"}) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            long got = Report.scrub(new java.io.ByteArrayInputStream(log.getBytes(StandardCharsets.ISO_8859_1)), out, Report.FILE_MOST, null);
+            String whole = Report.scrub(log);
+            expect(got == log.length() && out.toString("ISO-8859-1").equals(whole), "a log of " + log.length() + " in blocks is not as it is whole");
+            expect(!whole.contains("@"), "an address stays");
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        long got = Report.scrub(new java.io.ByteArrayInputStream(new byte[1000]), out, 100, null);
+        expect(got == 100 && out.size() == 100, "at most what a report takes: " + got + ", " + out.size());
+    }
+
     /** The keys the app holds: the one in use, then the kept ones, the newest first, and each once. */
     private static void testKeys() throws IOException {
         java.io.File dir = Files.createTempDirectory("keys").toFile();
@@ -385,6 +414,7 @@ public final class AppTest {
         testQuestion();
         testTakes();
         testKorean();
+        testScrubBlocks();
         testKeys();
         testGivenUp();
         System.out.println("AppTest: " + checks + " checks passed");

@@ -1734,7 +1734,8 @@ public final class Home extends Activity implements Job.Listener {
             try {
                 Reach r = new Reach(home, app.pkg, app.key);
                 got = report ? Report.make(home, app, r, this) : r.panel();
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                // Whatever it is, a lack of memory too: said in the sheet, not by Android's words that the app stopped.
                 Log.w(TAG, "reaching " + app.pkg, e);
                 got = e;
             }
@@ -1766,8 +1767,8 @@ public final class Home extends Activity implements Job.Listener {
         sheet = a;
         slid = true;
         showSheet();
-        if (got instanceof Exception) {
-            ask(Ask.message(Say.t("failed"), Say.reach((Exception) got), true));
+        if (got instanceof Throwable) {
+            ask(Ask.message(Say.t("failed"), Say.reach((Throwable) got), true));
         } else if (got instanceof PendingIntent) {
             try {
                 ActivityOptions o = ActivityOptions.makeBasic();

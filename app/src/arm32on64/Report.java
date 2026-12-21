@@ -103,27 +103,63 @@ final class Report {
                 return;
             }
             InputStream in = new FileInputStream(fd.getFileDescriptor());
-            byte[] all = readAtMost(in, most);
-            if (all.length >= most && in.read() >= 0) {
+            z.putNextEntry(entry("logs/" + name, time));
+            long got = scrub(in, z, most, stop);
+            z.closeEntry();
+            if (got >= most && in.read() >= 0) {
                 left++;
             }
-            room -= all.length;
-            z.putNextEntry(entry("logs/" + name, time));
-            z.write(scrub(new String(all, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
-            z.closeEntry();
+            room -= got;
         }
     }
 
-    private static byte[] readAtMost(InputStream in, long most) throws IOException {
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        byte[] b = new byte[1 << 16];
+    /** How much of a log is gone through at once, and how far an address may reach past a cut between two such blocks. */
+    static final int BLOCK = 1 << 20, REACH = 512;
+
+    /**
+     * Passes on a log with its e-mail addresses marked, at most so many of its bytes, and says how many it took: a block
+     * at a time, as a phone gives an app too little memory for a whole one of tens of megabytes.
+     */
+    static long scrub(InputStream in, java.io.OutputStream out, long most, Stop stop) throws IOException {
+        byte[] b = new byte[BLOCK];
+        int have = 0;
         long got = 0;
-        int n;
-        while (got < most && (n = in.read(b, 0, (int) Math.min(b.length, most - got))) > 0) {
-            out.write(b, 0, n);
-            got += n;
+        while (true) {
+            int n = got < most ? in.read(b, have, (int) Math.min(b.length - have, most - got)) : -1;
+            if (n > 0) {
+                have += n;
+                got += n;
+                if (have < b.length) {
+                    continue;
+                }
+            }
+            if (stop != null && stop.stopped()) {
+                throw new java.io.InterruptedIOException(Say.t("stopped"));
+            }
+            // A letter for each byte, whatever the bytes are: they come out as they went in, and an address is ASCII.
+            String text = new String(b, 0, have, StandardCharsets.ISO_8859_1);
+            boolean last = n <= 0;
+            int cut = last ? have : cut(text);
+            out.write(scrub(text.substring(0, cut)).getBytes(StandardCharsets.ISO_8859_1));
+            System.arraycopy(b, cut, b, 0, have - cut);
+            have -= cut;
+            if (last) {
+                return got;
+            }
         }
-        return out.toByteArray();
+    }
+
+    /** Where a block is cut from the next: short of its end by more than an address's length, and inside none. */
+    private static int cut(String text) {
+        int cut = text.length() - REACH;
+        java.util.regex.Matcher m = EMAIL.matcher(text);
+        // From as far before the cut as an address may begin that reaches over it.
+        for (int at = Math.max(0, cut - REACH); m.find(at) && m.start() < cut; at = m.end()) {
+            if (m.end() > cut) {
+                return m.start();
+            }
+        }
+        return cut;
     }
 
     /** Text with its e-mail addresses marked. */
