@@ -78,6 +78,9 @@ func TestAnotherAppHasTheProvidersName(t *testing.T) {
 		{"named by Android", "is already used by org.example.squatter", taken, "org.example.squatter on the device has a content provider named " +
 			"org.example.sample.arm32on64, which is the name of the packed app's own: uninstall org.example.squatter first (its data goes with it)"},
 		{"not named", "is already used by ?", taken, "org.example.squatter on the device has a content provider named org.example.sample.arm32on64"},
+		{"the owner's", "is already used by org.example.squatter",
+			"ContentProvider Authorities:\n  [org.example.sample.arm32on64.owner]:\n    Provider{6768d29 org.example.squatter/.Squat}\n",
+			"org.example.squatter on the device has a content provider named org.example.sample.arm32on64.owner, which is the name of the packed app's own"},
 		{"another provider", "provider name org.example.files (in package org.example.sample) is already used by org.example.sister",
 			"ContentProvider Authorities:\n  [org.example.files]:\n    Provider{1a2b3c org.example.sister/.Files}\n",
 			"org.example.sister on the device has a content provider of the same name: uninstall it first"},

@@ -20,6 +20,14 @@ const Class = "arm32on64.Bootstrap"
 // unique on a device: <package>.arm32on64.
 const AuthoritySuffix = ".arm32on64"
 
+// OwnerClass is the provider through which whoever holds the key the app is signed with, arm32on64's app on the phone,
+// reads the app's reports and opens its settings panel, once it has signed a question with that key. Any app may call
+// it, as no app can hold Permission; it takes a caller only after that.
+const OwnerClass = "arm32on64.Owner"
+
+// OwnerSuffix follows the package name in that provider's authority: <package>.arm32on64.owner.
+const OwnerSuffix = ".arm32on64.owner"
+
 // PanelClass is the settings screen on the phone, an activity of the bootstrap's that the shortcut "arm32on64 settings"
 // on the app's icon opens.
 const PanelClass = "arm32on64.Panel"

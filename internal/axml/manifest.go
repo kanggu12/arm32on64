@@ -130,6 +130,18 @@ func (d *Document) AddMetaData(name, value string) error {
 // exported to callers that hold that permission; without one, it is not exported. A
 // provider of that class already there gets these values.
 func (d *Document) AddProvider(class, authority, permission string, initOrder int32) error {
+	return d.addProvider(class, authority, permission, permission != "", initOrder)
+}
+
+// AddOpenProvider adds a content provider that any app may call, as the first child of <application>, or changes the one
+// of the same class that is there: exported without a permission, for a provider that checks who calls it itself. Its
+// init order is the default.
+func (d *Document) AddOpenProvider(class, authority string) error {
+	return d.addProvider(class, authority, "", true, 0)
+}
+
+// addProvider is AddProvider and AddOpenProvider: exported says whether other apps may call it at all.
+func (d *Document) addProvider(class, authority, permission string, exported bool, initOrder int32) error {
 	app := d.First("application")
 	if app == nil {
 		return errors.New("the manifest has no <application> element")
@@ -148,7 +160,7 @@ func (d *Document) AddProvider(class, authority, permission string, initOrder in
 	if permission != "" {
 		d.SetString(p, AttrPermission, permission)
 	}
-	d.SetBool(p, AttrExported, permission != "")
+	d.SetBool(p, AttrExported, exported)
 	d.SetString(p, AttrAuthorities, authority)
 	d.SetInt(p, AttrInitOrder, initOrder)
 	if there {

@@ -498,9 +498,8 @@ public final class Bootstrap extends ContentProvider {
         }
     }
 
-    /** The report folder, or null when there is no external storage. */
-    private File reportFolder() {
-        Context context = getContext();
+    /** The report folder, or null when there is no external storage; for Owner too, which reads it for the app's owner. */
+    static File reportFolder(Context context) {
         File base = context == null ? null : context.getExternalFilesDir(null);
         return base == null ? null : new File(base, REPORT_DIR);
     }
@@ -509,7 +508,7 @@ public final class Bootstrap extends ContentProvider {
      * The path under a folder that a URI's segments after the first name, or null when it
      * is empty or tries to leave the folder.
      */
-    private static File under(File folder, List<String> segments) {
+    static File under(File folder, List<String> segments) {
         if (folder == null || segments.size() < 2) {
             return null;
         }
@@ -540,7 +539,7 @@ public final class Bootstrap extends ContentProvider {
         MatrixCursor out = new MatrixCursor(new String[] {"name", "size"});
         try {
             if (seg.size() == 1 && "report".equals(seg.get(0))) {
-                list(reportFolder(), "", out);
+                list(reportFolder(getContext()), "", out);
             }
             // The expansion files, so that a copy can be checked.
             Context context = getContext();
@@ -554,7 +553,7 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /** Adds the files under dir to the cursor, with names relative to the report folder. */
-    private static void list(File dir, String prefix, MatrixCursor out) {
+    static void list(File dir, String prefix, MatrixCursor out) {
         File[] files = dir == null ? null : dir.listFiles();
         if (files == null) {
             return;
@@ -577,7 +576,7 @@ public final class Bootstrap extends ContentProvider {
         Context context = getContext();
         if (context != null && !seg.isEmpty()) {
             if ("report".equals(seg.get(0)) && "r".equals(mode)) {
-                File f = under(reportFolder(), seg);
+                File f = under(reportFolder(context), seg);
                 if (f != null && f.isFile()) {
                     return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
                 }

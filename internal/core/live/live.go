@@ -557,18 +557,20 @@ func takenProvider(ctx context.Context, c *adb.Client, serial, pkg string, err e
 	if !errors.As(err, &ie) || ie.Code != adb.ConflictingProvider {
 		return err
 	}
-	authority := pkg + bootstrap.AuthoritySuffix
 	out, derr := c.Shell(ctx, serial, "dumpsys package providers")
 	if derr != nil {
 		return err
 	}
 	// "  [org.example.game.arm32on64]:" and under it "    Provider{6768d29 org.example.other/org.example.other.Files}".
-	holder := ""
+	// Either of the packed app's two providers.
+	holder, authority := "", ""
 	lines := strings.Split(strings.ReplaceAll(out, "\r", ""), "\n")
-	for i, l := range lines {
-		if strings.TrimSpace(l) == "["+authority+"]:" && i+1 < len(lines) {
-			if m := providerHolder.FindStringSubmatch(lines[i+1]); m != nil {
-				holder = m[1]
+	for _, name := range []string{pkg + bootstrap.AuthoritySuffix, pkg + bootstrap.OwnerSuffix} {
+		for i, l := range lines {
+			if strings.TrimSpace(l) == "["+name+"]:" && i+1 < len(lines) {
+				if m := providerHolder.FindStringSubmatch(lines[i+1]); m != nil && m[1] != pkg {
+					holder, authority = m[1], name
+				}
 			}
 		}
 	}

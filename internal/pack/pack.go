@@ -769,6 +769,11 @@ func (p *plan) editManifest(d *axml.Document, s core.Settings, version string) (
 	if err := d.AddProvider(bootstrap.Class, info.Package+bootstrap.AuthoritySuffix, bootstrap.Permission, 0x7fffffff); err != nil {
 		return 0, err
 	}
+	// The door for whoever holds the key, the app on the phone, which no permission could let in alone: it asks for the
+	// key first.
+	if err := d.AddOpenProvider(bootstrap.OwnerClass, info.Package+bootstrap.OwnerSuffix); err != nil {
+		return 0, err
+	}
 	// The settings screen, for the shell as the provider is, and for the app's own shortcut: it lies over the app's
 	// screens, takes their orientation, and is never listed or kept by itself.
 	panel := axml.Activity{Theme: bootstrap.PanelTheme, Permission: bootstrap.Permission, Orientation: bootstrap.PanelOrientation,

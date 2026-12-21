@@ -39,6 +39,39 @@ func TestProviderIsForTheShellAlone(t *testing.T) {
 	}
 }
 
+// TestOwnerTakesAnyCaller reads the packed app's manifest for the provider of whoever holds the key: any app may call it,
+// as no app can hold the shell's permission, and it is let in only once it has signed a question with the key, which the
+// provider checks itself. Its name is the package's with .arm32on64.owner after it, which the app on the phone asks for.
+func TestOwnerTakesAnyCaller(t *testing.T) {
+	res, err := Pack(context.Background(), options(t, sampleAPK(t, t.TempDir())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := axml.Parse(content(t, entries(t, res.Output)["AndroidManifest.xml"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, p := range d.Elements("provider") {
+		if name, _ := d.String(p, axml.AttrName); name != "arm32on64.Owner" {
+			continue
+		}
+		found++
+		if permission, ok := d.String(p, axml.AttrPermission); ok {
+			t.Errorf("the owner's provider asks for the permission %q", permission)
+		}
+		if exported, ok := d.Int(p, axml.AttrExported); !ok || exported == 0 {
+			t.Errorf("the owner's provider is not there for other apps: exported is %d, %v", exported, ok)
+		}
+		if authority, _ := d.String(p, axml.AttrAuthorities); authority != "org.example.sample.arm32on64.owner" {
+			t.Errorf("the owner's provider is named %q", authority)
+		}
+	}
+	if found != 1 {
+		t.Errorf("%d providers for the owner", found)
+	}
+}
+
 // TestPanelOverTheApp reads the packed app's manifest for the settings screen: an activity of the bootstrap's that the
 // shell may start as it asks the provider, and the app itself from its shortcut; that lies over the app's screens and
 // lets them show (a translucent theme), takes their orientation, takes turns and changes of size itself, and is never

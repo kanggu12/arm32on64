@@ -4,11 +4,18 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.PublicKey;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Holds who the provider takes calls from (Caller): adb's shell and root, for any user of the phone, and the app itself;
  * not the system, nor the apps that come with the phone holding the DUMP permission, nor any other app. And that it
- * takes a copy of an expansion file only with the bytes that were sent (Obb). It writes in the folder it is given.
+ * takes a copy of an expansion file only with the bytes that were sent (Obb). And whom the provider of the app's owner
+ * lets in (Proof). It writes in the folder it is given.
  */
 public final class ProviderTest {
     private static int checks;
@@ -109,10 +116,61 @@ public final class ProviderTest {
         expect(Obb.refused(name, part) == null, "a refusal outlives the copy that was right");
     }
 
-    public static void main(String[] args) throws IOException {
+    /**
+     * Who the owner's provider lets in (Proof): a caller that signs the question it was asked with the app's key, for a
+     * while; not one that signs with another key, answers another caller's question, answers twice or too late.
+     */
+    private static void testOwner() throws GeneralSecurityException {
+        KeyPairGenerator g = KeyPairGenerator.getInstance("RSA");
+        g.initialize(2048);
+        KeyPair key = g.generateKeyPair(), other = g.generateKeyPair();
+        List<PublicKey> app = Collections.singletonList(key.getPublic());
+        String pkg = "org.example.game";
+        int caller = 10301, stranger = 10302;
+        Proof proof = new Proof();
+        long t = 5000000;
+        expect(!proof.trusted(caller, t), "a caller that never answered is let in");
+        // Asked, and answered with the key: let in, for a while.
+        String q = proof.ask(caller, t);
+        expect(q.matches("[0-9a-f]{64}"), "the question is " + q);
+        expect(!q.equals(proof.ask(stranger, t)), "two callers are asked the same question");
+        byte[] right = Proof.sign(key.getPrivate(), Proof.message(pkg, caller, q));
+        expect(proof.answer(caller, right, pkg, app, t + 1000), "the right answer is refused");
+        expect(proof.trusted(caller, t + 1000 + Proof.TRUSTED_FOR - 1), "the caller is turned away before its time");
+        expect(!proof.trusted(caller, t + 1000 + Proof.TRUSTED_FOR + 1), "the caller is let in after its time");
+        // The same answer again: the question was answered once.
+        expect(!proof.answer(caller, right, pkg, app, t + 2000), "an answer is taken twice");
+        // Another caller with that answer: it was for the first one.
+        proof.ask(stranger, t);
+        expect(!proof.answer(stranger, right, pkg, app, t + 1000), "another caller's answer is taken");
+        expect(!proof.trusted(stranger, t + 1000), "a caller with another's answer is let in");
+        // Signed with another key, or for another app.
+        q = proof.ask(caller, t);
+        expect(!proof.answer(caller, Proof.sign(other.getPrivate(), Proof.message(pkg, caller, q)), pkg, app, t + 1),
+                "an answer signed with another key is taken");
+        q = proof.ask(caller, t);
+        expect(!proof.answer(caller, Proof.sign(key.getPrivate(), Proof.message("org.example.other", caller, q)), pkg, app, t + 1),
+                "an answer for another app is taken");
+        // Too late, or with no answer at all, or with no key to check it against.
+        q = proof.ask(caller, t);
+        expect(!proof.answer(caller, Proof.sign(key.getPrivate(), Proof.message(pkg, caller, q)), pkg, app, t + Proof.ASKED_FOR + 1),
+                "an answer after its time is taken");
+        proof.ask(caller, t);
+        expect(!proof.answer(caller, null, pkg, app, t + 1), "no answer is taken");
+        q = proof.ask(caller, t);
+        expect(!proof.answer(caller, Proof.sign(key.getPrivate(), Proof.message(pkg, caller, q)), pkg,
+                Collections.<PublicKey>emptyList(), t + 1), "an answer is taken with no key to check it");
+        expect(!proof.answer(caller, new byte[] {1, 2, 3}, pkg, app, t + 1), "an answer with no question is taken");
+        // What is signed, in words that the app on the phone signs too.
+        expect(new String(Proof.message(pkg, 10301, "ab"), StandardCharsets.UTF_8).equals("arm32on64 owner\norg.example.game\n10301\nab\n"),
+                "the message is " + new String(Proof.message(pkg, 10301, "ab"), StandardCharsets.UTF_8));
+    }
+
+    public static void main(String[] args) throws IOException, GeneralSecurityException {
         base = new File(args[0]);
         testCallers();
         testCopies();
+        testOwner();
         System.out.println("ProviderTest: " + checks + " checks passed");
     }
 }

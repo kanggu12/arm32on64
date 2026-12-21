@@ -252,12 +252,14 @@ func TestPackPlain(t *testing.T) {
 	if info.MetaData[apk.MarkerKey] != "0.0.1-test" || info.MetaData[apk.TargetKey] != "19" {
 		t.Fatalf("meta-data %v", info.MetaData)
 	}
-	provs := d.Children(app, "provider")
-	if len(provs) != 1 {
-		t.Fatal("no provider")
+	// The bootstrap's provider and the owner's, by their names.
+	auths := map[string]string{}
+	for _, p := range d.Children(app, "provider") {
+		name, _ := d.String(p, axml.AttrName)
+		auths[name], _ = d.String(p, axml.AttrAuthorities)
 	}
-	if auth, _ := d.String(provs[0], axml.AttrAuthorities); auth != "org.example.sample.arm32on64" {
-		t.Fatalf("authority %q", auth)
+	if len(auths) != 2 || auths["arm32on64.Bootstrap"] != "org.example.sample.arm32on64" || auths["arm32on64.Owner"] != "org.example.sample.arm32on64.owner" {
+		t.Fatalf("providers %v", auths)
 	}
 	// aapt2 names the 64-bit folder first and the others as alternatives.
 	checkWithSDK(t, res.Output, "native-code: 'arm64-v8a'", "alt-native-code: 'armeabi-v7a' 'x86'")

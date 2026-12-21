@@ -195,6 +195,17 @@ play. Its own bar goes where no place lies under it, and each place is a node of
 its name and bounds, which the end-to-end test finds and drags it by. The controller's keys and moves come to the panel,
 its window having the focus, and the page takes them; it keeps each change through `Store`, as the provider does.
 
+A second provider, `arm32on64.Owner` (`PACKAGE.arm32on64.owner`), is for whoever holds the key the app is signed with:
+arm32on64's app on the phone, which packs and signs apps there. No app can hold `DUMP`, so Android lets any app
+call this one, and it lets a caller in only once it has shown the key (`Proof.java`). The caller asks for a question,
+32 random bytes, and signs a message with the key that names the app, the caller's user ID and the question; the
+provider checks the signature against the certificates the app is signed with now, and lets that user ID in for a
+minute. A question is answered once and waits a minute at most. Then the caller may list and read the reports, and get
+the settings panel as a `PendingIntent` of the app's own, which it starts as if the app did. Nothing else is there: the
+data, the expansion files and the settings stay with the bootstrap's provider. Whoever holds the key could sign an
+update of the app, which Android installs over it with its data, so the key lets in nobody who did not have the app in
+hand already.
+
 ## The runtime
 
 | In `runtime/src` | What it does |
