@@ -388,8 +388,13 @@ home
 ui_tap text 'Close' >/dev/null 2>&1
 check "Settings lists the earlier key, with the apps it signs" wait_until 20 ui_find text 'Signs JNI Test, Split Test'
 sh_ input keyevent KEYCODE_BACK
-ui_tap content-desc 'Split Test, 1.0'
-check "an app of the earlier key says so" wait_until 20 ui_find text 'An earlier key of this phone'
+# A tap while the page goes back to the list may be lost: tapped again until its sheet is up, which hides the card.
+split_sheet() {
+    ui_tap content-desc 'Split Test, 1.0' >/dev/null 2>&1
+    sleep 2
+    ui_find text 'An earlier key of this phone'
+}
+check "an app of the earlier key says so" wait_until 30 split_sheet
 check "and its report is still reachable" ui_find content-desc 'Report, Its session logs, in a zip to share'
 ui_tap text 'Close'
 give "$apps/armv6-test.apk"
