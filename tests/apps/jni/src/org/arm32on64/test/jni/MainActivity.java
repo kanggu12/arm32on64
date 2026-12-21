@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
 
     /**
      * Every touch the app gets, in a line, so that a test sees what reached it: the action, the finger it is about, the
-     * window's size and each finger as id@x,y.
+     * window's size, each finger as id@x,y, and the first finger's place on the screen.
      */
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
@@ -76,6 +76,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < e.getPointerCount(); i++) {
             s.append(String.format(Locale.ROOT, " %d@%.0f,%.0f", e.getPointerId(i), e.getX(i), e.getY(i)));
         }
+        // FLAG_CANCELED (Android 13's name): a finger that went without being lifted.
+        s.append(String.format(Locale.ROOT, " raw %.0f,%.0f%s", e.getRawX(), e.getRawY(), (e.getFlags() & 0x20) != 0 ? " canceled" : ""));
         Log.i(TAG, s.toString());
         return super.dispatchTouchEvent(e);
     }

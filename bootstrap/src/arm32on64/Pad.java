@@ -330,8 +330,19 @@ final class Pad {
             inner.onWindowFocusChanged(hasFocus);
         }
 
-        /** The touches made, to the app as the screen's would come. */
+        /**
+         * The touches made, to the app as the screen's would come: with the screen's coordinates as their raw ones, and the
+         * window's as the rest, for a window that does not start at the screen's corner.
+         */
         private void send(ArrayList<Controls.Touch> out) {
+            if (out.isEmpty()) {
+                return;
+            }
+            int[] at = new int[2];
+            Activity a = activity.get();
+            if (a != null) {
+                a.getWindow().getDecorView().getLocationOnScreen(at);
+            }
             for (Controls.Touch t : out) {
                 int n = t.ids.length;
                 MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[n];
@@ -341,13 +352,15 @@ final class Pad {
                     props[i].id = t.ids[i];
                     props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
                     coords[i] = new MotionEvent.PointerCoords();
-                    coords[i].x = t.xs[i];
-                    coords[i].y = t.ys[i];
+                    coords[i].x = t.xs[i] + at[0];
+                    coords[i].y = t.ys[i] + at[1];
                     // Pressed fully, as `input tap` presses.
                     coords[i].pressure = 1;
                 }
                 MotionEvent m = MotionEvent.obtain(t.downTime, t.time, t.action | t.index << MotionEvent.ACTION_POINTER_INDEX_SHIFT, n,
                         props, coords, 0, 0, 1, 1, device(), 0, InputDevice.SOURCE_TOUCHSCREEN, t.flags);
+                // Back to the window's coordinates; the raw ones stay the screen's.
+                m.offsetLocation(-at[0], -at[1]);
                 try {
                     inner.dispatchTouchEvent(m);
                 } finally {

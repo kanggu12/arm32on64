@@ -102,10 +102,11 @@ void on_stop(ANativeActivity* a) { forward(a, kOnStop); }
 void on_configuration_changed(ANativeActivity* a) { forward(a, kOnConfigurationChanged); }
 void on_low_memory(ANativeActivity* a) { forward(a, kOnLowMemory); }
 
-// The size of the view an activity's window has, in pixels, which is the space of its touches: by its methods getWindow,
-// getDecorView, getWidth and getHeight. 0 by 0 where any of them is not there or throws. Each call only after the one
-// before went well: no JNI call may be made while Java has an exception pending.
-void decor_size(JNIEnv* env, jobject activity, int& width, int& height) {
+// The size of the view an activity's window has, in pixels, which is the space of its touches, and where it lies on the
+// screen: by its methods getWindow, getDecorView, getWidth, getHeight and getLocationOnScreen. 0 by 0 where any of them is
+// not there or throws, and at 0, 0 where the place cannot be read. Each call only after the one before went well: no JNI
+// call may be made while Java has an exception pending.
+void decor_size(JNIEnv* env, jobject activity, int& width, int& height, int& left, int& top) {
     // A method of an object, or null with nothing pending.
     auto method = [&](jobject o, const char* name, const char* signature) -> jmethodID {
         jclass c = env->GetObjectClass(o);
@@ -138,6 +139,20 @@ void decor_size(JNIEnv* env, jobject activity, int& width, int& height) {
             width = height = 0;
         }
     }
+    jmethodID location = width > 0 ? method(decor, "getLocationOnScreen", "([I)V") : nullptr;
+    jintArray at = location ? env->NewIntArray(2) : nullptr;
+    if (at) {
+        env->CallVoidMethod(decor, location, at);
+        jint xy[2] = {0, 0};
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        } else {
+            env->GetIntArrayRegion(at, 0, 2, xy);
+        }
+        left = xy[0];
+        top = xy[1];
+        env->DeleteLocalRef(at);
+    }
     if (decor) env->DeleteLocalRef(decor);
     if (window) env->DeleteLocalRef(window);
 }
@@ -146,9 +161,9 @@ void decor_size(JNIEnv* env, jobject activity, int& width, int& height) {
 // size says nothing of it: an app may set its own (ANativeWindow_setBuffersGeometry).
 void window_size(ANativeActivity* a) {
     if (!a->env || !a->clazz) return;
-    int width = 0, height = 0;
-    decor_size(a->env, a->clazz, width, height);
-    pad_window(width, height);
+    int width = 0, height = 0, left = 0, top = 0;
+    decor_size(a->env, a->clazz, width, height, left, top);
+    pad_window(width, height, left, top);
 }
 
 // The controller's mapping hears of the focus first: back from the settings screen, the game's next input goes by the

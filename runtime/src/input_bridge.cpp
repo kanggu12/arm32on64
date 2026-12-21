@@ -212,8 +212,8 @@ std::unordered_set<const void*> g_virtual;
 std::unordered_map<const void*, unsigned> g_masked;
 // How many of those two the guest holds: while none, the getters ask nothing more.
 std::atomic<int> g_held{0};
-// The screen's device, and how far its raw coordinates lie from the window's, from its last touch: what the runtime's
-// touches say of themselves.
+// The screen's device, from its last touch, and how far its raw coordinates lie from the window's, from the window's
+// place on the screen and each touch: what the runtime's touches say of themselves.
 std::int32_t g_touch_device = 0;
 // The controller of the last motion event of a stick, the d-pad or a trigger: the one whose going lifts what they held.
 std::int32_t g_stick_device = -1;
@@ -900,11 +900,15 @@ std::uint64_t a_AMotionEvent_getHistoricalAxisValue(Thread& t) {
 
 }  // namespace
 
-void pad_window(int width, int height) {
+void pad_window(int width, int height, int left, int top) {
     // Kept with or without a mapping: one may come with the next focus.
     if (width <= 0 || height <= 0) return;
     std::vector<pad::Touch> touches;
     std::lock_guard<std::mutex> l(g_pad_lock);
+    // A window that does not start at the screen's corner (beside a cut-out, in split screen, a window of its own): the
+    // raw coordinates of the runtime's touches are the screen's, as the screen's own touches have them.
+    g_raw_dx = static_cast<float>(left);
+    g_raw_dy = static_cast<float>(top);
     g_pad.set_window(static_cast<float>(width), static_cast<float>(height), now_ns(), touches);
     enqueue(touches, nullptr);
     wake_set();

@@ -394,7 +394,7 @@ static const char* action_name(int32_t action) {
 }
 
 // Every touch, key and controller move the app gets, in a line each, so that a test sees what reached it: a touch with its
-// action, the finger it is about, the window's size and each finger as id@x,y. Touches are taken; the rest is left to
+// action, the finger it is about, the window's size, each finger as id@x,y and the first finger's place on the screen. Touches are taken; the rest is left to
 // Android, as an app that does not know a controller leaves it.
 static int32_t on_input(struct android_app* app, AInputEvent* e) {
     if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
@@ -413,8 +413,13 @@ static int32_t on_input(struct android_app* app, AInputEvent* e) {
     int n = snprintf(line, sizeof line, "input touch %s %d %dx%d:", action_name(action & AMOTION_EVENT_ACTION_MASK),
                      (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT,
                      app->window ? ANativeWindow_getWidth(app->window) : 0, app->window ? ANativeWindow_getHeight(app->window) : 0);
-    for (size_t i = 0; i < AMotionEvent_getPointerCount(e) && n > 0 && n < (int)sizeof line - 32; i++) {
+    for (size_t i = 0; i < AMotionEvent_getPointerCount(e) && n > 0 && n < (int)sizeof line - 64; i++) {
         n += snprintf(line + n, sizeof line - n, " %d@%.0f,%.0f", AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i));
+    }
+    // The first finger's place on the screen, and whether a finger went without being lifted (FLAG_CANCELED).
+    if (n > 0 && n < (int)sizeof line - 64) {
+        n += snprintf(line + n, sizeof line - n, " raw %.0f,%.0f%s", AMotionEvent_getRawX(e, 0), AMotionEvent_getRawY(e, 0),
+                      AMotionEvent_getFlags(e) & 0x20 ? " canceled" : "");
     }
     LOG("%s", line);
     return 1;

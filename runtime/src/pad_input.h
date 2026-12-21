@@ -7,8 +7,9 @@
 
 namespace arm32 {
 
-// The game's window, in pixels, as its views have it: the space the touches are in. Called on the app's main thread.
-void pad_window(int width, int height);
+// The game's window, in pixels, as its views have it: the space the touches are in, and where it lies on the screen, which
+// the raw coordinates of the runtime's touches add. Called on the app's main thread.
+void pad_window(int width, int height, int left, int top);
 
 // The window got the focus (the mapping is read again: one made on the phone's settings screen applies as the screen
 // closes), or lost it (the controller's fingers lift). Called on the app's main thread.
