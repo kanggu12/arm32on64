@@ -158,6 +158,33 @@ func TestReleaseCheckNamesEveryMismatch(t *testing.T) {
 	}
 }
 
+// TestReleaseCheckNamesTheAppsCertificate stops a release from a tree with the phone app in the first minute when the
+// certificate its app is to be signed with is not named, and names nothing more where it is.
+func TestReleaseCheckNamesTheAppsCertificate(t *testing.T) {
+	dir := checkout(t, "1.10.0", released(notes), "1.10.0")
+	if out, code := releaseScript(t, dir, "UTC", "release-prepare.sh", "1.10.0"); code != 0 {
+		t.Fatalf("release-prepare without the app: %d %s", code, out)
+	}
+	write(t, dir, map[string]string{"app/build.sh": "#!/bin/sh\n"})
+	for _, c := range []struct {
+		cert string
+		ok   bool
+	}{
+		{"", false},
+		{"0123", false},
+		{strings.Repeat("AB", 32) + "\n", false},
+		{strings.Repeat("ab", 32) + "\n", true},
+	} {
+		if c.cert != "" {
+			write(t, dir, map[string]string{"app/release-certificate.txt": c.cert})
+		}
+		out, code := releaseScript(t, dir, "UTC", "release-check.sh", "v1.10.0")
+		if c.ok != (code == 0) || !c.ok && !strings.Contains(out, "app/release-certificate.txt: no SHA-256 of the certificate the phone app is signed with") {
+			t.Errorf("%q: %d %s", c.cert, code, out)
+		}
+	}
+}
+
 // TestReleaseCheckWithoutATag is CI's: the notes of the code's version are there, or the next one's have begun.
 func TestReleaseCheckWithoutATag(t *testing.T) {
 	for _, c := range []struct {

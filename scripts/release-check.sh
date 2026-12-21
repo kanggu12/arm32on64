@@ -54,6 +54,13 @@ if [ $# -eq 1 ]; then
     # One problem for the page, with every line that has it: they are changed together.
     [ -z "$others" ] || differs "$page: names another release than $version in line $(echo "$others" | tr '\n' ' ' | sed 's/ $//; s/ /, /g')"
   done
+  # A tree with the app for the phone releases it too, signed with the release's own key, whose certificate is named
+  # here: a release that could not publish the app stops now, not after all of CI.
+  if [ -d app ]; then
+    cert=$(cat app/release-certificate.txt 2>/dev/null) || cert=
+    echo "$cert" | grep -Eqx '[0-9a-f]{64}' ||
+      differs "app/release-certificate.txt: no SHA-256 of the certificate the phone app is signed with, 64 hex digits"
+  fi
   [ "$wrong" -eq 0 ] || fail "$wrong of these to set for $tag: make release-prepare VERSION=$version does it"
   echo "release-check: $tag, the code's version, the notes and the pages agree"
   exit 0

@@ -29,6 +29,9 @@ jobs:
   ci:
     needs: tag
     uses: ./.github/workflows/ci.yml
+    # The release's key for the phone app, which the build signs it with on a tag; a called workflow gets no secret that
+    # is not passed on.
+    secrets: inherit
 
   release:
     needs: ci
