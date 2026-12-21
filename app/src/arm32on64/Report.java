@@ -29,8 +29,16 @@ final class Report {
     static final long FILE_MOST = 64L << 20, MOST = 256L << 20;
     /** A name the runtime makes: words of letters, digits, - and _ with inner dots, in folders named the same way. */
     private static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*)*$");
-    /** E-mail addresses, marked where they stood. */
-    static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+    /**
+     * E-mail addresses, marked where they stood. Each part has a bound, as an address has: without one, a long run of
+     * letters in a log is gone through again from each of its letters, which takes minutes.
+     */
+    static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\\.[A-Za-z]{2,24}");
+
+    /** Says whether the person closed the report's sheet: what is collected then stops. */
+    interface Stop {
+        boolean stopped();
+    }
 
     private Report() {
     }
@@ -41,7 +49,7 @@ final class Report {
     }
 
     /** Makes the report of an app into the app's cache, where sharing reads it, and returns its file. */
-    static File make(Context c, Apps.App app, Reach reach) throws Exception {
+    static File make(Context c, Apps.App app, Reach reach, Stop stop) throws Exception {
         Date made = new Date();
         File dir = new File(c.getCacheDir(), "share");
         Job.delete(dir);
@@ -52,7 +60,7 @@ final class Report {
         File out = new File(dir, "arm32on64-report-" + app.pkg + "-" + stamp + ".zip");
         ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out));
         try {
-            Logs logs = new Logs(z, made.getTime());
+            Logs logs = new Logs(z, made.getTime(), stop);
             List<Reach.Entry> listed = reach.reports(logs);
             z.putNextEntry(entry("summary.txt", made.getTime()));
             z.write(summary(c, app, made, listed.isEmpty(), logs.left).getBytes(StandardCharsets.UTF_8));
@@ -76,13 +84,19 @@ final class Report {
         long room = MOST;
         int left;
 
-        Logs(ZipOutputStream z, long time) {
+        private final Stop stop;
+
+        Logs(ZipOutputStream z, long time, Stop stop) {
             this.z = z;
             this.time = time;
+            this.stop = stop;
         }
 
         @Override
         public void read(String name, ParcelFileDescriptor fd) throws Exception {
+            if (stop != null && stop.stopped()) {
+                throw new java.io.InterruptedIOException(Say.t("stopped"));
+            }
             long most = Math.min(FILE_MOST, room);
             if (most <= 0) {
                 left++;

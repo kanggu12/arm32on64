@@ -1234,6 +1234,11 @@ public final class Home extends Activity implements Job.Listener {
         final int kind;
         /** The key's file chosen in Android's picker: for an import, before the password; for an export, after it. */
         Uri uri;
+        /** Whether a busy sheet may be closed, which stops its work, and whether it was. */
+        boolean closable;
+        volatile boolean cancelled;
+        /** The sheet a busy one lies over, which is back when it is closed. */
+        Object under;
         /** The key to export, one in use or kept; null for the one in use. And the password once it was given. */
         File key;
         String password;
@@ -1307,7 +1312,7 @@ public final class Home extends Activity implements Job.Listener {
                 break;
             }
             case Ask.BUSY: {
-                s.addView(sheetHead(null, a.title, null, false));
+                s.addView(sheetHead(null, a.title, null, a.closable));
                 LinearLayout c = p.card();
                 View bar = new View(this);
                 Parts.Bar face = new Parts.Bar(p);
@@ -1517,6 +1522,14 @@ public final class Home extends Activity implements Job.Listener {
     /** Closes the sheet; an import that is over or not begun ends with it, one under way goes on. */
     private void closeSheet() {
         if (sheet instanceof Ask && ((Ask) sheet).kind == Ask.BUSY) {
+            // A report or a panel on its way stops, and the app's sheet is back; a key's work goes on to its end.
+            Ask busy = (Ask) sheet;
+            if (!busy.closable) {
+                return;
+            }
+            busy.cancelled = true;
+            sheet = busy.under;
+            showSheet();
             return;
         }
         if (sheet instanceof Job) {
@@ -1582,28 +1595,39 @@ public final class Home extends Activity implements Job.Listener {
     private void panel(Apps.App a) {
         Ask busy = new Ask(Ask.BUSY, null);
         busy.title = Say.t("opening");
+        busy.closable = true;
+        busy.under = a;
         ask(busy);
-        new Thread(new Reaching(this, a, false), "arm32on64 reach").start();
+        new Thread(new Reaching(this, a, false, busy), "arm32on64 reach").start();
     }
 
     /** Collects the app's session logs into a zip, and shares it. */
     private void report(Apps.App a) {
         Ask busy = new Ask(Ask.BUSY, null);
         busy.title = Say.t("collecting");
+        busy.closable = true;
+        busy.under = a;
         ask(busy);
-        new Thread(new Reaching(this, a, true), "arm32on64 reach").start();
+        new Thread(new Reaching(this, a, true, busy), "arm32on64 reach").start();
     }
 
     /** Reaches a packed app in a thread of its own, and ends the busy sheet with what came. */
-    private static final class Reaching implements Runnable {
+    private static final class Reaching implements Runnable, Report.Stop {
         private final Home home;
         private final Apps.App app;
         private final boolean report;
+        private final Ask busy;
 
-        Reaching(Home home, Apps.App app, boolean report) {
+        Reaching(Home home, Apps.App app, boolean report, Ask busy) {
             this.home = home;
             this.app = app;
             this.report = report;
+            this.busy = busy;
+        }
+
+        @Override
+        public boolean stopped() {
+            return busy.cancelled;
         }
 
         @Override
@@ -1611,12 +1635,15 @@ public final class Home extends Activity implements Job.Listener {
             Object got;
             try {
                 Reach r = new Reach(home, app.pkg, app.key);
-                got = report ? Report.make(home, app, r) : r.panel();
+                got = report ? Report.make(home, app, r, this) : r.panel();
             } catch (Exception e) {
                 Log.w(TAG, "reaching " + app.pkg, e);
                 got = e;
             }
-            home.main.post(new Reached(home, app, got));
+            // Closed meanwhile: what came goes unshown.
+            if (!busy.cancelled) {
+                home.main.post(new Reached(home, app, got));
+            }
         }
     }
 

@@ -244,6 +244,15 @@ public final class AppTest {
             expect(!Report.takes(no), "a report takes " + no);
         }
         expect(Report.scrub("from someone@example.org at 1").equals("from <e-mail> at 1"), "an address: " + Report.scrub("from someone@example.org at 1"));
+        // A line of 150 000 letters, which the pattern without bounds took minutes on: well under a second.
+        StringBuilder run = new StringBuilder();
+        for (int i = 0; i < 150000; i++) {
+            run.append((char) ('a' + i % 26));
+        }
+        long began = System.nanoTime();
+        String scrubbed = Report.scrub(run + " me@example.com");
+        long ms = (System.nanoTime() - began) / 1000000;
+        expect(ms < 1000 && scrubbed.endsWith(" <e-mail>"), "150 000 letters took " + ms + " ms");
     }
 
     /** The APKs of a bundle, found by the names the command gives them: in the bundle's own folders too. */
