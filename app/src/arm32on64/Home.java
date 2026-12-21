@@ -1234,6 +1234,8 @@ public final class Home extends Activity implements Job.Listener {
         final int kind;
         /** The key's file chosen in Android's picker: for an import, before the password; for an export, after it. */
         Uri uri;
+        /** What is typed in the password fields, kept while the sheet is drawn again. */
+        String typed1 = "", typed2 = "";
         /** Whether a busy sheet may be closed, which stops its work, and whether it was. */
         boolean closable;
         volatile boolean cancelled;
@@ -1285,12 +1287,12 @@ public final class Home extends Activity implements Job.Listener {
                     body.addView(k, Parts.wide());
                 }
                 LinearLayout c = p.card();
-                first = field(Say.t("password"));
+                first = field(Say.t("password"), a, 0);
                 c.addView(fieldRow(first), Parts.wide());
                 second = null;
                 if (export) {
                     c.addView(p.rule(), p.ruleParams());
-                    second = field(Say.t("password_again"));
+                    second = field(Say.t("password_again"), a, 1);
                     c.addView(fieldRow(second), Parts.wide());
                 }
                 if (a.bad) {
@@ -1336,7 +1338,7 @@ public final class Home extends Activity implements Job.Listener {
     }
 
     /** A field pressed into the card, for a password. */
-    private EditText field(String hint) {
+    private EditText field(String hint, Ask a, int which) {
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setTextColor(look.ink);
@@ -1345,6 +1347,18 @@ public final class Home extends Activity implements Job.Listener {
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         e.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        // The face of every other word of the app: a password field takes a typewriter's by itself.
+        e.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL));
+        // A touch target's height, as every control has.
+        e.setMinHeight(p.dp(48));
+        // What was typed stays with the question, and comes back when the sheet is drawn again: after a turn of the
+        // screen, or a visit to a password manager.
+        String typed = which == 0 ? a.typed1 : a.typed2;
+        if (!typed.isEmpty()) {
+            e.setText(typed);
+            e.setSelection(typed.length());
+        }
+        e.addTextChangedListener(new Typed(a, which));
         e.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         android.graphics.drawable.GradientDrawable well = new android.graphics.drawable.GradientDrawable();
         well.setColor(look.sunken);
@@ -1353,6 +1367,34 @@ public final class Home extends Activity implements Job.Listener {
         e.setPadding(p.dp(14), p.dp(12), p.dp(14), p.dp(12));
         e.setContentDescription(hint);
         return e;
+    }
+
+    /** Keeps what is typed in a password field with its question. */
+    private static final class Typed implements android.text.TextWatcher {
+        private final Ask ask;
+        private final int which;
+
+        Typed(Ask ask, int which) {
+            this.ask = ask;
+            this.which = which;
+        }
+
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+        }
+
+        @Override
+        public void afterTextChanged(android.text.Editable s) {
+            if (which == 0) {
+                ask.typed1 = s.toString();
+            } else {
+                ask.typed2 = s.toString();
+            }
+        }
     }
 
     private View fieldRow(EditText e) {
