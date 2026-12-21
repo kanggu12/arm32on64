@@ -115,6 +115,9 @@ phone's own codecs, hardware ones included, for every type the phone has a codec
 | protected content (`AMediaDrm`, `AMediaCrypto`) | every function, with its listeners; the tests open a session of ClearKey, ask for a key request and make a crypto object for it, where the phone has ClearKey. Playing protected content has not been tried |
 | what each codec can do (`AMediaCodecStore`, `AMediaCodecInfo`) | on Android 16 and later |
 
+The [tests](#what-the-tests-run) try all of it but encoding from a window, protected input, adding to a file and reading
+an address.
+
 A codec's buffers are the phone's, so the app gets its own copy of each: what it puts in an input buffer goes to the
 codec when it queues it, and what the codec puts in an output buffer comes when the app asks for that buffer. Frames that
 go to a window are not copied. The same for an image's planes, which keep their places relative to one another.
@@ -209,8 +212,8 @@ Among the runtime's tests, 32-bit code decodes two clips of its own with the emu
 17: H.264 and VP9 to the same bits as any decoder gives, AAC and Opus to a second of sound, the H.264 one also in the
 asynchronous mode, from the app's own source of data, into an image reader and into a texture that OpenGL ES reads back.
 It encodes frames of its own into H.264 and decodes them again, writes a file with the muxer, opens a ClearKey session
-where the emulator has one, and makes and deletes 60 codecs. The same test built for the phone itself gives the same
-answers, and its process keeps as many of the media services' descriptors as the runtime's does.
+where the emulator has one, and makes and deletes 60 codecs. On Android 15 and 17 the same test built for the phone
+itself gives the same answers, and its process keeps as many of the media services' descriptors as the runtime's does.
 
 Beside those, 24 open-source 32-bit apps were packed with 0.2.0 and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its
