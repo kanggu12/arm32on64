@@ -58,7 +58,7 @@ key a down -> taken ; down 0: 0@500,250
 map landscape|a 0.1 0.1 -> up 0: 0@500,250
 key a down -> taken ; down 0: 0@100,50
 
-case a stick holds a finger down at its centre and moves it within the radius
+case a stick holds a finger down at its center and moves it within the radius
 map landscape|lstick 0.2 0.6 0.2
 window 1000 500
 axes lx=0.2 -> takes lstick

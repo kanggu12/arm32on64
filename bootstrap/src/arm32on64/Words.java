@@ -164,7 +164,7 @@ final class Words {
             "컨트롤러의 버튼을 누른 다음, 그 버튼이 누를 곳을 탭하세요."},
         {"connect", "Connect a controller, then press one of its buttons.", "컨트롤러를 연결한 다음 버튼을 하나 누르세요."},
         {"tapFor", "%s: tap where it should press.", "%s: 누를 곳을 탭하세요."},
-        {"tapCentre", "%s: tap where its centre should be.", "%s: 가운데가 될 곳을 탭하세요."},
+        {"tapCenter", "%s: tap where its center should be.", "%s: 가운데가 될 곳을 탭하세요."},
         {"moveTo", "%s: tap where it should press instead, or drag it.", "%s: 새로 누를 곳을 탭하거나 끌어서 옮기세요."},
         {"drag", "Drag a place to move it, or tap it for more.", "자리를 끌어서 옮기거나, 탭해서 더 바꾸세요."},
         {"testing", "Press the controller's buttons and move its sticks.", "컨트롤러의 버튼을 누르고 스틱을 움직여 보세요."},

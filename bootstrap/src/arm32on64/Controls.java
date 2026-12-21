@@ -480,13 +480,13 @@ final class Controls {
         private void stick(int c, float x, float y, long time, ArrayList<Touch> out, boolean[] movedOne) {
             int k = c == LSTICK ? 0 : 1;
             float m = (float) Math.sqrt(x * x + y * y);
-            float[] centre = place(c);
-            // Out of the middle: the finger comes down at the centre and moves from there. Back in it, by less than it
+            float[] center = place(c);
+            // Out of the middle: the finger comes down at the center and moves from there. Back in it, by less than it
             // took to start, so that a stick at the edge does not flicker: it lifts.
             if (!engaged[k] && m > 0.25f) {
                 engaged[k] = true;
                 moved[c] = true;
-                press(c, centre[0], centre[1], time, out);
+                press(c, center[0], center[1], time, out);
             } else if (engaged[k] && m < 0.15f) {
                 engaged[k] = false;
                 moved[c] = false;
@@ -497,10 +497,10 @@ final class Controls {
             if (s == null) {
                 return;
             }
-            // As far from the centre as the stick is from its rest, out to the radius, by the window's shorter side.
+            // As far from the center as the stick is from its rest, out to the radius, by the window's shorter side.
             float scale = m > 1 ? 1 / m : 1;
             float r = mapping.at[shape][c][2] * Math.min(width, height);
-            float nx = centre[0] + x * scale * r, ny = centre[1] + y * scale * r;
+            float nx = center[0] + x * scale * r, ny = center[1] + y * scale * r;
             if (nx != s.x || ny != s.y) {
                 s.x = nx;
                 s.y = ny;

@@ -12,7 +12,7 @@
 
 namespace arm32::pad {
 
-// The controls a mapping can place, in the order the file lists them. A stick is a joystick (a finger held at a centre
+// The controls a mapping can place, in the order the file lists them. A stick is a joystick (a finger held at a center
 // and moved by the stick within a radius) or four directions, each pressed like a button.
 enum Control : int {
     kA, kB, kX, kY, kL1, kR1, kL2, kR2, kL3, kR3, kStart, kSelect,

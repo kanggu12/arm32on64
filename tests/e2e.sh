@@ -516,7 +516,7 @@ for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
         "wait 100" "b 0" "wait 300" "lx 1" "wait 300" "lx 0" "wait 300" "x 1" "wait 100" "x 0"
     check "$to: A presses the middle of its window" touched down 0.5 0.5
     check "$to: B held with it is a second finger" touched pointer_down 0.25 0.25
-    check "$to: the stick holds a finger down at its centre" touched down 0.3 0.7
+    check "$to: the stick holds a finger down at its center" touched down 0.3 0.7
     check "$to: and moves it within its radius" touched move 0.3 0.7 0.1
     check "$to: X, which has no place, goes to the app" has "$input" "input key 99 down"
     check "$to: A, which has one, does not" no_key 96

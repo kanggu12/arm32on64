@@ -84,7 +84,7 @@ static const char* kSolidFragment =
     "  gl_FragColor = vec4(min(colour * light, 1.0) + 0.16 * shine, 1.0);\n"
     "}\n";
 
-// A square at a place on the screen: centre and half its width and height.
+// A square at a place on the screen: center and half its width and height.
 static const char* kFlatVertex =
     "attribute vec2 pos;\n"
     "uniform vec4 place;\n"

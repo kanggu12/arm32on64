@@ -362,7 +362,7 @@ final class ControllerPage extends FrameLayout {
         save();
     }
 
-    /** The selected joystick as four directions: each at its radius from its centre, up, down, left and right. */
+    /** The selected joystick as four directions: each at its radius from its center, up, down, left and right. */
     private void toDirections() {
         int stick = Controls.joystick(selected) ? selected : Controls.stickOf(selected);
         float[] j = at(stick);
@@ -413,7 +413,7 @@ final class ControllerPage extends FrameLayout {
             said = Words.text("testing", korean);
         } else if (armed >= 0) {
             String name = name(armed);
-            said = String.format(Words.text(at(armed) != null ? "moveTo" : Controls.joystick(armed) ? "tapCentre" : "tapFor", korean), name);
+            said = String.format(Words.text(at(armed) != null ? "moveTo" : Controls.joystick(armed) ? "tapCenter" : "tapFor", korean), name);
             // What waits is the thing to see.
             color = look.brand;
         } else if (!connected()) {
@@ -991,7 +991,7 @@ final class ControllerPage extends FrameLayout {
                 right = in.getSystemWindowInsetRight();
             }
             LayoutParams lp = (LayoutParams) page.bar.getLayoutParams();
-            // Centred between what the bars and a cut-out leave at the sides.
+            // Centered between what the bars and a cut-out leave at the sides.
             lp.setMargins(left, page.dp(12) + top, right, 0);
             lp.width = Math.min(page.dp(560), page.getResources().getDisplayMetrics().widthPixels - left - right - 2 * page.dp(12));
             page.bar.setLayoutParams(lp);

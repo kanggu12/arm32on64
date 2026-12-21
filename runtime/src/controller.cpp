@@ -120,7 +120,7 @@ std::string parse(std::string_view text, Mapping& out) {
         while (c < kControls && name != kNames[c]) ++c;
         if (c == kControls) return wrong(line_no, std::string(w[0]) + " is not a control of a controller");
         if (shape < 0) return wrong(line_no, "a place before landscape or portrait");
-        // A joystick has its radius after its centre; the rest a point.
+        // A joystick has its radius after its center; the rest a point.
         const std::size_t want = is_joystick(c) ? 4 : 3;
         if (w.size() != want) return wrong(line_no, name + (want == 4 ? " takes x, y and a radius" : " takes x and y"));
         Point p;
@@ -288,7 +288,7 @@ void Pad::stick(Control c, float x, float y, std::int64_t time, std::vector<Touc
     const float m = std::sqrt(x * x + y * y);
     float cx = 0, cy = 0;
     place(c, cx, cy);
-    // Out of the middle: the finger comes down at the centre, as a thumb on a joystick of the screen's does, and moves
+    // Out of the middle: the finger comes down at the center, as a thumb on a joystick of the screen's does, and moves
     // from there. Back in the middle, by less than it took to start, so that a stick at the edge does not flicker: it lifts.
     if (!engaged_[k] && m > 0.25f) {
         engaged_[k] = moved_[c] = true;
@@ -300,7 +300,7 @@ void Pad::stick(Control c, float x, float y, std::int64_t time, std::vector<Touc
     }
     Slot* s = engaged_[k] ? control_slot(c) : nullptr;
     if (!s) return;
-    // As far from the centre as the stick is from its rest, out to the radius, which goes by the window's shorter side.
+    // As far from the center as the stick is from its rest, out to the radius, which goes by the window's shorter side.
     const float scale = m > 1 ? 1 / m : 1;
     const float r = layout().at[c].r * std::min(width_, height_);
     const float nx = cx + x * scale * r, ny = cy + y * scale * r;

@@ -13,7 +13,7 @@ game's window, as a finger would.
 
 - **A button** presses its place while it is held down, and lifts when it is let go. So do the four directions of the
   d-pad, and L2 and R2, whether the controller reports them as keys or as axes, from half way down.
-- **A stick** is a joystick or four directions. As a joystick it holds a finger down at a centre once it leans, moves
+- **A stick** is a joystick or four directions. As a joystick it holds a finger down at a center once it leans, moves
   the finger as far as it leans, out to a radius, and lifts it back in the middle, as a thumb does on a game's joystick
   of the screen. As four directions each of them presses a place of its own, like a button, from half way; a stick on
   a slant presses two.
@@ -52,7 +52,7 @@ window stands now.
 - **To place a control**, press it on the controller, then tap where it should press. A stick pushed out waits as its
   joystick; a d-pad and a trigger as the button they stand for. A control that has a place moves to the tap.
 - **A place** can be dragged elsewhere. A tap on it opens its card: **Remove**, and for a stick **Joystick** or **Four
-  directions**, which turns the joystick into four places around its centre, or four places into a joystick at their
+  directions**, which turns the joystick into four places around its center, or four places into a joystick at their
   middle, and the joystick's radius.
 - **Test** lights each place up while the controller presses it, a joystick's knob where the stick holds the finger.
   **Clear** removes every place of the layout shown, after it asks.
