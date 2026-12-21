@@ -116,6 +116,23 @@ final class Job {
         listener = l;
     }
 
+    /** When the bar was last told of bytes, in milliseconds of the clock that only goes forward. */
+    private long toldAt;
+
+    /**
+     * Whether the bar is due another look at the bytes: four times a second, however fast they come. Each look saves
+     * the job and draws the sheet again, and a phone reading a fast document hundreds of times a second would do
+     * little else, nor let TalkBack or a test read the screen.
+     */
+    synchronized boolean due() {
+        long now = System.nanoTime() / 1000000;
+        if (now - toldAt < 250) {
+            return false;
+        }
+        toldAt = now;
+        return true;
+    }
+
     /** Tells the screen, on its thread. */
     void changed() {
         save();
@@ -324,7 +341,7 @@ final class Job {
             try {
                 byte[] b = new byte[1 << 16];
                 int n;
-                long told = 0, got = 0;
+                long got = 0;
                 while ((n = in.read(b)) > 0) {
                     // Closed meanwhile: the job is gone, and so is what it read.
                     if (!current()) {
@@ -341,8 +358,7 @@ final class Job {
                     out.write(b, 0, n);
                     done += n;
                     // A few times a second is enough for a bar.
-                    if (done - told > 4 << 20) {
-                        told = done;
+                    if (due()) {
                         changed();
                     }
                 }
@@ -642,12 +658,10 @@ final class Job {
                     try {
                         byte[] b = new byte[1 << 16];
                         int n;
-                        long told = 0;
                         while ((n = in.read(b)) > 0) {
                             out.write(b, 0, n);
                             done += n;
-                            if (done - told > 8 << 20) {
-                                told = done;
+                            if (due()) {
                                 changed();
                             }
                         }
@@ -672,7 +686,6 @@ final class Job {
     /** Counts the bytes of a copy into the step, a few times a second. */
     private static final class Counted implements Reach.Count {
         private final Job job;
-        private long told;
 
         Counted(Job job) {
             this.job = job;
@@ -681,8 +694,7 @@ final class Job {
         @Override
         public void add(long n) {
             job.done += n;
-            if (job.done - told > 8 << 20) {
-                told = job.done;
+            if (job.due()) {
                 job.changed();
             }
         }
