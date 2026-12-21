@@ -529,6 +529,8 @@ wait_until 60 in_front "$gles/android.app.NativeActivity" >/dev/null
 # to_controller: the controller's row, the list's last, scrolled to where the panel lies (along the right of a wide
 # screen, along the bottom of a tall one) and tapped, and its page in front, which says what to do in its description.
 to_controller() {
+    # Android's word on a screen without its bars, the first time an app has one: answered as a person would.
+    ui_find text "Got it" && ui_tap text "Got it"
     ui_find content-desc "Press a button on the controller.*|Connect a controller.*|Drag a place.*" && return 0
     in_front "$gles/arm32on64.Panel" || return 1
     screen
@@ -551,6 +553,53 @@ wait_until 30 in_front "$gles/arm32on64.Panel" >/dev/null
 "$adb" shell input keyevent KEYCODE_BACK
 check "the game, in front again, takes it at once" pressed "$gles/android.app.NativeActivity" "input touch up" "y 1" "wait 200" "y 0"
 check "and Y does not reach it as a key" no_key 100
+# Places at the top corners and where the page's bar would lie, as a game has its pause button: the bar goes where none
+# is under it, and each is found, as a place of its own, and dragged away from there.
+printf 'landscape\nselect 0.05 0.04\nstart 0.95 0.04\nr1 0.5 0.04\nportrait\nselect 0.06 0.03\nstart 0.94 0.03\nr1 0.5 0.03\n' >"$work/corners.txt"
+"$bin" controls $gles --import "$work/corners.txt" >/dev/null 2>&1
+"$adb" shell am start -n $gles/arm32on64.Panel -a arm32on64.SETTINGS >/dev/null 2>&1
+check "the controller's page opens with places at the top" wait_until 60 to_controller
+# clear_of_bar: whether no place lies under the bar's words and pills, by their bounds as uiautomator gives them.
+clear_of_bar() {
+    "$adb" shell uiautomator dump /data/local/tmp/e2e-ui.xml >/dev/null 2>&1
+    last=$("$adb" shell cat /data/local/tmp/e2e-ui.xml | tr -d '\r' | tr '>' '\n' |
+        sed -n 's/.*\(content-desc="\(Select\|Start\|R1\), [^"]*"\|text="\(‹  Back\|Test\|Clear\|Drag a place[^"]*\)"\).*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \4 \5 \6 \7/p')
+    "$adb" shell rm -f /data/local/tmp/e2e-ui.xml
+    printf '%s\n' "$last" | awk '
+        { n = NF; r[NR] = $(n-3) " " $(n-2) " " $(n-1) " " $n; place[NR] = ($0 ~ /^content-desc/) }
+        END {
+            if (NR < 6) exit 1
+            for (i = 1; i <= NR; i++) for (j = 1; j <= NR; j++) {
+                if (!place[i] || place[j]) continue
+                split(r[i], a, " "); split(r[j], b, " ")
+                if (a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]) exit 1
+            }
+        }'
+}
+check "no place lies under the page's bar" wait_until 30 clear_of_bar
+# drag NAME CONTROL: the place found by its name dragged toward the middle of the screen, and whether controls then has
+# the control elsewhere.
+drag() {
+    before=$("$bin" controls $gles 2>&1 | grep " $2 ")
+    ui_find content-desc "$1, [^\"]*" || return 1
+    # shellcheck disable=SC2086 # the four numbers, each a word
+    set -- "$1" "$2" $bounds
+    screen
+    "$adb" shell input swipe $((($3 + $5) / 2)) $((($4 + $6) / 2)) $((w / 2 + ($3 - w / 2) / 3)) $((h / 2)) 800
+    # A swipe from the top edge shows the system's bars for a moment, over the next place: they go again first.
+    sleep 4
+    after=$("$bin" controls $gles 2>&1 | grep " $2 ")
+    last="before: $before, after: $after"
+    [ -n "$after" ] && [ "$after" != "$before" ]
+}
+check "a place at the top left is dragged away" drag Select select
+check "a place at the top right is dragged away" drag Start start
+check "a place where the bar would lie is dragged away" drag R1 r1
+testing() { ui_tap text "Test" >/dev/null; sleep 1; ui_find content-desc "Press the controller's buttons.*"; }
+check "the bar's own pills still answer" wait_until 30 testing
+"$adb" shell input keyevent KEYCODE_BACK
+wait_until 30 in_front "$gles/arm32on64.Panel" >/dev/null
+"$adb" shell input keyevent KEYCODE_BACK
 for p in $gles $jni; do "$bin" controls $p --clear >/dev/null 2>&1; done
 "$bin" start $jni >/dev/null 2>&1
 check "cleared, the controller goes to the app as it is again" pressed "$jni/$jni.MainActivity" "input key 96 up" "a 1" "wait 100" "a 0"
