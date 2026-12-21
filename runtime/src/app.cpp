@@ -236,7 +236,7 @@ bool start(JavaVM* vm) {
         if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) {
             focus_watch_start(vm, env);
             // A controller that goes, as the bootstrap hears of it.
-            pad_listen(env);
+            pad_listen(env, nullptr);
             // The overlay's display density, read here on a Java thread before the app's first frame.
             hud_init(env);
         }

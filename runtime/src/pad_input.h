@@ -16,8 +16,9 @@ void pad_window(int width, int height, int left, int top);
 void pad_focus(bool focused);
 
 // Registers the bootstrap's arm32on64.Pad.controllerGone(int), which the bootstrap calls on the app's main thread as
-// Android tells it a device went: the fingers that controller's sticks, d-pad and triggers held lift. `env` is a thread's
-// whose FindClass sees the app's classes; without the bootstrap's class nothing happens.
-void pad_listen(JNIEnv* env);
+// Android tells it a device went: the fingers that controller's sticks, d-pad and triggers held lift. The class is looked
+// for by `env`'s FindClass, and where that does not see the app's classes (a NativeActivity's start, whose FindClass
+// goes by Android's own class), by the class loader of `context`, if there is one. Without the class nothing happens.
+void pad_listen(JNIEnv* env, jobject context);
 
 }  // namespace arm32

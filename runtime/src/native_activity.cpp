@@ -352,6 +352,9 @@ bool native_activity_create(ANativeActivity* host, gaddr on_create, const void* 
         state = g.malloc(static_cast<std::uint32_t>(saved_size));
         if (state) std::memcpy(gmem().host(state), saved, saved_size);
     }
+    // The bootstrap's word of a controller that goes, by the activity's class loader: the runtime's start, on this
+    // thread, saw only Android's classes.
+    if (host->env) pad_listen(host->env, host->clazz);
     jni_call_native(on_create, {block, state, state ? static_cast<std::uint32_t>(saved_size) : 0});
     if (state) g.free(state);
     return true;

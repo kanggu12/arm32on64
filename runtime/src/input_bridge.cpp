@@ -932,6 +932,31 @@ void pad_focus(bool focused) {
 
 namespace {
 
+// A class by its name, from the class loader of a context (Context.getClassLoader().loadClass), or null with nothing
+// pending. Each call only after the one before went well.
+jclass class_by_loader(JNIEnv* env, jobject context, const char* name) {
+    jclass of = env->GetObjectClass(context);
+    jmethodID get_loader = of ? env->GetMethodID(of, "getClassLoader", "()Ljava/lang/ClassLoader;") : nullptr;
+    if (of) env->DeleteLocalRef(of);
+    jobject loader = get_loader && !env->ExceptionCheck() ? env->CallObjectMethod(context, get_loader) : nullptr;
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        loader = nullptr;
+    }
+    jclass loader_class = loader ? env->GetObjectClass(loader) : nullptr;
+    jmethodID load = loader_class ? env->GetMethodID(loader_class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;") : nullptr;
+    if (loader_class) env->DeleteLocalRef(loader_class);
+    jstring n = load && !env->ExceptionCheck() ? env->NewStringUTF(name) : nullptr;
+    auto found = n ? static_cast<jclass>(env->CallObjectMethod(loader, load, n)) : nullptr;
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        found = nullptr;
+    }
+    if (n) env->DeleteLocalRef(n);
+    if (loader) env->DeleteLocalRef(loader);
+    return found;
+}
+
 // arm32on64.Pad.controllerGone(int device): the controller whose sticks were read last went.
 void JNICALL controller_gone(JNIEnv*, jclass, jint device) {
     std::vector<pad::Touch> touches;
@@ -945,12 +970,13 @@ void JNICALL controller_gone(JNIEnv*, jclass, jint device) {
 
 }  // namespace
 
-void pad_listen(JNIEnv* env) {
+void pad_listen(JNIEnv* env, jobject context) {
     jclass pad = env->FindClass("arm32on64/Pad");
     if (!pad) {
         env->ExceptionClear();
-        return;
+        pad = context ? class_by_loader(env, context, "arm32on64.Pad") : nullptr;
     }
+    if (!pad) return;
     const JNINativeMethod gone{"controllerGone", "(I)V", reinterpret_cast<void*>(&controller_gone)};
     if (env->RegisterNatives(pad, &gone, 1) != JNI_OK) {
         env->ExceptionClear();
