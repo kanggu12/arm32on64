@@ -213,6 +213,8 @@ in_front() {
         */*.GrantPermissionsActivity) ui_tap resource-id '[a-z.]*:id/permission_deny_button' ;;
         "Application Not Responding: ${1%%/*}") ;;
         "Application Not Responding: "*) ui_tap resource-id 'android:id/aerr_wait' ;;
+        # Android's word on a screen without its bars, the first time an app has one (GOT IT on Android 8).
+        ImmersiveModeConfirmation) ui_tap text '(Got it|GOT IT)' ;;
     esac
     last="in front: $front"
     [ "$front" = "$1" ]
@@ -435,11 +437,46 @@ case "$("$adb" shell getprop ro.product.cpu.abi | tr -d '\r')" in
     *) padbin=$apps/pad-arm64-v8a ;;
 esac
 "$adb" push "$padbin" /data/local/tmp/arm32on64-pad >/dev/null 2>&1
+# Whether the shell may make a controller: Android 8 gives /dev/uinput to system and bluetooth alone, where Android 9 and
+# later let the shell's group uhid have it too. Without one, a gamepad's keys come from Android's input command (a key
+# pressed and let go at once), and the checks that hold a key down or move a stick are left out, and say so.
+can_pad=no
+has "$("$adb" shell /data/local/tmp/arm32on64-pad 2>&1)" "pad: made" && can_pad=yes
 # pad STEP...: the controller made, then its steps after 2.5 seconds, in which Android finds it, each one word for the shell.
 pad() {
+    if [ "$can_pad" = no ]; then
+        keys "$@"
+        return
+    fi
     steps=
     for st in "$@"; do steps="$steps '$st'"; done
     "$adb" shell "/data/local/tmp/arm32on64-pad 'wait 2500'$steps" >/dev/null 2>&1
+}
+# keys STEP...: a controller's steps as a gamepad's keys from Android's input command: a button's down presses and lets
+# go of it at once, its up and a stick's move do nothing, a wait waits. With a source, Android 8's input sends the first
+# of the keys it is given, and wants two.
+keys() {
+    for st in "$@"; do
+        # shellcheck disable=SC2086 # the step's two words
+        set -- $st
+        case "$1 $2" in
+            "wait "*) sleep "$(awk -v ms="$2" 'BEGIN { print ms / 1000 }')" ;;
+            *" 1")
+                code=$(printf '%s\n' "a 96" "b 97" "x 99" "y 100" "l1 102" "r1 103" "l2 104" "r2 105" "l3 106" "r3 107" "start 108" \
+                    "select 109" "up 19" "down 20" "left 21" "right 22" | awk -v n="$1" '$1 == n { print $2 }')
+                [ -n "$code" ] && "$adb" shell input gamepad keyevent "$code" "$code" >/dev/null 2>&1
+                ;;
+        esac
+    done
+}
+# pad_check NAME COMMAND...: a check that needs a controller of the kernel's (a key held, a stick), or a line that says
+# it is left out.
+pad_check() {
+    if [ "$can_pad" = yes ]; then
+        check "$@"
+    else
+        say "SKIP $1: the shell cannot make a controller on this Android"
+    fi
 }
 # pressed WINDOW UNTIL STEP...: with WINDOW in front, the controller's steps, and input set to the input lines the app
 # logged, once one of them has UNTIL in it or after 15 seconds; the steps again once where it did not come.
@@ -500,6 +537,23 @@ printf 'landscape\n%s\nportrait\n%s\n' "$places" "$places" >"$work/controls.txt"
 check "with no mapping, a controller's button goes to the app" pressed "$gles/android.app.NativeActivity" "input key 96 up" \
     "a 1" "wait 100" "a 0"
 check "and presses nothing" no_touch
+# The first mapping, read as the controller presses while a thumb is on the screen: A's finger takes an id beside the
+# thumb's, and the thumb's own lift comes. Android 8 has no motionevent to hold a finger down with.
+under_thumb() {
+    screen
+    "$adb" logcat -c
+    "$adb" shell input motionevent DOWN $((w / 4)) $((h / 4))
+    out=$("$bin" controls $gles --import "$work/controls.txt" 2>&1)
+    pad "a 1" "wait 300" "a 0"
+    "$adb" shell input motionevent UP $((w / 4)) $((h / 4))
+    sleep 1
+    input=$("$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r' | grep ' input touch ')
+    last=$input
+    has "$input" "input touch pointer_down 1 " && has "$input" "input touch pointer_up 1 " && has "$input" "input touch up 0 "
+}
+if has "$("$adb" shell input 2>&1)" motionevent; then
+    pad_check "a first mapping read under a thumb gives A a finger of its own" under_thumb
+fi
 out=$("$bin" controls $gles --import "$work/controls.txt" 2>&1)
 last=$out
 check "controls --import sets a mapping" has "$out" "set the controller mapping of $gles on $serial: 3 places in landscape, 3 in portrait"
@@ -509,17 +563,59 @@ check "controls --json reads it back" has "$out" '"radius": 0.1'
 out=$("$bin" controls $jni --import "$work/controls.txt" 2>&1)
 last=$out
 check "and sets it for the app of Java views" has "$out" "set the controller mapping of $jni"
+# raw_place WINDOW: with WINDOW in front, a tap of the screen and then A: whether every touch's raw place lies as far
+# from its place in the window as the tap's does, the window's place on the screen.
+raw_place() {
+    wait_until 60 in_front "$1" || return 1
+    screen
+    "$adb" logcat -c
+    "$adb" shell input tap $((w / 3)) $((h / 3))
+    pad "a 1" "wait 200" "a 0"
+    sleep 1
+    input=$("$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r' | grep ' input touch ')
+    last=$input
+    printf '%s\n' "$input" | awk '
+        / raw / {
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^0@/) { split($i, p, "[@,]") }
+                if ($i == "raw") { split($(i + 1), r, ","); d = (r[1] - p[2]) " " (r[2] - p[3]) }
+            }
+            if (seen == "") seen = d
+            else if (d != seen) bad = 1
+            n++
+        }
+        END { exit !(n >= 4 && !bad) }'
+}
+# canceled_at_panel WINDOW: with WINDOW in front, A held while the settings panel opens over it: whether the game
+# heard the touch canceled, as Android cancels one it interrupts, and not let go.
+canceled_at_panel() {
+    wait_until 60 in_front "$1" || return 1
+    "$adb" logcat -c
+    pad "a 1" "wait 5000" "a 0" &
+    sleep 5
+    "$adb" shell am start -n "${1%%/*}/arm32on64.Panel" -a arm32on64.SETTINGS >/dev/null 2>&1
+    wait
+    input=$("$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r' | grep ' input touch ')
+    last=$input
+    "$adb" shell input keyevent KEYCODE_BACK
+    has "$input" "input touch cancel 0" && ! has "$input" "input touch up"
+}
 for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
     to=${app%%/*}
     "$bin" start "$to" >/dev/null 2>&1
     check "$to: the controller presses the app" pressed "$app" "input key 99 up" "a 1" "wait 300" "b 1" "wait 300" "a 0" \
         "wait 100" "b 0" "wait 300" "lx 1" "wait 300" "lx 0" "wait 300" "x 1" "wait 100" "x 0"
     check "$to: A presses the middle of its window" touched down 0.5 0.5
-    check "$to: B held with it is a second finger" touched pointer_down 0.25 0.25
-    check "$to: the stick holds a finger down at its center" touched down 0.3 0.7
-    check "$to: and moves it within its radius" touched move 0.3 0.7 0.1
+    pad_check "$to: B held with it is a second finger" touched pointer_down 0.25 0.25
+    pad_check "$to: the stick holds a finger down at its center" touched down 0.3 0.7
+    pad_check "$to: and moves it within its radius" touched move 0.3 0.7 0.1
+    pad_check "$to: Android's d-pad keys of the stick, which has a place, do not reach the app" no_key 22
     check "$to: X, which has no place, goes to the app" has "$input" "input key 99 down"
     check "$to: A, which has one, does not" no_key 96
+    pad_check "$to: the d-pad's keys, which have no place, reach the app" pressed "$app" "input key 19 up" "hy -1" "wait 300" "hy 0"
+    pad_check "$to: a stick held as the controller goes lets go" pressed "$app" "input touch up" "lx 1" "wait 400"
+    check "$to: the controller's touches have the screen's raw place" raw_place "$app"
+    pad_check "$to: A held as the settings panel opens is canceled" canceled_at_panel "$app"
 done
 # Made on the phone: the controller's page of the settings panel over the game, Y pressed, then a tap where it should
 # press. The game takes it as the panel closes.
@@ -530,7 +626,7 @@ wait_until 60 in_front "$gles/android.app.NativeActivity" >/dev/null
 # screen, along the bottom of a tall one) and tapped, and its page in front, which says what to do in its description.
 to_controller() {
     # Android's word on a screen without its bars, the first time an app has one: answered as a person would.
-    ui_find text "Got it" && ui_tap text "Got it"
+    ui_find text "(Got it|GOT IT)" && ui_tap text "(Got it|GOT IT)"
     ui_find content-desc "Press a button on the controller.*|Connect a controller.*|Drag a place.*" && return 0
     in_front "$gles/arm32on64.Panel" || return 1
     screen
