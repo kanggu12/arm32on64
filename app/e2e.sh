@@ -119,12 +119,21 @@ in_front() {
     printf '%s' "$last" | grep -qE "^in front: .*($1)"
 }
 # notes: answers what Android puts over an app on its own, as a person would: the note that a test app was made for an
-# older Android, which may come a while after the app ended (OK).
+# older Android, which may come a while after the app ended (OK), and a test app's asks for permissions, which may
+# outlive it and come up again with its task (Don't allow). Several may lie one over another.
 notes() {
-    if in_front DeprecatedTargetSdkVersionDialog; then
-        ui_tap resource-id 'android:id/button1'
+    notes_n=0
+    while [ $notes_n -lt 4 ]; do
+        if in_front DeprecatedTargetSdkVersionDialog; then
+            ui_tap resource-id 'android:id/button1'
+        elif in_front GrantPermissionsActivity; then
+            ui_tap resource-id '[a-z.]*:id/permission_deny_button' || ui_tap text "Don.t allow"
+        else
+            break
+        fi
         sleep 1
-    fi
+        notes_n=$((notes_n + 1))
+    done
     return 0
 }
 # keyboard_up: whether the keyboard is on the screen.
@@ -174,7 +183,9 @@ app_log() {
         i=$((i + 1))
     done
     last=$log
-    in_front DeprecatedTargetSdkVersionDialog && ui_tap resource-id 'android:id/button1'
+    # What Android puts over the app comes a moment after it ran.
+    sleep 2
+    notes
     sh_ am force-stop "$1"
 }
 # android_page, allow_switch: Android's page of this app's leave to install apps, and the switch on it: "Allow from this
@@ -316,7 +327,8 @@ ui_tap text 'Done'
 check "the list shows the app" wait_until 20 ui_tap content-desc 'JNI Test, 1.0'
 check "its sheet says this phone's key signed it" wait_until 20 ui_find text "This phone's key"
 ui_tap content-desc 'Settings, .*'
-check "its own settings panel opens, as the app's" wait_until 30 in_front "$jni/arm32on64.Panel"
+panel_up() { notes; in_front "$jni/arm32on64.Panel"; }
+check "its own settings panel opens, as the app's" wait_until 30 panel_up
 sh_ input keyevent KEYCODE_BACK
 # Back in the app, its sheet is still open.
 home
