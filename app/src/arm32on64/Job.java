@@ -70,8 +70,20 @@ final class Job {
     /** What pack gave, the install's session, and whether it replaced an app that was there. */
     volatile Map<String, Object> packed;
     volatile int session = -1;
-    /** Android's question to install, which came while no screen of this app was in front; null when there is none. */
+    /**
+     * Android's question to install, kept until its answer comes: the screen asks it again when it comes back to the
+     * front after the person left it, and the question with it. Null when there is none.
+     */
     volatile android.content.Intent asked;
+    /** Whether Android asked the person for this install: a question that ended with the app's process is asked anew. */
+    volatile boolean questioned;
+    /** Whether the app's screen went away while the question was out, which is then asked again. */
+    volatile boolean left;
+    /**
+     * What to do once the person has allowed installing apps in Android's settings, for this file: a mode, or -1. It is
+     * the job's own, so that another file never goes on in its place.
+     */
+    volatile int afterAllow = -1;
     volatile boolean updated;
     /** The expansion files copied. */
     final List<String> obbsCopied = new ArrayList<String>();
@@ -349,6 +361,10 @@ final class Job {
         }
         mode = how;
         target = to;
+        session = -1;
+        afterAllow = -1;
+        asked = null;
+        questioned = false;
         error = "";
         failedAt = "";
         packed = null;
@@ -482,6 +498,7 @@ final class Job {
         if (stage != INSTALLING) {
             return;
         }
+        asked = null;
         if (!ok) {
             fail("install", message);
             return;
@@ -658,6 +675,49 @@ final class Job {
         }
     }
 
+    /**
+     * Gives up an install whose question is gone, or that the person closed: Android forgets the session, which nothing
+     * would answer any more, and the job is ready again.
+     */
+    void abandon() {
+        if (stage != INSTALLING) {
+            return;
+        }
+        try {
+            app.getPackageManager().getPackageInstaller().abandonSession(session);
+        } catch (RuntimeException e) {
+            // Over already, or never made: nothing to give up.
+            Log.i(TAG, "session " + session + ": " + e.getMessage());
+        }
+        asked = null;
+        questioned = false;
+        again();
+    }
+
+    /** Whether Android still has the session: one that ended has given its answer, or will not. */
+    boolean sessionThere() {
+        try {
+            return session >= 0 && app.getPackageManager().getPackageInstaller().getSessionInfo(session) != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether the session waits for the person, and nothing else: Android has it and does no work on it. Once the person
+     * said yes, Android installs it and it is active until the answer comes.
+     */
+    boolean sessionWaiting() {
+        try {
+            android.content.pm.PackageInstaller.SessionInfo info = session < 0 ? null
+                    : app.getPackageManager().getPackageInstaller().getSessionInfo(session);
+            Log.i(TAG, "session " + session + (info == null ? ": gone" : ": active " + info.isActive() + ", progress " + info.getProgress()));
+            return info != null && !info.isActive();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     // ---- kept across the app's end
 
     /** Writes where it is into the job's folder, while it is the job there is: one cleared away leaves nothing behind. */
@@ -674,6 +734,8 @@ final class Job {
         p.setProperty("mode", Integer.toString(mode));
         p.setProperty("source", source);
         p.setProperty("session", Integer.toString(session));
+        p.setProperty("questioned", Boolean.toString(questioned));
+        p.setProperty("after-allow", Integer.toString(afterAllow));
         p.setProperty("updated", Boolean.toString(updated));
         p.setProperty("error", error);
         p.setProperty("failed", failedAt);
@@ -724,6 +786,8 @@ final class Job {
             j.mode = Integer.parseInt(p.getProperty("mode", "0"));
             j.source = p.getProperty("source", "");
             j.session = Integer.parseInt(p.getProperty("session", "-1"));
+            j.questioned = Boolean.parseBoolean(p.getProperty("questioned", "false"));
+            j.afterAllow = Integer.parseInt(p.getProperty("after-allow", "-1"));
             j.updated = Boolean.parseBoolean(p.getProperty("updated", "false"));
             j.error = p.getProperty("error", "");
             j.failedAt = p.getProperty("failed", "");

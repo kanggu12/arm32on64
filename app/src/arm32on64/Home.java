@@ -72,8 +72,6 @@ public final class Home extends Activity implements Job.Listener {
     /** What the bars and a cut-out take off the screen: left, top, right, bottom. */
     private int[] insets = {0, 0, 0, 0};
     private final Handler main = new Handler(Looper.getMainLooper());
-    /** What to do once the person has allowed installing apps in Android's settings: a Job mode, or -1. */
-    private int afterAllow = -1;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -108,22 +106,70 @@ public final class Home extends Activity implements Job.Listener {
             sheet = j;
             slid = false;
         }
-        // Android's question to install, which came while this screen was away.
-        if (j != null && j.stage == Job.INSTALLING && j.asked != null) {
-            android.content.Intent ask = j.asked;
-            j.asked = null;
-            confirm(ask);
+        if (j != null && j.stage == Job.INSTALLING) {
+            resumeInstall(j);
         }
-        // Back from Android's setting, allowed: the pack or install that waited for it.
-        if (afterAllow >= 0 && j != null && getPackageManager().canRequestPackageInstalls()) {
-            int mode = afterAllow;
-            afterAllow = -1;
-            sheet = j;
-            slid = true;
-            j.go(mode, null);
+        // Back from Android's setting: the pack or install of this file that waited for it, once allowed; nothing
+        // when it was not.
+        if (j != null && j.afterAllow >= 0) {
+            int mode = j.afterAllow;
+            j.afterAllow = -1;
+            if (j.stage == Job.READY && getPackageManager().canRequestPackageInstalls()) {
+                sheet = j;
+                slid = true;
+                if (allowed(mode)) {
+                    j.go(mode, null);
+                }
+            }
         }
         // Apps may have been installed or removed meanwhile.
         show();
+    }
+
+    /**
+     * An install that waits for Android's question: asked again when the person left it unanswered and came back (the
+     * launcher may have closed it with the rest of the task), given up when the question ended with the app's process,
+     * and ready again when Android has no such session any more.
+     */
+    private void resumeInstall(Job j) {
+        if (j.asked != null && j.left) {
+            j.left = false;
+            // A moment for an answer on its way, which ends the session.
+            main.postDelayed(new AskAgain(this, j), 700);
+        } else if (j.asked == null && j.questioned) {
+            j.abandon();
+        } else if (j.asked == null && j.session >= 0 && !j.sessionThere()) {
+            j.again();
+        }
+    }
+
+    /** Asks Android's question again, while it still has no answer. */
+    private static final class AskAgain implements Runnable {
+        private final Home home;
+        private final Job job;
+
+        AskAgain(Home home, Job job) {
+            this.home = home;
+            this.job = job;
+        }
+
+        @Override
+        public void run() {
+            android.content.Intent ask = job.asked;
+            if (job.stage == Job.INSTALLING && ask != null && job.sessionWaiting() && !home.isFinishing()) {
+                home.confirm(ask);
+            }
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Left while Android's question was out: asked again when the app comes back.
+        Job j = Job.current(this);
+        if (j != null && j.stage == Job.INSTALLING && j.asked != null) {
+            j.left = true;
+        }
     }
 
     @Override
@@ -836,8 +882,8 @@ public final class Home extends Activity implements Job.Listener {
         }
         String label = Json.text(info, "label");
         String version = Say.version(Json.text(info, "version_name"), Json.number(info, "version_code"));
-        s.addView(sheetHead(icon, label.isEmpty() ? j.pkg() : label, version, j.stage != Job.PACKING && j.stage != Job.INSTALLING
-                && j.stage != Job.COPYING));
+        // Close gives up an install that waits for Android's question; a pack has Stop, and a copy goes on to its end.
+        s.addView(sheetHead(icon, label.isEmpty() ? j.pkg() : label, version, j.stage != Job.PACKING && j.stage != Job.COPYING));
         sheetBody(body);
         switch (j.stage) {
             case Job.READY:
@@ -1356,15 +1402,15 @@ public final class Home extends Activity implements Job.Listener {
                 key((Ask) arg);
                 break;
             case Tap.ALLOW:
-                // Android's own switch for this app; the job waits, kept, should Android end the app meanwhile.
-                afterAllow = ((Ask) arg).then;
-                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
-                closeSheet();
+                // Android's own switch for this app; the job waits for it, kept, should Android end the app meanwhile.
                 if (j != null) {
+                    j.afterAllow = ((Ask) arg).then;
+                    j.changed();
                     sheet = j;
                     slid = true;
                     showSheet();
                 }
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                 break;
             case Tap.LANGUAGE:
                 language();
@@ -1387,13 +1433,14 @@ public final class Home extends Activity implements Job.Listener {
 
     /** Whether this app may install apps; if not, a sheet that leads to Android's switch for it. */
     private boolean allowed(int mode) {
-        if (getPackageManager().canRequestPackageInstalls()) {
-            return true;
+        Job j = Job.current(this);
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Ask a = new Ask(Ask.ALLOW, null);
+            a.then = mode;
+            ask(a);
+            return false;
         }
-        Ask a = new Ask(Ask.ALLOW, null);
-        a.then = mode;
-        ask(a);
-        return false;
+        return true;
     }
 
     /** Closes the sheet; an import that is over or not begun ends with it, one under way goes on. */
@@ -1403,7 +1450,12 @@ public final class Home extends Activity implements Job.Listener {
         }
         if (sheet instanceof Job) {
             Job j = (Job) sheet;
-            if (j.stage == Job.PACKING || j.stage == Job.INSTALLING || j.stage == Job.COPYING) {
+            // An install that waits: given up, and the file is ready to go again.
+            if (j.stage == Job.INSTALLING) {
+                j.abandon();
+                return;
+            }
+            if (j.stage == Job.PACKING || j.stage == Job.COPYING || j.stage == Job.READING) {
                 return;
             }
             Job.clear(this);

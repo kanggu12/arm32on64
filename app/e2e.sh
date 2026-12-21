@@ -177,11 +177,31 @@ give "$apps/jni-test.apk"
 check "the app reads the file: it needs packing" wait_until 60 ui_find text 'Needs packing'
 check "it names the app" ui_find text 'JNI Test'
 check "and its native code" ui_find text 'armeabi-v7a'
-# Pack and install: Android asks once whether the app may install apps, in its own settings; then the work goes on.
+# Pack and install: Android asks once whether the app may install apps, in its own settings. Back without allowing it,
+# nothing goes on; another file comes in, and installs are allowed later in Android's settings: that file is not packed
+# by itself, nor the first.
 ui_tap text 'Pack and install'
 check "it asks for Android's permission to install apps" wait_until 20 ui_find text 'Allow installing apps'
 ui_tap text "Open Android's setting"
 check "Android's switch for it opens" wait_until 20 ui_find text 'Allow from this source'
+sh_ input keyevent KEYCODE_BACK
+check "back without allowing it, the file waits" wait_until 20 ui_find text 'Pack and install'
+give "$apps/split-test.xapk"
+wait_until 60 ui_find text 'main.1.org.arm32on64.test.split.obb'
+sh_ input keyevent KEYCODE_HOME
+sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
+home
+sleep 8
+check "allowed later, no file is packed or installed without a tap" eval '! in_front packageinstaller && ui_find text "Pack and install"'
+sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES default
+ui_tap text 'Close'
+give "$apps/jni-test.apk"
+wait_until 60 ui_find text 'Needs packing'
+# Now allowed in Android's settings on the way: the pack goes on, back in the app.
+ui_tap text 'Pack and install'
+wait_until 20 ui_find text 'Allow installing apps'
+ui_tap text "Open Android's setting"
+wait_until 20 ui_find text 'Allow from this source'
 ui_tap text 'Allow from this source'
 sleep 1
 sh_ input keyevent KEYCODE_BACK
@@ -194,6 +214,21 @@ check "the packed app calls its library" has "$log" "add 2 + 3 = 5"
 check "its library is 32-bit ARM, run by the runtime" has "$log" "library: armv7-a, 32-bit pointers"
 check "it finds its ABI among the phone's" has "$log" "names armeabi-v7a: true"
 home
+ui_tap text 'Done'
+
+# Left while Android asks, and come back from the app's icon: Android's question is there again, and once it is
+# answered, nothing more is asked.
+give "$apps/jni-test.apk"
+wait_until 60 ui_find text 'Pack and install'
+ui_tap text 'Pack and install'
+wait_until 120 in_front packageinstaller
+sh_ input keyevent KEYCODE_HOME
+sleep 2
+sh_ monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+check "back from its icon, Android's question is there again" wait_until 30 confirm
+check "and the app is updated" wait_until 120 ui_find text 'Updated, with its data kept'
+sleep 4
+check "nothing is asked after the answer" in_front "$pkg/arm32on64.Home"
 ui_tap text 'Done'
 
 # A bundle with an expansion file: the APKs in one session, the file where the app reads it.

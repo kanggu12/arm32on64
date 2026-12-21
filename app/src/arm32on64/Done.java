@@ -29,16 +29,18 @@ public final class Done extends BroadcastReceiver {
             if (ask == null) {
                 return;
             }
-            Home home = front.get();
-            if (home != null && !home.isFinishing()) {
-                home.confirm(ask);
-                return;
-            }
-            // Without a screen of this app in front, Android may not let it open another: the question waits for the
-            // app's screen to come back, which asks it then.
+            // Kept with the job until the answer comes: the screen asks it again when the person left it unanswered.
             Job job = Job.current(c);
             if (job != null && job.session == intent.getIntExtra(SESSION, -1)) {
                 job.asked = ask;
+                job.questioned = true;
+                job.changed();
+            }
+            // Without a screen of this app in front, Android may not let it open another: the question waits for the
+            // app's screen to come back, which asks it then.
+            Home home = front.get();
+            if (home != null && !home.isFinishing()) {
+                home.confirm(ask);
             }
             return;
         }
