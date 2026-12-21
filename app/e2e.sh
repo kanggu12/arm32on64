@@ -61,7 +61,7 @@ say "the app on $serial (Android SDK $sdk): $(basename "$app")"
 if [ "$sdk" -lt 31 ]; then
     # Android 12 is the oldest the app installs on: an older one says so, and nothing is installed.
     last=$(timeout 120 "$adb" install "$app" 2>&1)
-    check "Android $sdk refuses the app, which is for Android 12 and later" has "$last" "INSTALL_FAILED_OLDER_SDK"
+    check "Android of SDK $sdk refuses the app, which is for Android 12 (SDK 31) and later" has "$last" "INSTALL_FAILED_OLDER_SDK"
     last=$(sh_ pm list packages "$pkg")
     check "nothing is installed" [ -z "$last" ]
     [ "$fails" -eq 0 ] || exit 1

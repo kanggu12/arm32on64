@@ -193,6 +193,36 @@ public final class AppTest {
         expect(Report.scrub("from someone@example.org at 1").equals("from <e-mail> at 1"), "an address: " + Report.scrub("from someone@example.org at 1"));
     }
 
+    /** The APKs of a bundle, found by the names the command gives them: in the bundle's own folders too. */
+    private static void testBundleEntries() throws IOException {
+        java.io.File f = java.io.File.createTempFile("bundle", ".apks");
+        try {
+            java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(f));
+            for (String name : new String[] {"toc.pb", "splits/base-master.apk", "splits/base-armeabi_v7a.apk", "base.apk"}) {
+                z.putNextEntry(new java.util.zip.ZipEntry(name));
+                z.write(name.getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+            }
+            z.close();
+            java.util.zip.ZipFile zip = new java.util.zip.ZipFile(f);
+            try {
+                expect(Session.entry(zip, "base-master.apk").getName().equals("splits/base-master.apk"), "an APK in a folder");
+                expect(Session.entry(zip, "base.apk").getName().equals("base.apk"), "an APK by its whole name");
+                expect(Session.entry(zip, "master.apk") == null && Session.entry(zip, "none.apk") == null, "a name that is not there");
+            } finally {
+                zip.close();
+            }
+            List<Session.Part> parts = Session.parts(f, java.util.Arrays.asList("base-master.apk", "base-armeabi_v7a.apk"));
+            expect(parts.size() == 2 && parts.get(0).name.equals("0-base-master.apk") && parts.get(1).entry.equals("splits/base-armeabi_v7a.apk"),
+                    "the session's parts");
+            expect(Session.parts(f, null).size() == 1 && Session.parts(f, null).get(0).name.equals("base.apk"), "a plain APK is one part");
+        } finally {
+            if (!f.delete()) {
+                f.deleteOnExit();
+            }
+        }
+    }
+
     public static void main(String[] args) throws IOException {
         testJson();
         testSteps();
@@ -201,6 +231,7 @@ public final class AppTest {
         testVerdicts(args[0]);
         testWords(args[1]);
         testReport();
+        testBundleEntries();
         System.out.println("AppTest: " + checks + " checks passed");
     }
 }

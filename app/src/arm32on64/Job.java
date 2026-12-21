@@ -658,8 +658,13 @@ final class Job {
 
     // ---- kept across the app's end
 
-    /** Writes where it is into the job's folder. */
+    /** Writes where it is into the job's folder, while it is the job there is: one cleared away leaves nothing behind. */
     private synchronized void save() {
+        synchronized (Job.class) {
+            if (now != this) {
+                return;
+            }
+        }
         Properties p = new Properties();
         // A job that runs counts as ready again after an end: what ran with it ended too.
         int kept = stage == PACKING || stage == COPYING ? READY : stage;

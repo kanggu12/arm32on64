@@ -62,18 +62,38 @@ final class Session {
         try {
             int i = 0;
             for (String name : entries) {
-                ZipEntry e = zip.getEntry(name);
+                ZipEntry e = entry(zip, name);
                 if (e == null) {
                     throw new IOException(file.getName() + ": " + name);
                 }
                 // Names unique in the session, in the order given: the base first.
                 String base = name.substring(name.lastIndexOf('/') + 1);
-                out.add(new Part(i++ + "-" + base, e.getSize(), file, name));
+                out.add(new Part(i++ + "-" + base, e.getSize(), file, e.getName()));
             }
         } finally {
             zip.close();
         }
         return out;
+    }
+
+    /**
+     * A bundle's entry by its name, or by the file name of an entry in a folder (bundletool's splits/), as the command
+     * names the APKs of a bundle.
+     */
+    static ZipEntry entry(ZipFile zip, String name) {
+        ZipEntry e = zip.getEntry(name);
+        if (e != null) {
+            return e;
+        }
+        java.util.Enumeration<? extends ZipEntry> all = zip.entries();
+        while (all.hasMoreElements()) {
+            ZipEntry x = all.nextElement();
+            String n = x.getName().replace('\\', '/');
+            if (!x.isDirectory() && n.endsWith("/" + name)) {
+                return x;
+            }
+        }
+        return null;
     }
 
     /** Writes the APKs into a new session and commits it; returns the session's number. Android's answer goes to Done. */
