@@ -1563,11 +1563,16 @@ std::uint64_t m_AMediaCrypto_delete(Thread& t) {
 
 // ---- functions newer than the phone
 
-// Where the guest's libmediandk.so lies: the first byte of its first mapping, and the end of its last, as the guest's
-// /proc/self/maps lists them. {0, 0} when it is not there.
-std::pair<gaddr, gaddr> library_span(const std::string& suffix) {
+// The guest's mappings of a file whose name ends so, as its /proc/self/maps lists them: start, end, whether they may be
+// written, and the place in the file.
+struct Mapping {
+    gaddr from, to;
+    bool written;
+    std::uint64_t offset;
+};
+std::vector<Mapping> mappings_of(const std::string& suffix) {
     std::istringstream lines(gmem().maps_text());
-    gaddr start = 0, end = 0;
+    std::vector<Mapping> found;
     for (std::string line; std::getline(lines, line);) {
         unsigned from = 0, to = 0;
         unsigned long long offset = 0;
@@ -1577,10 +1582,52 @@ std::pair<gaddr, gaddr> library_span(const std::string& suffix) {
         if (std::sscanf(line.c_str(), "%x-%x %7s %llx %*s %*s %511s", &from, &to, perms, &offset, name) != 5) continue;
         const std::string file = name;
         if (file.size() < suffix.size() || file.compare(file.size() - suffix.size(), suffix.size(), suffix) != 0) continue;
-        if (!start && offset == 0) start = from;
-        if (start) end = std::max<gaddr>(end, to);
+        found.push_back({from, to, perms[1] == 'w', offset});
+    }
+    return found;
+}
+
+// Where a loaded guest library lies: the first byte of its first mapping, and the end of its last. {0, 0} when it is not
+// there.
+std::pair<gaddr, gaddr> library_span(const std::string& suffix) {
+    gaddr start = 0, end = 0;
+    for (const Mapping& m : mappings_of(suffix)) {
+        if (!start && m.offset == 0) start = m.from;
+        if (start) end = std::max<gaddr>(end, m.to);
     }
     return {start, end};
+}
+
+// Which bytes of `size` from `start` the guest has mapped readable, for the readers of a library's tables.
+ImageReadable readable_from(gaddr start, std::uint64_t size) {
+    return [start, size](std::uint64_t offset, std::uint64_t length) {
+        return offset <= size && length <= size - offset && length <= UINT32_MAX && gmem().readable(start + static_cast<gaddr>(offset), static_cast<std::uint32_t>(length));
+    };
+}
+
+// Has the linker give every library loaded from now on arm32_dlsym of libarm32compat.so in the place of its own dlsym
+// (guest/compat.c), which looks a media name asked for in all libraries at once up in libmediandk.so alone. The Android 6
+// linker offers libdl's functions from a table of symbols of its own, in its data: the entry with dlsym's address gets the
+// other one's. Libraries loaded before keep the linker's own, among them libarm32compat.so itself, which calls it.
+void lead_dlsym() {
+    const auto compat = library_span("/libarm32compat.so");
+    const std::int64_t place = compat.first ? symbol_place(gmem().host(compat.first), readable_from(compat.first, compat.second - compat.first), "arm32_dlsym") : -1;
+    if (place < 0) {
+        log("arm32: media: no arm32_dlsym in libarm32compat.so");
+        return;
+    }
+    const gaddr wrapper = compat.first + static_cast<gaddr>(place);
+    // The address the agent was given for dlsym is the one the linker's table has (agent.c).
+    const gaddr own = Guest::get().api.dlsym;
+    for (const Mapping& m : mappings_of("/linker")) {
+        if (!m.written || !gmem().readable(m.from, m.to - m.from)) continue;
+        const std::int64_t entry = linker_symbol_entry(gmem().host(m.from), m.to - m.from, own);
+        if (entry < 0) continue;
+        // st_value, the second word of the entry.
+        *gmem().ptr<std::uint32_t>(m.from + static_cast<gaddr>(entry) + 4) = wrapper;
+        return;
+    }
+    log("arm32: media: the linker's dlsym is not where it was");
 }
 
 // Takes `names` out of the loaded guest library whose name ends so; the number taken out, or -1 when it could not.
@@ -1588,12 +1635,7 @@ int hide_in(const std::string& suffix, const std::set<std::string>& names) {
     const auto span = library_span(suffix);
     const gaddr start = span.first, end = span.second;
     if (!start || end <= start) return -1;
-    const std::uint64_t size = end - start;
-    return hide_symbols(
-        gmem().host(start), [&](std::uint64_t offset, std::uint64_t length) {
-            return offset <= size && length <= size - offset && length <= UINT32_MAX && gmem().readable(start + static_cast<gaddr>(offset), static_cast<std::uint32_t>(length));
-        },
-        names);
+    return hide_symbols(gmem().host(start), readable_from(start, end - start), names);
 }
 
 // Each function of the media library in one place only: the stand-ins of those the phone has go from
@@ -1739,6 +1781,7 @@ void media_register() {
     R(AMediaCrypto_delete);
 #undef R
     media_more_register(add);
+    lead_dlsym();
     hide_twice(missing, present);
 }
 

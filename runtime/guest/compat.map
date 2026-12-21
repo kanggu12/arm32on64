@@ -61,6 +61,8 @@
     __android_log_is_loggable_len; __android_log_logd_logger; __android_log_set_aborter; __android_log_set_default_tag;
     __android_log_set_logger; __android_log_set_minimum_priority; __android_log_stderr_logger;
     __android_log_write_log_message;
+    /* The runtime's: dlsym for an app's libraries */
+    arm32_dlsym;
     local:
         *;
 };

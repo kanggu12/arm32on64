@@ -1,6 +1,6 @@
-// Checks how the runtime takes functions out of a loaded 32-bit library (src/hide_symbols.cpp), on the build machine, with
-// libraries laid out here byte by byte as a linker loads them: with the SysV hash table, with the GNU one alone, at an
-// address other than 0, and damaged in each of their tables:
+// Checks how the runtime takes functions out of a loaded 32-bit library and finds symbols (src/hide_symbols.cpp), on the
+// build machine, with libraries laid out here byte by byte as a linker loads them: with the SysV hash table, with the GNU
+// one alone, at an address other than 0, and damaged in each of their tables:
 //   c++ -std=c++20 -Isrc tests/host/hide_symbols_test.cpp src/hide_symbols.cpp -o hide_symbols_test && ./hide_symbols_test
 // With HIDE_FUZZ=<times> in the environment it also changes random bytes of such a library before each call (built with
 // -fsanitize=address,undefined, that finds a read or write outside it).
@@ -124,6 +124,28 @@ void each_kind() {
     }
 }
 
+// A symbol's place in a library, and the linker's own entry for a function of libdl.
+void finding() {
+    for (const std::uint32_t base : {0u, 0x10000u}) {
+        const std::vector<std::uint8_t> image = library(false, base);
+        check(arm32::symbol_place(image.data(), up_to(image.size()), "keep_e") == 0x100 + 5 * 4, "a symbol's place in its library");
+        check(arm32::symbol_place(image.data(), up_to(image.size()), "undef_d") == -1, "no place for a symbol the library does not define");
+        check(arm32::symbol_place(image.data(), up_to(image.size()), "nothing") == -1, "nor for one it does not have");
+        check(arm32::symbol_place(image.data(), up_to(200), "keep_e") == -1, "nor in a library that cannot be read");
+    }
+    // Words of the linker's data, with the entries of two functions of libdl among them: the one asked for by its address.
+    std::vector<std::uint8_t> data(256, 0x5a);
+    Elf32_Sym other{7, 0x1234, 0, ELF32_ST_INFO(STB_GLOBAL, STT_NOTYPE), 0, 1};
+    Elf32_Sym wanted{15, 0xb000f00d, 0, ELF32_ST_INFO(STB_GLOBAL, STT_NOTYPE), 0, 1};
+    Elf32_Sym typed{15, 0xb000f00d, 0, ELF32_ST_INFO(STB_GLOBAL, STT_FUNC), 0, 1};
+    put(data, 40, other);
+    put(data, 56, typed);
+    put(data, 100, wanted);
+    check(arm32::linker_symbol_entry(data.data(), data.size(), 0xb000f00d) == 100, "the linker's entry of a function of libdl");
+    check(arm32::linker_symbol_entry(data.data(), 110, 0xb000f00d) == -1, "not one cut short");
+    check(arm32::linker_symbol_entry(data.data(), data.size(), 0xb000f00e) == -1, "nor one of another address");
+}
+
 // A library that is damaged is left as it was, and the answer is -1.
 void damaged() {
     const auto refused = [](std::vector<std::uint8_t> image, const arm32::ImageReadable& readable, const char* what) {
@@ -198,6 +220,7 @@ void fuzz(int times) {
 
 int main() {
     each_kind();
+    finding();
     damaged();
     if (const char* times = std::getenv("HIDE_FUZZ")) fuzz(std::atoi(times));
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");

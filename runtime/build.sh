@@ -106,7 +106,7 @@ run gen "
   python3 runtime/tools/gen_stubs.py runtime/guest/libOpenSLES.list 0x103000 0x201200 \$gen/opensl.S \$gen/opensl_numbers.h kSl_
   python3 runtime/tools/gen_stubs.py runtime/guest/libjnigraphics.list 0x104000 0x201300 \$gen/jnigraphics.S \$gen/jnigraphics_numbers.h kBitmap_
   python3 runtime/tools/gen_stubs.py runtime/guest/libaaudio.list 0x105000 0x201400 \$gen/aaudio.S \$gen/aaudio_numbers.h kAudio_
-  python3 runtime/tools/gen_stubs.py runtime/guest/libmediandk.list 0x107000 0x204000 \$gen/media.S \$gen/media_numbers.h kMedia_
+  python3 runtime/tools/gen_stubs.py runtime/guest/libmediandk.list 0x107000 0x204000 \$gen/media.S \$gen/media_numbers.h kMedia_ \$gen/media_names.h
   cc=/ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang
   lib=build/runtime/sysroot/lib
   python3 runtime/tools/gen_absent.py runtime/guest/absent/libEGL.list \$gen/egl_more.S
@@ -155,7 +155,7 @@ run gen "
     nl_types scandir spawn; do
     \$bin/llvm-ar p /ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/arm-linux-androideabi/libc.a \$part.o > \$gen/compat/\$part.o
   done
-  \$bin/armv7a-linux-androideabi30-clang -O2 -fPIC -Wall -Wextra -Werror -c -o \$gen/compat/compat.o runtime/guest/compat.c
+  \$bin/armv7a-linux-androideabi30-clang -O2 -fPIC -Wall -Wextra -Werror -I\$gen -c -o \$gen/compat/compat.o runtime/guest/compat.c
   \$cc -shared -nostdlib -Wl,-soname,libarm32compat.so -Wl,--no-undefined -Wl,--version-script,runtime/guest/compat.map \
     -o \$lib/libarm32compat.so \$gen/compat/*.o \$lib/libc.so \$lib/libm.so \$lib/libdl.so \
     -Wl,--no-as-needed \$lib/libarm32absent.so

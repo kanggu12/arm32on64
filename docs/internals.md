@@ -252,9 +252,13 @@ at all: that is why `check_symbols.py` runs in the build, and a test loads libra
 app's is loaded, the runtime makes each of them undefined in one of the two, in their tables of symbols, which every
 Android linker skips (`hide_symbols.cpp`): those the phone's own library lacks in the guest's libmediandk, which it
 loads for that, and those it has in `libarm32absent.so`. The linker then binds an app linked to one the phone lacks to
-its stand-in, `dlsym` on libmediandk does not find it, as on a phone of that version, and `dlsym` of all libraries at
-once finds the one that works, where it would otherwise find the stand-in first in a library the C library brought
-along. A phone with every function loads nothing more.
+its stand-in, and `dlsym` on libmediandk does not find it, as on a phone of that version. Nor does `dlsym` of all
+libraries at once (RTLD_DEFAULT), which would otherwise find the stand-in in a library the C library brought along: the
+libraries an app loads get `arm32_dlsym` of `libarm32compat.so` in the place of the linker's own, which the runtime
+writes into the linker's table of libdl's functions at the start (`guest/compat.c`). It looks a media name asked for in
+all libraries at once up in libmediandk alone, which it loads for that if the app had not, as on a phone no other
+library has them, and passes every other question to the linker's own by a jump that keeps the caller's address. A
+phone with every function loads nothing more.
 
 **Frame pacing** looks at what the screen showed instead of when the app swapped, where the phone reports it. The time
 between swaps can be half a refresh off while every frame still gets its own refresh.

@@ -5,6 +5,7 @@
 
 #include <cstring>
 #include <elf.h>
+#include <functional>
 #include <vector>
 
 namespace arm32 {
@@ -48,16 +49,18 @@ std::uint32_t gnu_hash_count(const std::uint8_t* image, const ImageReadable& rea
     }
 }
 
-}  // namespace
-
-int hide_symbols(std::uint8_t* image, const ImageReadable& readable, const std::set<std::string>& names) {
+// Each defined symbol of a loaded library with a name, in its table's order: `visit(place of the entry, entry, name)`,
+// which answers whether to go on. False, having visited what it could, when the library's tables cannot be read to their
+// end. `start`, when asked for, is the address of the library's first loaded byte.
+bool each_symbol(const std::uint8_t* image, const ImageReadable& readable,
+                 const std::function<bool(std::uint64_t, const Elf32_Sym&, const std::string&)>& visit, std::uint64_t* first = nullptr) {
     Elf32_Ehdr header{};
-    if (!read(image, readable, 0, header)) return -1;
+    if (!read(image, readable, 0, header)) return false;
     // A shared library for 32-bit ARM, as the guest's linker loads them, with program headers of the usual size.
     if (std::memcmp(header.e_ident, ELFMAG, SELFMAG) != 0 || header.e_ident[EI_CLASS] != ELFCLASS32 ||
         header.e_ident[EI_DATA] != ELFDATA2LSB || header.e_type != ET_DYN || header.e_machine != EM_ARM ||
         header.e_phentsize != sizeof(Elf32_Phdr)) {
-        return -1;
+        return false;
     }
     // The address of the first loaded segment's page, which is where the image starts, and the dynamic section.
     std::uint64_t start = UINT64_MAX;
@@ -65,14 +68,15 @@ int hide_symbols(std::uint8_t* image, const ImageReadable& readable, const std::
     bool has_dynamic = false;
     for (unsigned i = 0; i < header.e_phnum; ++i) {
         Elf32_Phdr program{};
-        if (!read(image, readable, header.e_phoff + std::uint64_t{i} * sizeof program, program)) return -1;
+        if (!read(image, readable, header.e_phoff + std::uint64_t{i} * sizeof program, program)) return false;
         if (program.p_type == PT_LOAD && (program.p_vaddr & ~0xfffu) < start) start = program.p_vaddr & ~0xfffu;
         if (program.p_type == PT_DYNAMIC) {
             dynamic = program;
             has_dynamic = true;
         }
     }
-    if (start == UINT64_MAX || !has_dynamic) return -1;
+    if (start == UINT64_MAX || !has_dynamic) return false;
+    if (first) *first = start;
     // An address of the library as a place in the image; one before its start, as a damaged table may have, is a place
     // so far off that nothing there can be read.
     const auto at = [start](std::uint64_t address) { return address >= start ? address - start : UINT64_MAX / 2; };
@@ -80,7 +84,7 @@ int hide_symbols(std::uint8_t* image, const ImageReadable& readable, const std::
     std::uint64_t symbols = 0, strings = 0, strings_size = 0, hash = 0, gnu_hash = 0;
     for (std::uint64_t offset = 0; offset + sizeof(Elf32_Dyn) <= dynamic.p_memsz; offset += sizeof(Elf32_Dyn)) {
         Elf32_Dyn entry{};
-        if (!read(image, readable, at(dynamic.p_vaddr) + offset, entry)) return -1;
+        if (!read(image, readable, at(dynamic.p_vaddr) + offset, entry)) return false;
         if (entry.d_tag == DT_NULL) break;
         if (entry.d_tag == DT_SYMTAB) symbols = entry.d_un.d_ptr;
         if (entry.d_tag == DT_STRTAB) strings = entry.d_un.d_ptr;
@@ -88,31 +92,42 @@ int hide_symbols(std::uint8_t* image, const ImageReadable& readable, const std::
         if (entry.d_tag == DT_HASH) hash = entry.d_un.d_ptr;
         if (entry.d_tag == DT_GNU_HASH) gnu_hash = entry.d_un.d_ptr;
     }
-    if (!symbols || !strings || (!hash && !gnu_hash)) return -1;
+    if (!symbols || !strings || (!hash && !gnu_hash)) return false;
     // The number of symbols: the SysV hash table's chains, one for each, or the GNU one's.
     std::uint32_t count = 0;
     if (hash) {
-        if (!read(image, readable, at(hash) + 4, count)) return -1;
+        if (!read(image, readable, at(hash) + 4, count)) return false;
     } else {
         count = gnu_hash_count(image, readable, at(gnu_hash));
-        if (!count) return -1;
+        if (!count) return false;
     }
-    // Those to change, found first: a table that cannot be read to its end leaves the library as it was.
-    std::vector<std::uint64_t> taken;
     // The first symbol is always the empty one.
     for (std::uint32_t i = 1; i < count; ++i) {
         const std::uint64_t place = at(symbols) + std::uint64_t{i} * sizeof(Elf32_Sym);
         Elf32_Sym symbol{};
-        if (!read(image, readable, place, symbol)) return -1;
+        if (!read(image, readable, place, symbol)) return false;
         // Defined here, with a name inside the table of names.
         if (symbol.st_shndx == SHN_UNDEF || symbol.st_name >= strings_size) continue;
         // The name up to its end or the table's, whichever is first.
         const std::uint64_t name_at = at(strings) + symbol.st_name, room = strings_size - symbol.st_name;
-        if (!readable(name_at, room)) return -1;
+        if (!readable(name_at, room)) return false;
         const char* const name = reinterpret_cast<const char*>(image + name_at);
         const std::size_t length = strnlen(name, static_cast<std::size_t>(room));
-        if (length < room && names.count(std::string(name, length))) taken.push_back(place);
+        if (length < room && !visit(place, symbol, std::string(name, length))) return true;
     }
+    return true;
+}
+
+}  // namespace
+
+int hide_symbols(std::uint8_t* image, const ImageReadable& readable, const std::set<std::string>& names) {
+    // Those to change, found first: a table that cannot be read to its end leaves the library as it was.
+    std::vector<std::uint64_t> taken;
+    const bool read_all = each_symbol(image, readable, [&](std::uint64_t place, const Elf32_Sym&, const std::string& name) {
+        if (names.count(name)) taken.push_back(place);
+        return true;
+    });
+    if (!read_all) return -1;
     for (const std::uint64_t place : taken) {
         Elf32_Sym symbol{};
         std::memcpy(&symbol, image + place, sizeof symbol);
@@ -121,6 +136,34 @@ int hide_symbols(std::uint8_t* image, const ImageReadable& readable, const std::
         std::memcpy(image + place, &symbol, sizeof symbol);
     }
     return static_cast<int>(taken.size());
+}
+
+std::int64_t symbol_place(const std::uint8_t* image, const ImageReadable& readable, const std::string& name) {
+    std::int64_t found = -1;
+    std::uint64_t start = 0;
+    each_symbol(
+        image, readable,
+        [&](std::uint64_t, const Elf32_Sym& symbol, const std::string& symbol_name) {
+            if (symbol_name != name || symbol.st_value < start) return true;
+            found = static_cast<std::int64_t>(symbol.st_value - start);
+            return false;
+        },
+        &start);
+    return found;
+}
+
+std::int64_t linker_symbol_entry(const std::uint8_t* image, std::size_t size, std::uint32_t value) {
+    // The linker's entries of libdl lie in its data, in words: each a name's place, the value, no size, global binding
+    // with no type, no other flags, and a section that is not 0.
+    for (std::size_t at = 0; at + sizeof(Elf32_Sym) <= size; at += 4) {
+        Elf32_Sym symbol{};
+        std::memcpy(&symbol, image + at, sizeof symbol);
+        if (symbol.st_value == value && symbol.st_size == 0 && symbol.st_info == ELF32_ST_INFO(STB_GLOBAL, STT_NOTYPE) && symbol.st_other == 0 &&
+            symbol.st_shndx != SHN_UNDEF) {
+            return static_cast<std::int64_t>(at);
+        }
+    }
+    return -1;
 }
 
 }  // namespace arm32

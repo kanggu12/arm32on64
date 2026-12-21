@@ -1043,6 +1043,32 @@ void* dlvsym(void* handle, const char* symbol, const char* version) {
     __attribute__((musttail)) return ((void* (*)(void*, const char*, const char*))(void*)dlsym)(handle, symbol, version);
 }
 
+// Every name of the guest's libmediandk.so, sorted (made from guest/libmediandk.list by tools/gen_stubs.py).
+#include "media_names.h"
+
+static int name_order(const void* a, const void* b) { return strcmp(*(const char* const*)a, *(const char* const*)b); }
+
+// dlsym for the libraries an app loads: the runtime has the linker give them this function under that name
+// (src/media_bridge.cpp). A function or name of the media library, asked for in all libraries at once (RTLD_DEFAULT), is
+// looked up in that library alone, as on a phone, where no other has it: libarm32absent.so, which the C library brought
+// along before any library of the app's, has a stand-in of each, which only the linker is to find for an app linked to
+// one, and a function newer than the phone is then not found at all. Anything else goes to the linker's own dlsym, by a
+// jump that keeps the caller's address, which RTLD_DEFAULT and RTLD_NEXT go by.
+void* arm32_dlsym(void* handle, const char* symbol) {
+    if (handle == RTLD_DEFAULT && symbol &&
+        bsearch(&symbol, arm32_library_names, sizeof arm32_library_names / sizeof *arm32_library_names, sizeof *arm32_library_names, name_order)) {
+        // Loaded at the first such question, if the app had not loaded it, and kept: a phone's process has it.
+        static void* _Atomic media;
+        void* library = atomic_load(&media);
+        if (!library) {
+            library = dlopen("libmediandk.so", RTLD_NOW);
+            atomic_store(&media, library);
+        }
+        if (library) return dlsym(library, symbol);
+    }
+    __attribute__((musttail)) return dlsym(handle, symbol);
+}
+
 // Control flow integrity between libraries: the shadow says which library checks its own calls, and without one every
 // call is let through, as on a phone into a library built without it.
 size_t __cfi_shadow_size(void) { return 0; }

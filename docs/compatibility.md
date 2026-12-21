@@ -123,8 +123,9 @@ codec when it queues it, and what the codec puts in an output buffer comes when 
 go to a window are not copied. The same for an image's planes, each copied on its own: those of one buffer keep their
 places relative to one another.
 
-A function newer than the phone's Android is not there, as on such a phone: an app that looks it up by name does not
-find it, and one that is linked to it is told that it is not supported. The session log says how many functions that
+A function newer than the phone's Android is not there, as on such a phone: an app that looks it up by name, in
+`libmediandk` or in all libraries at once, does not find it, and one that is linked to it is told that it is not
+supported. The session log says how many functions that
 leaves out (`media: 44 functions newer than the phone's libmediandk are left out of the 32-bit one`, on Android 15).
 
 OpenMAX AL (`libOpenMAXAL`) has no bridge. It is Android 4.0's interface for playing video from native code, which few

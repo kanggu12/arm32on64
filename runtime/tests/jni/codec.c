@@ -1060,10 +1060,21 @@ static void by_name(void) {
     check(lib && dlsym(lib, "AMediaCodec_createDecoderByType") && dlsym(lib, "AMEDIAFORMAT_KEY_MIME"), "the media library by name");
     // In all libraries at once, the one that does the work, not its stand-in for an older phone.
     check(lib && dlsym(RTLD_DEFAULT, "AMediaCodec_createDecoderByType") == dlsym(lib, "AMediaCodec_createDecoderByType"), "the media library's function in all libraries at once");
-    // As the phone's own: Android 9's asynchronous mode, Android 13's frame callbacks, Android 16's codec store.
-    check(!lib || !!dlsym(lib, "AMediaCodec_setAsyncNotifyCallback") == (api >= 28), "the asynchronous mode by name where the phone has it");
-    check(!lib || !!dlsym(lib, "AMediaCodec_setOnFrameRenderedCallback") == (api >= 33), "frame callbacks by name where the phone has them");
-    check(!lib || !!dlsym(lib, "AMediaCodecStore_getCodecInfo") == (api >= 36), "the codec store by name where the phone has it");
+    // As the phone's own, by the library's handle and in all libraries at once: Android 9's asynchronous mode, Android 10's
+    // copy of settings, Android 13's frame callbacks, Android 14's reader by its data space, Android 16's codec store.
+    static const struct {
+        const char* name;
+        int api;
+    } newer[] = {{"AMediaCodec_setAsyncNotifyCallback", 28}, {"AMediaFormat_copy", 29}, {"AMediaCodec_setOnFrameRenderedCallback", 33},
+                 {"AImageReader_newWithDataSpace", 34}, {"AMediaCodecStore_getCodecInfo", 36}};
+    for (unsigned i = 0; i < sizeof newer / sizeof *newer; i++) {
+        char what[160];
+        snprintf(what, sizeof what, "%s by name where the phone has it", newer[i].name);
+        check(!lib || !!dlsym(lib, newer[i].name) == (api >= newer[i].api), what);
+        snprintf(what, sizeof what, "%s in all libraries at once where the phone has it", newer[i].name);
+        check(!!dlsym(RTLD_DEFAULT, newer[i].name) == (api >= newer[i].api), what);
+    }
+    check(dlsym(RTLD_DEFAULT, "AMEDIAFORMAT_KEY_MIME") && !strcmp(*(const char**)dlsym(RTLD_DEFAULT, "AMEDIAFORMAT_KEY_MIME"), "mime"), "a setting's name in all libraries at once");
     // What functions newer than the phone answer when the app's library is linked to them, as on such a phone. Not
     // even there for the program without the runtime, whose NDK is older than some of them.
     if (api < 29) {
