@@ -60,6 +60,7 @@ says so. Set ARM32ON64_NO_UPDATE_CHECK=1 to keep it from looking.`,
 	}
 	c.Flags().BoolVar(&check, "check", false, "say whether there is a newer release, and change nothing")
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 

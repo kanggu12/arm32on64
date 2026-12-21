@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/arm32on64/internal/version"
@@ -102,5 +103,37 @@ func TestVersionJSON(t *testing.T) {
 	_, plain, _ := run(t, "version")
 	if _, flag, _ := run(t, "--version"); plain != flag || plain != "arm32on64 "+version.String()+"\n" {
 		t.Errorf("version prints %q, --version %q", plain, flag)
+	}
+}
+
+// TestSteps gives a program that shows the progress each step as a line of JSON on stderr, while the result comes on
+// stdout as with --json alone, which keeps stderr quiet.
+func TestSteps(t *testing.T) {
+	code, out, errOut := run(t, "pack", "game.apk", "--json", "--steps")
+	var res struct {
+		Output string `json:"output"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &res) != nil || res.Output == "" {
+		t.Fatalf("exit %d, printed %q, said %q", code, out, errOut)
+	}
+	// Every line on stderr is a step, with a name: nothing else is mixed in.
+	var names []string
+	for _, line := range strings.Split(strings.TrimSuffix(errOut, "\n"), "\n") {
+		var s struct {
+			Name  string `json:"name"`
+			Done  int64  `json:"done"`
+			Total int64  `json:"total"`
+		}
+		if err := json.Unmarshal([]byte(line), &s); err != nil || s.Name == "" {
+			t.Fatalf("stderr has %q, which is no step (%v)", line, err)
+		}
+		names = append(names, s.Name)
+	}
+	if len(names) < 2 || names[0] != "Reading" {
+		t.Errorf("the steps are %q", names)
+	}
+	// Without it, a program that asked for JSON hears nothing on stderr.
+	if code, _, errOut := run(t, "pack", "game.apk", "--json"); code != 0 || errOut != "" {
+		t.Errorf("--json alone: exit %d, said %q", code, errOut)
 	}
 }

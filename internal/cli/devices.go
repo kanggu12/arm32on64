@@ -227,6 +227,7 @@ the file unchanged, for an app that needs no packing.`,
 	addOtherPublisher(c, &other)
 	addSerial(c, &serial)
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 

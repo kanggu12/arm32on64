@@ -351,6 +351,18 @@ The others give:
 | `key import` | the `fingerprint`, and the file the replaced key is kept in (`replaced`, empty when there was none) |
 | `version` | the `version` |
 
+`pack`, `install`, `scan`, `backup`, `restore`, `move`, `refresh` and `update` also take `--steps`, which writes each
+step to standard error as it happens, a line of JSON each, in place of the words for people: its `name`, how far it is
+(`done` of `total`, 0 when it cannot tell), whether those count `bytes`, and what the device `asks` while the step waits
+for an answer there. arm32on64's [app on the phone](phone-app.md) shows its progress from these.
+
+```console
+$ arm32on64 pack game.apk --json --steps 2>steps.jsonl
+$ head -n 2 steps.jsonl
+{"name":"Reading","done":0,"total":0}
+{"name":"Adding the runtime","done":0,"total":1}
+```
+
 A command that fails under `--json` prints the error and the exit status on standard output too:
 `{"error": "...", "status": 1}`. A wrong command line does so as well, wherever its `--json` is before a `--`.
 

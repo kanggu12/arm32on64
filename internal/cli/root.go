@@ -37,6 +37,7 @@ const (
 type globals struct {
 	runtime  string   // --runtime: a runtime bundle folder
 	jsonOut  bool     // --json: machine-readable output, on the commands that print results
+	steps    bool     // --steps: each step as a line of JSON on stderr, on the commands that report steps
 	after    func()   // says that there is a new release; nil for a command that does not
 	stopping stopping // what was said of a stop that takes its time
 }
@@ -274,6 +275,12 @@ func isTerminal(f *os.File) bool { return f != nil && term.IsTerminal(int(f.Fd()
 // addJSON adds --json to a command that prints results.
 func addJSON(c *cobra.Command, g *globals) {
 	c.Flags().BoolVar(&g.jsonOut, "json", false, "print the result as JSON")
+}
+
+// addSteps adds --steps to a command that reports its steps as it goes: a program that shows them, such as arm32on64's
+// app on the phone, reads them from stderr as they come, a line of JSON each, while the result comes on stdout.
+func addSteps(c *cobra.Command, g *globals) {
+	c.Flags().BoolVar(&g.steps, "steps", false, "write each step to stderr as it happens, as a line of JSON")
 }
 
 // printJSON writes v as indented JSON, the values exactly as they are, with whatever a terminal would act on escaped.

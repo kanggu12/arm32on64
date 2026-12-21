@@ -55,6 +55,7 @@ backups; or all of it once refresh has been there, for one packed by 0.1 or 0.2.
 	}
 	addOldSerial(c, &serial)
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 
@@ -218,6 +219,7 @@ come along; --folder adds others.`,
 	addFolders(c, &opts.Folders)
 	addOldSerial(c, &serial)
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 
@@ -307,6 +309,7 @@ data it had.`,
 	addRestoreFlags(c, &opts.Replace, &opts.OtherPublisher, &set)
 	addSerial(c, &serial)
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 
@@ -412,6 +415,7 @@ phone stays as it is. With both phones connected, the old one is the one that ru
 	addFolders(c, &opts.Folders)
 	addRestoreFlags(c, &opts.Replace, &opts.OtherPublisher, &set)
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 
@@ -506,5 +510,6 @@ that does not get as far as saying which version did.`,
 	c.Flags().StringArrayVar(&set, "set", nil, "a setting as key=value, written into the app (repeatable; see settings)")
 	addSerial(c, &serial)
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }

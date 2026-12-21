@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kanggu12/arm32on64/internal/core"
+	"github.com/kanggu12/arm32on64/internal/shown"
 )
 
 // cmdInspect reads an app file.
@@ -232,6 +234,7 @@ nothing.`,
 	pf.add(c, "the packed file; default: next to FILE, with -arm32on64 in its name")
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "say what packing would change, and write nothing")
 	addJSON(c, g)
+	addSteps(c, g)
 	return c
 }
 
@@ -273,6 +276,13 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 		})
 	}
 	return func(s core.Step) {
+		// A program that asked for the steps gets each of them, every time, in a form it reads: the step a bundle is at
+		// again, and how far along it is.
+		if g.steps {
+			g.stopping.step(w, s)
+			printStep(w, s)
+			return
+		}
 		// A program reading JSON wants stdout and stderr quiet but for the result.
 		if g.jsonOut {
 			return
@@ -288,6 +298,17 @@ func progress(cmd *cobra.Command, g *globals) func(core.Step) {
 			fmt.Fprintf(w, "  %s\n", s.Asks)
 		}
 	}
+}
+
+// printStep writes a step as one line of JSON, with whatever a terminal would act on escaped, as printJSON does. A step
+// that cannot be written is left out: the work goes on, and its result says how it ended.
+func printStep(w io.Writer, s core.Step) {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return
+	}
+	// Past the filter for people's text, which would change the values; the line ends it.
+	shown.Raw(w).Write(append(shown.JSON(b), '\n'))
 }
 
 // stopping is what a command that was told to stop, and goes on, says of that: each of its two sentences once.
