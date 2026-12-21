@@ -53,14 +53,14 @@ final class Say {
         w("about", "About", "정보");
         w("this_phone", "This phone", "이 폰");
         w("licenses", "Licenses", "라이선스");
-        w("licenses_under", "arm32on64's and what it is built from", "arm32on64 와 그 재료의 라이선스");
+        w("licenses_under", "arm32on64's and what it is built from", "arm32on64와 그 재료의 라이선스");
         w("source", "Source code", "소스 코드");
         w("license_title_0", "arm32on64", "arm32on64");
         w("license_0", "MIT License", "MIT 라이선스");
         w("license_title_1", "The command", "명령");
         w("license_1", "The Go modules and Go's standard library", "Go 모듈과 Go 표준 라이브러리");
         w("license_title_2", "The runtime", "실행층");
-        w("license_2", "Dynarmic and what the runtime is built from", "Dynarmic 과 실행층의 재료");
+        w("license_2", "Dynarmic and what the runtime is built from", "Dynarmic과 실행층의 재료");
         w("license_title_3", "Android libraries", "Android 라이브러리");
         w("license_3", "The 32-bit Android 6.0 libraries packing adds", "변환 때 넣는 32비트 Android 6.0 라이브러리");
         w("license_title_4", "Android NDK", "Android NDK");
@@ -94,7 +94,7 @@ final class Say {
         w("step_installing", "Installing", "설치");
         w("step_saving", "Saving", "저장");
         w("step_obbs", "Copying expansion files", "확장 파일 복사");
-        w("confirm", "Android asks once whether to install it.", "Android 가 설치할지 한 번 묻습니다.");
+        w("confirm", "Android asks once whether to install it.", "Android가 설치할지 한 번 묻습니다.");
         w("installed", "Installed", "설치했습니다");
         w("updated", "Updated, with its data kept", "업데이트했습니다. 데이터는 그대로입니다");
         w("saved", "Saved", "저장했습니다");
@@ -114,7 +114,7 @@ final class Say {
         w("app_settings", "Settings", "설정");
         w("app_settings_under", "The app's own settings panel", "앱의 설정 판");
         w("report", "Report", "문제 보고");
-        w("report_under", "Its session logs, in a zip to share", "세션 로그를 zip 으로 묶어 공유");
+        w("report_under", "Its session logs, in a zip to share", "세션 로그를 zip으로 묶어 공유");
         w("uninstall", "Uninstall", "제거");
         w("uninstall_under", "With its data", "데이터도 함께");
         w("why_other_key", "Signed with another key: import that key to reach it here", "다른 키로 서명함: 그 키를 가져오면 여기서 열 수 있습니다");
@@ -154,9 +154,9 @@ final class Say {
         w("too_big", "Larger than any app file, 8 GB", "앱 파일로는 너무 큽니다(8 GB 초과)");
         w("no_room", "Not enough room on this phone", "이 폰에 자리가 모자랍니다");
         w("stopped", "Stopped", "멈췄습니다");
-        w("bad_package", "Not an app Android installs: its package name", "Android 가 설치하지 않는 앱입니다. 패키지 이름");
+        w("bad_package", "Not an app Android installs: its package name", "Android가 설치하지 않는 앱입니다. 패키지 이름");
         w("cannot_write", "The file cannot be written", "파일을 쓸 수 없습니다");
-        w("no_obb_folder", "Android opens the folder for expansion files to arm32on64 from its next start", "Android 는 다음 실행부터 arm32on64 에 확장 파일 폴더를 엽니다");
+        w("no_obb_folder", "Android opens the folder for expansion files to arm32on64 from its next start", "Android는 다음 실행부터 arm32on64에 확장 파일 폴더를 엽니다");
     }
 
     /** The words of a key, in the language set. */
@@ -166,6 +166,11 @@ final class Say {
             return key;
         }
         return korean ? w[1] : w[0];
+    }
+
+    /** Every key there are words for, for the test. */
+    static java.util.Set<String> keys() {
+        return WORDS.keySet();
     }
 
     /** Whether there are words for a key, for the test. */
@@ -262,14 +267,14 @@ final class Say {
         }
         if (Verdict.PACKED.equals(v)) {
             String by = packedBy == null || packedBy.isEmpty() ? "" : " " + packedBy;
-            return korean ? "arm32on64" + by + " 로 변환한 파일입니다. 다시 변환하면 이 판의 실행층이 들어갑니다."
+            return korean ? "arm32on64" + by + "에서 변환한 파일입니다. 다시 변환하면 이 판의 실행층이 들어갑니다."
                     : "arm32on64" + by + " packed it; packed again, it gets this version's runtime.";
         }
         if (Verdict.AS_IS.equals(v)) {
             return korean ? "64비트 코드가 있거나 네이티브 코드가 없어 변환 없이 돕니다." : "It has 64-bit code, or no native code, and needs no packing.";
         }
         if (Verdict.BACKUP.equals(v)) {
-            return korean ? "arm32on64 backup 이 만든 백업입니다. 컴퓨터의 arm32on64 restore 가 폰에 넣습니다."
+            return korean ? "arm32on64 backup으로 만든 백업입니다. 컴퓨터의 arm32on64 restore로 폰에 넣습니다."
                     : "A backup that arm32on64 backup made: arm32on64 restore on a computer puts it on a phone.";
         }
         return korean ? "돌릴 ARM 코드가 없어 변환해도 돌지 않습니다." : "It has no ARM code that packing could make run.";
@@ -279,15 +284,15 @@ final class Say {
     static String installed(String versionName, boolean ours, boolean asIs) {
         String v = versionName == null ? "" : " " + versionName;
         if (ours || asIs) {
-            return korean ? "설치된 판" + v + " 을 업데이트하고 데이터는 그대로 둡니다." : "Installed already (version" + v + "): it is updated, with its data kept.";
+            return korean ? "이미 설치되어 있습니다(판" + v + "). 데이터는 그대로 두고 업데이트합니다." : "Installed already (version" + v + "): it is updated, with its data kept.";
         }
-        return korean ? "다른 키로 서명된 판" + v + " 이 설치되어 있어, 그 키를 가져오거나 앱을 제거해야 설치됩니다."
+        return korean ? "다른 키로 서명되어 이미 설치되어 있습니다(판" + v + "). 그 키를 가져오거나 앱을 제거해야 설치됩니다."
                 : "Installed already (version" + v + "), signed with another key: it installs once that key is imported, or the app is uninstalled.";
     }
 
     /** Why an app packed by an older version has no settings or report here. */
     static String older(String packedBy) {
-        return korean ? "arm32on64 " + packedBy + " 가 변환함: 여기서 다시 변환하면 열 수 있습니다"
+        return korean ? "arm32on64 " + packedBy + "에서 변환함: 여기서 다시 변환하면 열 수 있습니다"
                 : "Packed by arm32on64 " + packedBy + ": packed again here, it opens";
     }
 
@@ -356,10 +361,10 @@ final class Say {
                 w = korean ? "이 폰에 자리가 모자랍니다." : "There is not enough room on this phone.";
                 break;
             case PackageInstaller.STATUS_FAILURE_INVALID:
-                w = korean ? "Android 가 받지 않는 APK 입니다." : "Android does not take the APK.";
+                w = korean ? "Android가 받지 않는 APK입니다." : "Android does not take the APK.";
                 break;
             default:
-                w = korean ? "Android 가 설치하지 않았습니다." : "Android did not install it.";
+                w = korean ? "Android가 설치하지 않았습니다." : "Android did not install it.";
         }
         return m.isEmpty() ? w : w + "\n" + m;
     }

@@ -235,6 +235,36 @@ public final class AppTest {
         expect(Job.MOST == 8L << 30 && Job.ROOM > 0, "the limits");
     }
 
+    /**
+     * Korean attaches a particle to the word before it, a Latin word or a number too ("zip으로", "Android가"), and none
+     * stands after a version, whose particle would go by how the number is read.
+     */
+    private static void testKorean() {
+        // A particle set apart from a Latin word or a number; and one that goes by the sound of a version number before it.
+        java.util.regex.Pattern apart = java.util.regex.Pattern.compile("[A-Za-z0-9)] (이|가|을|를|은|는|와|과|으로|로|에|에서)([ .,:]|$)"
+                + "|[0-9]\\.[0-9]+(이|가|을|를|은|는|와|과|으로|로)([ .,:]|$)");
+        Say.korean = true;
+        List<String> all = new ArrayList<String>();
+        for (String k : Say.keys()) {
+            all.add(Say.t(k));
+        }
+        all.add(Say.installed("1.0.3", true, false));
+        all.add(Say.installed("1.0.3", false, false));
+        all.add(Say.older("0.4.3"));
+        all.add(Say.verdict(Verdict.PACKED, "0.4.3", false));
+        all.add(Say.verdict(Verdict.BACKUP, "", false));
+        all.add(Say.busy("game.apk"));
+        all.add(Say.kept(java.util.Arrays.asList("JNI Test")));
+        all.add(Say.imported("0123456789abcdef0123", true));
+        for (int status = -1; status <= 7; status++) {
+            all.add(Say.install(status, ""));
+        }
+        for (String w : all) {
+            expect(!apart.matcher(w).find(), "a particle set apart, or after a version: " + w);
+        }
+        Say.korean = false;
+    }
+
     /** A report takes the files the runtime makes, and leaves e-mail addresses out. */
     private static void testReport() {
         for (String ok : new String[] {"session-20261221-104500.log", "hang/dump.1.txt", "a_b-c.d"}) {
@@ -296,6 +326,7 @@ public final class AppTest {
         testBundleEntries();
         testQuestion();
         testTakes();
+        testKorean();
         System.out.println("AppTest: " + checks + " checks passed");
     }
 }
