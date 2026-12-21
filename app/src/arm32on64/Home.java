@@ -809,6 +809,10 @@ public final class Home extends Activity implements Job.Listener {
                 icon = null;
             }
         }
+        if (icon == null && j.input != null && Names.kind(j.input.getName()).equals("apk")) {
+            // Or Android's reading of the file itself, which draws vectors too.
+            icon = archiveIcon(j.input);
+        }
         if (info == null) {
             // Still reading the file, or it could not be read.
             boolean failed = j.stage == Job.FAILED;
@@ -843,6 +847,22 @@ public final class Home extends Activity implements Job.Listener {
                 steps(body, j);
         }
         update(j);
+    }
+
+    /** The icon of an APK file as Android reads it, or null. */
+    private Drawable archiveIcon(File apk) {
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            if (pi == null || pi.applicationInfo == null) {
+                return null;
+            }
+            // Its resources are read from the file.
+            pi.applicationInfo.sourceDir = apk.getPath();
+            pi.applicationInfo.publicSourceDir = apk.getPath();
+            return pi.applicationInfo.loadIcon(getPackageManager());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** What the app is, what packing will do, and the buttons for it. */
