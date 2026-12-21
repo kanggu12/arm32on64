@@ -60,13 +60,13 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   codec (one of Android 10 and later hands out new memory for each input), so the guest has a buffer of its own for each
   index, as large as the codec's: an input buffer goes to the codec when the app queues it, the part it filled, and an
   output buffer comes when the app asks for it, the part the codec filled. A codec that draws into a window copies
-  nothing. An image's planes are one copy, in which they keep their places relative to one another. The callbacks of
-  codecs, image readers, DRM and the app's own sources of data run on the threads the phone calls them on, as guest
-  threads. Text and bytes the phone's library keeps (a setting's string, a codec's name) are copies in the guest's heap,
-  freed with what they belong to. The phone's library has the functions of its Android version only: at the start, those
-  it lacks are taken out of the guest's (`src/hide_symbols.cpp`), so that the linker finds them in `libarm32absent.so`,
-  where they answer as on an older phone, and `dlsym` does not find them at all; the stand-ins of those it has are taken
-  out of `libarm32absent.so`.
+  nothing. An image's planes are one copy, each plane copied on its own, in which those of one buffer keep their places
+  relative to one another. The callbacks of codecs, image readers, DRM and the app's own sources of data run on the
+  threads the phone calls them on, as guest threads. Text and bytes the phone's library keeps (a setting's string, a
+  codec's name) are copies in the guest's heap, freed with what they belong to. The phone's library has the functions of
+  its Android version only: at the start, those it lacks are taken out of the guest's (`src/hide_symbols.cpp`), so that
+  the linker finds them in `libarm32absent.so`, where they answer as on an older phone, and `dlsym` does not find them
+  at all; the stand-ins of those it has are taken out of `libarm32absent.so`.
 - **Compressed textures** (`src/gl_textures.cpp`, `src/texture_decode.cpp`): a texture in PVRTC 1, ATC or S3TC that the
   phone's GPU does not take (neither in `GL_COMPRESSED_TEXTURE_FORMATS` nor by its extension) is checked as the format's
   extension asks, decoded to 8-bit RGBA, on up to four threads when it is big, and handed to the driver as an ordinary

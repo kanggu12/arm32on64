@@ -120,7 +120,8 @@ an address.
 
 A codec's buffers are the phone's, so the app gets its own copy of each: what it puts in an input buffer goes to the
 codec when it queues it, and what the codec puts in an output buffer comes when the app asks for that buffer. Frames that
-go to a window are not copied. The same for an image's planes, which keep their places relative to one another.
+go to a window are not copied. The same for an image's planes, each copied on its own: those of one buffer keep their
+places relative to one another.
 
 A function newer than the phone's Android is not there, as on such a phone: an app that looks it up by name does not
 find it, and one that is linked to it is told that it is not supported. The session log says how many functions that
