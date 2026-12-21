@@ -380,10 +380,12 @@ jobs:
       # One device's failure says nothing about the others.
       fail-fast: false
       matrix:
-        # Android 11, which still runs 32-bit x86 code, and 15 and 17 as new phones have them: 64-bit only, with memory
-        # pages of 16 KB. The weekly run takes the newest alone.
+        # Android 11, which still runs 32-bit x86 code, and 15 and 17 as new phones have them: 64-bit only, and 17 with memory
+        # pages of 16 KB. Not 15 with those: on its image (google_apis_ps16k, revision 5) Android's own Java loses methods
+        # while it collects garbage, and system_server or a test ends at random (tests/device_crashes.sh, and "plain" in
+        # runtime/tests/jni/Arm32JniTest.java). The weekly run takes the newest alone.
         image: ${{ fromJSON(github.event_name == 'schedule' && '["android-37.2;google_apis_ps16k"]' ||
-          '["android-30;google_apis", "android-35;google_apis_ps16k", "android-37.2;google_apis_ps16k"]') }}
+          '["android-30;google_apis", "android-35;google_apis", "android-37.2;google_apis_ps16k"]') }}
     env:
       IMAGE: system-images;${{ matrix.image }};x86_64
       ANDROID_SERIAL: emulator-5554

@@ -93,8 +93,13 @@ phone: adb's usual server on port 5037 takes up every emulator it finds on this 
 `tests/e2e.sh` installs the test apps, runs them, sets settings, restarts the device, updates an app and writes a
 report, and checks what the apps and the runtime log. It runs only on an emulator, named in `ANDROID_SERIAL`, that the
 adb server sees alone, and leaves it without the test apps. CI runs it and the runtime's tests on x86_64 images of three
-Android versions: 11 (`android-30;google_apis`), 15 and 17 (`android-35` and `android-37.2`, `google_apis_ps16k`, with
-memory pages of 16 KB).
+Android versions: 11 (`android-30;google_apis`), 15 (`android-35;google_apis`) and 17 (`android-37.2;google_apis_ps16k`, with
+memory pages of 16 KB). The Android 15 image with 16 KB pages is left out: Android's own processes crash on it at random,
+and tests with them.
+
+When a check fails, the tests also list what crashed of Android's own meanwhile, and `runtime/test.sh` says how often the
+device's Java ended early without the runtime. A device where either happens may have failed the check itself; the check
+still counts as failed.
 
 A Go test that needs what this computer lacks, such as the Android SDK or PowerShell, is left out, and `make test` ends
 with a line for each one that was. On CI that fails the run, but for the few that `internal/testrun` lists with the
