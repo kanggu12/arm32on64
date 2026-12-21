@@ -358,6 +358,7 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 | `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, the phone's codecs (compared with the same test built for the phone), and the drawing app with the performance HUD |
 | `bootstrap/test/controller` | a controller's mapping and the touches it makes, the cases that the runtime's host test, the bootstrap's and the tool's read alike |
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps (on Android 8, whose shell may not make one, a gamepad's keys from Android's input command) |
+| `tests/device_crashes.sh` | after a failed check on a device, which processes of Android's own crashed meanwhile; it changes no result |
 
 ## A release
 

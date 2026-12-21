@@ -1,13 +1,13 @@
 // Exercises the arm32 JNI bridge from ART: native methods implemented in a 32-bit library,
 // called from Java with every kind of argument, calling back into Java.
 //
-//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures | media | media-native]
+//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures | media | media-native | plain]
 //
 // With "hud", only the performance overlay's check, for a run with the setting hud on. With "picture", only what an app
 // finds in a window, for runs with the picture's settings (scale and the like) as their properties have them. With
 // "textures", only the compressed textures of older GPUs, uploaded, drawn and read back. With "media", only the phone's
 // codecs, with the clips in the folder; with "media-native", the same checks built for the phone itself
-// (libcodec-native.so), to compare with.
+// (libcodec-native.so), to compare with. With "plain", no library is loaded at all: whether the phone's own Java holds.
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
@@ -429,7 +429,36 @@ public class Arm32JniTest {
         if (parts.length == 2) for (String line : parts[1].split("\n")) if (!line.isEmpty()) System.out.println("     " + line);
     }
 
+    // Three seconds of what the window checks do in Java, with nothing of the runtime's in the process: readers of a
+    // window's frames opened and closed, lists walked, and garbage, while another thread collects it all along. ART alone
+    // runs this, and an Android whose collector loses a class's methods ends here as it does in the checks above.
+    static void plain() {
+        final Thread collector = new Thread(() -> {
+            // Something to collect each time.
+            for (byte[] garbage = null; garbage == null || garbage.length > 0; garbage = new byte[100000]) Runtime.getRuntime().gc();
+        });
+        // It must not keep the process when the checks are over.
+        collector.setDaemon(true);
+        collector.start();
+        final long end = android.os.SystemClock.elapsedRealtime() + 3000;
+        int walked = 0;
+        while (android.os.SystemClock.elapsedRealtime() < end) {
+            final java.util.List<int[]> frames = new java.util.concurrent.CopyOnWriteArrayList<>();
+            // As large as a frame of the window's.
+            frames.add(new int[320 * 240]);
+            for (int[] pixels : frames) walked += pixels.length / (320 * 240);
+            // Its close walks a list of its own.
+            android.media.ImageReader.newInstance(320, 240, android.graphics.PixelFormat.RGBA_8888, 3).close();
+        }
+        check("lists walked and image readers closed while garbage is collected", walked > 0);
+    }
+
     public static void main(String[] args) throws java.io.IOException, ReflectiveOperationException {
+        if (args.length > 1 && args[1].equals("plain")) {
+            plain();
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
         // The codecs' checks built for the phone itself, without the runtime, to compare with.
         if (args.length > 1 && args[1].equals("media-native")) {
             System.load(args[0] + "/libcodec-native.so");

@@ -81,6 +81,8 @@ if [ "$mode" = linux ] && [ -z "${ARM32ON64_IN_CONTAINER:-}" ]; then
         sh /r/runtime/test.sh linux
 fi
 adb=${ADB:-adb}
+# When this started, on the device's clock, for its crash log at the end.
+[ "$mode" != adb ] || began=$($adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')
 failed=0
 passed=0
 
@@ -463,5 +465,17 @@ done
 
 echo "$passed passed"
 [ -z "${KEEP_BLOCKS:-}" ] || echo "$taken runs took translations kept by earlier ones"
+# After a failure, whether the device itself may be why: what crashed of Android's own meanwhile, and how often its Java ends
+# without the runtime (Arm32JniTest's "plain"), forty times, two at once: on the emulator's Android 15 image with 16 KB pages
+# about one run in twelve does, as its garbage collector loses methods of Java classes. The failure stays one.
+if [ "$failed" != 0 ] && [ "$mode" = adb ]; then
+    "$(dirname "$here")/tests/device_crashes.sh" "$began"
+    if $adb shell "[ -f $dir/app/test.dex ]"; then
+        died=$($adb shell "one() { i=0; while [ \$i -lt 20 ]; do i=\$((i + 1)); app_process -cp $dir/app/test.dex /system/bin \
+            --nice-name=com.example.arm32on64test Arm32JniTest $dir/app plain 2>&1 | grep -q 'ALL CHECKS PASSED' || echo died; done; }
+            one & one & wait" 2>/dev/null | grep -c '^died' || true)
+        echo "the device's own Java, without the runtime: $died of 40 runs ended early"
+    fi
+fi
 [ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $failed

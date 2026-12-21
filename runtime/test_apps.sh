@@ -45,6 +45,8 @@ fi
 # A copy signed with another key (an earlier test key, a store build) is replaced: install refuses to update it.
 $adb install -r "$packed" >/dev/null 2>&1 || { $adb uninstall $package >/dev/null 2>&1 || true; $adb install "$packed" >/dev/null; }
 now() { $adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r'; }
+# When this started, for the device's crash log at the end.
+began=$(now)
 # The app's lines (its own tag and the glue's) and the runtime's, kept in a file as they come from now on: the device's
 # log may have dropped the first of them by the time they are read. The GL library of the Android 8 emulator logs every
 # state query it does not know, a thousand lines a second while glcheck compares the state, and the log then keeps less
@@ -315,5 +317,7 @@ for settings in latency=normal latency=low "framerate=30 latency=normal" "framer
 done
 
 echo "$passed passed"
+# After a failure, what crashed of Android's own meanwhile: an emulator image may be why.
+[ "$failed" = 0 ] || "$repo/tests/device_crashes.sh" "$began"
 [ "$failed" = 0 ] && echo "ALL TESTS PASSED" || echo "SOME TESTS FAILED"
 exit $failed

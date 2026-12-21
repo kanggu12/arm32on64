@@ -34,6 +34,8 @@ check() {
         say "FAIL $name"
         [ -n "$last" ] && printf '%s\n' "$last" | sed 's/^/    /'
         fails=$((fails + 1))
+        # An emulator whose system_server ended just then fails the check too, and this says so.
+        "$here/device_crashes.sh" | sed 's/^/    /'
         keep_log "$name"
     fi
 }
