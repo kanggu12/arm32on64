@@ -11,7 +11,8 @@
 #                     a game controller for the tests, made through uinput on the device
 #                     (pad/pad.c), for an emulator and for a phone
 #   plain-test.xapk   an app with no code, which runs as it is, as a bundle with an expansion file
-#   squat-test.apk    an app that takes the name of Plain Test's provider for the holder of its key
+#   squat-test.apk    an app that takes the name of Plain Test's provider for the holder of its key, and hands
+#                     out documents of any size
 #
 # They have only 32-bit ARM code: the inputs packing is for. Needs a JDK, the Android
 # SDK (platform 34, build-tools 34) and NDK r25 at ANDROID_HOME, or where Android

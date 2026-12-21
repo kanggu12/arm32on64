@@ -1,0 +1,102 @@
+package org.arm32on64.test.squat;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import android.util.Log;
+
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.List;
+
+/**
+ * Documents of any size, made up as they are read, for the tests of what an app does with what it is handed:
+ * content://org.arm32on64.test.squat.doc/sized/BYTES/NAME says its size, /stream/BYTES/NAME does not. Each read logs
+ * how it ended under the test apps' tag: "doc: sent N bytes", or "doc: stopped after N bytes" when the reader let go.
+ */
+public final class Doc extends ContentProvider {
+    private static final String TAG = "a32test";
+
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
+
+    @Override
+    public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) {
+        List<String> seg = uri.getPathSegments();
+        MatrixCursor out = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
+        if (seg.size() == 3) {
+            out.addRow(new Object[] {seg.get(2), "sized".equals(seg.get(0)) ? Long.valueOf(seg.get(1)) : null});
+        }
+        return out;
+    }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        List<String> seg = uri.getPathSegments();
+        if (seg.size() != 3) {
+            throw new FileNotFoundException(uri.toString());
+        }
+        final long bytes = Long.parseLong(seg.get(1));
+        try {
+            ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            new Thread(new Send(pipe[1], bytes)).start();
+            return pipe[0];
+        } catch (IOException e) {
+            throw new FileNotFoundException(e.getMessage());
+        }
+    }
+
+    /** Writes the bytes into the pipe, and logs how it ended; a named class, as d8 trips over anonymous ones. */
+    private static final class Send implements Runnable {
+        private final ParcelFileDescriptor write;
+        private final long bytes;
+
+        Send(ParcelFileDescriptor write, long bytes) {
+            this.write = write;
+            this.bytes = bytes;
+        }
+
+        @Override
+        public void run() {
+            long sent = 0;
+            byte[] b = new byte[1 << 16];
+            try (OutputStream out = new ParcelFileDescriptor.AutoCloseOutputStream(write)) {
+                while (sent < bytes) {
+                    int n = (int) Math.min(b.length, bytes - sent);
+                    out.write(b, 0, n);
+                    sent += n;
+                }
+                Log.i(TAG, "doc: sent " + sent + " bytes");
+            } catch (IOException e) {
+                Log.i(TAG, "doc: stopped after " + sent + " bytes");
+            }
+        }
+    }
+
+    @Override
+    public String getType(Uri uri) {
+        return "application/vnd.android.package-archive";
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        return null;
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] args) {
+        return 0;
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] args) {
+        return 0;
+    }
+}

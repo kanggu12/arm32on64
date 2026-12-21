@@ -42,6 +42,7 @@ check() {
     fi
 }
 has() { printf '%s' "$1" | grep -qF -- "$2"; }
+lacks() { ! has "$1" "$2"; }
 sh_() { timeout 60 "$adb" shell "$@" | tr -d '\r'; }
 
 # One device, named, an emulator, alone on its adb server: as tests/e2e.sh, for the same reasons.
@@ -79,12 +80,13 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 # The computer's side has a key of the test's own.
 export ARM32ON64_KEY="$work/computer-key.pem"
-password=correct-horse-battery
+password=correcthorsebattery9
 
 # ui_find ATTRIBUTE VALUE: whether the screen has a view whose ATTRIBUTE (text, content-desc, resource-id) matches VALUE,
-# an extended regular expression; its bounds go into bounds.
+# an extended regular expression; its bounds go into bounds. The views TalkBack reads, as it reads them: what a sheet
+# covers is not among them, so a word under the sheet is not taken for the sheet's own.
 ui_find() {
-    last=$(sh_ uiautomator dump /data/local/tmp/app-e2e-ui.xml 2>&1)
+    last=$(sh_ uiautomator dump --compressed /data/local/tmp/app-e2e-ui.xml 2>&1)
     bounds=$(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null | tr '>' '\n' | grep -E "$1=\"$2\"" | head -n 1 |
         sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
     [ -n "$bounds" ] || {
@@ -116,8 +118,17 @@ in_front() {
     last="in front: $(front)"
     printf '%s' "$last" | grep -qE "^in front: .*($1)"
 }
+# notes: answers what Android puts over an app on its own, as a person would: the note that a test app was made for an
+# older Android, which may come a while after the app ended (OK).
+notes() {
+    if in_front DeprecatedTargetSdkVersionDialog; then
+        ui_tap resource-id 'android:id/button1'
+        sleep 1
+    fi
+    return 0
+}
 # home: the app in front, as its launcher opens it.
-home() { sh_ am start -W -n "$pkg/arm32on64.Home" >/dev/null 2>&1; sleep 1; }
+home() { notes; sh_ am start -W -n "$pkg/arm32on64.Home" >/dev/null 2>&1; sleep 1; notes; }
 # give FILE: lays the file in the app's own folder of the shared storage, made the app's, and hands it to the app as "open
 # with" does. The folder is made as root, which only lays it out; the app reads it as itself.
 give() {
@@ -136,7 +147,7 @@ give() {
         -t application/vnd.android.package-archive -n "$pkg/arm32on64.Home" >/dev/null 2>&1
 }
 # confirm: answers Android's question to install or update with yes, when it comes.
-confirm() { in_front 'packageinstaller' && { ui_tap resource-id 'android:id/button1' || ui_tap text 'Install|Update'; }; }
+confirm() { notes; in_front 'packageinstaller' && { ui_tap resource-id 'android:id/button1' || ui_tap text 'Install|Update'; }; }
 # app_log PACKAGE: starts the packed app and sets log to its lines once it says it ran, or after 60 seconds; then answers
 # the note that it was made for an older Android, and ends it.
 app_log() {
@@ -321,14 +332,24 @@ home
 ui_tap text 'Close' >/dev/null 2>&1
 ui_tap text 'Settings'
 check "the settings show the key" wait_until 20 ui_find text 'SHA-256'
+# The password first, then where it goes: a sheet closed on the way leaves no file.
 ui_tap content-desc 'Export, .*'
+check "the app asks for a password" wait_until 20 ui_find text 'Export the signing key'
+ui_tap text 'Close'
+last=$(sh_ ls /sdcard/Download/)
+check "closed, it leaves no key file" lacks "$last" signing-key
+ui_tap content-desc 'Export, .*'
+wait_until 20 ui_find text 'Export the signing key'
+sleep 2
+sh_ input text "$password"
+sleep 1
+ui_tap text 'Password again'
+sleep 2
+sh_ input text "$password"
+sleep 2
+ui_tap text 'Export'
 check "Android asks where the key goes" wait_until 30 ui_find text 'SAVE'
 ui_tap text 'SAVE'
-check "the app asks for a password" wait_until 20 ui_find text 'Export the signing key'
-sh_ input text "$password"
-ui_tap text 'Password again'
-sh_ input text "$password"
-ui_tap text 'Export'
 check "exported" wait_until 60 ui_find text 'Exported'
 timeout 60 "$adb" pull /sdcard/Download/arm32on64-signing-key.json "$work/phone-key.json" >/dev/null 2>&1
 last=$(ARM32ON64_KEY_PASSWORD=$password "$bin" key import "$work/phone-key.json" 2>&1)
@@ -353,12 +374,20 @@ if ! wait_until 20 ui_find text 'computer-key.json'; then
 fi
 check "Android's picker shows the computer's key" wait_until 20 ui_tap text 'computer-key.json'
 check "the app asks for its password" wait_until 20 ui_find text 'Import a signing key'
+check "and says the key in use stays, with the apps it signed" ui_find text 'The key in use stays in this app as an earlier key.*JNI Test, Split Test.*'
+sleep 1
 sh_ input text "$password"
+sleep 1
 ui_tap text 'Import'
 check "imported" wait_until 60 ui_find text 'Imported'
 home
 ui_tap text 'Close' >/dev/null 2>&1
+check "Settings lists the earlier key, with the apps it signs" wait_until 20 ui_find text 'Signs JNI Test, Split Test'
 sh_ input keyevent KEYCODE_BACK
+ui_tap content-desc 'Split Test, 1.0'
+check "an app of the earlier key says so" wait_until 20 ui_find text 'An earlier key of this phone'
+check "and its report is still reachable" ui_find content-desc 'Report, Its session logs, in a zip to share'
+ui_tap text 'Close'
 give "$apps/armv6-test.apk"
 check "the app knows the app is installed, with this key" wait_until 60 ui_find text 'Installed already .*it is updated, with its data kept.'
 ui_tap text 'Pack and install'
@@ -366,6 +395,45 @@ check "Android asks whether to update it" wait_until 120 confirm
 check "the phone updates the app the computer installed" wait_until 120 ui_find text 'Updated, with its data kept'
 home
 ui_tap text 'Done'
+
+# A file of the app's own, named by another app in a file:// address, its signing key here: not read, not copied.
+sh_ am start -a android.intent.action.VIEW -d "file:///data/user/0/$pkg/files/key/signing-key.pem" -n "$pkg/arm32on64.Home" >/dev/null 2>&1
+check "a file of the app's own is not read" wait_until 30 ui_find text 'Not a file this app reads.*'
+timeout 30 "$adb" root >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+last=$(sh_ "ls -R /data/data/$pkg/cache/jobs 2>/dev/null")
+timeout 30 "$adb" unroot >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+check "nor copied" lacks "$last" signing-key
+ui_tap text 'Close'
+
+# Documents another app hands over: one that says it is larger than any app file is not read at all; one that goes on
+# and on stops when its sheet is closed, and what was read of it goes.
+sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/sized/9000000000/huge.apk" --grant-read-uri-permission \
+    -n "$pkg/arm32on64.Home" >/dev/null 2>&1
+check "a document larger than any app file is not read" wait_until 30 ui_find text 'Larger than any app file.*'
+ui_tap text 'Close'
+timeout 10 "$adb" logcat -c
+sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/stream/6000000000/game.apk" --grant-read-uri-permission \
+    -n "$pkg/arm32on64.Home" >/dev/null 2>&1
+wait_until 30 ui_find text 'Reading the file'
+sleep 2
+ui_tap text 'Close'
+stopped_reading() {
+    last=$(timeout 10 "$adb" logcat -d -s a32test:I | tr -d '\r' | grep 'doc: ')
+    has "$last" "doc: stopped after"
+}
+check "closed while it is read, the reading stops" wait_until 30 stopped_reading
+timeout 30 "$adb" root >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+last=$(sh_ "ls -R /data/data/$pkg/cache/jobs 2>/dev/null")
+timeout 30 "$adb" unroot >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+check "and what was read of it is gone" lacks "$last" game.apk
 
 # Opened again: the list has the apps.
 sh_ am force-stop "$pkg"
