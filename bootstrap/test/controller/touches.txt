@@ -4,7 +4,8 @@
 # A case begins with "case" and its name. Each step is a line, and after -> what comes of it, items parted by " ; ":
 #   map FILE                  the mapping, | for each line's end; with nothing after it, none
 #   window W H                the window's size in pixels
-#   key NAME down|up          a key of the controller, by the name of its control: -> taken, or game for one the game gets
+#   key NAME down|up|canceled a key of the controller, by the name of its control, an up canceled by Android among them:
+#                             -> taken, or game for one the game gets
 #   axes lx= ly= rx= ry= hx= hy= lt= rt=
 #                             the sticks, the d-pad as a hat and the triggers (those not named at rest): -> takes and the
 #                             axes the mapping takes (lx, ly, rx, ry, hx, hy, lt, rt), or takes nothing
@@ -267,3 +268,23 @@ unhandled
 unhandled hx=-1
 fallback left down -> taken
 fallback down down -> game
+
+case a key's up that Android canceled ends what the controller holds as a cancel
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+key b down -> taken ; pointer_down 1: 0@500,250 1@100,50
+key a canceled -> taken ; cancel 0: 0@500,250 1@100,50
+key b canceled -> taken
+release
+key a down -> taken ; down 0: 0@500,250
+key a up -> taken ; up 0: 0@500,250
+key x canceled -> game
+
+case a canceled up beside the screen's finger cancels only the controller's
+map landscape|a 0.5 0.5
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
+key a canceled -> taken ; pointer_up 1 canceled: 0@10,10 1@500,250
+touch up 0: 0@10,10 -> game

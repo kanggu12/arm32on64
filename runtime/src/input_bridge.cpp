@@ -465,7 +465,12 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         const std::int32_t action = AKeyEvent_getAction(e);
         // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
         if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return true;
-        if (!g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getEventTime(e), touches)) return true;
+        // An up Android canceled (the window loses the focus, the controller goes) ends what the controller holds as an
+        // interrupted gesture.
+        const bool canceled = action == AKEY_EVENT_ACTION_UP && (AKeyEvent_getFlags(e) & AKEY_EVENT_FLAG_CANCELED);
+        const bool taken = canceled ? g_pad.cancel(AKeyEvent_getKeyCode(e), AKeyEvent_getEventTime(e), touches)
+                                    : g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getEventTime(e), touches);
+        if (!taken) return true;
         // Taken: Android hears it was handled, and the guest gets the touches, if it made any.
         AInputQueue_finishEvent(queue, e, 1);
         enqueue(touches, nullptr);

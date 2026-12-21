@@ -153,7 +153,8 @@ public final class ControllerTest {
             } else if (w[0].equals("gone")) {
                 pad.gone(time, out);
             } else if (w[0].equals("key")) {
-                got.add(pad.key(keycodeOf(w[1]), w[2].equals("down"), time, out) ? "taken" : "game");
+                boolean taken = w[2].equals("canceled") ? pad.cancel(keycodeOf(w[1]), time, out) : pad.key(keycodeOf(w[1]), w[2].equals("down"), time, out);
+                got.add(taken ? "taken" : "game");
             } else if (w[0].equals("fallback")) {
                 // A d-pad key Android made, by its direction.
                 int keycode = Controls.KEY_DPAD_UP + java.util.Arrays.asList("up", "down", "left", "right").indexOf(w[1]);

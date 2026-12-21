@@ -125,6 +125,10 @@ public:
     bool active() const;
     // A key of a controller going down or up. Returns true when the mapping takes the key: the game does not get it.
     bool key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out);
+    // A key's up that Android canceled (FLAG_CANCELED), as it does for a key down when the window loses the focus or the
+    // controller goes: what the controller holds goes as an interrupted gesture's does (release). Returns true when the
+    // mapping takes the key.
+    bool cancel(int keycode, std::int64_t time, std::vector<Touch>& out);
     // The axes of a controller's motion event. Returns the axes the mapping takes in it (mask), which the game reads at
     // rest.
     unsigned axes(const Axes& a, std::int64_t time, std::vector<Touch>& out);

@@ -258,6 +258,16 @@ bool Pad::key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out
     return true;
 }
 
+bool Pad::cancel(int keycode, std::int64_t time, std::vector<Touch>& out) {
+    const int c = control_of_key(keycode);
+    // A key the mapping did not press a place for goes as any up does.
+    if (c < 0 || !keys_[c]) return key(keycode, false, time, out);
+    release(time, out);
+    // Its up is this one; the other keys still down find nothing to lift when theirs come.
+    let_go_[c] = false;
+    return true;
+}
+
 void Pad::update(Control c, std::int64_t time, std::vector<Touch>& out) {
     const bool want = keys_[c] || moved_[c];
     const bool has = control_slot(c) != nullptr;

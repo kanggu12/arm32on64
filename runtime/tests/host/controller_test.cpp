@@ -160,7 +160,8 @@ void touch_cases() {
         } else if (w[0] == "gone") {
             pad.gone(time, out);
         } else if (w[0] == "key") {
-            got.push_back(pad.key(keycode_of(w[1]), w[2] == "down", time, out) ? "taken" : "game");
+            const bool taken = w[2] == "canceled" ? pad.cancel(keycode_of(w[1]), time, out) : pad.key(keycode_of(w[1]), w[2] == "down", time, out);
+            got.push_back(taken ? "taken" : "game");
         } else if (w[0] == "fallback") {
             // A d-pad key Android made, by its direction.
             const int keycode = android::kKeyDpadUp + (w[1] == "up" ? 0 : w[1] == "down" ? 1 : w[1] == "left" ? 2 : 3);

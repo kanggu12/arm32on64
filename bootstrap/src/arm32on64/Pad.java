@@ -203,8 +203,12 @@ final class Pad {
                     return true;
                 }
                 // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
+                // An up Android canceled (the window loses the focus, the controller goes) ends what the controller holds as
+                // an interrupted gesture.
+                boolean canceled = action == KeyEvent.ACTION_UP && e.isCanceled();
                 if (fromController(e) && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) && ready(e.getEventTime(), out)
-                        && fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getEventTime(), out)) {
+                        && (canceled ? fingers.cancel(e.getKeyCode(), e.getEventTime(), out)
+                                : fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getEventTime(), out))) {
                     send(out);
                     return true;
                 }

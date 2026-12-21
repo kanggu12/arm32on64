@@ -521,6 +521,23 @@ final class Controls {
             return true;
         }
 
+        /**
+         * A key's up that Android canceled (FLAG_CANCELED), as it does for a key down when the window loses the focus or
+         * the controller goes: what the controller holds goes as an interrupted gesture's does (release). True when the
+         * mapping takes the key.
+         */
+        boolean cancel(int keycode, long time, ArrayList<Touch> out) {
+            int c = ofKey(keycode);
+            // A key the mapping did not press a place for goes as any up does.
+            if (c < 0 || !keys[c]) {
+                return key(keycode, false, time, out);
+            }
+            release(time, out);
+            // Its up is this one; the other keys still down find nothing to lift when theirs come.
+            letGo[c] = false;
+            return true;
+        }
+
         private void update(int c, long time, ArrayList<Touch> out) {
             boolean want = keys[c] || moved[c];
             boolean has = controlSlot(c) != null;
