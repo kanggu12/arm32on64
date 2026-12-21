@@ -226,9 +226,33 @@ void Pad::place(Control c, float& x, float& y) const {
 
 bool Pad::key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out) {
     const int c = control_of_key(keycode);
+    if (c < 0) return false;
+    // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
+    if (game_[c]) {
+        if (!down) game_[c] = false;
+        return false;
+    }
+    // A key the mapping took and let go since (the focus went, or the mapping or the window changed): its repeats and
+    // its up change nothing.
+    if (let_go_[c]) {
+        if (!down) let_go_[c] = false;
+        return true;
+    }
     // A key the layout has no place for goes to the game.
-    if (c < 0 || !active() || !layout().at[c].set) return false;
-    keys_[c] = down;
+    if (!active() || !layout().at[c].set) {
+        if (down) game_[c] = true;
+        return false;
+    }
+    if (down || keys_[c]) {
+        keys_[c] = down;
+        update(static_cast<Control>(c), time, out);
+        return true;
+    }
+    // An up without its down: Android took the down before the app saw it (in an app of Java views, the first d-pad
+    // press after a touch, which moves the focus to a widget). The place is tapped, so that the press is not lost.
+    keys_[c] = true;
+    update(static_cast<Control>(c), time, out);
+    keys_[c] = false;
     update(static_cast<Control>(c), time, out);
     return true;
 }
@@ -352,8 +376,11 @@ void Pad::release(std::int64_t time, std::vector<Touch>& out) {
             slots_.erase(slots_.begin() + index_of(s));
         }
     }
-    std::fill(std::begin(keys_), std::end(keys_), false);
-    std::fill(std::begin(moved_), std::end(moved_), false);
+    for (int c = 0; c < kControls; ++c) {
+        // A key still down: its up, when it comes, finds nothing to lift.
+        if (keys_[c]) let_go_[c] = true;
+        keys_[c] = moved_[c] = false;
+    }
     engaged_[0] = engaged_[1] = false;
 }
 

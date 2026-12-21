@@ -21,6 +21,7 @@ key a down -> taken ; down 0: 0@500,250
 key a down -> taken
 key a up -> taken ; up 0: 0@500,250
 key b down -> game
+key b up -> game
 axes lx=1 -> takes nothing
 
 case two buttons at once are two fingers
@@ -36,6 +37,7 @@ map
 window 1000 500
 key a down -> game
 key up down -> game
+key up up -> game
 axes lx=1 rt=1 -> takes nothing
 touch down 0: 0@10,10 -> game
 
@@ -47,16 +49,19 @@ case the layout goes by the window's shape
 map portrait|a 0.5 0.5
 window 1000 500
 key a down -> game
+key a up -> game
 window 500 1000
 key a down -> taken ; down 0: 0@250,500
 window 1000 500 -> cancel 0: 0@250,500
-key a up -> game
+key a up -> taken
 
 case a new mapping lifts the fingers of the old one
 map landscape|a 0.5 0.5
 window 1000 500
 key a down -> taken ; down 0: 0@500,250
 map landscape|a 0.1 0.1 -> cancel 0: 0@500,250
+key a down -> taken
+key a up -> taken
 key a down -> taken ; down 0: 0@100,50
 
 case a stick holds a finger down at its center and moves it within the radius
@@ -153,6 +158,23 @@ window 1000 500
 key a down -> taken ; down 0: 0@500,250
 key b down -> taken ; pointer_down 1: 0@500,250 1@100,50
 release -> cancel 0: 0@500,250 1@100,50
+key a down -> taken
 key a up -> taken
 key b up -> taken
 key a down -> taken ; down 0: 0@500,250
+
+case an up without its down taps the place
+map landscape|up 0.5 0.1
+window 1000 500
+key up up -> taken ; down 0: 0@500,50 ; up 0: 0@500,50
+key up down -> taken ; down 0: 0@500,50
+key up up -> taken ; up 0: 0@500,50
+
+case a key whose down went to the game sends its up there too
+map landscape|a 0.5 0.5
+key a down -> game
+window 1000 500
+key a down -> game
+key a up -> game
+key a down -> taken ; down 0: 0@500,250
+key a up -> taken ; up 0: 0@500,250

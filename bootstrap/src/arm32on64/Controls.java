@@ -360,6 +360,12 @@ final class Controls {
         private final boolean[] moved = new boolean[NAMES.length];
         /** Whether each stick's joystick finger is down. */
         private final boolean[] engaged = new boolean[2];
+        /**
+         * Keys whose down the mapping took and which counted as let go since (release): their ups change nothing. Keys
+         * whose down went to the game: their ups go there too.
+         */
+        private final boolean[] letGo = new boolean[NAMES.length];
+        private final boolean[] game = new boolean[NAMES.length];
         /** The fingers down, in the order of their ids. */
         private final ArrayList<Slot> slots = new ArrayList<Slot>();
         private long downTime;
@@ -415,10 +421,41 @@ final class Controls {
         /** A key of a controller going down or up; true when the mapping takes it, which the game then does not get. */
         boolean key(int keycode, boolean down, long time, ArrayList<Touch> out) {
             int c = ofKey(keycode);
-            if (c < 0 || !active() || mapping.at[shape][c] == null) {
+            if (c < 0) {
                 return false;
             }
-            keys[c] = down;
+            // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
+            if (game[c]) {
+                if (!down) {
+                    game[c] = false;
+                }
+                return false;
+            }
+            // A key the mapping took and let go since (the focus went, or the mapping or the window changed): its
+            // repeats and its up change nothing.
+            if (letGo[c]) {
+                if (!down) {
+                    letGo[c] = false;
+                }
+                return true;
+            }
+            // A key the layout has no place for goes to the game.
+            if (!active() || mapping.at[shape][c] == null) {
+                if (down) {
+                    game[c] = true;
+                }
+                return false;
+            }
+            if (down || keys[c]) {
+                keys[c] = down;
+                update(c, time, out);
+                return true;
+            }
+            // An up without its down: Android took the down before the app saw it (the first d-pad press after a touch,
+            // which moves the focus to a widget). The place is tapped, so that the press is not lost.
+            keys[c] = true;
+            update(c, time, out);
+            keys[c] = false;
             update(c, time, out);
             return true;
         }
@@ -563,8 +600,14 @@ final class Controls {
                     slots.remove(s);
                 }
             }
-            Arrays.fill(keys, false);
-            Arrays.fill(moved, false);
+            for (int c = 0; c < NAMES.length; c++) {
+                // A key still down: its up, when it comes, finds nothing to lift.
+                if (keys[c]) {
+                    letGo[c] = true;
+                }
+                keys[c] = false;
+                moved[c] = false;
+            }
             engaged[0] = false;
             engaged[1] = false;
         }

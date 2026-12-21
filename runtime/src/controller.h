@@ -172,6 +172,10 @@ private:
     bool moved_[kControls] = {};
     // Whether each stick's joystick finger is down.
     bool engaged_[2] = {};
+    // Keys whose down the mapping took and which counted as let go since (release): their ups change nothing. Keys
+    // whose down went to the game: their ups go there too.
+    bool let_go_[kControls] = {};
+    bool game_[kControls] = {};
     // The fingers down, in the order of their ids.
     std::vector<Slot> slots_;
     std::int64_t down_time_ = 0;
