@@ -417,6 +417,30 @@ bool made_of_stick(const AInputEvent* e) {
            code >= AKEYCODE_DPAD_UP && code <= AKEYCODE_DPAD_RIGHT;
 }
 
+// Whether an event is a touch of the screen's.
+bool screens(const AInputEvent* e) {
+    return AInputEvent_getType(e) == AINPUT_EVENT_TYPE_MOTION && (AInputEvent_getSource(e) & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN;
+}
+
+// A touch of the screen's as the mapping reads it, and what the runtime's touches say of themselves after it: the
+// screen's device, and how far its raw coordinates lie from the window's. g_pad_lock is held.
+pad::Touch touch_of(const AInputEvent* e) {
+    pad::Touch t;
+    const std::int32_t action = AMotionEvent_getAction(e);
+    t.action = action & AMOTION_EVENT_ACTION_MASK;
+    t.index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+    t.down_time = AMotionEvent_getDownTime(e);
+    t.time = AMotionEvent_getEventTime(e);
+    const std::size_t n = AMotionEvent_getPointerCount(e);
+    for (std::size_t i = 0; i < n; ++i) t.fingers.push_back({AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i)});
+    g_touch_device = AInputEvent_getDeviceId(e);
+    if (n) {
+        g_raw_dx = AMotionEvent_getRawX(e, 0) - AMotionEvent_getX(e, 0);
+        g_raw_dy = AMotionEvent_getRawY(e, 0) - AMotionEvent_getY(e, 0);
+    }
+    return t;
+}
+
 // An event of the queue's, with a mapping: one of the controller's that the mapping takes turned into touches, and the
 // screen's merged with those, which wait for the guest. True when the guest gets the event itself; false when it went
 // into what waits, or was finished. g_pad_lock is held.
@@ -467,21 +491,8 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         g_pending.push_back(e);
         return false;
     }
-    if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN) {
-        pad::Touch t;
-        const std::int32_t action = AMotionEvent_getAction(e);
-        t.action = action & AMOTION_EVENT_ACTION_MASK;
-        t.index = (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-        t.down_time = AMotionEvent_getDownTime(e);
-        t.time = AMotionEvent_getEventTime(e);
-        const std::size_t n = AMotionEvent_getPointerCount(e);
-        for (std::size_t i = 0; i < n; ++i) t.fingers.push_back({AMotionEvent_getPointerId(e, i), AMotionEvent_getX(e, i), AMotionEvent_getY(e, i)});
-        g_touch_device = AInputEvent_getDeviceId(e);
-        if (n) {
-            g_raw_dx = AMotionEvent_getRawX(e, 0) - AMotionEvent_getX(e, 0);
-            g_raw_dy = AMotionEvent_getRawY(e, 0) - AMotionEvent_getY(e, 0);
-        }
-        if (!g_pad.touch(t, touches)) return true;
+    if (screens(e)) {
+        if (!g_pad.touch(touch_of(e), touches)) return true;
         if (touches.empty()) {
             // Merged into nothing (a finger the stream never had): Android hears it was handled.
             AInputQueue_finishEvent(queue, e, 1);
@@ -630,6 +641,13 @@ std::uint64_t a_AInputQueue_getEvent(Thread& t) {
         AInputEvent* event = nullptr;
         r = AInputQueue_getEvent(queue, &event);
         given = event;
+        // The screen's fingers are followed without a mapping too: one read while a thumb is down then knows the
+        // thumb's id, and keeps the controller's fingers off it. The game gets the touch as it is.
+        if (r >= 0 && event && screens(event)) {
+            std::vector<pad::Touch> none;
+            std::lock_guard<std::mutex> l(g_pad_lock);
+            g_pad.touch(touch_of(event), none);
+        }
         // A mapping made from the computer while the game, without one, is in front: read at the controller's next press,
         // which it then takes.
         if (r >= 0 && event && controllers(event)) {
