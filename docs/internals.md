@@ -209,6 +209,14 @@ the settings stay with the bootstrap's provider. Whoever holds the key could sig
 update of the app, which Android installs over it with its data, so the key lets in nobody who did not have the app in
 hand already.
 
+The phone app, for its part, talks to such a provider only when Android says it belongs to that package and the package
+is signed with one of its keys, and signs only a question of the provider's form: a provider's name is any app's to
+take first. And as with `getType` above, any app may have Android start a packed app's process by calling this
+provider, also after the person stopped the app: the provider refuses the call, and the app's start runs as at any
+start, without a screen. A permission that only the phone app could hold would have to name the phone app's release
+certificate in every packed app, those packed on a computer before the phone app existed too, and lets nobody in that
+the question does not.
+
 ## The app on the phone
 
 The [app](phone-app.md) is the command and a screen around it. `app/build.sh` builds the command for Android

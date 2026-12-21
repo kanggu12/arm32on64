@@ -45,6 +45,9 @@ Three ways bring an app file in:
 It takes an `.apk`, a bundle (`.apks`, `.xapk`, `.apkm`), or the APKs of one app picked together, which it puts into a
 bundle. Expansion files (`.obb`) picked with an app, under their store names (`main.12.com.example.game.obb`), come with
 it, as those a bundle carries do. The file is read into the app's own folder first, so the app it came from may close.
+A file of up to 8 GB is read, and a file that is no app file by its name not at all; Close stops a reading. While a file
+is read, packed or installed, another one handed over waits: the app says so, and takes it once you hand it over again.
+Of `file://` addresses it reads only files of the shared storage.
 
 The command reads it and the sheet shows what it is: its name, version, package, size, native code, the engine it was
 made with, its APKs and expansion files, and what packing means for it.
@@ -67,10 +70,13 @@ Reading, Adding the runtime, Signing, Installing, and Copying expansion files wh
 that runs, and the sheet is back where it was.
 
 - **Android asks once** whether arm32on64 may install apps: the sheet leads to Android's own switch for it, and the pack
-  goes on when you are back.
+  goes on when you are back, for that file, only once it is allowed. An app installed as it is with expansion files has
+  arm32on64 start itself again first: Android lets it into other apps' folders of expansion files only from its next
+  start after it was allowed. A packed app takes its files itself.
 - **Android asks again** for each install, in its own words, with the app's name and icon: one tap on Install or Update.
-  An update of an app that this app installed may go in without the question where Android allows it for the app's
-  target; a packed app's target is that of an old app, so Android asks.
+  Left unanswered, the question is there again when you come back to arm32on64; **Close** gives the install up. An update
+  of an app that this app installed may go in without the question where Android allows it for the app's target; a
+  packed app's target is that of an old app, so Android asks.
 - **The packed app is the computer's**: the same changes, the same runtime and the same kind of signature. The sheet
   lists the changes at the end, as `arm32on64 pack` prints them, with **Open**.
 
@@ -111,10 +117,12 @@ The first pack makes the key, in the app's own files, where no other app reads i
 signed by the same key, so the key is what keeps the apps packed here updatable. **Settings** shows its SHA-256 and when
 it was made, and:
 
-- **Export** writes it into a file you pick, sealed with a password of 8 characters or more. The file is the one
-  `arm32on64 key export` writes on a computer.
-- **Import** takes such a file, from this phone, another one or a computer, and makes its key this app's. The key it
-  replaces stays inside the app.
+- **Export** asks for a password of 8 characters or more, then for the file, and writes the key into it sealed with the
+  password. The file is the one `arm32on64 key export` writes on a computer.
+- **Import** takes such a file, from this phone, another one or a computer, and makes its key the one new apps are
+  signed with. Before the password, it names the apps the key in use signed. That key stays in the app as an earlier
+  key: an app installed with it is packed with it again, and its settings and reports open with it.
+- **Earlier keys** lists each key an import replaced, with the apps it signs, and exports it.
 
 So one key can pack on the phone and on a computer: export it on one, import it on the other, and either updates the
 apps the other installed. Android's own backups leave the app out, and its transfer of apps and data to a new phone
