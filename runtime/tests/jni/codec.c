@@ -944,8 +944,12 @@ static void settings(void) {
     check(AMediaFormat_getInt32(f, "i32", &i32) && i32 == -7 && AMediaFormat_getInt64(f, "i64", &i64) && i64 == -(1ll << 40), "whole numbers in settings");
     check(AMediaFormat_getFloat(f, "float", &fl) && fl == 2.5f && !AMediaFormat_getInt32(f, "nothing", &i32), "a float in settings");
     check(AMediaFormat_getString(f, "text", &text) && text && !strcmp(text, "words"), "a string in settings");
+#ifndef CODEC_NATIVE
+    // The runtime keeps one copy of each string for the guest. The phone's own library makes a new one at each call, which
+    // its allocator puts where it likes.
     const char* again = NULL;
     check(AMediaFormat_getString(f, "text", &again) && again == text, "the same string the second time");
+#endif
     check(AMediaFormat_getBuffer(f, "bytes", &data, &size) && size == 5 && !memcmp(data, bytes, 5), "bytes in settings");
     const char* all = AMediaFormat_toString(f);
     check(all && strstr(all, "words") && strstr(all, "i32"), "settings as text");
@@ -1198,6 +1202,25 @@ static int entries(const char* path) {
     closedir(d);
     return n;
 }
+// The threads of the process, but for those that wait for Android's calls into it: Android starts more of these as calls
+// come, up to fifteen, and keeps them ("binder:123_4", with a capital on older ones).
+static int threads_of_its_own(void) {
+    DIR* d = opendir("/proc/self/task");
+    if (!d) return -1;
+    int n = 0;
+    for (struct dirent* x; (x = readdir(d));) {
+        if (x->d_name[0] == '.') continue;
+        char path[64], name[32] = "";
+        snprintf(path, sizeof path, "/proc/self/task/%.20s/comm", x->d_name);
+        // A thread that ended meanwhile has no name, and does not count.
+        FILE* f = fopen(path, "re");
+        if (!f) continue;
+        n += fgets(name, sizeof name, f) && !strstr(name, "inder:");
+        fclose(f);
+    }
+    closedir(d);
+    return n;
+}
 // The descriptors of the process by kind (what their links name, up to a ':' or a digit), with the number of each.
 struct kinds {
     char name[128][48];
@@ -1264,7 +1287,7 @@ static void churn(int cycles) {
         if (cycle == 1) {
             descriptor_kinds(&before);
             fds0 = entries("/proc/self/fd");
-            threads0 = entries("/proc/self/task");
+            threads0 = threads_of_its_own();
             rss0 = status_kb("VmRSS");
         }
         struct clip c;
@@ -1324,7 +1347,7 @@ static void churn(int cycles) {
     // later, over binder.
     int threads = 0, fds = 0;
     for (int i = 0; i < 150; i++) {
-        threads = entries("/proc/self/task");
+        threads = threads_of_its_own();
         fds = entries("/proc/self/fd");
         if (threads <= threads0 + 2 && fds <= fds0) break;
         usleep(20000);
@@ -1334,7 +1357,7 @@ static void churn(int cycles) {
     check(threads <= threads0 + 2, "no threads left behind by the codecs");
     check(mappings == 0, "no buffers left behind by the codecs");
     check(rss - rss0 < 24 * 1024, "no memory left behind by the codecs");
-    note("%d codecs: descriptors %d to %d, threads %d to %d, VmRSS %ld to %ld KB, %d buffers left", cycles, fds0, fds, threads0, threads, rss0, rss,
+    note("%d codecs: descriptors %d to %d, threads %d to %d beside %d of binder's, VmRSS %ld to %ld KB, %d buffers left", cycles, fds0, fds, threads0, threads, entries("/proc/self/task") - threads, rss0, rss,
          mappings);
     descriptor_kinds(&after);
     char more[200];
