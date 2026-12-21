@@ -41,7 +41,7 @@ final class Say {
         // The settings.
         w("key", "Signing key", "서명 키");
         w("fingerprint", "SHA-256", "SHA-256");
-        w("made", "Made", "만든 때");
+        w("here_since", "Here since", "이 폰에 둔 때");
         w("no_key", "None yet: the first pack makes one", "아직 없음: 첫 변환 때 만듭니다");
         w("export", "Export", "내보내기");
         w("export_under", "Into a file, sealed with a password", "암호를 걸어 파일로");

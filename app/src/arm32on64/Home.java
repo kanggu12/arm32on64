@@ -625,7 +625,7 @@ public final class Home extends Activity implements Job.Listener {
             // Under its name, the width of the card: four groups of four to a line, however large the words.
             k.addView(p.factBelow(Say.t("fingerprint"), Say.fingerprint(Json.text(key, "fingerprint"))), Parts.wide());
             k.addView(p.rule(), p.ruleParams());
-            k.addView(p.fact(Say.t("made"), Say.date(Json.text(key, "created"))), Parts.wide());
+            k.addView(p.fact(Say.t("here_since"), Say.date(Json.text(key, "created"))), Parts.wide());
         } else {
             k.addView(p.fact(Say.t("fingerprint"), Say.t("no_key")), Parts.wide());
         }

@@ -7,9 +7,9 @@
   █▄█ ▀▄▄▄▄▄▄▀ █▄█    3f9a 6c0e 1b7d 2a59 48e0 c3b6 f1a7 d9e2                                                           
                       c4b8 a0f6 e3d1 c7b5 a9e2 f4d6 c8b0 a1e3                                                           
                                                                                                                         
-  Algorithm  RSA 3072                                                                                                   
-  Created    Mar 14, 2026                                                                                               
-  Kept at    ~/.config/arm32on64/signing-key.pem                                                                        
+  Algorithm   RSA 3072                                                                                                  
+  Here since  Mar 14, 2026                                                                                              
+  Kept at     ~/.config/arm32on64/signing-key.pem                                                                       
                                                                                                                         
                                                                                                                         
                                                                                                                         

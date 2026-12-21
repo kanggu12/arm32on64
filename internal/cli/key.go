@@ -31,7 +31,8 @@ and import it on another computer to go on updating the same apps from there.`,
 		Use:   "show",
 		Short: "Show the signing key's fingerprint and where it is kept",
 		Long: `show prints the signing key's SHA-256 fingerprint, as apksigner prints it, when it
-was made and the file it is kept in; packing makes one if there is none yet.`,
+was made or imported here and the file it is kept in; packing makes one if there is none
+yet.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Reading only: show never makes a key, so it is safe before the first pack.
@@ -52,8 +53,8 @@ was made and the file it is kept in; packing makes one if there is none yet.`,
 			// Aligned labels, one fact a line, as the other read commands print.
 			fmt.Fprintf(w, "key        %s\n", info.Algorithm)
 			fmt.Fprintf(w, "sha-256    %s\n", info.Fingerprint)
-			// Local time: the person reading it thinks in their own clock.
-			fmt.Fprintf(w, "made       %s\n", info.Created.Local().Format("2006-01-02 15:04"))
+			// Local time: the person reading it thinks in their own clock. The file's: a key imported was made before that.
+			fmt.Fprintf(w, "here since %s\n", info.Created.Local().Format("2006-01-02 15:04"))
 			fmt.Fprintf(w, "kept at    %s\n", info.Path)
 			return nil
 		},

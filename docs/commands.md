@@ -217,7 +217,7 @@ something did not fit. [Settings](settings.md#logs) says what `stats` and `trace
 
 ## The signing key
 
-**`arm32on64 key show`** prints the key's fingerprint, when it was made and where it is kept.
+**`arm32on64 key show`** prints the key's fingerprint, since when it is here, made or imported, and where it is kept.
 
 **`arm32on64 key export FILE`** writes the key to a file, encrypted with a password of at least 8 characters. It never
 writes over an existing file.
@@ -335,7 +335,7 @@ The others give:
 | `devices` | a list: the `serial`, `state`, `model`, Android version (`android`, `sdk`) and native code (`abis`) of each, whether it runs 32-bit code (`supports32`) and what `install` packs for there (`pack_abi`) |
 | `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), and why the settings could not be read (`problem`) |
 | `settings` | a list: the `key`, its `default`, the `values` it takes, whether a `rate` or a percentage from `min` to `max` is one too, whether only packing reads it (`packing_only`), and its `help` |
-| `key show` | whether the key `exists`, its `fingerprint` and `algorithm`, when it was `created` and its `path` |
+| `key show` | whether the key `exists`, its `fingerprint` and `algorithm`, when it was made or imported here (`created`) and its `path` |
 | `pack` | the packed file (`output`) and the APKs in it (`files`), the packed app as `inspect` gives it (`info`), the `changes`, the key's file when this pack made the key (`new_key`), and whether it wrote over a file packed before (`replaced`) |
 | `pack --dry-run` | the ABI it packs for (`host_abi`), the SDK levels (`min_sdk`, `target_sdk`) and the `changes` |
 | `scan` | a list: the `app`, as `inspect` gives it, its `data` (`all`, `part`, `shared` or `refresh`) and the `folders` that come along |

@@ -113,8 +113,8 @@ signed with, which the app shows it by signing a question the packed app asks;
 ## The signing key
 
 The first pack makes the key, in the app's own files, where no other app reads it. Android updates an app only with one
-signed by the same key, so the key is what keeps the apps packed here updatable. **Settings** shows its SHA-256 and when
-it was made, and:
+signed by the same key, so the key is what keeps the apps packed here updatable. **Settings** shows its SHA-256 and since
+when it is here, made or imported, and:
 
 - **Export** asks for a password of 8 characters or more, then for the file, and writes the key into it sealed with the
   password. The file is the one `arm32on64 key export` writes on a computer.

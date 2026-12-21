@@ -314,7 +314,7 @@ func (m model) keyView() string {
 		if !info.Created.IsZero() {
 			created = info.Created.Format("Jan 2, 2006")
 		}
-		for _, l := range m.facts(w, [2]string{"Algorithm", info.Algorithm}, [2]string{"Created", created},
+		for _, l := range m.facts(w, [2]string{"Algorithm", info.Algorithm}, [2]string{"Here since", created},
 			[2]string{"Kept at", middle(m.tilde(info.Path), w-12)}) {
 			body = append(body, "  "+l)
 		}
