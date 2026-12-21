@@ -3,9 +3,9 @@
 // the capabilities).
 //
 // An image's planes are the phone's memory, outside the guest's 4 GB, and stay the image's until it is deleted. The guest
-// gets one copy of all of them, made when it asks for the first, in which each plane keeps its place relative to the
-// others: an app may find that the colour planes of a frame lie in one another (NV12, NV21) by their addresses, as
-// libraries that convert frames do.
+// gets one copy of all of them, made when it asks for the first, in which the planes of one buffer keep their places
+// relative to one another: an app may find that the colour planes of a frame lie in one another (NV12, NV21) by their
+// addresses, as libraries that convert frames do. Only the planes' own bytes are copied.
 //
 // DRM's arrays of bytes and of pairs of strings have pointers in them, so the guest has its own layout of each, in its
 // heap, kept with the DRM object until the next call of the same kind or the object's release, as the phone's library
@@ -370,8 +370,12 @@ PLANE_NUMBER(getPlanePixelStride)
 PLANE_NUMBER(getPlaneRowStride)
 #undef PLANE_NUMBER
 
-// The guest's copy of every plane of an image, made at its first plane: all from the lowest address of any to the end
-// of the highest, at the same place in a page.
+// The farthest apart two planes of one buffer lie that keep their places relative to one another in the guest's copy:
+// more than the rows a codec pads a frame's planes with, less than what lies between buffers of their own.
+constexpr std::uint64_t kPlaneGap = 1u << 20;
+
+// The guest's copy of every plane of an image, made at its first plane: each plane's own bytes, at the place
+// media_places gives it. The bytes between planes are not read, as they may be no memory at all.
 media_status_t copy_planes(AImage* image, Planes& planes) {
     static auto count = reinterpret_cast<media_status_t (*)(const AImage*, std::int32_t*)>(media_proc("AImage_getNumberOfPlanes"));
     static auto data = reinterpret_cast<media_status_t (*)(const AImage*, int, std::uint8_t**, int*)>(media_proc("AImage_getPlaneData"));
@@ -379,23 +383,19 @@ media_status_t copy_planes(AImage* image, Planes& planes) {
     media_status_t r = count(image, &n);
     if (r != AMEDIA_OK) return r;
     if (n <= 0 || n > 16) return AMEDIA_ERROR_UNSUPPORTED;
-    std::vector<std::pair<const std::uint8_t*, int>> host(static_cast<std::size_t>(n));
+    std::vector<MediaPlane> host(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
         std::uint8_t* at = nullptr;
         int length = 0;
         r = data(image, i, &at, &length);
         if (r != AMEDIA_OK) return r;
-        host[static_cast<std::size_t>(i)] = {at, length};
+        host[static_cast<std::size_t>(i)] = {reinterpret_cast<std::uintptr_t>(at), std::max(length, 0)};
     }
-    // The span of them all; planes of one frame lie in one buffer.
-    std::vector<std::pair<std::uintptr_t, std::int64_t>> places;
-    for (const auto& [at, length] : host) places.emplace_back(reinterpret_cast<std::uintptr_t>(at), length);
-    const auto [low, high] = media_span(places);
-    const std::size_t lead = low % kPageSize;
-    if (high - low > kMediaMost || !planes.copy.reserve(lead + (high - low))) return AMEDIA_ERROR_UNKNOWN;
-    std::memcpy(gmem().host(planes.copy.at) + lead, reinterpret_cast<const void*>(low), high - low);
-    for (const auto& [at, length] : host) {
-        planes.at.emplace_back(planes.copy.at + static_cast<gaddr>(lead + (reinterpret_cast<std::uintptr_t>(at) - low)), length);
+    const MediaPlaces places = media_places(host, kPlaneGap, kPageSize);
+    if (places.size > kMediaMost || !planes.copy.reserve(places.size)) return AMEDIA_ERROR_UNKNOWN;
+    for (std::size_t i = 0; i < host.size(); ++i) {
+        std::memcpy(gmem().host(planes.copy.at) + places.offset[i], reinterpret_cast<const void*>(host[i].at), static_cast<std::size_t>(host[i].length));
+        planes.at.emplace_back(planes.copy.at + static_cast<gaddr>(places.offset[i]), static_cast<std::int32_t>(host[i].length));
     }
     return AMEDIA_OK;
 }

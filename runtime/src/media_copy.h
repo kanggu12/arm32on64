@@ -1,6 +1,6 @@
 // The arithmetic of the media bridge's copies (media_bridge.cpp, media_more.cpp), apart from Android, so that the host tests
-// can check it: what of a range lies inside a buffer, where an image's planes lie together, and the guest's layout of a
-// file's PSSH info.
+// can check it: what of a range lies inside a buffer, where an image's planes go in the guest's copy of them, and the
+// guest's layout of a file's PSSH info.
 #pragma once
 
 #include <algorithm>
@@ -21,19 +21,46 @@ inline std::pair<std::size_t, std::size_t> media_inside(std::int64_t offset, std
     return {static_cast<std::size_t>(begin), static_cast<std::size_t>(end)};
 }
 
-// The addresses all planes of an image cover: the lowest of their starts and the highest of their ends. A plane's length
-// below 0 counts as 0. {0, 0} for none.
-struct MediaSpan {
-    std::uintptr_t low = 0, high = 0;
+// Where each plane of an image goes in the guest's copy of them, and how large the copy is. Planes that lie in one stretch
+// of memory, apart by no more than `gap` bytes, keep their places relative to one another (an app may find that the colour
+// planes of a frame lie in one another, NV12 and NV21, by their addresses), and start as far into a page of `page` bytes
+// as they do on the phone. Each other stretch goes after, at a page of its own. Only the planes' own bytes are copied:
+// what lies between them may be no memory at all, as planes in buffers of their own are. A length below 0 counts as 0.
+struct MediaPlane {
+    std::uintptr_t at;
+    std::int64_t length;
 };
-inline MediaSpan media_span(const std::vector<std::pair<std::uintptr_t, std::int64_t>>& planes) {
-    if (planes.empty()) return {};
-    MediaSpan span{planes[0].first, planes[0].first};
-    for (const auto& [at, length] : planes) {
-        span.low = std::min(span.low, at);
-        span.high = std::max(span.high, at + static_cast<std::uintptr_t>(std::max<std::int64_t>(length, 0)));
+struct MediaPlaces {
+    std::vector<std::uint64_t> offset;  // each plane's place in the copy, in the planes' order
+    std::uint64_t size = 0;             // the copy's size
+};
+inline MediaPlaces media_places(const std::vector<MediaPlane>& planes, std::uint64_t gap, std::uint64_t page) {
+    MediaPlaces places;
+    places.offset.resize(planes.size());
+    // The planes by their addresses.
+    std::vector<std::size_t> order(planes.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return planes[a].at < planes[b].at; });
+    // One past a plane's last byte, at most the last address there is.
+    const auto end_of = [&](std::size_t i) {
+        const auto length = static_cast<std::uintptr_t>(std::max<std::int64_t>(planes[i].length, 0));
+        return planes[i].at + std::min(length, UINTPTR_MAX - planes[i].at);
+    };
+    for (std::size_t k = 0; k < order.size();) {
+        // One stretch: the planes from here on that start no more than `gap` after the end of those before.
+        const std::uintptr_t first = planes[order[k]].at;
+        std::uintptr_t last = end_of(order[k]);
+        std::size_t next = k + 1;
+        while (next < order.size() && (planes[order[next]].at <= last || planes[order[next]].at - last <= gap)) {
+            last = std::max(last, end_of(order[next++]));
+        }
+        // At the next page, as far into it as the stretch's first byte is into its own.
+        const std::uint64_t base = (places.size + page - 1) / page * page + first % page;
+        for (std::size_t j = k; j < next; ++j) places.offset[order[j]] = base + (planes[order[j]].at - first);
+        places.size = base + (last - first);
+        k = next;
     }
-    return span;
+    return places;
 }
 
 // One entry of a file's PSSH info: its scheme's UUID, and its bytes.

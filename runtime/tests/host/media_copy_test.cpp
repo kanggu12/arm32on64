@@ -1,5 +1,5 @@
 // Checks the arithmetic of the media bridge's copies (src/media_copy.h) on the build machine: the part of a range inside a
-// buffer, the span of an image's planes, and the guest's layout of PSSH info:
+// buffer, where an image's planes go in the guest's copy, and the guest's layout of PSSH info:
 //   c++ -std=c++20 -Isrc tests/host/media_copy_test.cpp -o media_copy_test && ./media_copy_test
 // With MEDIA_FUZZ=<times> in the environment it also tries random ranges and entries (built with
 // -fsanitize=address,undefined, that finds a read or write outside a buffer, and arithmetic that overflows).
@@ -31,15 +31,54 @@ void ranges() {
     check(media_inside(0, 50, 0) == std::pair<std::size_t, std::size_t>{0, 0}, "no buffer");
 }
 
-void spans() {
-    const auto span = arm32::media_span({{1000, 600}, {1600, 150}, {1601, 149}});
-    check(span.low == 1000 && span.high == 1750, "the planes of NV12 lie in one span");
-    const auto planar = arm32::media_span({{4096, 6144}, {10240, 1536}, {11776, 1536}});
-    check(planar.low == 4096 && planar.high == 13312, "the planes of I420 too");
-    const auto none = arm32::media_span({});
-    check(none.low == 0 && none.high == 0, "no planes, no span");
-    const auto negative = arm32::media_span({{500, -10}});
-    check(negative.low == 500 && negative.high == 500, "a negative length is none");
+using arm32::MediaPlane;
+
+// Copies planes of the host's to their places, as the media bridge does, and checks that each plane's bytes are where
+// its place says: from buffers of each plane's own size, so that a read past one is one past its allocation.
+bool copied(const std::vector<std::vector<std::uint8_t>>& buffers, const std::vector<MediaPlane>& planes) {
+    const auto places = arm32::media_places(planes, 1 << 20, 4096);
+    std::vector<std::uint8_t> copy(places.size);
+    for (std::size_t i = 0; i < planes.size(); ++i) {
+        if (places.offset[i] + static_cast<std::uint64_t>(planes[i].length) > places.size) return false;
+        if (planes[i].length) std::memcpy(copy.data() + places.offset[i], reinterpret_cast<const void*>(planes[i].at), static_cast<std::size_t>(planes[i].length));
+    }
+    for (std::size_t i = 0; i < planes.size(); ++i) {
+        if (planes[i].length && std::memcmp(copy.data() + places.offset[i], reinterpret_cast<const void*>(planes[i].at), static_cast<std::size_t>(planes[i].length))) return false;
+    }
+    (void)buffers;
+    return true;
+}
+
+void planes() {
+    // I420 in one buffer: the planes keep their places, as far into a page as on the phone.
+    auto places = arm32::media_places({{4096 + 100, 6144}, {4096 + 100 + 6144, 1536}, {4096 + 100 + 7680, 1536}}, 1 << 20, 4096);
+    check(places.offset == std::vector<std::uint64_t>{100, 6244, 7780} && places.size == 9316, "the planes of I420 keep their places");
+    // NV12: the colour planes in one another, one byte apart.
+    places = arm32::media_places({{8192, 6144}, {8192 + 6144, 1535}, {8192 + 6145, 1535}}, 1 << 20, 4096);
+    check(places.offset == std::vector<std::uint64_t>{0, 6144, 6145} && places.size == 7680, "the planes of NV12 lie in one another");
+    // Padding rows between planes of one buffer stay, uncopied.
+    places = arm32::media_places({{0, 1000}, {65536, 500}}, 1 << 20, 4096);
+    check(places.offset == std::vector<std::uint64_t>{0, 65536} && places.size == 66036, "rows of padding between planes");
+    // Buffers of their own, far apart, in either order: each at a page of its own after the one before, nothing between.
+    places = arm32::media_places({{0x7f0000001010, 6144}, {0x10000200, 1536}, {0x20000300, 1536}}, 1 << 20, 4096);
+    check(places.offset == std::vector<std::uint64_t>{8192 + 0x10, 0x200, 4096 + 0x300} && places.size == 8192 + 0x10 + 6144,
+          "planes in buffers of their own, far apart");
+    places = arm32::media_places({}, 1 << 20, 4096);
+    check(places.offset.empty() && places.size == 0, "no planes, no copy");
+    places = arm32::media_places({{500, -10}}, 1 << 20, 4096);
+    check(places.offset == std::vector<std::uint64_t>{500} && places.size == 500, "a negative length is none");
+    places = arm32::media_places({{UINTPTR_MAX - 10, 100}}, 1 << 20, 4096);
+    check(places.size <= 4096 + 10 + 4096, "a plane that would run past the last address");
+    // Real copies from buffers of their own (with the address and undefined behaviour checks, a read between them would
+    // be one outside an allocation).
+    std::vector<std::vector<std::uint8_t>> buffers = {std::vector<std::uint8_t>(6144, 1), std::vector<std::uint8_t>(1536, 2), std::vector<std::uint8_t>(1536, 3)};
+    std::vector<MediaPlane> own;
+    for (const auto& b : buffers) own.push_back({reinterpret_cast<std::uintptr_t>(b.data()), static_cast<std::int64_t>(b.size())});
+    check(copied(buffers, own), "planes in buffers of their own copied without what lies between");
+    std::vector<std::vector<std::uint8_t>> nv12 = {std::vector<std::uint8_t>(6144 + 1536)};
+    for (std::size_t i = 0; i < nv12[0].size(); ++i) nv12[0][i] = static_cast<std::uint8_t>(i * 7);
+    const auto base = reinterpret_cast<std::uintptr_t>(nv12[0].data());
+    check(copied(nv12, {{base, 6144}, {base + 6144, 1535}, {base + 6145, 1535}}), "the planes of NV12 copied in one another");
 }
 
 void pssh() {
@@ -88,8 +127,27 @@ void fuzz(int times) {
         }
         std::vector<std::uint8_t> block = arm32::media_pssh_block(entries, random() % 5, random() % 80);
         arm32::media_pssh_at(block.data(), static_cast<std::uint32_t>(random()));
+        // Planes in buffers of their own, or in one another within one, copied to their places.
+        std::vector<std::vector<std::uint8_t>> buffers;
+        std::vector<MediaPlane> planes;
+        for (int n = 1 + static_cast<int>(random() % 4); n > 0; --n) {
+            buffers.emplace_back(random() % 4096, static_cast<std::uint8_t>(n));
+            const auto at = reinterpret_cast<std::uintptr_t>(buffers.back().data());
+            const std::size_t size = buffers.back().size();
+            if (size > 2 && random() % 2) {
+                // Two planes in one another, as NV12's colour planes.
+                planes.push_back({at, static_cast<std::int64_t>(size - 1)});
+                planes.push_back({at + 1, static_cast<std::int64_t>(size - 1)});
+            } else {
+                planes.push_back({at, static_cast<std::int64_t>(size)});
+            }
+        }
+        if (!copied(buffers, planes)) {
+            check(false, "planes copied to their places");
+            return;
+        }
     }
-    check(true, "random ranges and entries");
+    check(true, "random ranges, entries and planes");
     std::printf("%d random ranges\n", times);
 }
 
@@ -97,7 +155,7 @@ void fuzz(int times) {
 
 int main() {
     ranges();
-    spans();
+    planes();
     pssh();
     if (const char* times = std::getenv("MEDIA_FUZZ")) fuzz(std::atoi(times));
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
