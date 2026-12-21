@@ -701,7 +701,7 @@ check "the bar's own pills still answer" wait_until 30 testing
 "$adb" shell input keyevent KEYCODE_BACK
 wait_until 30 in_front "$gles/arm32on64.Panel" >/dev/null
 "$adb" shell input keyevent KEYCODE_BACK
-for p in $gles $jni; do "$bin" controls $p --clear >/dev/null 2>&1; done
+for p in $gles $jni; do "$bin" controls "$p" --clear >/dev/null 2>&1; done
 "$bin" start $jni >/dev/null 2>&1
 check "cleared, the controller goes to the app as it is again" pressed "$jni/$jni.MainActivity" "input key 96 up" "a 1" "wait 100" "a 0"
 "$adb" shell rm -f /data/local/tmp/arm32on64-pad
