@@ -70,6 +70,11 @@ final class Tool {
 
     /** Runs the command with these arguments, the password in its environment where one is given. */
     Result run(List<String> args, String password, Steps steps) throws IOException, InterruptedException {
+        return run(args, password, steps, key);
+    }
+
+    /** Runs the command with another key file of the app's own: one it kept, which signs apps installed with it. */
+    Result run(List<String> args, String password, Steps steps, File keyFile) throws IOException, InterruptedException {
         List<String> line = new ArrayList<String>();
         line.add(program.getPath());
         line.addAll(args);
@@ -82,7 +87,7 @@ final class Tool {
             throw new IOException("cannot make " + temp);
         }
         Map<String, String> env = b.environment();
-        env.put("ARM32ON64_KEY", key.getPath());
+        env.put("ARM32ON64_KEY", keyFile.getPath());
         env.put("TMPDIR", temp.getPath());
         // Its home is the app's files folder: nothing of it lies anywhere else.
         env.put("HOME", key.getParentFile().getParent());

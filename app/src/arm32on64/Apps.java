@@ -35,12 +35,16 @@ final class Apps {
     static final class App {
         String pkg = "", label = "", version = "", packedBy = "";
         Drawable icon;
-        /** It runs its own 32-bit code here; it has the provider for its key's holder; this phone's key signed it. */
+        /** It runs its own 32-bit code here; it has the provider for its key's holder; a key of this app signed it. */
         boolean native32, owner, ours;
+        /** The key of this app's that signed it, or null; whether that is the one in use for new apps. */
+        java.io.File key;
+        boolean current;
     }
 
     /** The packed apps, by their names; ours says which this phone's key signed, with its public key (null for none yet). */
-    static List<App> list(Context c, PublicKey key) {
+    static List<App> list(Context c) {
+        java.io.File now = Key.file(c);
         PackageManager pm = c.getPackageManager();
         List<App> out = new ArrayList<App>();
         for (ApplicationInfo ai : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
@@ -62,7 +66,9 @@ final class Apps {
             // A phone that runs 32-bit ARM code itself runs the app's own, as packing asks it to (use32bitAbi).
             a.native32 = Phone.runs32();
             a.owner = Reach.has(c, ai.packageName);
-            a.ours = key != null && signedWith(c, ai.packageName, key);
+            a.key = Key.forApp(c, ai.packageName);
+            a.ours = a.key != null;
+            a.current = a.ours && a.key.equals(now);
             out.add(a);
         }
         sort(out);

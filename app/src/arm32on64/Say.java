@@ -5,6 +5,7 @@ import android.content.pm.PackageInstaller;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -108,6 +109,8 @@ final class Say {
         w("signed", "Signed with", "서명 키");
         w("signed_here", "This phone's key", "이 폰의 키");
         w("signed_other", "Another key", "다른 키");
+        w("signed_kept", "An earlier key of this phone", "이 폰의 예전 키");
+        w("earlier_keys", "Earlier keys", "예전 키");
         w("app_settings", "Settings", "설정");
         w("app_settings_under", "The app's own settings panel", "앱의 설정 판");
         w("report", "Report", "문제 보고");
@@ -312,9 +315,9 @@ final class Say {
     static String imported(String fingerprint, boolean replaced) {
         String fp = fingerprint.length() > 16 ? fingerprint.substring(0, 16) : fingerprint;
         if (korean) {
-            return "SHA-256 " + fp + "… 키를 이 폰의 서명 키로 삼았습니다." + (replaced ? " 전에 쓰던 키는 앱 안에 따로 남겨 두었습니다." : "");
+            return "SHA-256 " + fp + "… 키로 새 앱을 서명합니다." + (replaced ? " 전에 쓰던 키는 예전 키로 남아 그 키로 서명한 앱을 계속 업데이트하고, 설정에서 내보낼 수 있습니다." : "");
         }
-        return "The key " + fp + "… signs the apps packed here now." + (replaced ? " The one before is kept beside it, in the app." : "");
+        return "New apps are signed with the key " + fp + "… now." + (replaced ? " The one before stays as an earlier key, which goes on updating the apps it signed, and Settings exports it." : "");
     }
 
     /** Android's answer to an install, in words, with its own after them where it gave some. */
@@ -355,6 +358,25 @@ final class Say {
     static String busy(String name) {
         return korean ? name + " 작업이 끝나지 않았습니다. 끝난 뒤 새 파일을 다시 넘겨 주세요."
                 : "arm32on64 is still busy with " + name + ": hand the new file over again once it is done.";
+    }
+
+    /** The apps a key signs, in a line under it. */
+    static String signs(List<String> apps) {
+        if (apps.isEmpty()) {
+            return korean ? "이 폰의 앱에는 쓰이지 않음" : "Signs no app on this phone";
+        }
+        return (korean ? "서명한 앱: " : "Signs ") + String.join(", ", apps);
+    }
+
+    /** What an import does to the key in use: kept, with the apps it signed, which go on updating with it. */
+    static String kept(List<String> apps) {
+        String names = String.join(", ", apps);
+        if (korean) {
+            return "지금 키는 이 앱에 예전 키로 남고, 그 키로 서명한 앱은 계속 그 키로 업데이트됩니다"
+                    + (apps.isEmpty() ? "." : ": " + names + ".") + " 설정에서 내보낼 수 있습니다. 이 앱을 지우면 키도 함께 지워집니다.";
+        }
+        return "The key in use stays in this app as an earlier key, and the apps it signed go on updating with it"
+                + (apps.isEmpty() ? "." : ": " + names + ".") + " Settings exports it. Uninstalling this app removes its keys with it.";
     }
 
     /** Why reaching an app failed. */

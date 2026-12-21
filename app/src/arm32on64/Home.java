@@ -278,6 +278,10 @@ public final class Home extends Activity implements Job.Listener {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (result != RESULT_OK || data == null) {
+            // No file for the key: nothing was exported, and nothing waits for one.
+            if (request == EXPORT) {
+                pendingExport = null;
+            }
             return;
         }
         List<Uri> uris = new ArrayList<Uri>();
@@ -303,7 +307,13 @@ public final class Home extends Activity implements Job.Listener {
                 }
                 break;
             case EXPORT:
-                ask(new Ask(Ask.EXPORT, uris.get(0)));
+                // The password was asked already; the file is the one Android's picker made for it.
+                if (pendingExport != null) {
+                    Ask a = pendingExport;
+                    pendingExport = null;
+                    a.uri = uris.get(0);
+                    runKey(a);
+                }
                 break;
             case IMPORT:
                 ask(new Ask(Ask.IMPORT, uris.get(0)));
@@ -492,7 +502,7 @@ public final class Home extends Activity implements Job.Listener {
 
     /** The packed apps on this phone, as cards in a grid; a line where there are none. */
     private void apps(LinearLayout body) {
-        List<Apps.App> all = Apps.list(this, Key.publicKey(Key.file(this)));
+        List<Apps.App> all = Apps.list(this);
         TextView head = p.text(Say.t("packed_apps") + (all.isEmpty() ? "" : "  " + all.size()), 14, look.muted, true);
         head.setPadding(p.dp(12), p.dp(12), p.dp(12), p.dp(4));
         body.addView(head, Parts.wide());
@@ -580,6 +590,29 @@ public final class Home extends Activity implements Job.Listener {
         k.addView(p.rule(), p.ruleParams());
         k.addView(p.item(Say.t("import_key"), Say.t("import_under"), true, true, new Tap(this, Tap.IMPORT, null)), Parts.wide());
         body.addView(k, Parts.wide());
+        // The keys an import replaced, which still sign the apps installed with them, each to export.
+        List<File> keys = Key.all(this);
+        if (keys.size() > 1) {
+            List<Apps.App> apps = Apps.list(this);
+            body.addView(p.gap(4));
+            LinearLayout e = p.card();
+            TextView et = p.text(Say.t("earlier_keys"), 14, look.muted, true);
+            et.setPadding(p.dp(16), p.dp(12), p.dp(16), p.dp(2));
+            e.addView(et, Parts.wide());
+            for (int i = 1; i < keys.size(); i++) {
+                File f = keys.get(i);
+                List<String> signs = new ArrayList<String>();
+                for (Apps.App a : apps) {
+                    if (f.equals(a.key)) {
+                        signs.add(a.label);
+                    }
+                }
+                e.addView(p.rule(), p.ruleParams());
+                e.addView(p.item(Say.t("export") + "  " + Key.fingerprint(f).substring(0, 16), Say.signs(signs), true, true,
+                        new Tap(this, Tap.EXPORT, f)), Parts.wide());
+            }
+            body.addView(e, Parts.wide());
+        }
         body.addView(p.gap(4));
         LinearLayout l = p.card();
         l.addView(p.item(Say.t("language"), Say.t("language_now"), true, true, new Tap(this, Tap.LANGUAGE, null)), Parts.wide());
@@ -970,7 +1003,7 @@ public final class Home extends Activity implements Job.Listener {
         PackageInfo there = j.installed();
         if (there != null && (Verdict.NEEDS.equals(verdict) || Verdict.PACKED.equals(verdict) || Verdict.AS_IS.equals(verdict))) {
             v.addView(p.rule(), p.ruleParams());
-            boolean ours = Apps.signedWith(this, j.pkg(), Key.publicKey(Key.file(this)));
+            boolean ours = Key.forApp(this, j.pkg()) != null;
             String w = Say.installed(there.versionName, ours, Verdict.AS_IS.equals(verdict));
             LinearLayout row = p.row();
             row.setPadding(p.dp(16), p.dp(12), p.dp(16), p.dp(14));
@@ -1178,7 +1211,7 @@ public final class Home extends Activity implements Job.Listener {
         runs.addView(rs, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 3));
         info.addView(runs, Parts.wide());
         info.addView(p.rule(), p.ruleParams());
-        info.addView(p.fact(Say.t("signed"), Say.t(a.ours ? "signed_here" : "signed_other")), Parts.wide());
+        info.addView(p.fact(Say.t("signed"), Say.t(a.current ? "signed_here" : a.ours ? "signed_kept" : "signed_other")), Parts.wide());
         body.addView(info, Parts.wide());
         // Its panel and its reports, for the holder of its key, from a pack that lets it in.
         String why = !a.ours ? Say.t("why_other_key") : !a.owner ? Say.older(a.packedBy) : null;
@@ -1199,7 +1232,11 @@ public final class Home extends Activity implements Job.Listener {
     static final class Ask {
         static final int EXPORT = 0, IMPORT = 1, MESSAGE = 2, ALLOW = 3, BUSY = 4;
         final int kind;
-        final Uri uri;
+        /** The key's file chosen in Android's picker: for an import, before the password; for an export, after it. */
+        Uri uri;
+        /** The key to export, one in use or kept; null for the one in use. And the password once it was given. */
+        File key;
+        String password;
         String title = "", text = "";
         boolean bad;
         /** What to do once the person allowed installing apps: one of the Job's modes. */
@@ -1220,6 +1257,8 @@ public final class Home extends Activity implements Job.Listener {
     }
 
     private EditText first, second;
+    /** An export whose password was given, which waits for the file Android's picker makes. */
+    private Ask pendingExport;
 
     private void askSheet(LinearLayout s, LinearLayout body, Ask a) {
         sheetBody(body);
@@ -1228,6 +1267,18 @@ public final class Home extends Activity implements Job.Listener {
             case Ask.IMPORT: {
                 boolean export = a.kind == Ask.EXPORT;
                 s.addView(sheetHead(null, Say.t(export ? "export_title" : "import_title"), Say.t(export ? "export_words" : "import_words"), true));
+                // What an import does to the key in use, and to the apps it signed, before the password.
+                if (!export && Key.file(this).isFile()) {
+                    List<String> signs = new ArrayList<String>();
+                    for (Apps.App app : Apps.list(this)) {
+                        if (app.current) {
+                            signs.add(app.label);
+                        }
+                    }
+                    LinearLayout k = p.card();
+                    k.addView(message(Say.kept(signs), look.ink), Parts.wide());
+                    body.addView(k, Parts.wide());
+                }
                 LinearLayout c = p.card();
                 first = field(Say.t("password"));
                 c.addView(fieldRow(first), Parts.wide());
@@ -1400,10 +1451,13 @@ public final class Home extends Activity implements Job.Listener {
                 closeSheet();
                 startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + ((Apps.App) arg).pkg)));
                 break;
-            case Tap.EXPORT:
-                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("application/json").putExtra(Intent.EXTRA_TITLE, "arm32on64-signing-key.json"), EXPORT);
+            case Tap.EXPORT: {
+                // The password first: the file is made only once there is a key to write into it.
+                Ask a = new Ask(Ask.EXPORT, null);
+                a.key = (File) arg;
+                ask(a);
                 break;
+            }
             case Tap.IMPORT:
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT);
                 break;
@@ -1556,7 +1610,7 @@ public final class Home extends Activity implements Job.Listener {
         public void run() {
             Object got;
             try {
-                Reach r = new Reach(home, app.pkg, Key.file(home));
+                Reach r = new Reach(home, app.pkg, app.key);
                 got = report ? Report.make(home, app, r) : r.panel();
             } catch (Exception e) {
                 Log.w(TAG, "reaching " + app.pkg, e);
@@ -1628,10 +1682,24 @@ public final class Home extends Activity implements Job.Listener {
             ask(a);
             return;
         }
+        a.password = pw;
+        if (a.kind == Ask.EXPORT && a.uri == null) {
+            // Where it goes, in Android's picker; the export runs once the file is there.
+            pendingExport = a;
+            String fp = a.key == null ? "" : "-" + Key.fingerprint(a.key).substring(0, 8);
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "arm32on64-signing-key" + fp + ".json"), EXPORT);
+            return;
+        }
+        runKey(a);
+    }
+
+    /** Exports or imports, in a thread of its own, under a busy sheet. */
+    private void runKey(Ask a) {
         Ask busy = new Ask(Ask.BUSY, null);
         busy.title = Say.t(a.kind == Ask.EXPORT ? "exporting" : "importing");
         ask(busy);
-        new Thread(new Keys(this, a, pw), "arm32on64 key").start();
+        new Thread(new Keys(this, a, a.password), "arm32on64 key").start();
     }
 
     private static final class Keys implements Runnable {
@@ -1649,7 +1717,7 @@ public final class Home extends Activity implements Job.Listener {
         public void run() {
             Ask said;
             try {
-                said = Key.move(home, ask.kind == Ask.EXPORT, ask.uri, password);
+                said = Key.move(home, ask.kind == Ask.EXPORT, ask.uri, password, ask.key);
             } catch (Exception e) {
                 Log.w(TAG, "key", e);
                 said = Ask.message(Say.t("failed"), String.valueOf(e.getMessage()), true);

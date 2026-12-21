@@ -418,8 +418,11 @@ final class Job {
             }
             boolean bundle = !Json.texts(info, "splits").isEmpty();
             File packedFile = new File(out, pkg() + (bundle ? ".apks" : ".apk"));
+            // An app installed with a key this app keeps is packed with that key, which Android takes for its update; a
+            // new one with the key in use.
+            File key = installed() == null ? null : Key.forApp(app, pkg());
             Tool.Result r = tool().run(Tool.args("pack", "--json", "--steps", "--host-abi", Phone.packAbi(), "-o", packedFile.getPath(),
-                    input.getPath()), null, new Steps(this));
+                    input.getPath()), null, new Steps(this), key == null ? tool().key : key);
             if (r.status != 0) {
                 // Stopped by the person: ready again, as before.
                 if (stage == READY) {
@@ -553,8 +556,9 @@ final class Job {
             }
             // A packed app takes them itself, from the holder of its key: Android lets an installer into other apps'
             // folders only from its next start after it was allowed to install.
-            if (Reach.has(app, pkg()) && Apps.signedWith(app, pkg(), Key.publicKey(Key.file(app)))) {
-                Reach r = new Reach(app, pkg(), Key.file(app));
+            File key = Key.forApp(app, pkg());
+            if (Reach.has(app, pkg()) && key != null) {
+                Reach r = new Reach(app, pkg(), key);
                 for (String name : obbs) {
                     InputStream in = obbStream(zip, name);
                     try {

@@ -35,6 +35,53 @@ final class Key {
         return new File(new File(c.getFilesDir(), "key"), "signing-key.pem");
     }
 
+    /**
+     * Every key the app holds: the one it signs new apps with first, then those an import replaced, which the command
+     * keeps beside it as .old, .old-2 and on, the newest of them first. Each still signs the apps installed with it.
+     */
+    static java.util.List<File> all(Context c) {
+        java.util.List<File> out = new java.util.ArrayList<File>();
+        File now = file(c);
+        if (now.isFile()) {
+            out.add(now);
+        }
+        java.util.List<File> kept = new java.util.ArrayList<File>();
+        for (int n = 1;; n++) {
+            File f = new File(now.getPath() + (n == 1 ? ".old" : ".old-" + n));
+            if (!f.isFile()) {
+                break;
+            }
+            kept.add(0, f);
+        }
+        out.addAll(kept);
+        return out;
+    }
+
+    /** The key of those the app holds whose certificate signs an installed app now, or null for none of them. */
+    static File forApp(Context c, String pkg) {
+        for (File f : all(c)) {
+            if (Apps.signedWith(c, pkg, publicKey(f))) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    /** A key's SHA-256, as the command and apksigner give it: of its own certificate, in lowercase hex; "" when unread. */
+    static String fingerprint(File f) {
+        try {
+            byte[] cert = block(read(f), "CERTIFICATE");
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(cert);
+            StringBuilder s = new StringBuilder();
+            for (byte x : d) {
+                s.append(Character.forDigit(x >> 4 & 0xF, 16)).append(Character.forDigit(x & 0xF, 16));
+            }
+            return s.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     /** The PEM block of a kind, decoded, or null. */
     static byte[] block(String pem, String kind) {
         String begin = "-----BEGIN " + kind + "-----", end = "-----END " + kind + "-----";
@@ -75,7 +122,7 @@ final class Key {
      * Exports the key into the document chosen, or imports the key in it, with the password, through the command; says
      * how it went as a message for the sheet.
      */
-    static Home.Ask move(Context c, boolean export, Uri doc, String password) throws Exception {
+    static Home.Ask move(Context c, boolean export, Uri doc, String password, File keyFile) throws Exception {
         Tool t = new Tool(new File(c.getApplicationInfo().nativeLibraryDir), c.getFilesDir(), c.getCacheDir());
         File dir = new File(c.getCacheDir(), "key");
         Job.delete(dir);
@@ -85,11 +132,18 @@ final class Key {
         File f = new File(dir, "arm32on64-signing-key.json");
         try {
             if (export) {
-                Tool.Result r = t.run(Tool.args("key", "export", "--json", f.getPath()), password, null);
+                // The key asked for, the one in use or one kept, as the command keeps and reads them.
+                Tool.Result r = t.run(Tool.args("key", "export", "--json", f.getPath()), password, null, keyFile == null ? t.key : keyFile);
                 if (r.status != 0) {
+                    gone(c, doc);
                     return Home.Ask.message(Say.t("export_title"), r.error(), true);
                 }
-                copy(new FileInputStream(f), c.getContentResolver().openOutputStream(doc, "wt"));
+                try {
+                    copy(new FileInputStream(f), c.getContentResolver().openOutputStream(doc, "wt"));
+                } catch (IOException e) {
+                    gone(c, doc);
+                    throw e;
+                }
                 return Home.Ask.message(Say.t("exported"), Say.t("exported_words"), false);
             }
             copy(c.getContentResolver().openInputStream(doc), new FileOutputStream(f));
@@ -101,6 +155,15 @@ final class Key {
             return Home.Ask.message(Say.t("imported"), Say.imported(Json.text(got, "fingerprint"), !Json.text(got, "replaced").isEmpty()), false);
         } finally {
             Job.delete(dir);
+        }
+    }
+
+    /** Removes the document Android's picker made for an export that did not come about: no empty key file stays. */
+    static void gone(Context c, Uri doc) {
+        try {
+            android.provider.DocumentsContract.deleteDocument(c.getContentResolver(), doc);
+        } catch (Exception e) {
+            // A provider that cannot remove it leaves it empty.
         }
     }
 
