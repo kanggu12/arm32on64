@@ -1563,9 +1563,11 @@ public final class Home extends Activity implements Job.Listener {
                 break;
             case Tap.SAVE:
                 if (j != null && j.info != null) {
+                    // A bundle has no type of its own: with an APK's, Android's picker adds an APK's ending to its name.
+                    boolean bundle = !Json.texts(j.info, "splits").isEmpty();
                     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("application/vnd.android.package-archive")
-                            .putExtra(Intent.EXTRA_TITLE, Names.packed(Json.text(j.info, "label"), j.pkg(), !Json.texts(j.info, "splits").isEmpty()));
+                            .setType(bundle ? "application/octet-stream" : "application/vnd.android.package-archive")
+                            .putExtra(Intent.EXTRA_TITLE, Names.packed(Json.text(j.info, "label"), j.pkg(), bundle));
                     startActivityForResult(i, SAVE);
                 }
                 break;
