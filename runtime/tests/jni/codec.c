@@ -493,6 +493,24 @@ static void own_source(void) {
     // The extractor closed the source when it was deleted.
     check(s.closed >= 1, "the extractor closes the app's source");
     AMediaDataSource_delete(source);
+    // A source the app deletes as soon as the extractor has it: the extractor keeps what it was given, the callbacks and
+    // the context, as on the phone, and reads and closes the source through them.
+    struct memory_source early = {.bytes = s.bytes, .size = s.size, .caller = pthread_self()};
+    source = AMediaDataSource_new();
+    AMediaDataSource_setUserdata(source, &early);
+    AMediaDataSource_setReadAt(source, source_read);
+    AMediaDataSource_setGetSize(source, source_size);
+    AMediaDataSource_setClose(source, source_close);
+    ex = AMediaExtractor_new();
+    own.ex = ex;
+    const int taken = AMediaExtractor_setDataSourceCustom(ex, source) == AMEDIA_OK;
+    AMediaDataSource_delete(source);
+    const int ran = taken && AMediaExtractor_selectTrack(ex, (size_t)c.track) == AMEDIA_OK && decode(&own, kAvc, &d, NULL);
+    check(ran && d.frames == FRAMES && d.matched == FRAMES, "a source the app deleted after the extractor took it still reads");
+    AMediaExtractor_delete(ex);
+    check(early.closed == 1, "and is closed with the extractor");
+    note("source deleted after the extractor took it: %d frames, %d the same, %d reads, closed %d", ran ? d.frames : -1, ran ? d.matched : -1,
+         atomic_load(&early.reads), atomic_load(&early.closed));
     free(s.bytes);
     close_clip(&c);
 }

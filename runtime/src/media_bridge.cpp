@@ -979,6 +979,193 @@ INFO_SIZES(getClearBytes)
 INFO_SIZES(getEncryptedBytes)
 #undef INFO_SIZES
 
+// ---- the app's own sources of data (AMediaDataSource)
+
+// A source the guest made: its callbacks and their context, by a number of its own, which the host's source has as its
+// context. An extractor that takes the source copies its callbacks and its context, on the phone, and keeps calling them
+// after the app deleted its source or set others: it gets a copy here too, under a number of its own, which lasts as long
+// as the extractor (g_extractor_sources). A number that is no longer here is a source with nothing to read.
+struct Source {
+    std::uintptr_t id = 0;
+    std::mutex lock;  // one call of the guest's at a time, with the buffer
+    gaddr context = 0, read_at = 0, get_size = 0, close = 0, get_available = 0;
+    MediaBuffer buffer;  // what the guest reads into, which goes to the host's buffer after
+    ~Source() { buffer.release(); }
+};
+std::mutex g_sources_lock;
+std::unordered_map<std::uintptr_t, std::shared_ptr<Source>> g_sources;
+std::unordered_map<AMediaDataSource*, std::uintptr_t> g_source_ids;
+std::uintptr_t g_next_source = 1;
+// The copy of a source each extractor has, by the extractor; under g_sources_lock.
+std::unordered_map<AMediaExtractor*, std::uintptr_t> g_extractor_sources;
+
+AMediaDataSource* source_of(std::uint32_t h) { return static_cast<AMediaDataSource*>(H(kDataSource, h)); }
+std::shared_ptr<Source> source_state(AMediaDataSource* source) {
+    std::lock_guard<std::mutex> l(g_sources_lock);
+    auto it = g_source_ids.find(source);
+    return it == g_source_ids.end() ? nullptr : g_sources[it->second];
+}
+std::shared_ptr<Source> source_for(void* context) {
+    std::lock_guard<std::mutex> l(g_sources_lock);
+    auto it = g_sources.find(reinterpret_cast<std::uintptr_t>(context));
+    return it == g_sources.end() ? nullptr : it->second;
+}
+// A source under a new number, to be forgotten with forget_source.
+void keep_source(const std::shared_ptr<Source>& s) {
+    std::lock_guard<std::mutex> l(g_sources_lock);
+    s->id = g_next_source++;
+    g_sources[s->id] = s;
+}
+void forget_source(std::uintptr_t id) {
+    std::lock_guard<std::mutex> l(g_sources_lock);
+    g_sources.erase(id);
+}
+// The extractor's copy of a source goes with the extractor, after the host has deleted it (which closes the source).
+void forget_extractor_source(AMediaExtractor* extractor) {
+    std::lock_guard<std::mutex> l(g_sources_lock);
+    auto it = g_extractor_sources.find(extractor);
+    if (it == g_extractor_sources.end()) return;
+    g_sources.erase(it->second);
+    g_extractor_sources.erase(it);
+}
+
+// The host's callbacks, on whichever thread reads: the caller's, or one of the media service's binder threads. Without a
+// context of the guest's they answer as the phone's library does without one.
+ssize_t source_read_at(void* context, off64_t offset, void* data, std::size_t size) {
+    auto s = source_for(context);
+    Thread* t = Guest::get().try_current();
+    if (!s || !t || !data) return -1;
+    std::lock_guard<std::mutex> l(s->lock);
+    if (!s->read_at || !s->context) return -1;
+    size = std::min(size, kMediaMost);
+    if (!s->buffer.reserve(size)) return -1;
+    const auto at = static_cast<std::uint64_t>(offset);
+    const auto n = static_cast<std::int32_t>(t->call(s->read_at, {s->context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32), s->buffer.at,
+                                                                   static_cast<std::uint32_t>(size)}));
+    // No more than was asked for, whatever the guest says.
+    const std::size_t got = n > 0 ? std::min<std::size_t>(static_cast<std::size_t>(n), size) : 0;
+    if (got) std::memcpy(data, gmem().host(s->buffer.at), got);
+    return n > 0 ? static_cast<ssize_t>(got) : n;
+}
+// The guest's ssize_t is 32 bits: a size above 2 GB is as a 32-bit phone has it.
+ssize_t source_get_size(void* context) {
+    auto s = source_for(context);
+    Thread* t = Guest::get().try_current();
+    if (!s || !t) return -1;
+    std::lock_guard<std::mutex> l(s->lock);
+    if (!s->get_size || !s->context) return -1;
+    return static_cast<std::int32_t>(t->call(s->get_size, {s->context}));
+}
+void source_close(void* context) {
+    auto s = source_for(context);
+    Thread* t = Guest::get().try_current();
+    if (!s || !t) return;
+    std::lock_guard<std::mutex> l(s->lock);
+    if (s->close && s->context) t->call(s->close, {s->context});
+}
+ssize_t source_get_available(void* context, off64_t offset) {
+    auto s = source_for(context);
+    Thread* t = Guest::get().try_current();
+    if (!s || !t) return -1;
+    std::lock_guard<std::mutex> l(s->lock);
+    if (!s->get_available || !s->context) return -1;
+    const auto at = static_cast<std::uint64_t>(offset);
+    return static_cast<std::int32_t>(t->call(s->get_available, {s->context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32)}));
+}
+
+// new(): the host's source has the number as its context, and the runtime's callbacks once the guest sets its own.
+std::uint64_t m_AMediaDataSource_new(Thread&) {
+    MEDIA_FN(AMediaDataSource* (*)(), AMediaDataSource_new);
+    static auto set_context = reinterpret_cast<void (*)(AMediaDataSource*, void*)>(media_proc("AMediaDataSource_setUserdata"));
+    AMediaDataSource* source = fn ? fn() : nullptr;
+    if (!source) return 0;
+    auto s = std::make_shared<Source>();
+    keep_source(s);
+    {
+        std::lock_guard<std::mutex> l(g_sources_lock);
+        g_source_ids[source] = s->id;
+    }
+    set_context(source, reinterpret_cast<void*>(s->id));
+    return PUT(kDataSource, source);
+}
+// newUri(uri, int count, const char* const* keys_and_values): the source is the host's own, with no callbacks here.
+std::uint64_t m_AMediaDataSource_newUri(Thread& t) {
+    MEDIA_FN(AMediaDataSource* (*)(const char*, int, const char* const*), AMediaDataSource_newUri);
+    Words w{t};
+    const char* uri = ptr<const char>(w.u32());
+    const auto count = static_cast<std::int32_t>(w.u32());
+    const gaddr pairs = w.u32();
+    if (!fn || !uri || count < 0 || count > (1 << 12) || (count && !pairs)) return 0;
+    std::vector<const char*> words(static_cast<std::size_t>(count) * 2);
+    for (std::size_t i = 0; i < words.size(); ++i) words[i] = ptr<const char>(*gmem().ptr<std::uint32_t>(pairs + static_cast<gaddr>(i * 4)));
+    return PUT(kDataSource, fn(uri, count, words.data()));
+}
+std::uint64_t m_AMediaDataSource_delete(Thread& t) {
+    MEDIA_FN(void (*)(AMediaDataSource*), AMediaDataSource_delete);
+    Words w{t};
+    const std::uint32_t h = w.u32();
+    auto* source = static_cast<AMediaDataSource*>(handles().part(HandleKind::kDataSource, h));
+    if (!source) return 0;
+    {
+        // An extractor that took the source has a copy of its own, which stays.
+        std::lock_guard<std::mutex> l(g_sources_lock);
+        auto it = g_source_ids.find(source);
+        if (it != g_source_ids.end()) {
+            g_sources.erase(it->second);
+            g_source_ids.erase(it);
+        }
+    }
+    fn(source);
+    handles().drop(HandleKind::kDataSource, h);
+    return 0;
+}
+std::uint64_t m_AMediaDataSource_setUserdata(Thread& t) {
+    Words w{t};
+    auto s = source_state(source_of(w.u32()));
+    const gaddr context = w.u32();
+    if (s) {
+        std::lock_guard<std::mutex> l(s->lock);
+        s->context = context;
+    }
+    return 0;
+}
+// The setters of a callback: the guest's is kept, and the host gets the runtime's, or none for none.
+template <gaddr Source::*Field, class Host>
+std::uint64_t set_source_callback(Thread& t, const char* name, Host runtime) {
+    Words w{t};
+    AMediaDataSource* source = source_of(w.u32());
+    const gaddr callback = w.u32();
+    auto s = source_state(source);
+    auto* set = reinterpret_cast<void (*)(AMediaDataSource*, Host)>(media_proc(name));
+    if (!s || !set) return 0;
+    {
+        std::lock_guard<std::mutex> l(s->lock);
+        (*s).*Field = callback;
+    }
+    set(source, callback ? runtime : nullptr);
+    return 0;
+}
+std::uint64_t m_AMediaDataSource_setReadAt(Thread& t) { return set_source_callback<&Source::read_at>(t, "AMediaDataSource_setReadAt", &source_read_at); }
+std::uint64_t m_AMediaDataSource_setGetSize(Thread& t) { return set_source_callback<&Source::get_size>(t, "AMediaDataSource_setGetSize", &source_get_size); }
+std::uint64_t m_AMediaDataSource_setClose(Thread& t) { return set_source_callback<&Source::close>(t, "AMediaDataSource_setClose", &source_close); }
+std::uint64_t m_AMediaDataSource_setGetAvailableSize(Thread& t) {
+    return set_source_callback<&Source::get_available>(t, "AMediaDataSource_setGetAvailableSize", &source_get_available);
+}
+// close(source): a source of the guest's own calls its close back, on this thread; one without it is not closed, where the
+// phone's library would call nothing at all.
+std::uint64_t m_AMediaDataSource_close(Thread& t) {
+    MEDIA_FN(void (*)(AMediaDataSource*), AMediaDataSource_close);
+    Words w{t};
+    AMediaDataSource* source = source_of(w.u32());
+    if (!fn || !source) return 0;
+    if (auto s = source_state(source)) {
+        std::lock_guard<std::mutex> l(s->lock);
+        if (!s->close) return 0;
+    }
+    fn(source);
+    return 0;
+}
+
 // ---- files (AMediaExtractor)
 
 // The guest's copy of each extractor's PSSH info, which is the extractor's.
@@ -1007,9 +1194,10 @@ std::uint64_t m_AMediaExtractor_delete(Thread& t) {
             g_pssh.erase(it);
         }
     }
-    // The source of the app's own, if any, is closed here, which calls the guest.
+    // The source of the app's own, if any, is closed here, which calls the guest; then the extractor's copy of it goes.
     const media_status_t r = fn(extractor);
     handles().drop(HandleKind::kMediaExtractor, h);
+    forget_extractor_source(extractor);
     media_heap_free(pssh);
     return answer(r);
 }
@@ -1034,13 +1222,43 @@ std::uint64_t m_AMediaExtractor_setDataSource(Thread& t) {
     const std::string where = location[0] == '/' ? Guest::get().proc.host_path(location) : location;
     return answer(fn(extractor, where.c_str()));
 }
+// setDataSourceCustom(extractor, source): the extractor gets a copy of a source of the guest's, under a number of its own,
+// as the phone's extractor copies the callbacks and the context: the host's source has that number while the host copies
+// it, and its own again after.
 std::uint64_t m_AMediaExtractor_setDataSourceCustom(Thread& t) {
     MEDIA_FN(media_status_t (*)(AMediaExtractor*, AMediaDataSource*), AMediaExtractor_setDataSourceCustom);
+    static auto set_context = reinterpret_cast<void (*)(AMediaDataSource*, void*)>(media_proc("AMediaDataSource_setUserdata"));
     Words w{t};
     AMediaExtractor* extractor = extractor_of(w.u32());
     auto* source = static_cast<AMediaDataSource*>(H(kDataSource, w.u32()));
     if (!fn) return kMediaUnsupported;
-    return extractor && source ? answer(fn(extractor, source)) : kMediaInvalid;
+    if (!extractor || !source) return kMediaInvalid;
+    auto own = source_state(source);
+    // One of the phone's own (newUri), with no callbacks of the guest's.
+    if (!own || !set_context) return answer(fn(extractor, source));
+    auto copy = std::make_shared<Source>();
+    {
+        std::lock_guard<std::mutex> l(own->lock);
+        copy->context = own->context;
+        copy->read_at = own->read_at;
+        copy->get_size = own->get_size;
+        copy->close = own->close;
+        copy->get_available = own->get_available;
+    }
+    keep_source(copy);
+    set_context(source, reinterpret_cast<void*>(copy->id));
+    const media_status_t r = fn(extractor, source);
+    set_context(source, reinterpret_cast<void*>(own->id));
+    if (r != AMEDIA_OK) {
+        forget_source(copy->id);
+        return answer(r);
+    }
+    std::lock_guard<std::mutex> l(g_sources_lock);
+    auto it = g_extractor_sources.find(extractor);
+    // An extractor takes one source; one it had before goes, as the host let go of it.
+    if (it != g_extractor_sources.end()) g_sources.erase(it->second);
+    g_extractor_sources[extractor] = copy->id;
+    return AMEDIA_OK;
 }
 std::uint64_t m_AMediaExtractor_getTrackCount(Thread& t) {
     MEDIA_FN(std::size_t (*)(AMediaExtractor*), AMediaExtractor_getTrackCount);
@@ -1170,173 +1388,6 @@ std::uint64_t m_AMediaExtractor_getPsshInfo(Thread& t) {
     }
     media_heap_free(old);
     return copy;
-}
-
-// ---- the app's own sources of data (AMediaDataSource)
-
-// A source the guest made: its callbacks and their context, by a number of its own, which the host's source has as its
-// context. The host's extractor keeps calling a source that the app deleted, as it copied the callbacks: a number that is
-// no longer here is a source with nothing to read.
-struct Source {
-    std::uintptr_t id = 0;
-    std::mutex lock;  // one call of the guest's at a time, with the buffer
-    gaddr context = 0, read_at = 0, get_size = 0, close = 0, get_available = 0;
-    MediaBuffer buffer;  // what the guest reads into, which goes to the host's buffer after
-    ~Source() { buffer.release(); }
-};
-std::mutex g_sources_lock;
-std::unordered_map<std::uintptr_t, std::shared_ptr<Source>> g_sources;
-std::unordered_map<AMediaDataSource*, std::uintptr_t> g_source_ids;
-std::uintptr_t g_next_source = 1;
-
-AMediaDataSource* source_of(std::uint32_t h) { return static_cast<AMediaDataSource*>(H(kDataSource, h)); }
-std::shared_ptr<Source> source_state(AMediaDataSource* source) {
-    std::lock_guard<std::mutex> l(g_sources_lock);
-    auto it = g_source_ids.find(source);
-    return it == g_source_ids.end() ? nullptr : g_sources[it->second];
-}
-std::shared_ptr<Source> source_for(void* context) {
-    std::lock_guard<std::mutex> l(g_sources_lock);
-    auto it = g_sources.find(reinterpret_cast<std::uintptr_t>(context));
-    return it == g_sources.end() ? nullptr : it->second;
-}
-
-// The host's callbacks, on whichever thread reads: the caller's, or one of the media service's binder threads. Without a
-// context of the guest's they answer as the phone's library does without one.
-ssize_t source_read_at(void* context, off64_t offset, void* data, std::size_t size) {
-    auto s = source_for(context);
-    Thread* t = Guest::get().try_current();
-    if (!s || !t || !data) return -1;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (!s->read_at || !s->context) return -1;
-    size = std::min(size, kMediaMost);
-    if (!s->buffer.reserve(size)) return -1;
-    const auto at = static_cast<std::uint64_t>(offset);
-    const auto n = static_cast<std::int32_t>(t->call(s->read_at, {s->context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32), s->buffer.at,
-                                                                   static_cast<std::uint32_t>(size)}));
-    // No more than was asked for, whatever the guest says.
-    const std::size_t got = n > 0 ? std::min<std::size_t>(static_cast<std::size_t>(n), size) : 0;
-    if (got) std::memcpy(data, gmem().host(s->buffer.at), got);
-    return n > 0 ? static_cast<ssize_t>(got) : n;
-}
-// The guest's ssize_t is 32 bits: a size above 2 GB is as a 32-bit phone has it.
-ssize_t source_get_size(void* context) {
-    auto s = source_for(context);
-    Thread* t = Guest::get().try_current();
-    if (!s || !t) return -1;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (!s->get_size || !s->context) return -1;
-    return static_cast<std::int32_t>(t->call(s->get_size, {s->context}));
-}
-void source_close(void* context) {
-    auto s = source_for(context);
-    Thread* t = Guest::get().try_current();
-    if (!s || !t) return;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (s->close && s->context) t->call(s->close, {s->context});
-}
-ssize_t source_get_available(void* context, off64_t offset) {
-    auto s = source_for(context);
-    Thread* t = Guest::get().try_current();
-    if (!s || !t) return -1;
-    std::lock_guard<std::mutex> l(s->lock);
-    if (!s->get_available || !s->context) return -1;
-    const auto at = static_cast<std::uint64_t>(offset);
-    return static_cast<std::int32_t>(t->call(s->get_available, {s->context, 0, static_cast<std::uint32_t>(at), static_cast<std::uint32_t>(at >> 32)}));
-}
-
-// new(): the host's source has the number as its context, and the runtime's callbacks once the guest sets its own.
-std::uint64_t m_AMediaDataSource_new(Thread&) {
-    MEDIA_FN(AMediaDataSource* (*)(), AMediaDataSource_new);
-    static auto set_context = reinterpret_cast<void (*)(AMediaDataSource*, void*)>(media_proc("AMediaDataSource_setUserdata"));
-    AMediaDataSource* source = fn ? fn() : nullptr;
-    if (!source) return 0;
-    auto s = std::make_shared<Source>();
-    {
-        std::lock_guard<std::mutex> l(g_sources_lock);
-        s->id = g_next_source++;
-        g_sources[s->id] = s;
-        g_source_ids[source] = s->id;
-    }
-    set_context(source, reinterpret_cast<void*>(s->id));
-    return PUT(kDataSource, source);
-}
-// newUri(uri, int count, const char* const* keys_and_values): the source is the host's own, with no callbacks here.
-std::uint64_t m_AMediaDataSource_newUri(Thread& t) {
-    MEDIA_FN(AMediaDataSource* (*)(const char*, int, const char* const*), AMediaDataSource_newUri);
-    Words w{t};
-    const char* uri = ptr<const char>(w.u32());
-    const auto count = static_cast<std::int32_t>(w.u32());
-    const gaddr pairs = w.u32();
-    if (!fn || !uri || count < 0 || count > (1 << 12) || (count && !pairs)) return 0;
-    std::vector<const char*> words(static_cast<std::size_t>(count) * 2);
-    for (std::size_t i = 0; i < words.size(); ++i) words[i] = ptr<const char>(*gmem().ptr<std::uint32_t>(pairs + static_cast<gaddr>(i * 4)));
-    return PUT(kDataSource, fn(uri, count, words.data()));
-}
-std::uint64_t m_AMediaDataSource_delete(Thread& t) {
-    MEDIA_FN(void (*)(AMediaDataSource*), AMediaDataSource_delete);
-    Words w{t};
-    const std::uint32_t h = w.u32();
-    auto* source = static_cast<AMediaDataSource*>(handles().part(HandleKind::kDataSource, h));
-    if (!source) return 0;
-    {
-        // An extractor still reading the source finds no number from here on.
-        std::lock_guard<std::mutex> l(g_sources_lock);
-        auto it = g_source_ids.find(source);
-        if (it != g_source_ids.end()) {
-            g_sources.erase(it->second);
-            g_source_ids.erase(it);
-        }
-    }
-    fn(source);
-    handles().drop(HandleKind::kDataSource, h);
-    return 0;
-}
-std::uint64_t m_AMediaDataSource_setUserdata(Thread& t) {
-    Words w{t};
-    auto s = source_state(source_of(w.u32()));
-    const gaddr context = w.u32();
-    if (s) {
-        std::lock_guard<std::mutex> l(s->lock);
-        s->context = context;
-    }
-    return 0;
-}
-// The setters of a callback: the guest's is kept, and the host gets the runtime's, or none for none.
-template <gaddr Source::*Field, class Host>
-std::uint64_t set_source_callback(Thread& t, const char* name, Host runtime) {
-    Words w{t};
-    AMediaDataSource* source = source_of(w.u32());
-    const gaddr callback = w.u32();
-    auto s = source_state(source);
-    auto* set = reinterpret_cast<void (*)(AMediaDataSource*, Host)>(media_proc(name));
-    if (!s || !set) return 0;
-    {
-        std::lock_guard<std::mutex> l(s->lock);
-        (*s).*Field = callback;
-    }
-    set(source, callback ? runtime : nullptr);
-    return 0;
-}
-std::uint64_t m_AMediaDataSource_setReadAt(Thread& t) { return set_source_callback<&Source::read_at>(t, "AMediaDataSource_setReadAt", &source_read_at); }
-std::uint64_t m_AMediaDataSource_setGetSize(Thread& t) { return set_source_callback<&Source::get_size>(t, "AMediaDataSource_setGetSize", &source_get_size); }
-std::uint64_t m_AMediaDataSource_setClose(Thread& t) { return set_source_callback<&Source::close>(t, "AMediaDataSource_setClose", &source_close); }
-std::uint64_t m_AMediaDataSource_setGetAvailableSize(Thread& t) {
-    return set_source_callback<&Source::get_available>(t, "AMediaDataSource_setGetAvailableSize", &source_get_available);
-}
-// close(source): a source of the guest's own calls its close back, on this thread; one without it is not closed, where the
-// phone's library would call nothing at all.
-std::uint64_t m_AMediaDataSource_close(Thread& t) {
-    MEDIA_FN(void (*)(AMediaDataSource*), AMediaDataSource_close);
-    Words w{t};
-    AMediaDataSource* source = source_of(w.u32());
-    if (!fn || !source) return 0;
-    if (auto s = source_state(source)) {
-        std::lock_guard<std::mutex> l(s->lock);
-        if (!s->close) return 0;
-    }
-    fn(source);
-    return 0;
 }
 
 // ---- writing files (AMediaMuxer)
