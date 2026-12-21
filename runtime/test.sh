@@ -293,6 +293,7 @@ if [ "$mode" = adb ]; then
     $adb push -q "$out/guest/arm32-agent" "$app/libarm32s-arm32-agent.so"
     $adb push -q "$out/guest/libarm32g-libjnitest.so" "$app/"
     $adb push -q "$out/guest/libplugin.so" "$app/libarm32g-libplugin.so"
+    $adb push -q "$out/guest/libcodeclate.so" "$app/libarm32g-libcodeclate.so"
     $adb push -q "$out/guest/jnitest.dex" "$app/test.dex"
     # The clips the codecs decode.
     $adb push -q "$here/tests/jni/media/clip.mp4" "$here/tests/jni/media/clip.webm" "$app/"

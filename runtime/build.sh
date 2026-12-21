@@ -275,6 +275,9 @@ run guest "
     \$out/aaudio.o \$out/newer_android.o \$out/codec.o build/runtime/sysroot/lib/libEGL.so -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
     build/runtime/sysroot/lib/libaaudio.so build/runtime/sysroot/lib/libmediandk.so
   rm \$out/aaudio.o \$out/newer_android.o \$out/codec.o
+  # A library the codecs' test loads later, linked to functions newer than the phone, compiled the same way.
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi33-clang -O2 -shared -fPIC -Wall -Wextra -o \$out/libcodeclate.so \$t/jni/codec_late.c \
+    build/runtime/sysroot/lib/libmediandk.so
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
   # Aligned for Android on 16 KB pages, as the runner is.

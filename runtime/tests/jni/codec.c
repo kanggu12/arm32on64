@@ -1093,6 +1093,18 @@ static void by_name(void) {
         check(AImageReader_newWithDataSpace(W, H, 3, 2, 0x23, 0, &reader) == AMEDIA_ERROR_UNSUPPORTED && !reader, "no reader by its data space before Android 14");
     }
     if (api < 36 && ACodecPerformancePoint_create) check(ACodecPerformancePoint_create(W, H, 30) != NULL, "a performance point before Android 16 is only what it was made with");
+#ifndef CODEC_NATIVE
+    // The same from a library loaded now, once they are out of the media library: the linker binds those it refers to to
+    // their stand-ins (tests/jni/codec_late.c). The packed app's name of it, which the runtime opens for the usual one.
+    char late_path[600];
+    snprintf(late_path, sizeof late_path, "%s/libcodeclate.so", folder);
+    void* late = dlopen(late_path, RTLD_NOW);
+    int (*late_wrong)(int) = late ? (int (*)(int))dlsym(late, "codec_late_wrong") : NULL;
+    const int wrong_late = late_wrong ? late_wrong(api) : -1;
+    check(wrong_late == 0, "functions newer than the phone answer the same in a library loaded later");
+    if (!late) note("library loaded later: %s", dlerror());
+    if (late && wrong_late) note("library loaded later: checks %#x wrong", wrong_late);
+#endif
     if (!AMediaCodecStore_getCodecInfo) return;
     const AMediaCodecInfo* info = NULL;
     const media_status_t r = AMediaCodecStore_getCodecInfo("c2.android.avc.decoder", &info);
