@@ -7,6 +7,7 @@ The list has one entry per line:
                     kReentrantBase)
   data NAME HEX     an exported 16-byte constant (an OpenSL interface ID), reached through
                     the exported pointer NAME, as the real library does
+  text NAME "..."   an exported pointer to a string (the name of a media setting), as the real library has it
 Lines starting with # are comments.
 
   gen_stubs.py <list> <simple base> <reentrant base> <out.S> <out.h> <prefix>
@@ -26,6 +27,12 @@ data_names = []
 for line in open(lst):
     line = line.strip()
     if not line or line.startswith("#"):
+        continue
+    if line.startswith("text "):
+        # The string among the constants, and the pointer to it beside the others, which the linker fills in.
+        _, name, value = line.split(" ", 2)
+        data += ["    .section .rodata", f"{name}_value: .asciz {value}", "    .data", "    .balign 4",
+                 f"    .global {name}", f"    .type {name}, %object", f"{name}:", f"    .word {name}_value", f"    .size {name}, 4"]
         continue
     if line.startswith("data "):
         _, name, value = line.split()
