@@ -433,8 +433,9 @@ final class ControllerPage extends FrameLayout {
         } else if (armed >= 0) {
             String name = name(armed);
             said = String.format(Words.text(at(armed) != null ? "moveTo" : Controls.joystick(armed) ? "tapCenter" : "tapFor", korean), name);
-            // What waits is the thing to see.
-            color = look.brand;
+            // What waits is the thing to see: in the ink and the weight of the title, which read on the glass over any
+            // game, as a color would not.
+            color = look.ink;
         } else if (!connected()) {
             said = Words.text("connect", korean);
         } else if (mapping.count(shape) > 0) {
@@ -444,6 +445,7 @@ final class ControllerPage extends FrameLayout {
         }
         hint.setText(said);
         hint.setTextColor(color);
+        hint.setTypeface(Typeface.create(armed >= 0 && !testing && failed == null ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         testPill.setText(Words.text(testing ? "done" : "test", korean));
         testPill.setTextColor(testing ? look.brand : look.ink);
         testPill.setVisibility(mapping.count(shape) > 0 || testing ? VISIBLE : GONE);
