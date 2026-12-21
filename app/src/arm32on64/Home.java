@@ -1020,7 +1020,7 @@ public final class Home extends Activity implements Job.Listener {
         List<String> obbs = Json.texts(info, "obbs");
         if (!obbs.isEmpty()) {
             c.addView(p.rule(), p.ruleParams());
-            c.addView(p.fact(Say.t("obbs"), join(obbs)), Parts.wide());
+            c.addView(p.fact(Say.t("obbs"), Say.breakable(join(obbs))), Parts.wide());
         }
         body.addView(c, Parts.wide());
         // What it means here, in color.

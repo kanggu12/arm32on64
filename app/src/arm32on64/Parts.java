@@ -194,6 +194,9 @@ final class Parts {
         LinearLayout r = row();
         r.setPadding(dp(16), dp(12), dp(16), dp(12));
         r.setGravity(Gravity.TOP);
+        // Name and value stand on one baseline, and the letters of a Korean name reach lower than a Latin value's: the
+        // value moves down by the difference, its last line into the row's margin, which must not cut it.
+        r.setClipToPadding(false);
         TextView n = text(name, 15, look.muted, false);
         r.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2));
         TextView v = text(value, 15, look.ink, false);

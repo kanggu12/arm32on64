@@ -186,7 +186,7 @@ final class Say {
         return (korean ? "판 " : "version ") + n + " (" + code + ")";
     }
 
-    /** A package name that may end a line after any of its dots, and nowhere inside a word. */
+    /** A package or file name that may end a line after any of its dots, and nowhere inside a word. */
     static String breakable(String pkg) {
         return pkg == null ? "" : pkg.replace(".", ".\u200B");
     }
