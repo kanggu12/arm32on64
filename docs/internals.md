@@ -432,7 +432,7 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps (on Android 8, whose shell may not make one, a gamepad's keys from Android's input command) |
 | `tests/device_crashes.sh` | after a failed check on a device, which processes of Android's own crashed meanwhile; it changes no result |
 | `app/test.sh` | the app's logic without its screens: the command's JSON and steps, file names, the verdict against the command's (`app/test/verdicts.json`), the words |
-| `app/e2e.sh` | the app on an emulator, tapped through as a person does: an app packed and installed, a bundle with its expansion file, an app's panel and report, the key to the computer and back; on Android 11, that Android refuses it |
+| `app/e2e.sh` | the app on an emulator, tapped through as a person does: an app packed and installed, a second file from a file manager's own screen, the app ended by Android on the way, a bundle with its expansion file, an app's panel and report, the key to the computer and back; on Android 11, that Android refuses it |
 
 ## A release
 

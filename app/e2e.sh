@@ -1,7 +1,8 @@
 #!/bin/sh
 # arm32on64's app on the phone against an Android emulator, end to end, as a person uses it: an app file handed to it
 # with "open with", packed on the phone, installed through Android's installer with its one question (answered with a
-# tap), run with the runtime; a bundle with an expansion file; an app's own settings panel and its report; the signing
+# tap), run with the runtime; a second file opened from another app's own screen; the app ended by Android at three
+# moments, and what goes on after; a bundle with an expansion file; an app's own settings panel and its report; the signing
 # key exported to the computer, which updates an app the phone installed, and a key of the computer imported, with which
 # the phone updates an app the computer installed; and the app opened again.
 #
@@ -76,7 +77,24 @@ for f in jni-test.apk armv6-test.apk split-test.xapk plain-test.xapk squat-test.
     [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }
 done
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# small_screen, own_screen: the emulator as a small phone with large words, 360 dp across and words of 1.3, and as it is.
+small_screen() {
+    sh_ wm size 720x1280
+    sh_ wm density 320
+    sh_ settings put system font_scale 1.3
+    small=yes
+    sleep 4
+}
+own_screen() {
+    [ -n "$small" ] || return 0
+    sh_ wm size reset
+    sh_ wm density reset
+    sh_ settings put system font_scale 1.0
+    small=
+    sleep 4
+}
+small=
+trap 'own_screen; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 # The computer's side has a key of the test's own.
 export ARM32ON64_KEY="$work/computer-key.pem"
@@ -229,7 +247,7 @@ packed_by_app() {
 
 # A clean start: no test app, no key file of an earlier run in the shared Downloads, English words.
 for p in $jni $v6 $split $plain $squat; do "$adb" uninstall "$p" >/dev/null 2>&1; done
-sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
+sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'" "'/sdcard/Download/Split Test-arm32on64.apks'"
 last=$(timeout 120 "$adb" install "$app" 2>&1)
 check "the app installs" has "$last" "Success"
 sh_ cmd locale set-app-locales "$pkg" --locales en-US
@@ -291,12 +309,28 @@ last=$(timeout 10 "$adb" logcat -d -s a32test:I | tr -d '\r' | grep 'squat:')
 check "the app that took the name was asked nothing, and given nothing" [ -z "$last" ]
 ui_tap text 'Done'
 
-# A packed app, now that installs are allowed: no question of the app's own.
-give "$apps/jni-test.apk"
+# A packed app, from a file manager, with installs not allowed yet; and Android ends the app while its page for that is
+# open, as it does when it needs the room: back from there, the pack goes on, and the file is not read again.
+sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES default
+lay $squat "$apps/jni-test.apk"
+timeout 10 "$adb" logcat -c
+manager jni-test.apk
 wait_until 60 ui_find text 'Needs packing'
 ui_tap text 'Pack and install'
-check "it packs, and Android asks whether to install" wait_until 120 confirm
+wait_until 20 ui_find text 'Allow installing apps'
+ui_tap text "Open Android's setting"
+wait_until 20 android_page
+sh_ am kill "$pkg"
+sleep 1
+last=$(sh_ pidof "$pkg")
+check "Android ends the app while its page is open" [ -z "$last" ]
+allow_switch
+sleep 1
+sh_ input keyevent KEYCODE_BACK
+check "back in the app, it packs, and Android asks whether to install" wait_until 120 confirm
 check "installed" wait_until 120 ui_find text 'Installed'
+last=$(timeout 10 "$adb" logcat -d -s a32test:I | tr -d '\r' | grep 'doc: opened')
+check "the file was read once" [ "$(printf '%s\n' "$last" | grep -c .)" = 1 ]
 check "the app installed it" packed_by_app $jni
 check "the sheet lists what packing changed" ui_find text 'signed with the key [0-9a-f]+, in a certificate for this app alone'
 app_log $jni
@@ -349,6 +383,16 @@ check "and not the first" [ -z "$last" ]
 home
 ui_tap text 'Done'
 
+# The app ended while Android asks: that install is over, and does not keep the next file out.
+manager jni-test.apk
+wait_until 60 ui_tap text 'Pack and install'
+wait_until 120 in_front packageinstaller
+sh_ am force-stop "$pkg"
+sleep 1
+give "$apps/armv6-test.apk"
+check "ended while Android asked, the app takes the next file" wait_until 60 ui_find text 'ARMv6 Test'
+ui_tap text 'Close'
+
 # A bundle with an expansion file: the APKs in one session, the file where the app reads it.
 give "$apps/split-test.xapk"
 check "a bundle: it has an expansion file" wait_until 60 ui_find text 'main.1.org.arm32on64.test.split.obb'
@@ -370,6 +414,14 @@ check "saved" wait_until 120 ui_find text 'Saved'
 timeout 60 "$adb" pull "/sdcard/Download/JNI Test-arm32on64.apk" "$work/saved.apk" >/dev/null 2>&1
 last=$("$bin" inspect "$work/saved.apk" 2>&1)
 check "the command reads it as packed, for x86_64" has "$last" "packed already by arm32on64"
+ui_tap text 'Done'
+# A bundle, under a bundle's name.
+give "$apps/split-test.xapk"
+wait_until 60 ui_tap text 'Save packed file'
+wait_until 30 ui_tap text 'SAVE'
+wait_until 120 ui_find text 'Saved'
+last=$(sh_ ls /sdcard/Download/ | grep 'Split Test')
+check "a packed bundle is saved under a bundle's name" [ "$last" = "Split Test-arm32on64.apks" ]
 ui_tap text 'Done'
 
 # An app installed: its sheet, its own settings panel, its report.
@@ -410,12 +462,42 @@ check "the app asks for a password" wait_until 20 ui_find text 'Export the signi
 ui_tap text 'Close'
 last=$(sh_ ls /sdcard/Download/)
 check "closed, it leaves no key file" lacks "$last" signing-key
-ui_tap content-desc 'Export, .*'
-wait_until 20 ui_find text 'Export the signing key'
-type_into 'Password' "$password"
-type_into 'Password again' "$password"
-ui_tap text 'Export'
-check "Android asks where the key goes" wait_until 30 ui_find text 'SAVE'
+# On a small phone with large words, what is typed stays in sight over the keyboard.
+small_screen
+home
+wait_until 20 ui_tap content-desc 'Export, .*'
+wait_until 20 ui_tap text 'Password'
+wait_until 10 keyboard_up
+sleep 1
+check "on a small screen, the first password's field is in sight over the keyboard" ui_find text 'Password'
+check "and the second" ui_find text 'Password again'
+check "and the button" ui_find text 'Export'
+sh_ input keyevent KEYCODE_BACK
+sleep 1
+ui_tap text 'Close'
+own_screen
+home
+# export_to_picker: through the export's sheet, up to Android's question where the file goes.
+export_to_picker() {
+    ui_tap content-desc 'Export, .*'
+    wait_until 20 ui_find text 'Export the signing key'
+    type_into 'Password' "$password"
+    type_into 'Password again' "$password"
+    ui_tap text 'Export'
+    wait_until 30 ui_find text 'SAVE'
+}
+# Android ends the app while its picker is open, and the password goes with it: the file the picker makes goes too.
+export_to_picker
+sh_ am kill "$pkg"
+sleep 1
+ui_tap text 'SAVE'
+check "ended while the file is chosen, the app says that the key is not exported" wait_until 30 ui_find text 'Not exported'
+last=$(sh_ ls /sdcard/Download/)
+check "and leaves no key file" lacks "$last" signing-key
+ui_tap text 'Close'
+ui_tap text 'Settings'
+wait_until 20 ui_find text 'SHA-256'
+check "Android asks where the key goes" export_to_picker
 ui_tap text 'SAVE'
 check "exported" wait_until 60 ui_find text 'Exported'
 timeout 60 "$adb" pull /sdcard/Download/arm32on64-signing-key.json "$work/phone-key.json" >/dev/null 2>&1
@@ -489,6 +571,12 @@ timeout 10 "$adb" logcat -c
 sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/slow/6000000000/game.apk" --grant-read-uri-permission \
     -n "$pkg/arm32on64.Home" >/dev/null 2>&1
 check "a document that does not end is read" wait_until 30 ui_find text 'Reading the file'
+# One handed over meanwhile waits, and the one being read is in sight again after the words that say so.
+sh_ am start -a android.intent.action.VIEW -d "content://$squat.doc/sized/1000/other.apk" --grant-read-uri-permission \
+    -n "$pkg/arm32on64.Home" >/dev/null 2>&1
+check "another file meanwhile: the app names the one it is busy with" wait_until 30 ui_find text 'arm32on64 is still busy with game.apk.*'
+ui_tap text 'Close'
+check "and shows it again" wait_until 30 ui_find text 'Reading the file'
 sleep 2
 ui_tap text 'Close'
 stopped_reading() {
@@ -512,7 +600,7 @@ check "opened again, the list has the apps" wait_until 30 ui_find content-desc '
 check "all of them" ui_find content-desc 'ARMv6 Test, 1.0'
 
 # What the test laid out goes; the apps stay, for a look after.
-sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
+sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'" "'/sdcard/Download/Split Test-arm32on64.apks'"
 sh_ cmd locale set-app-locales "$pkg" --locales ""
 if [ "$fails" -gt 0 ]; then
     say "$fails failed"
