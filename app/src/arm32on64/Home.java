@@ -1579,7 +1579,8 @@ public final class Home extends Activity implements Job.Listener {
                 j.abandon();
                 return;
             }
-            if (j.stage == Job.PACKING || j.stage == Job.COPYING || j.stage == Job.READING) {
+            // A pack has Stop, and a copy of expansion files goes on to its end; a reading ends with the job.
+            if (j.stage == Job.PACKING || j.stage == Job.COPYING) {
                 return;
             }
             Job.clear(this);

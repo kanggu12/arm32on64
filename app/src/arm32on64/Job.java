@@ -277,8 +277,10 @@ final class Job {
         Cursor c = null;
         try {
             c = cr.query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null);
-            if (c != null && c.moveToFirst() && !c.isNull(0)) {
-                return c.getString(0);
+            // By its name: a provider may give its columns in another order, or more of them.
+            int at = c == null ? -1 : c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+            if (at >= 0 && c.moveToFirst() && !c.isNull(at)) {
+                return c.getString(at);
             }
         } catch (RuntimeException e) {
             // A provider that cannot say: the address names it.
@@ -296,8 +298,9 @@ final class Job {
         Cursor c = null;
         try {
             c = cr.query(u, new String[] {OpenableColumns.SIZE}, null, null, null);
-            if (c != null && c.moveToFirst() && !c.isNull(0)) {
-                return c.getLong(0);
+            int at = c == null ? -1 : c.getColumnIndex(OpenableColumns.SIZE);
+            if (at >= 0 && c.moveToFirst() && !c.isNull(at)) {
+                return c.getLong(at);
             }
         } catch (RuntimeException e) {
             // Not known: the bar shows what has come.
