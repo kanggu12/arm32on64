@@ -315,6 +315,29 @@ public final class AppTest {
         }
     }
 
+    /** The keys the app holds: the one in use, then the kept ones, the newest first, and each once. */
+    private static void testKeys() throws IOException {
+        java.io.File dir = Files.createTempDirectory("keys").toFile();
+        java.io.File now = new java.io.File(dir, "signing-key.pem");
+        expect(Key.all(now).isEmpty(), "keys where there is none");
+        // A certificate is told by its bytes alone: "a" was replaced by "b", "b" by "c", and "a" came back.
+        String[][] files = {{"", "a"}, {".old", "a"}, {".old-2", "b"}, {".old-3", "c"}, {".old-4", null}, {".old-5", "b"}};
+        for (String[] f : files) {
+            String pem = f[1] == null ? "not a key" : "-----BEGIN CERTIFICATE-----\n"
+                    + java.util.Base64.getEncoder().encodeToString(f[1].getBytes(StandardCharsets.UTF_8)) + "\n-----END CERTIFICATE-----\n";
+            Files.write(new java.io.File(now.getPath() + f[0]).toPath(), pem.getBytes(StandardCharsets.UTF_8));
+        }
+        StringBuilder got = new StringBuilder();
+        for (java.io.File f : Key.all(now)) {
+            got.append(f.getName().substring("signing-key.pem".length())).append(' ');
+        }
+        expect(got.toString().equals(" .old-5 .old-3 "), "the keys: " + got);
+        for (java.io.File f : dir.listFiles()) {
+            expect(f.delete(), "removed " + f);
+        }
+        expect(dir.delete(), "removed " + dir);
+    }
+
     /** An install given up while its APKs are written writes no more: the bytes that follow are left where they are. */
     private static void testGivenUp() throws IOException {
         // Stops after so many looks, as a person's Close does at some moment.
@@ -362,6 +385,7 @@ public final class AppTest {
         testQuestion();
         testTakes();
         testKorean();
+        testKeys();
         testGivenUp();
         System.out.println("AppTest: " + checks + " checks passed");
     }

@@ -38,12 +38,19 @@ final class Key {
     /**
      * Every key the app holds: the one it signs new apps with first, then those an import replaced, which the command
      * keeps beside it as .old, .old-2 and on, the newest of them first. Each still signs the apps installed with it.
+     * A key imported back is in use and kept: it counts once, at the first place it has.
      */
     static java.util.List<File> all(Context c) {
+        return all(file(c));
+    }
+
+    /** The keys beside this one, and itself. */
+    static java.util.List<File> all(File now) {
         java.util.List<File> out = new java.util.ArrayList<File>();
-        File now = file(c);
+        java.util.Set<String> seen = new java.util.HashSet<String>();
         if (now.isFile()) {
             out.add(now);
+            seen.add(fingerprint(now));
         }
         java.util.List<File> kept = new java.util.ArrayList<File>();
         for (int n = 1;; n++) {
@@ -53,7 +60,13 @@ final class Key {
             }
             kept.add(0, f);
         }
-        out.addAll(kept);
+        for (File f : kept) {
+            // One that cannot be read signs nothing, and has nothing to show or export.
+            String fp = fingerprint(f);
+            if (!fp.isEmpty() && seen.add(fp)) {
+                out.add(f);
+            }
+        }
         return out;
     }
 
