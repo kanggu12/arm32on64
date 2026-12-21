@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  arm32on64 on the phone. It asks for what it does and nothing else: to install apps (through Android's installer, which
+  asks the person) and to uninstall them (Android asks again). Apps with a screen to start are visible to it, which every
+  packed app is, so that it lists those packed on a computer too; no permission to see all apps. No network.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.kanggu12.arm32on64">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!-- No backups: the signing key goes to another phone by its export, sealed with the person's own password. -->
+    <application
+        android:label="arm32on64"
+        android:icon="@mipmap/icon"
+        android:theme="@style/Look"
+        android:allowBackup="false"
+        android:extractNativeLibs="true"
+        android:localeConfig="@xml/locales"
+        android:supportsRtl="true">
+        <activity
+            android:name="arm32on64.Home"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|locale|layoutDirection|density|fontScale|keyboard|keyboardHidden|navigation"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- "Open with": an APK, and the bundles, which file managers name in several ways. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/x-apks" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+            <!-- A share of one file, or of an app's APKs with its expansion files. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/xapk-package-archive" />
+                <data android:mimeType="application/x-apks" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+        </activity>
+
+        <!-- Android's answer to an install; for Android alone. -->
+        <receiver android:name="arm32on64.Done" android:exported="false" />
+
+        <!-- A report, to the app it is shared with. -->
+        <provider
+            android:name="arm32on64.Files"
+            android:authorities="io.github.kanggu12.arm32on64.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

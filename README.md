@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Run 32-bit Android apps on phones that only run 64-bit code.</b><br>
-  Packed on your computer, installed and opened like any other app.
+  Packed on your computer or on the phone itself, installed and opened like any other app.
 </p>
 
 <p align="center">
@@ -73,6 +73,11 @@ instead, with both phones connected:
 arm32on64 scan                     # what is on the old phone
 arm32on64 move com.example.game
 ```
+
+**On the phone alone**, without a computer: download
+[arm32on64-0.4.3-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.4.3/arm32on64-0.4.3-android.apk)
+on a phone with Android 12 or later, open it, and bring an app in with **Import app**. It packs, signs and installs there,
+with the same key as a computer if you carry it over: [On the phone](docs/phone-app.md).
 
 `arm32on64` alone opens the interface above, which goes through the same steps page by page. Both talk to the phone
 through Android's `adb`, and say how to get it when there is none. [Setup](docs/setup.md) covers USB debugging, wireless
@@ -161,6 +166,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, video, input, 
 ## What it runs on
 
 - **Computer**: Linux, macOS or Windows, on x64 or arm64, with adb 1.0.39 or later.
+- **Phone, packing by itself**: 64-bit ARM with Android 12 or later.
 - **Phone**: 64-bit ARM with Android 7.0 or later; Android 9 or later for an app that comes with its data. An old phone
   to move apps from needs Android 4.4 or later.
 - **Apps**: native code for 32-bit ARM, ARMv7 with NEON or ARMv6, drawing with OpenGL ES 1, 2 or 3.
@@ -173,6 +179,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, video, input, 
 |:---:|:---|
 | [Setup](docs/setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](docs/commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
+| [On the phone](docs/phone-app.md) | the app that packs and installs on the phone itself, its apps' settings and reports, and the key |
 | [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |
 | [Game controllers](docs/controller.md) | a controller pressing a game's buttons on the screen, its mapping and the file of it |
 | [How it works](docs/how-it-works.md) | what packing changes in an app, how the runtime runs its code, how frames are paced |

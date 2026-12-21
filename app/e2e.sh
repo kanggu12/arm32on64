@@ -1,0 +1,312 @@
+#!/bin/sh
+# arm32on64's app on the phone against an Android emulator, end to end, as a person uses it: an app file handed to it
+# with "open with", packed on the phone, installed through Android's installer with its one question (answered with a
+# tap), run with the runtime; a bundle with an expansion file; an app's own settings panel and its report; the signing
+# key exported to the computer, which updates an app the phone installed, and a key of the computer imported, with which
+# the phone updates an app the computer installed; and the app opened again.
+#
+#   ANDROID_SERIAL=emulator-5554 app/e2e.sh
+#
+# APP is the app's test build for an x86_64 emulator (default build/app/arm32on64-*-android-x86_64.apk, which
+# `app/build.sh --abi x86_64` makes); ARM32ON64 is the command (default dist/arm32on64), and the test apps come from
+# tests/apps/build.sh. On Android 11 and older, which the app is not for, it checks that Android refuses to install it,
+# and ends there. It runs only on an emulator: it uninstalls apps, lays files out as root and taps the screen. Prints a
+# PASS or FAIL line per check; exits 1 when one failed.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+apps=$repo/build/test-apps
+bin=${ARM32ON64:-$repo/dist/arm32on64}
+adb=${ADB:-adb}
+serial=${ANDROID_SERIAL:-}
+pkg=io.github.kanggu12.arm32on64
+jni=org.arm32on64.test.jni
+v6=org.arm32on64.test.armv6
+split=org.arm32on64.test.split
+fails=0
+last=""
+
+say() { printf '%s\n' "$*"; }
+# check NAME COMMAND...: runs the command, and counts a PASS or a FAIL under the name, with what the last step said.
+check() {
+    name=$1
+    shift
+    if "$@"; then
+        say "PASS $name"
+    else
+        say "FAIL $name"
+        [ -n "$last" ] && printf '%s\n' "$last" | sed 's/^/    /'
+        fails=$((fails + 1))
+    fi
+}
+has() { printf '%s' "$1" | grep -qF -- "$2"; }
+sh_() { timeout 60 "$adb" shell "$@" | tr -d '\r'; }
+
+# One device, named, an emulator, alone on its adb server: as tests/e2e.sh, for the same reasons.
+[ -n "$serial" ] || { say "e2e: set ANDROID_SERIAL to the emulator to test on"; exit 2; }
+export ANDROID_SERIAL="$serial"
+[ "$(sh_ getprop ro.kernel.qemu)" = 1 ] || [ "$(sh_ getprop ro.boot.qemu)" = 1 ] ||
+    { say "e2e: $serial is not an emulator: the test runs only on one"; exit 2; }
+seen=$("$adb" devices | sed -n '2,$s/[[:space:]].*//p' | grep -v '^$' | tr '\n' ' ' | sed 's/ $//')
+[ "$seen" = "$serial" ] || { say "e2e: the adb server sees $seen: it must see $serial alone"; exit 2; }
+app=${APP:-}
+if [ -z "$app" ]; then
+    for f in "$repo"/build/app/arm32on64-*-android-x86_64.apk; do app=$f; done
+fi
+[ -f "$app" ] || { say "e2e: no app: app/build.sh --abi x86_64, or set APP"; exit 2; }
+
+sdk=$(sh_ getprop ro.build.version.sdk)
+say "the app on $serial (Android SDK $sdk): $(basename "$app")"
+"$adb" uninstall "$pkg" >/dev/null 2>&1
+if [ "$sdk" -lt 31 ]; then
+    # Android 12 is the oldest the app installs on: an older one says so, and nothing is installed.
+    last=$(timeout 120 "$adb" install "$app" 2>&1)
+    check "Android $sdk refuses the app, which is for Android 12 and later" has "$last" "INSTALL_FAILED_OLDER_SDK"
+    last=$(sh_ pm list packages "$pkg")
+    check "nothing is installed" [ -z "$last" ]
+    [ "$fails" -eq 0 ] || exit 1
+    exit 0
+fi
+
+[ -x "$bin" ] || { say "e2e: no command at $bin: make build (with the runtime), or set ARM32ON64"; exit 2; }
+for f in jni-test.apk armv6-test.apk split-test.xapk; do
+    [ -f "$apps/$f" ] || { say "e2e: no $apps/$f: run tests/apps/build.sh"; exit 2; }
+done
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM
+# The computer's side has a key of the test's own.
+export ARM32ON64_KEY="$work/computer-key.pem"
+password=correct-horse-battery
+
+# ui_find ATTRIBUTE VALUE: whether the screen has a view whose ATTRIBUTE (text, content-desc, resource-id) matches VALUE,
+# an extended regular expression; its bounds go into bounds.
+ui_find() {
+    last=$(sh_ uiautomator dump /data/local/tmp/app-e2e-ui.xml 2>&1)
+    bounds=$(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null | tr '>' '\n' | grep -E "$1=\"$2\"" | head -n 1 |
+        sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+    [ -n "$bounds" ] || {
+        last="no view with $1=\"$2\" in front of $(front), which says: $(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null |
+            tr '>' '\n' | sed -n 's/.* text="\([^"][^"]*\)".*/\1/p' | head -n 12 | tr '\n' '|')"
+        return 1
+    }
+}
+# ui_tap ATTRIBUTE VALUE: taps the middle of that view.
+ui_tap() {
+    ui_find "$1" "$2" || return 1
+    # shellcheck disable=SC2086 # four numbers, each a word
+    set -- $bounds
+    sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+# wait_until SECONDS COMMAND...: runs COMMAND about once a second until it succeeds, for at most SECONDS.
+wait_until() {
+    until_end=$(($(date +%s) + $1))
+    shift
+    until "$@"; do
+        [ "$(date +%s)" -lt "$until_end" ] || return 1
+        sleep 1
+    done
+}
+# front: the window with the focus, as package/class.
+front() { sh_ dumpsys window | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | head -n 1; }
+# in_front WINDOW: whether the window with the focus is WINDOW, an extended regular expression.
+in_front() {
+    last="in front: $(front)"
+    printf '%s' "$last" | grep -qE "^in front: .*($1)"
+}
+# home: the app in front, as its launcher opens it.
+home() { sh_ am start -W -n "$pkg/arm32on64.Home" >/dev/null 2>&1; sleep 1; }
+# give FILE: lays the file in the app's own folder of the shared storage, made the app's, and hands it to the app as "open
+# with" does. The folder is made as root, which only lays it out; the app reads it as itself.
+give() {
+    uid=$(sh_ pm list packages -U "$pkg" | sed -n "s/^package:$pkg uid:\([0-9]*\).*/\1/p")
+    folder=/data/media/0/Android/data/$pkg/files
+    timeout 30 "$adb" root >/dev/null 2>&1
+    wait_until 60 sh_ true >/dev/null
+    sleep 2
+    sh_ mkdir -p "$folder"
+    timeout 120 "$adb" push "$1" "$folder/" >/dev/null 2>&1
+    sh_ chown -R "$uid:1078" "/data/media/0/Android/data/$pkg"
+    timeout 30 "$adb" unroot >/dev/null 2>&1
+    wait_until 60 sh_ true >/dev/null
+    sleep 2
+    sh_ am start -a android.intent.action.VIEW -d "file:///sdcard/Android/data/$pkg/files/$(basename "$1")" \
+        -t application/vnd.android.package-archive -n "$pkg/arm32on64.Home" >/dev/null 2>&1
+}
+# confirm: answers Android's question to install or update with yes, when it comes.
+confirm() { in_front 'packageinstaller' && { ui_tap resource-id 'android:id/button1' || ui_tap text 'Install|Update'; }; }
+# app_log PACKAGE: starts the packed app and sets log to its lines once it says it ran, or after 60 seconds; then answers
+# the note that it was made for an older Android, and ends it.
+app_log() {
+    log=
+    sh_ am force-stop "$1"
+    timeout 10 "$adb" logcat -c
+    sh_ monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    i=0
+    while [ $i -lt 60 ]; do
+        log=$(timeout 10 "$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r')
+        has "$log" "runs: " && break
+        sleep 1
+        i=$((i + 1))
+    done
+    last=$log
+    in_front DeprecatedTargetSdkVersionDialog && ui_tap resource-id 'android:id/button1'
+    sh_ am force-stop "$1"
+}
+# packed_by_app PACKAGE: whether Android says this app installed the package.
+packed_by_app() {
+    last=$(sh_ pm list packages -i "$1")
+    has "$last" "installer=$pkg"
+}
+
+# A clean start: no test app, no key file of an earlier run in the shared Downloads, English words.
+for p in $jni $v6 $split; do "$adb" uninstall "$p" >/dev/null 2>&1; done
+sh_ rm -f /sdcard/Download/arm32on64-signing-key.json /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
+last=$(timeout 120 "$adb" install "$app" 2>&1)
+check "the app installs" has "$last" "Success"
+sh_ cmd locale set-app-locales "$pkg" --locales en-US
+
+# The first screen: the name with its version, what the phone runs, the button that brings an app in.
+home
+check "the app opens on its list" wait_until 30 ui_find text 'arm32on64'
+check "it says what this phone runs" ui_find text 'This phone runs 64-bit code only'
+check "its button says what it does" ui_find content-desc 'Import app'
+
+# An app file, from "open with": the command reads it, on the phone.
+give "$apps/jni-test.apk"
+check "the app reads the file: it needs packing" wait_until 60 ui_find text 'Needs packing'
+check "it names the app" ui_find text 'JNI Test'
+check "and its native code" ui_find text 'armeabi-v7a'
+# Pack and install: Android asks once whether the app may install apps, in its own settings; then the work goes on.
+ui_tap text 'Pack and install'
+check "it asks for Android's permission to install apps" wait_until 20 ui_find text 'Allow installing apps'
+ui_tap text "Open Android's setting"
+check "Android's switch for it opens" wait_until 20 ui_find text 'Allow from this source'
+ui_tap text 'Allow from this source'
+sleep 1
+sh_ input keyevent KEYCODE_BACK
+check "back in the app, it packs, and Android asks whether to install" wait_until 120 confirm
+check "installed" wait_until 120 ui_find text 'Installed'
+check "the app installed it" packed_by_app $jni
+check "the sheet lists what packing changed" ui_find text 'signed with the key [0-9a-f]+, in a certificate for this app alone'
+app_log $jni
+check "the packed app calls its library" has "$log" "add 2 + 3 = 5"
+check "its library is 32-bit ARM, run by the runtime" has "$log" "library: armv7-a, 32-bit pointers"
+check "it finds its ABI among the phone's" has "$log" "names armeabi-v7a: true"
+home
+ui_tap text 'Done'
+
+# A bundle with an expansion file: the APKs in one session, the file where the app reads it.
+give "$apps/split-test.xapk"
+check "a bundle: it has an expansion file" wait_until 60 ui_find text 'main.1.org.arm32on64.test.split.obb'
+ui_tap text 'Pack and install'
+check "Android asks whether to install the bundle" wait_until 120 confirm
+check "the bundle is installed, with its expansion file" wait_until 120 ui_find text 'copied 1 expansion file'
+app_log $split
+check "the app reads its expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
+home
+ui_tap text 'Done'
+
+# A packed file to carry to another phone: packed into a file in Downloads, which the command reads as packed.
+give "$apps/jni-test.apk"
+wait_until 60 ui_find text 'Save packed file'
+ui_tap text 'Save packed file'
+check "Android asks where the packed file goes" wait_until 30 ui_find text 'SAVE'
+ui_tap text 'SAVE'
+check "saved" wait_until 120 ui_find text 'Saved'
+timeout 60 "$adb" pull "/sdcard/Download/JNI Test-arm32on64.apk" "$work/saved.apk" >/dev/null 2>&1
+last=$("$bin" inspect "$work/saved.apk" 2>&1)
+check "the command reads it as packed, for x86_64" has "$last" "packed already by arm32on64"
+ui_tap text 'Done'
+
+# An app installed: its sheet, its own settings panel, its report.
+check "the list shows the app" wait_until 20 ui_tap content-desc 'JNI Test, 1.0'
+check "its sheet says this phone's key signed it" wait_until 20 ui_find text "This phone's key"
+ui_tap content-desc 'Settings, .*'
+check "its own settings panel opens, as the app's" wait_until 30 in_front "$jni/arm32on64.Panel"
+sh_ input keyevent KEYCODE_BACK
+# Back in the app, its sheet is still open.
+home
+ui_tap content-desc 'Report, .*' || { ui_tap content-desc 'JNI Test, 1.0' && sleep 1 && ui_tap content-desc 'Report, .*'; }
+check "the report goes to Android's sharing" wait_until 60 in_front 'ChooserActivity|intentresolver'
+sh_ input keyevent KEYCODE_BACK
+# What is in it, read as root from the app's cache, where sharing reads it.
+timeout 30 "$adb" root >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+zip=$(sh_ "ls /data/data/$pkg/cache/share/*.zip" | head -n 1)
+timeout 60 "$adb" pull "$zip" "$work/report.zip" >/dev/null 2>&1
+timeout 30 "$adb" unroot >/dev/null 2>&1
+wait_until 60 sh_ true >/dev/null
+sleep 2
+last=$(unzip -l "$work/report.zip" 2>&1)
+check "the report has a summary" has "$last" "summary.txt"
+check "and the runtime's session logs" has "$last" "logs/"
+last=$(unzip -p "$work/report.zip" summary.txt 2>&1)
+check "the summary names the app and the phone" has "$last" "app: $jni 1.0, packed by"
+
+# The key to the computer: exported on the phone, imported by the command, which then updates the app the phone installed.
+home
+ui_tap text 'Close' >/dev/null 2>&1
+ui_tap text 'Settings'
+check "the settings show the key" wait_until 20 ui_find text 'SHA-256'
+ui_tap content-desc 'Export, .*'
+check "Android asks where the key goes" wait_until 30 ui_find text 'SAVE'
+ui_tap text 'SAVE'
+check "the app asks for a password" wait_until 20 ui_find text 'Export the signing key'
+sh_ input text "$password"
+ui_tap text 'Password again'
+sh_ input text "$password"
+ui_tap text 'Export'
+check "exported" wait_until 60 ui_find text 'Exported'
+timeout 60 "$adb" pull /sdcard/Download/arm32on64-signing-key.json "$work/phone-key.json" >/dev/null 2>&1
+last=$(ARM32ON64_KEY_PASSWORD=$password "$bin" key import "$work/phone-key.json" 2>&1)
+check "the command imports the phone's key" has "$last" "imported the signing key"
+last=$("$bin" install "$apps/jni-test.apk" 2>&1)
+check "the computer updates the app the phone installed, with the phone's key" has "$last" "updated"
+
+# A key of the computer's to the phone: imported there, it updates an app the computer installed.
+export ARM32ON64_KEY="$work/computer-key-2.pem"
+last=$("$bin" install "$apps/armv6-test.apk" 2>&1)
+check "the computer installs an app with a key of its own" has "$last" "installed ARMv6 Test"
+ARM32ON64_KEY_PASSWORD=$password "$bin" key export "$work/computer-key.json" >/dev/null
+timeout 60 "$adb" push "$work/computer-key.json" /sdcard/Download/computer-key.json >/dev/null 2>&1
+home
+sh_ input keyevent KEYCODE_BACK
+ui_tap text 'Close' >/dev/null 2>&1
+ui_tap content-desc 'Import, .*'
+# The picker may open where it was last, or on its recent files: Downloads, from its list of places, then the file.
+if ! wait_until 20 ui_find text 'computer-key.json'; then
+    ui_tap content-desc 'Show roots'
+    wait_until 10 ui_tap text 'Downloads'
+fi
+check "Android's picker shows the computer's key" wait_until 20 ui_tap text 'computer-key.json'
+check "the app asks for its password" wait_until 20 ui_find text 'Import a signing key'
+sh_ input text "$password"
+ui_tap text 'Import'
+check "imported" wait_until 60 ui_find text 'Imported'
+home
+ui_tap text 'Close' >/dev/null 2>&1
+sh_ input keyevent KEYCODE_BACK
+give "$apps/armv6-test.apk"
+check "the app knows the app is installed, with this key" wait_until 60 ui_find text 'Installed already .*it is updated, with its data kept.'
+ui_tap text 'Pack and install'
+check "Android asks whether to update it" wait_until 120 confirm
+check "the phone updates the app the computer installed" wait_until 120 ui_find text 'Updated, with its data kept'
+home
+ui_tap text 'Done'
+
+# Opened again: the list has the apps.
+sh_ am force-stop "$pkg"
+home
+check "opened again, the list has the apps" wait_until 30 ui_find content-desc 'JNI Test, 1.0'
+check "all of them" ui_find content-desc 'ARMv6 Test, 1.0'
+
+# What the test laid out goes; the apps stay, for a look after.
+sh_ rm -f /sdcard/Download/arm32on64-signing-key.json /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'"
+sh_ cmd locale set-app-locales "$pkg" --locales ""
+if [ "$fails" -gt 0 ]; then
+    say "$fails failed"
+    exit 1
+fi
+say "all passed"

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon: the mark on the dark square of docs/assets/icon.svg, and alone for a themed icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icon_back" />
+    <foreground android:drawable="@drawable/mark" />
+    <monochrome android:drawable="@drawable/mark_mono" />
+</adaptive-icon>

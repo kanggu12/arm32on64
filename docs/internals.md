@@ -10,6 +10,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 - [Talking to a device](#talking-to-a-device)
 - [An app's data](#an-apps-data)
 - [The bootstrap](#the-bootstrap)
+- [The app on the phone](#the-app-on-the-phone)
 - [The runtime](#the-runtime)
 - [A game controller](#a-game-controller)
 - [Tests](#tests)
@@ -43,6 +44,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 | `internal/bootstrap`, `bootstrap/src` | the bootstrap's dex, and its Java source |
 | `internal/release`, `scripts` | the installers, the archives and the checks of both |
 | `runtime` | the 64-bit runtime in C++, the 32-bit agent in C, the tools that generate the bridges |
+| `app` | the app on the phone: its screens in Java, and the build that puts the command inside it |
 | `tests` | the test apps and the end-to-end test |
 
 ## One service, two faces
@@ -196,7 +198,7 @@ its name and bounds, which the end-to-end test finds and drags it by. The contro
 its window having the focus, and the page takes them; it keeps each change through `Store`, as the provider does.
 
 A second provider, `arm32on64.Owner` (`PACKAGE.arm32on64.owner`), is for whoever holds the key the app is signed with:
-arm32on64's app on the phone, which packs and signs apps there. No app can hold `DUMP`, so Android lets any app
+the [app on the phone](phone-app.md), which packs and signs apps there. No app can hold `DUMP`, so Android lets any app
 call this one, and it lets a caller in only once it has shown the key (`Proof.java`). The caller asks for a question,
 32 random bytes, and signs a message with the key that names the app, the caller's user ID and the question; the
 provider checks the signature against the certificates the app is signed with now, and lets that user ID in for a
@@ -206,6 +208,42 @@ into the app's folder through the same code and checks as a computer's copies ta
 the settings stay with the bootstrap's provider. Whoever holds the key could sign an
 update of the app, which Android installs over it with its data, so the key lets in nobody who did not have the app in
 hand already.
+
+## The app on the phone
+
+The [app](phone-app.md) is the command and a screen around it. `app/build.sh` builds the command for Android
+(`GOOS=android`, linked by the NDK's compiler for Android 12 and laid out for pages of 16 KB) and puts it in the APK as
+the one library, `lib/arm64-v8a/libarm32on64.so`: Android extracts an app's libraries to a folder from which the app may
+run a program, which it may not from its own data. The runtime is built into the command, as on a computer. Then the Java
+around it, compiled with the bootstrap's `Look.java` and `Soft.java`, so that it is drawn as the settings panel in
+packed apps is, and `Proof.java`, which it signs with. No Gradle and no library: the SDK's `aapt2`, `javac`, `d8`,
+`zipalign` and `apksigner`, as for the bootstrap and the test apps.
+
+| In `app/src/arm32on64` | What it does |
+|:---:|:---|
+| `Home.java`, `Parts.java`, `Say.java` | the one activity, its pages and sheets, the pieces they are drawn with, the words in English and Korean |
+| `Job.java`, `Steps.java`, `Verdict.java` | an app on its way in, from the file to the install, kept in the cache across the app's end; its steps; what the file is |
+| `Tool.java`, `Json.java` | runs the command (`inspect --json`, `pack --json --steps`, `key`), with the app's folders for its key and its temporary files |
+| `Session.java`, `Done.java` | the install through Android's `PackageInstaller`, in one session, and Android's answer |
+| `Apps.java`, `Phone.java` | the packed apps, by the meta-data packing puts in each, and what the phone runs |
+| `Reach.java`, `Report.java`, `Files.java` | a packed app's `Owner` provider, the report zip, and the provider it is shared through |
+| `Key.java`, `Notices.java`, `Names.java` | the key's file, export and import; the licenses; file names |
+
+- **The command is run, not linked.** Each call is a process of its own (`ProcessBuilder`), with `ARM32ON64_KEY` in the
+  app's files, `TMPDIR` in its cache and no look for a new release. It needs no adb for what the app asks of it. The app
+  reads its result as JSON and its steps from `--steps`, and ends a pack that is stopped as a computer's
+  <kbd>ctrl</kbd>+<kbd>c</kbd> does, which clears what it wrote.
+- **One ABI a build.** A release's APK has the command for arm64-v8a; `app/build.sh --abi x86_64` makes the test build
+  for an x86_64 emulator, which packs apps with the runtime for x86_64, as the command does for such an emulator. Each
+  is about 10 MB, as the library is compressed.
+- **The app's own signing** is a key of the release's (`ARM32ON64_APP_KEYSTORE`), not the person's: the person's key
+  signs the apps it packs. A build without one signs with a key it makes and throws away, which installs and runs and
+  which no later build can update.
+- **The expansion files** go into the packed app's folder through its `Owner` provider, as a computer's go through the
+  bootstrap's: a copy beside the file there, put in place once its SHA-256 is that of the bytes sent. Android lets an
+  app that may install apps into other apps' folders only from its next start after it was allowed, which the first
+  install comes right after. An app installed as it is has no such provider: its files go there directly.
+- **The words** a person reads are in `Say.java`. What the command and Android say comes under them as they say it.
 
 ## The runtime
 
@@ -385,6 +423,8 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 | `bootstrap/test/controller` | a controller's mapping and the touches it makes, the cases that the runtime's host test, the bootstrap's and the tool's read alike |
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps (on Android 8, whose shell may not make one, a gamepad's keys from Android's input command) |
 | `tests/device_crashes.sh` | after a failed check on a device, which processes of Android's own crashed meanwhile; it changes no result |
+| `app/test.sh` | the app's logic without its screens: the command's JSON and steps, file names, the verdict against the command's (`app/test/verdicts.json`), the words |
+| `app/e2e.sh` | the app on an emulator, tapped through as a person does: an app packed and installed, a bundle with its expansion file, an app's panel and report, the key to the computer and back; on Android 11, that Android refuses it |
 
 ## A release
 

@@ -1,0 +1,757 @@
+package arm32on64;
+
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * One app on its way in: the file a person gave, read into the app's cache, what the command says it is, and then its
+ * pack, its install and its expansion files, step by step. There is one at a time. What it is at is kept in a file, so
+ * that the import sheet comes back after Android ended the app, as it does when the person allows it to install apps.
+ */
+final class Job {
+    /** Where it is: reading the file, ready to pack, packing, installing, copying expansion files, done, failed. */
+    static final int READING = 0, READY = 1, PACKING = 2, INSTALLING = 3, COPYING = 4, DONE = 5, FAILED = 6;
+    /** What is done with it: packed and installed, installed as it is, or packed into a file the person chose. */
+    static final int INSTALL = 0, AS_IS = 1, TO_FILE = 2;
+
+    private static final String TAG = "arm32on64";
+    /** The one there is, or null. */
+    private static Job now;
+    /** Who shows it: the screen in front, told on its own thread. */
+    private static Listener listener;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    /** Hears a job change. */
+    interface Listener {
+        void changed(Job job);
+    }
+
+    final File dir;
+    final Context app;
+    /** The command, which a stop ends. */
+    private final Tool tool;
+    volatile int stage = READING;
+    volatile int mode = INSTALL;
+    /** The file's name as the person knows it. */
+    volatile String source = "";
+    /** The app file in the cache, and the expansion files picked with it beside it. */
+    volatile File input;
+    /** What inspect said, its icon, and the app it is, when it is installed already. */
+    volatile Map<String, Object> info;
+    volatile File icon;
+    /** The step under way and how far it is: the command's names, then Installing, Saving and Copying. */
+    volatile String step = "";
+    volatile long done, total;
+    volatile boolean bytes;
+    /** What pack gave, the install's session, and whether it replaced an app that was there. */
+    volatile Map<String, Object> packed;
+    volatile int session = -1;
+    volatile boolean updated;
+    /** The expansion files copied. */
+    final List<String> obbsCopied = new ArrayList<String>();
+    /** Why it failed, in a sentence, and the first words for it. */
+    volatile String error = "";
+    volatile String failedAt = "";
+    /** The document the packed file goes to, for TO_FILE. */
+    volatile Uri target;
+
+    private Job(Context app, File dir) {
+        this.app = app.getApplicationContext();
+        this.dir = dir;
+        tool = new Tool(new File(this.app.getApplicationInfo().nativeLibraryDir), this.app.getFilesDir(), this.app.getCacheDir());
+    }
+
+    /** The job there is, the one kept in the cache after the app was ended, or null. */
+    static synchronized Job current(Context c) {
+        if (now == null) {
+            now = load(c);
+        }
+        return now;
+    }
+
+    /** Lets the screen hear of changes, or stop hearing them with null. */
+    static synchronized void listen(Listener l) {
+        listener = l;
+    }
+
+    /** Tells the screen, on its thread. */
+    void changed() {
+        save();
+        final Job j = this;
+        MAIN.post(new Tell(j));
+    }
+
+    /** Tells whoever listens now. */
+    private static final class Tell implements Runnable {
+        private final Job job;
+
+        Tell(Job job) {
+            this.job = job;
+        }
+
+        @Override
+        public void run() {
+            Listener l;
+            synchronized (Job.class) {
+                l = listener;
+            }
+            if (l != null) {
+                l.changed(job);
+            }
+        }
+    }
+
+    /** Ends the job there is and clears its files. */
+    static synchronized void clear(Context c) {
+        File jobs = new File(c.getCacheDir(), "jobs");
+        if (now != null) {
+            now.tool().stop();
+        }
+        now = null;
+        delete(jobs);
+    }
+
+    /** Starts a job for what a person gave: an app file, or several APKs of one app, with expansion files or without. */
+    static synchronized Job start(Context c, List<Uri> uris) {
+        clear(c);
+        File dir = new File(new File(c.getCacheDir(), "jobs"), Long.toString(System.currentTimeMillis()));
+        Job j = new Job(c, dir);
+        now = j;
+        j.save();
+        new Thread(new Read(j, uris), "arm32on64 read").start();
+        return j;
+    }
+
+    /** The command, for this app. */
+    Tool tool() {
+        return tool;
+    }
+
+    // ---- reading what was given
+
+    /** Copies the files in and has the command say what they are. */
+    private static final class Read implements Runnable {
+        private final Job job;
+        private final List<Uri> uris;
+
+        Read(Job job, List<Uri> uris) {
+            this.job = job;
+            this.uris = uris;
+        }
+
+        @Override
+        public void run() {
+            try {
+                job.read(uris);
+            } catch (Throwable t) {
+                Log.w(TAG, "reading", t);
+                job.fail("read", t.getMessage() == null ? t.toString() : t.getMessage());
+            }
+        }
+    }
+
+    private void read(List<Uri> uris) throws IOException, InterruptedException {
+        File in = new File(dir, "in");
+        if (!in.isDirectory() && !in.mkdirs()) {
+            throw new IOException("cannot make " + in);
+        }
+        ContentResolver cr = app.getContentResolver();
+        List<File> apks = new ArrayList<File>();
+        File file = null;
+        long all = 0;
+        for (Uri u : uris) {
+            all += Math.max(0, size(cr, u));
+        }
+        step = "Reading";
+        total = all;
+        bytes = true;
+        changed();
+        for (Uri u : uris) {
+            String name = Names.file(name(cr, u));
+            File to = new File(in, name);
+            copy(cr, u, to);
+            String kind = Names.kind(name);
+            if (kind.equals("apk")) {
+                apks.add(to);
+            } else if (kind.equals("bundle")) {
+                if (file != null) {
+                    throw new IOException(Say.t("one_app"));
+                }
+                file = to;
+            } else if (!kind.equals("obb")) {
+                throw new IOException(Say.t("not_app") + ": " + name);
+            }
+        }
+        // Several APKs of one app: a bundle of them, as an .apks file is.
+        if (file == null && apks.size() == 1) {
+            file = apks.get(0);
+        } else if (file == null && apks.size() > 1) {
+            file = new File(in, "app.apks");
+            bundle(apks, file);
+        } else if (file != null && !apks.isEmpty()) {
+            throw new IOException(Say.t("one_app"));
+        }
+        if (file == null) {
+            throw new IOException(Say.t("no_app"));
+        }
+        input = file;
+        source = uris.size() == 1 ? name(cr, uris.get(0)) : file.getName();
+        Tool.Result r = tool().run(Tool.args("inspect", "--json", file.getPath()), null, null);
+        if (r.status != 0) {
+            fail("read", r.error());
+            return;
+        }
+        info = r.json();
+        // The icon, where the app has one as a picture; one drawn as a vector has none to show.
+        File png = new File(dir, "icon.png");
+        tool().run(Tool.args("inspect", "--icon", png.getPath(), file.getPath()), null, null);
+        icon = png.isFile() ? png : null;
+        stage = READY;
+        step = "";
+        changed();
+    }
+
+    /** The name a document gives itself, or the last part of its address. */
+    static String name(ContentResolver cr, Uri u) {
+        Cursor c = null;
+        try {
+            c = cr.query(u, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                return c.getString(0);
+            }
+        } catch (RuntimeException e) {
+            // A provider that cannot say: the address names it.
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+        String last = u.getLastPathSegment();
+        return last == null ? "app.apk" : last;
+    }
+
+    /** The size a document says it has, or -1. */
+    private static long size(ContentResolver cr, Uri u) {
+        Cursor c = null;
+        try {
+            c = cr.query(u, new String[] {OpenableColumns.SIZE}, null, null, null);
+            if (c != null && c.moveToFirst() && !c.isNull(0)) {
+                return c.getLong(0);
+            }
+        } catch (RuntimeException e) {
+            // Not known: the bar shows what has come.
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+        return -1;
+    }
+
+    /** Copies a document into a file, counting the bytes into the step. */
+    private void copy(ContentResolver cr, Uri u, File to) throws IOException {
+        InputStream in = cr.openInputStream(u);
+        if (in == null) {
+            throw new IOException(Say.t("cannot_read") + ": " + u);
+        }
+        try {
+            OutputStream out = new FileOutputStream(to);
+            try {
+                byte[] b = new byte[1 << 16];
+                int n;
+                long told = 0;
+                while ((n = in.read(b)) > 0) {
+                    out.write(b, 0, n);
+                    done += n;
+                    // A few times a second is enough for a bar.
+                    if (done - told > 4 << 20) {
+                        told = done;
+                        changed();
+                    }
+                }
+            } finally {
+                out.close();
+            }
+        } finally {
+            in.close();
+        }
+    }
+
+    /** Puts APKs into a bundle file, each stored as it is. */
+    private static void bundle(List<File> apks, File to) throws IOException {
+        ZipOutputStream z = new ZipOutputStream(new FileOutputStream(to));
+        try {
+            byte[] b = new byte[1 << 16];
+            for (File f : apks) {
+                z.putNextEntry(new ZipEntry(f.getName()));
+                FileInputStream in = new FileInputStream(f);
+                try {
+                    int n;
+                    while ((n = in.read(b)) > 0) {
+                        z.write(b, 0, n);
+                    }
+                } finally {
+                    in.close();
+                }
+                z.closeEntry();
+            }
+        } finally {
+            z.close();
+        }
+    }
+
+    // ---- packing and installing
+
+    /** What the app is to Android: its package name. */
+    String pkg() {
+        return info == null ? "" : Json.text(info, "package");
+    }
+
+    /** The app as installed on this phone, or null when it is not. */
+    PackageInfo installed() {
+        try {
+            return app.getPackageManager().getPackageInfo(pkg(), 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** Packs and installs it, installs it as it is, or packs it into the document chosen, in a thread of its own. */
+    void go(int how, Uri to) {
+        if (stage != READY && stage != FAILED) {
+            return;
+        }
+        mode = how;
+        target = to;
+        error = "";
+        failedAt = "";
+        packed = null;
+        updated = installed() != null;
+        obbsCopied.clear();
+        stage = how == AS_IS ? INSTALLING : PACKING;
+        step = how == AS_IS ? "Installing" : "Reading";
+        done = 0;
+        total = 0;
+        changed();
+        new Thread(new Work(this), "arm32on64 pack").start();
+    }
+
+    /** Stops a pack that runs: the command ends and clears what it wrote, and the job is ready again. */
+    void stop() {
+        if (stage == PACKING) {
+            stage = READY;
+            step = "";
+            tool.stop();
+            changed();
+        }
+    }
+
+    private static final class Work implements Runnable {
+        private final Job job;
+
+        Work(Job job) {
+            this.job = job;
+        }
+
+        @Override
+        public void run() {
+            try {
+                job.work();
+            } catch (Throwable t) {
+                Log.w(TAG, "packing", t);
+                job.fail(job.stage == INSTALLING ? "install" : "pack", t.getMessage() == null ? t.toString() : t.getMessage());
+            }
+        }
+    }
+
+    private void work() throws Exception {
+        List<Session.Part> parts;
+        if (mode == AS_IS) {
+            parts = Session.parts(input, Json.texts(info, "splits"));
+        } else {
+            File out = new File(dir, "out");
+            delete(out);
+            if (!out.mkdirs()) {
+                throw new IOException("cannot make " + out);
+            }
+            boolean bundle = !Json.texts(info, "splits").isEmpty();
+            File packedFile = new File(out, pkg() + (bundle ? ".apks" : ".apk"));
+            Tool.Result r = tool().run(Tool.args("pack", "--json", "--steps", "--host-abi", Phone.packAbi(), "-o", packedFile.getPath(),
+                    input.getPath()), null, new Steps(this));
+            if (r.status != 0) {
+                // Stopped by the person: ready again, as before.
+                if (stage == READY) {
+                    return;
+                }
+                fail("pack", r.error());
+                return;
+            }
+            packed = r.json();
+            if (mode == TO_FILE) {
+                step = "Saving";
+                done = 0;
+                total = packedFile.length();
+                bytes = true;
+                changed();
+                save(packedFile, target);
+                stage = DONE;
+                changed();
+                return;
+            }
+            parts = Session.parts(packedFile, bundle ? Json.texts(packed, "files") : null);
+        }
+        stage = INSTALLING;
+        step = "Installing";
+        done = 0;
+        total = 0;
+        changed();
+        session = Session.install(app, pkg(), parts);
+        changed();
+        // The rest comes with Android's answer (installed).
+    }
+
+    /** Hears the command's steps. */
+    private static final class Steps implements Tool.Steps {
+        private final Job job;
+
+        Steps(Job job) {
+            this.job = job;
+        }
+
+        @Override
+        public void step(String name, long done, long total, boolean bytes) {
+            job.step = name;
+            job.done = done;
+            job.total = total;
+            job.bytes = bytes;
+            job.changed();
+        }
+    }
+
+    /** Copies the packed file into the document the person chose. */
+    private void save(File from, Uri to) throws IOException {
+        OutputStream out = app.getContentResolver().openOutputStream(to, "wt");
+        if (out == null) {
+            throw new IOException(Say.t("cannot_write"));
+        }
+        try {
+            InputStream in = new FileInputStream(from);
+            try {
+                byte[] b = new byte[1 << 16];
+                int n;
+                while ((n = in.read(b)) > 0) {
+                    out.write(b, 0, n);
+                    done += n;
+                }
+            } finally {
+                in.close();
+            }
+        } finally {
+            out.close();
+        }
+    }
+
+    /** Android's answer to the install: done, then the expansion files; or why not. */
+    void installed(boolean ok, String message) {
+        if (stage != INSTALLING) {
+            return;
+        }
+        if (!ok) {
+            fail("install", message);
+            return;
+        }
+        List<String> obbs = Json.texts(info, "obbs");
+        if (obbs.isEmpty()) {
+            stage = DONE;
+            changed();
+            return;
+        }
+        stage = COPYING;
+        step = "Copying expansion files";
+        changed();
+        new Thread(new Copy(this, obbs), "arm32on64 obb").start();
+    }
+
+    private static final class Copy implements Runnable {
+        private final Job job;
+        private final List<String> obbs;
+
+        Copy(Job job, List<String> obbs) {
+            this.job = job;
+            this.obbs = obbs;
+        }
+
+        @Override
+        public void run() {
+            try {
+                job.copyObbs(obbs);
+                job.stage = DONE;
+                job.changed();
+            } catch (Throwable t) {
+                Log.w(TAG, "expansion files", t);
+                job.fail("obb", t.getMessage() == null ? t.toString() : t.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Copies the expansion files to the app's folder in the shared storage, where it reads them: Android lets an app that
+     * may install apps write there. Each goes in beside the one there under another name first, so that an app never
+     * finds half of one.
+     */
+    private void copyObbs(List<String> obbs) throws Exception {
+        ZipFile zip = Names.kind(input.getName()).equals("bundle") ? new ZipFile(input) : null;
+        try {
+            total = 0;
+            done = 0;
+            bytes = true;
+            for (String name : obbs) {
+                total += obbSize(zip, name);
+            }
+            // A packed app takes them itself, from the holder of its key: Android lets an installer into other apps'
+            // folders only from its next start after it was allowed to install.
+            if (Reach.has(app, pkg())) {
+                Reach r = new Reach(app, pkg(), Key.file(app));
+                for (String name : obbs) {
+                    InputStream in = obbStream(zip, name);
+                    try {
+                        r.obb(name, obbSize(zip, name), in, new Counted(this));
+                    } finally {
+                        in.close();
+                    }
+                    obbsCopied.add(name);
+                }
+                return;
+            }
+            File folder = new File(Environment.getExternalStorageDirectory(), "Android/obb/" + pkg());
+            if (!folder.isDirectory() && !folder.mkdirs()) {
+                throw new IOException(Say.t("no_obb_folder") + ": " + folder);
+            }
+            for (String name : obbs) {
+                File to = new File(folder, name);
+                File part = new File(folder, name + ".part");
+                InputStream in = obbStream(zip, name);
+                try {
+                    OutputStream out = new FileOutputStream(part);
+                    try {
+                        byte[] b = new byte[1 << 16];
+                        int n;
+                        long told = 0;
+                        while ((n = in.read(b)) > 0) {
+                            out.write(b, 0, n);
+                            done += n;
+                            if (done - told > 8 << 20) {
+                                told = done;
+                                changed();
+                            }
+                        }
+                    } finally {
+                        out.close();
+                    }
+                } finally {
+                    in.close();
+                }
+                if (to.exists() && !to.delete() || !part.renameTo(to)) {
+                    throw new IOException(Say.t("cannot_write") + ": " + to);
+                }
+                obbsCopied.add(name);
+            }
+        } finally {
+            if (zip != null) {
+                zip.close();
+            }
+        }
+    }
+
+    /** Counts the bytes of a copy into the step, a few times a second. */
+    private static final class Counted implements Reach.Count {
+        private final Job job;
+        private long told;
+
+        Counted(Job job) {
+            this.job = job;
+        }
+
+        @Override
+        public void add(long n) {
+            job.done += n;
+            if (job.done - told > 8 << 20) {
+                told = job.done;
+                job.changed();
+            }
+        }
+    }
+
+    /** An expansion file of the bundle, or the one that came beside the app file. */
+    private InputStream obbStream(ZipFile zip, String name) throws IOException {
+        if (zip == null) {
+            return new FileInputStream(new File(input.getParentFile(), name));
+        }
+        ZipEntry e = obbEntry(zip, name);
+        if (e == null) {
+            throw new IOException(name);
+        }
+        return zip.getInputStream(e);
+    }
+
+    private long obbSize(ZipFile zip, String name) {
+        if (zip == null) {
+            return new File(input.getParentFile(), name).length();
+        }
+        ZipEntry e = obbEntry(zip, name);
+        return e == null ? 0 : e.getSize();
+    }
+
+    /** The bundle's entry of an expansion file, found by its file name, where the bundle has it in any folder. */
+    private static ZipEntry obbEntry(ZipFile zip, String name) {
+        Enumeration<? extends ZipEntry> all = zip.entries();
+        while (all.hasMoreElements()) {
+            ZipEntry e = all.nextElement();
+            String n = e.getName().replace('\\', '/');
+            if (!e.isDirectory() && (n.equals(name) || n.endsWith("/" + name))) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    /** Fails: where, and why in the words of the command or of Android. */
+    void fail(String where, String why) {
+        failedAt = where;
+        error = why == null ? "" : why;
+        stage = FAILED;
+        changed();
+    }
+
+    /** Back to where it can be packed again, after a stop or a failure. */
+    void again() {
+        if (info != null) {
+            stage = READY;
+            step = "";
+            changed();
+        }
+    }
+
+    // ---- kept across the app's end
+
+    /** Writes where it is into the job's folder. */
+    private synchronized void save() {
+        Properties p = new Properties();
+        // A job that runs counts as ready again after an end: what ran with it ended too.
+        int kept = stage == PACKING || stage == COPYING ? READY : stage;
+        p.setProperty("stage", Integer.toString(kept));
+        p.setProperty("mode", Integer.toString(mode));
+        p.setProperty("source", source);
+        p.setProperty("session", Integer.toString(session));
+        p.setProperty("updated", Boolean.toString(updated));
+        p.setProperty("error", error);
+        p.setProperty("failed", failedAt);
+        if (input != null) {
+            p.setProperty("input", input.getPath());
+        }
+        if (icon != null) {
+            p.setProperty("icon", icon.getPath());
+        }
+        if (info != null) {
+            p.setProperty("info", Json.write(info));
+        }
+        if (packed != null) {
+            p.setProperty("packed", Json.write(packed));
+        }
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+                return;
+            }
+            FileOutputStream out = new FileOutputStream(new File(dir, "job"));
+            try {
+                p.store(out, null);
+            } finally {
+                out.close();
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "keeping the job", e);
+        }
+    }
+
+    /** The job kept in the cache, or null. */
+    private static Job load(Context c) {
+        File[] dirs = new File(c.getCacheDir(), "jobs").listFiles();
+        if (dirs == null || dirs.length != 1) {
+            return null;
+        }
+        File f = new File(dirs[0], "job");
+        Properties p = new Properties();
+        try {
+            FileInputStream in = new FileInputStream(f);
+            try {
+                p.load(in);
+            } finally {
+                in.close();
+            }
+            Job j = new Job(c, dirs[0]);
+            j.stage = Integer.parseInt(p.getProperty("stage", "0"));
+            j.mode = Integer.parseInt(p.getProperty("mode", "0"));
+            j.source = p.getProperty("source", "");
+            j.session = Integer.parseInt(p.getProperty("session", "-1"));
+            j.updated = Boolean.parseBoolean(p.getProperty("updated", "false"));
+            j.error = p.getProperty("error", "");
+            j.failedAt = p.getProperty("failed", "");
+            String in2 = p.getProperty("input");
+            j.input = in2 == null ? null : new File(in2);
+            String icon = p.getProperty("icon");
+            j.icon = icon == null ? null : new File(icon);
+            if (p.getProperty("info") != null) {
+                j.info = Json.object(Json.parse(p.getProperty("info")));
+            }
+            if (p.getProperty("packed") != null) {
+                j.packed = Json.object(Json.parse(p.getProperty("packed")));
+            }
+            // Reading ended with the app: what was read is gone with its permission.
+            if (j.stage == READING || j.input == null || !j.input.isFile() && j.stage != DONE) {
+                delete(dirs[0]);
+                return null;
+            }
+            return j;
+        } catch (Exception e) {
+            delete(dirs[0]);
+            return null;
+        }
+    }
+
+    /** Removes a file or a folder with all in it. */
+    static void delete(File f) {
+        File[] in = f.listFiles();
+        if (in != null) {
+            for (File x : in) {
+                delete(x);
+            }
+        }
+        if (f.exists() && !f.delete()) {
+            Log.w(TAG, "cannot remove " + f);
+        }
+    }
+}

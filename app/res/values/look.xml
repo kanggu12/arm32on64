@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window before the first frame and the start of the app, in the page's gray (Look.glass), light. -->
+<resources>
+    <color name="page">#FFE6EAEF</color>
+    <color name="icon_back">#FF15171A</color>
+    <style name="Look" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenBackground">@color/page</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/start</item>
+        <item name="android:colorAccent">#FF0A62BF</item>
+    </style>
+</resources>

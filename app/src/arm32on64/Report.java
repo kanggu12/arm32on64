@@ -1,0 +1,147 @@
+package arm32on64;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.os.Build;
+import android.os.ParcelFileDescriptor;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * A report of a packed app, as `arm32on64 report` makes one on a computer: a zip with a summary, the phone and the app,
+ * and the runtime's session logs from the app's report folder, with e-mail addresses taken out. The phone's own log is
+ * not in it: only a computer over adb may read that.
+ */
+final class Report {
+    /** The most of one file and of all of them that a report takes, as the command's. */
+    static final long FILE_MOST = 64L << 20, MOST = 256L << 20;
+    /** A name the runtime makes: words of letters, digits, - and _ with inner dots, in folders named the same way. */
+    private static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(/[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*)*$");
+    /** E-mail addresses, marked where they stood. */
+    static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+
+    private Report() {
+    }
+
+    /** Whether a report takes a file of the app's folder: one the runtime makes, which leads out of no folder. */
+    static boolean takes(String name) {
+        return name != null && NAME.matcher(name).matches();
+    }
+
+    /** Makes the report of an app into the app's cache, where sharing reads it, and returns its file. */
+    static File make(Context c, Apps.App app, Reach reach) throws Exception {
+        Date made = new Date();
+        File dir = new File(c.getCacheDir(), "share");
+        Job.delete(dir);
+        if (!dir.mkdirs()) {
+            throw new IOException("cannot make " + dir);
+        }
+        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(made);
+        File out = new File(dir, "arm32on64-report-" + app.pkg + "-" + stamp + ".zip");
+        ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out));
+        try {
+            Logs logs = new Logs(z, made.getTime());
+            List<Reach.Entry> listed = reach.reports(logs);
+            z.putNextEntry(entry("summary.txt", made.getTime()));
+            z.write(summary(c, app, made, listed.isEmpty(), logs.left).getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
+        } finally {
+            z.close();
+        }
+        return out;
+    }
+
+    private static ZipEntry entry(String name, long time) {
+        ZipEntry e = new ZipEntry(name);
+        e.setTime(time);
+        return e;
+    }
+
+    /** Takes each session log into the zip under logs/, as much as a report takes of it. */
+    private static final class Logs implements Reach.Reader {
+        private final ZipOutputStream z;
+        private final long time;
+        long room = MOST;
+        int left;
+
+        Logs(ZipOutputStream z, long time) {
+            this.z = z;
+            this.time = time;
+        }
+
+        @Override
+        public void read(String name, ParcelFileDescriptor fd) throws Exception {
+            long most = Math.min(FILE_MOST, room);
+            if (most <= 0) {
+                left++;
+                return;
+            }
+            InputStream in = new FileInputStream(fd.getFileDescriptor());
+            byte[] all = readAtMost(in, most);
+            if (all.length >= most && in.read() >= 0) {
+                left++;
+            }
+            room -= all.length;
+            z.putNextEntry(entry("logs/" + name, time));
+            z.write(scrub(new String(all, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8));
+            z.closeEntry();
+        }
+    }
+
+    private static byte[] readAtMost(InputStream in, long most) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[1 << 16];
+        long got = 0;
+        int n;
+        while (got < most && (n = in.read(b, 0, (int) Math.min(b.length, most - got))) > 0) {
+            out.write(b, 0, n);
+            got += n;
+        }
+        return out.toByteArray();
+    }
+
+    /** Text with its e-mail addresses marked. */
+    static String scrub(String text) {
+        return EMAIL.matcher(text).replaceAll("<e-mail>");
+    }
+
+    /** What someone reading the report asks first, in the words of the command's report. */
+    static String summary(Context c, Apps.App app, Date made, boolean none, int left) {
+        StringBuilder s = new StringBuilder();
+        String version = "";
+        try {
+            PackageInfo me = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            version = me.versionName;
+        } catch (Exception e) {
+            // Without it, the rest still says what it says.
+        }
+        s.append("arm32on64 report\n");
+        s.append("made: ").append(new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.ROOT).format(made))
+                .append(" by arm32on64 ").append(version).append(" on the phone\n");
+        s.append("app: ").append(app.pkg).append(' ').append(app.version).append(", packed by ").append(app.packedBy).append('\n');
+        s.append("runs as: ").append(app.native32 ? "armeabi-v7a, by the device itself, without the runtime" : Phone.packAbi()).append('\n');
+        s.append("device: ").append(Build.MODEL).append(", Android ").append(Build.VERSION.RELEASE).append(" (SDK ")
+                .append(Build.VERSION.SDK_INT).append("), ABIs ").append(String.join(",", Build.SUPPORTED_ABIS)).append('\n');
+        s.append("logcat: not in a report made on the phone\n");
+        if (none) {
+            s.append("report folder: no logs that the app can read (it may not have run with the runtime yet)\n");
+        }
+        if (left > 0) {
+            s.append("report folder: ").append(left).append(left == 1 ? " file" : " files").append(" cut short or left out, as a report takes at most ")
+                    .append(FILE_MOST >> 20).append(" MB of a file and ").append(MOST >> 20).append(" MB in all\n");
+        }
+        return scrub(s.toString());
+    }
+}

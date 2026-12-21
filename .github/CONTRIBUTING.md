@@ -46,6 +46,8 @@ the runtime is built in a container.
   expansion files. `bootstrap/build.sh` builds it into `internal/bootstrap/bootstrap.dex`, which is committed.
 - **Devices** (`internal/adb`): finding them, installing, copying expansion files, and the settings and reports the
   bootstrap serves.
+- **The app on the phone** (`app/`) is the command built for Android, inside an app of Java screens that runs it.
+  `app/build.sh` builds it with the SDK's tools ([Internals](../docs/internals.md#the-app-on-the-phone)).
 
 ## Build and try it
 
@@ -62,6 +64,7 @@ make build                 # dist/arm32on64, with that runtime built in
 tests/apps/build.sh        # the 32-bit test apps, in build/test-apps
 dist/arm32on64 inspect build/test-apps/jni-test.apk
 dist/arm32on64 pack build/test-apps/jni-test.apk -o jni-packed.apk
+make app                   # the app for the phone, in build/app; make app ABI=x86_64 for an emulator
 ```
 
 `make build` without a bundle builds an executable without a runtime: `--runtime build/runtime/bundle` gives it one.
@@ -77,6 +80,7 @@ make race                  # the same Go tests with the race detector, which tak
 make vuln                  # known vulnerabilities in Go and the modules, with govulncheck
 runtime/test.sh host       # the runtime's host unit tests
 bootstrap/test.sh          # how the bootstrap puts an app's data in place, where every step may fail; needs a JDK up to 23
+app/test.sh                # the app on the phone's logic, its words, and its verdicts against the command's
 runtime/build.sh linux && runtime/test.sh linux      # the guest test programs, on this machine in a container
 runtime/build.sh linux-arm64                         # the same for an arm64 Linux, to run there: runtime/test.sh linux-arm64
 export ANDROID_ADB_SERVER_PORT=5137                  # an adb server for the tests alone
@@ -84,6 +88,7 @@ tests/emulator.sh start AVD 5554                     # an emulator that server s
 export ANDROID_SERIAL=emulator-5554
 runtime/build.sh x86_64 && runtime/test.sh           # the runtime's tests on the emulator
 tests/e2e.sh                                         # the command end to end on the emulator
+app/build.sh --abi x86_64 && app/e2e.sh              # the app on the phone end to end, tapped through on the emulator
 tests/emulator.sh stop 5554
 ```
 

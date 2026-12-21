@@ -1,0 +1,248 @@
+[
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "armeabi-v7a"
+      ],
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "needs packing"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "armeabi"
+      ],
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "needs packing"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "needs packing"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "has64": true,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "runs as it is"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "has64": true,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "runs as it is"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": null,
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "runs as it is"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a"
+      ],
+      "has64": true,
+      "packed": true,
+      "packed_by": "0.2.0",
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "packed"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "x86"
+      ],
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "cannot pack"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "x86",
+        "x86_64"
+      ],
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "cannot pack"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": null,
+      "has64": false,
+      "packed": false,
+      "partial": true,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "cannot pack"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "armeabi-v7a"
+      ],
+      "has64": false,
+      "packed": false,
+      "partial": true,
+      "engine": "",
+      "size_bytes": 0
+    },
+    "verdict": "cannot pack"
+  },
+  {
+    "info": {
+      "path": "",
+      "package": "",
+      "label": "",
+      "version_name": "",
+      "version_code": 0,
+      "min_sdk": 0,
+      "target_sdk": 0,
+      "abis": [
+        "armeabi-v7a"
+      ],
+      "has64": false,
+      "packed": false,
+      "engine": "",
+      "size_bytes": 0,
+      "backup": {
+        "package": "",
+        "label": "",
+        "version_name": "",
+        "version_code": 0,
+        "created": "0001-01-01T00:00:00Z",
+        "made_with": "",
+        "app": false,
+        "settings": null,
+        "files": 0,
+        "bytes": 0,
+        "folder_files": 0,
+        "folder_bytes": 0
+      }
+    },
+    "verdict": "backup"
+  }
+]

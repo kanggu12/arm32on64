@@ -12,7 +12,7 @@ PACKAGES = $(addprefix ./,$(patsubst %/,%,$(sort $(dir $(GOFILES)))))
 # Its shell scripts, found the same way.
 SCRIPTS  = $(wildcard $(shell git ls-files -co --exclude-standard -- '*.sh' 2>/dev/null || find . -name '*.sh'))
 
-.PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps notices dist release-prepare clean
+.PHONY: build install check fmt vet test race lint vuln runtime bootstrap test-apps app app-test notices dist release-prepare clean
 
 ## build: the binary, in dist/, with the runtime from $(BUNDLE) built in when it is there, and the version
 ## scripts/build-version.sh gives: X.Y.Z on a clean checkout of tag vX.Y.Z, X.Y.Z-dev+<commit> anywhere else
@@ -76,10 +76,20 @@ bootstrap:
 test-apps:
 	tests/apps/build.sh
 
+## app: the app for the phone, in build/app (needs a JDK, the Android SDK and NDK, and the runtime built in); ABI=x86_64
+## makes the test build for an x86_64 emulator, ABI=both one with both
+app:
+	@if [ -f "$(BUNDLE)/bundle.json" ]; then $(MAKE) --no-print-directory runtime; fi
+	app/build.sh --abi $(or $(ABI),arm64-v8a)
+
+## app-test: the tests of the app's logic (needs a JDK and the Android SDK's platform 34)
+app-test:
+	app/test.sh
+
 ## notices: docs/THIRD_PARTY_NOTICES.md from what the command is built from; run it after a dependency changes
 notices:
 	scripts/third-party-notices.sh
 
 clean:
-	rm -rf dist
+	rm -rf dist build/app
 	find internal/runtime/embedded -mindepth 1 -maxdepth 1 ! -name README.md -exec rm -rf {} +

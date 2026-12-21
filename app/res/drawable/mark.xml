@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- arm32on64's mark (docs/assets/icon.svg): the blue tile rising from the gray slab, within the adaptive icon's middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.85185" android:scaleY="0.85185" android:translateX="11.4074" android:translateY="12.2593">
+        <path android:fillColor="#FFE6E8EB" android:pathData="M23.0,47.11 Q23.0,42.92 27.18,42.92 L43.72,42.92 Q47.91,42.92 47.91,47.11 L47.91,56.29 Q47.91,60.48 52.09,60.48 L72.81,60.48 Q77.0,60.48 77.0,64.66 L77.0,71.81 Q77.0,76.0 72.81,76.0 L27.18,76.0 Q23.0,76.0 23.0,71.81 Z" />
+        <path android:fillColor="#FF62B0FF" android:pathData="M52.09,26.18 Q52.09,22.0 56.28,22.0 L72.81,22.0 Q77.0,22.0 77.0,26.18 L77.0,52.1 Q77.0,56.29 72.81,56.29 L56.28,56.29 Q52.09,56.29 52.09,52.1 Z" />
+    </group>
+</vector>
