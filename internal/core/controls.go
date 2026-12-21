@@ -57,6 +57,9 @@ const (
 // ControlsMost is the longest mapping file read, 16 KB: every control in both layouts takes about a kilobyte.
 const ControlsMost = 16384
 
+// ControlsMostDigits is the longest number in it, in characters: three decimals are kept.
+const ControlsMostDigits = 12
+
 // MarshalJSON writes a layout without places as an empty list, not as null.
 func (c Controls) MarshalJSON() ([]byte, error) {
 	type plain Controls
@@ -137,6 +140,10 @@ func ParseControls(text string) (Controls, error) {
 		for j := 1; j < want; j++ {
 			radius := j == 3
 			x, ok := controlNumber(w[j])
+			// More digits than any place needs is a mistake, not a finer place.
+			if ok && len(w[j]) > ControlsMostDigits {
+				return Controls{}, fmt.Errorf("line %d: %s has more than %d characters", n, w[j], ControlsMostDigits)
+			}
 			// A place on the window, or a radius that is neither a dot nor more than the window.
 			if !ok || (radius && (x < 0.01 || x > 0.5)) || (!radius && x > 1) {
 				if radius {
@@ -187,7 +194,7 @@ func sortPlaces(ps []Place) []Place {
 // controlNumber reads a number as the file has it: digits with a point and more digits, either side may be left out but
 // not both. No sign, no exponent and no comma, as the runtime and the bootstrap read it.
 func controlNumber(s string) (float64, bool) {
-	if s == "" || len(s) > 12 {
+	if s == "" {
 		return 0, false
 	}
 	point, digits := false, false
@@ -204,9 +211,10 @@ func controlNumber(s string) (float64, bool) {
 	if !digits {
 		return 0, false
 	}
-	// Digits and a point alone by now, which ParseFloat reads to the nearest value: 0.3 is 0.3 in what --json prints.
+	// Digits and a point alone by now, which ParseFloat reads to the nearest value: 0.3 is 0.3 in what --json prints. One
+	// too large for a float is still a number, as the runtime and the bootstrap read it, past any end.
 	v, err := strconv.ParseFloat(s, 64)
-	return v, err == nil
+	return v, err == nil || errors.Is(err, strconv.ErrRange)
 }
 
 // Text is the mapping file as it is written: each place with three decimals, the layouts and controls in their order. ""

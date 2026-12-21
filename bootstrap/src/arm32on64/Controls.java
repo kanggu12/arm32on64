@@ -32,6 +32,8 @@ final class Controls {
     static final int LANDSCAPE = 0, PORTRAIT = 1;
     /** The longest mapping file read, in bytes: every control in both shapes takes about a kilobyte. */
     static final int MOST = 16384;
+    /** The longest number in it, in characters: three decimals are kept. */
+    static final int MOST_DIGITS = 12;
 
     /** Android's key codes of a controller (KeyEvent), here so that this class needs no Android. */
     static final int KEY_DPAD_UP = 19, KEY_DPAD_DOWN = 20, KEY_DPAD_LEFT = 21, KEY_DPAD_RIGHT = 22;
@@ -190,6 +192,10 @@ final class Controls {
             for (int i = 1; i < want; i++) {
                 boolean radius = i == 3;
                 double v = number(w[i]);
+                // More digits than any place needs is a mistake, not a finer place.
+                if (!Double.isNaN(v) && w[i].length() > MOST_DIGITS) {
+                    throw wrong(lineNo, w[i] + " has more than " + MOST_DIGITS + " characters");
+                }
                 // A place on the window, or a radius that is neither a dot nor more than the window.
                 if (Double.isNaN(v) || (radius ? v < 0.01 || v > 0.5 : v > 1)) {
                     throw wrong(lineNo, w[i] + (radius ? " is not a radius from 0.01 to 0.5" : " is not a number from 0 to 1"));
@@ -259,7 +265,7 @@ final class Controls {
      * sign, no exponent and no comma; NaN for anything else. Read digit by digit, as the runtime and the tool read it.
      */
     static double number(String s) {
-        if (s.isEmpty() || s.length() > 12) {
+        if (s.isEmpty()) {
             return Double.NaN;
         }
         double whole = 0, part = 0, scale = 1;

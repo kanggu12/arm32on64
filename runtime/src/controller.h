@@ -50,8 +50,10 @@ struct Mapping {
     int count() const { return shape[kLandscape].count() + shape[kPortrait].count(); }
 };
 
-// The longest mapping file read: what a mapping of every control in both shapes takes is about a kilobyte.
+// The longest mapping file read, in bytes: what a mapping of every control in both shapes takes is about a kilobyte.
 constexpr std::size_t kMostText = 16384;
+// The longest number in it, in characters: three decimals are kept.
+constexpr std::size_t kMostDigits = 12;
 
 // Reads a mapping file into `out`. Returns "" when the whole of it is right, or what is wrong, with its line's number,
 // in the same words as the bootstrap and the tool: a file that is wrong anywhere maps nothing.

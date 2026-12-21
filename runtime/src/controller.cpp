@@ -48,8 +48,7 @@ std::string lower(std::string_view s) {
 // no exponent and no comma, so that it reads the same in every language and locale. Read digit by digit, as C's own
 // readers go by the locale.
 bool number(std::string_view s, double& out) {
-    // More digits than any place needs is a mistake, not a finer place.
-    if (s.empty() || s.size() > 12) return false;
+    if (s.empty()) return false;
     double whole = 0, part = 0, scale = 1;
     bool point = false, digits = false;
     for (char c : s) {
@@ -128,10 +127,12 @@ std::string parse(std::string_view text, Mapping& out) {
         double v[3] = {};
         for (std::size_t i = 1; i < want; ++i) {
             const bool radius = i == 3;
+            const std::string what = std::string(w[i]) + (radius ? " is not a radius from 0.01 to 0.5" : " is not a number from 0 to 1");
+            if (!number(w[i], v[i - 1])) return wrong(line_no, what);
+            // More digits than any place needs is a mistake, not a finer place.
+            if (w[i].size() > kMostDigits) return wrong(line_no, std::string(w[i]) + " has more than 12 characters");
             // A place on the window, or a radius that is neither a dot nor more than the window.
-            if (!number(w[i], v[i - 1]) || (radius ? v[i - 1] < 0.01 || v[i - 1] > 0.5 : v[i - 1] > 1)) {
-                return wrong(line_no, std::string(w[i]) + (radius ? " is not a radius from 0.01 to 0.5" : " is not a number from 0 to 1"));
-            }
+            if (radius ? v[i - 1] < 0.01 || v[i - 1] > 0.5 : v[i - 1] > 1) return wrong(line_no, what);
         }
         p.x = static_cast<float>(v[0]);
         p.y = static_cast<float>(v[1]);

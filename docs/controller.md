@@ -117,7 +117,8 @@ down 0.150 0.850
 - `landscape` starts the places for a window wider than tall, `portrait` those for the rest. Each comes once.
 - A place is a control's name, then how far across the window it is and how far down, each from 0 to 1. A joystick has
   its radius after them, from 0.01 to 0.5 of the window's shorter side.
-- A number is digits with a point, without a sign or an exponent: `0.5`, `.5` and `1` are fine.
+- A number is digits with a point, without a sign or an exponent, of at most 12 characters: `0.5`, `.5` and `1` are
+  fine. Three decimals are kept.
 - A control comes once in a layout, and a stick is a joystick or four directions there, not both.
 - `#` starts a comment, to the end of its line. Names are read in any case of A to Z, and spaces and tabs part words.
 - The file has at most 16 KB, 16,384 bytes. One that is wrong anywhere maps nothing: `controls --import` refuses it with
