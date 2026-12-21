@@ -614,7 +614,10 @@ for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
     pad_check "$to: Android's d-pad keys of the stick, which has a place, do not reach the app" no_key 22
     check "$to: X, which has no place, goes to the app" has "$input" "input key 99 down"
     check "$to: A, which has one, does not" no_key 96
-    pad_check "$to: the d-pad's keys, which have no place, reach the app" pressed "$app" "input key 19 up" "hy -1" "wait 300" "hy 0"
+    # The d-pad back at rest before the controller goes: Android repeats a d-pad key it made for good where its device goes
+    # while the key is down, its last event dropped.
+    pad_check "$to: the d-pad's keys, which have no place, reach the app" pressed "$app" "input key 19 up" "hy -1" "wait 300" "hy 0" \
+        "wait 300"
     pad_check "$to: a stick held as the controller goes lets go" pressed "$app" "input touch up" "lx 1" "wait 400"
     check "$to: the controller's touches have the screen's raw place" raw_place "$app"
     pad_check "$to: A held as the settings panel opens is canceled" canceled_at_panel "$app"
