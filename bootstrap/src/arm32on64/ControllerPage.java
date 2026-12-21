@@ -642,8 +642,9 @@ final class ControllerPage extends FrameLayout {
     }
 
     /**
-     * Puts the options by their place, clear of it and of the bar: under it or over it, on the side with more room, or
-     * where neither has room, beside it; inside the page in any case.
+     * Puts the options by their place, clear of it, of the bar and of the other places: under it or over it, on the side
+     * with more room, or beside it, else as near it as a spot free of places is, farther out; where none is, the one with
+     * the least of them. Inside the page in any case.
      */
     private void place(final View v) {
         if (v == null || selected < 0 || at(selected) == null) {
@@ -661,27 +662,32 @@ final class ControllerPage extends FrameLayout {
         float top = safe[1] + dp(12), bottom = getHeight() - safe[3] - dp(12), left = safe[0] + dp(12), right = getWidth() - safe[2] - dp(12);
         float cx = Math.max(left, Math.min(right - w, x - w / 2));
         float cy = Math.max(top, Math.min(bottom - h, y - h / 2));
-        float[][] tries = {{cx, y + reach}, {cx, y - reach - h}, {x + reach, cy}, {x - reach - w, cy}};
-        // Under it first where it is in the upper half, over it first in the lower.
-        if (y >= getHeight() / 2f) {
-            float[] first = tries[0];
-            tries[0] = tries[1];
-            tries[1] = first;
-        }
-        // Inside the page, clear of the bar and of the other places, else of as much of them as it can be.
+        ArrayList<float[]> tries = new ArrayList<float[]>();
+        // Under it first where it is in the upper half, over it first in the lower; then beside it.
+        float[] under = {cx, y + reach}, over = {cx, y - reach - h};
+        tries.add(y >= getHeight() / 2f ? over : under);
+        tries.add(y >= getHeight() / 2f ? under : over);
+        tries.add(new float[] {x + reach, cy});
+        tries.add(new float[] {x - reach - w, cy});
+        tries.addAll(spots(w, h, left, right, top, bottom, -1));
         float[] at = {cx, Math.max(top, Math.min(bottom - h, y + reach))};
-        float least = Float.MAX_VALUE;
+        float least = Float.MAX_VALUE, nearest = Float.MAX_VALUE;
         android.graphics.RectF r = new android.graphics.RectF();
         android.graphics.RectF b = new android.graphics.RectF(bar.getX() - dp(12), bar.getY() - dp(12), bar.getX() + bar.getWidth() + dp(12),
                 bar.getY() + bar.getHeight() + dp(12));
-        for (float[] t : tries) {
+        for (int i = 0; i < tries.size(); i++) {
+            float[] t = tries.get(i);
             if (t[0] < left || t[0] + w > right || t[1] < top || t[1] + h > bottom) {
                 continue;
             }
             r.set(t[0], t[1], t[0] + w, t[1] + h);
-            float covered = covered(r, selected) + (android.graphics.RectF.intersects(r, b) ? Float.MAX_VALUE / 4 : 0);
-            if (covered < least) {
+            // Its own place too, and never the bar.
+            float covered = covered(r, -1) + (android.graphics.RectF.intersects(r, b) ? Float.MAX_VALUE / 4 : 0);
+            // The first four by their order, the rest by how far they are from the place.
+            float far = i < 4 ? i : 4 + (float) Math.hypot(r.centerX() - x, r.centerY() - y);
+            if (covered < least || covered == least && far < nearest) {
                 least = covered;
+                nearest = far;
                 at = t;
             }
         }

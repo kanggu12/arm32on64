@@ -59,9 +59,9 @@ almost away.
 
 - **To place a control**, press it on the controller, then tap where it should press. A stick pushed out waits as its
   joystick; a d-pad and a trigger as the button they stand for. A control that has a place moves to the tap.
-- **A place** can be dragged elsewhere. A tap on it opens its card: **Remove**, and for a stick **Joystick** or **Four
-  directions**, which turns the joystick into four places around its center, or four places into a joystick at their
-  middle, and the joystick's radius.
+- **A place** can be dragged elsewhere. A tap on it opens its card, by it and clear of the other places where there is
+  room: **Remove**, and for a stick **Joystick** or **Four directions**, which turns the joystick into four places
+  around its center, or four places into a joystick at their middle, and the joystick's radius.
 - **Test** lights each place up while the controller presses it, a joystick's knob where the stick holds the finger.
   **Clear** removes every place of the layout shown, after it asks.
 
