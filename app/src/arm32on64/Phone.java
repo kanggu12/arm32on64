@@ -7,6 +7,24 @@ final class Phone {
     private Phone() {
     }
 
+    /** Whether this process could install apps when it started; null until the first screen says. */
+    private static Boolean allowedAtStart;
+
+    /** Takes whether the process may install apps at its first screen, and keeps the first answer. */
+    static synchronized void started(boolean allowed) {
+        if (allowedAtStart == null) {
+            allowedAtStart = allowed;
+        }
+    }
+
+    /**
+     * Whether Android let this process install apps from its start: only then does it open other apps' folders of
+     * expansion files to it, which an install of an app as it is writes into.
+     */
+    static synchronized boolean allowedAtStart() {
+        return Boolean.TRUE.equals(allowedAtStart);
+    }
+
     /** Whether the phone runs 32-bit ARM code itself, as phones made before 2023 do: packed apps run without the runtime. */
     static boolean runs32() {
         return runs32(Build.SUPPORTED_32_BIT_ABIS);

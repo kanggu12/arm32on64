@@ -85,6 +85,9 @@ public final class Home extends Activity implements Job.Listener {
         w.setNavigationBarColor(Color.TRANSPARENT);
         w.setNavigationBarContrastEnforced(false);
         w.getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        // Whether this process may install apps from its start: Android opens other apps' folders of expansion files
+        // to an installer only from its first start after it was allowed.
+        Phone.started(getPackageManager().canRequestPackageInstalls());
         setUp();
         handle(getIntent());
     }
@@ -1438,6 +1441,14 @@ public final class Home extends Activity implements Job.Listener {
             Ask a = new Ask(Ask.ALLOW, null);
             a.then = mode;
             ask(a);
+            return false;
+        }
+        // An app installed as it is, with expansion files to copy into its folder, which this process may reach only
+        // from its next start: the app starts again first, and the install goes on there.
+        if (j != null && mode == Job.AS_IS && !Json.texts(j.info, "obbs").isEmpty() && !Phone.allowedAtStart()) {
+            j.afterAllow = mode;
+            j.changed();
+            Again.restart(this);
             return false;
         }
         return true;

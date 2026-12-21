@@ -61,6 +61,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Starts the app again in a new process, which Android lets into other apps' folders of expansion files. -->
+        <activity
+            android:name="arm32on64.Again"
+            android:process=":again"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+
         <!-- Android's answer to an install; for Android alone. -->
         <receiver android:name="arm32on64.Done" android:exported="false" />
 
