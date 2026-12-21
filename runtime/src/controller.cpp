@@ -272,44 +272,94 @@ void Pad::update(Control c, std::int64_t time, std::vector<Touch>& out) {
 unsigned Pad::axes(const Axes& a, std::int64_t time, std::vector<Touch>& out) {
     if (!active()) return 0;
     const Layout& l = layout();
-    unsigned parts = 0;
     // Whether a joystick's finger moved: one move event for all of them.
     bool moved = false;
     auto any = [&](int from) { return l.at[from].set || l.at[from + 1].set || l.at[from + 2].set || l.at[from + 3].set; };
     if (l.at[kLStick].set) {
-        parts |= kPartLeftStick;
         stick(kLStick, a.lx, a.ly, time, out, moved);
     } else if (any(kLStickUp)) {
-        parts |= kPartLeftStick;
         directions(kLStickUp, a.lx, a.ly, 0.5f, 0.35f, time, out);
     }
     if (l.at[kRStick].set) {
-        parts |= kPartRightStick;
         stick(kRStick, a.rx, a.ry, time, out, moved);
     } else if (any(kRStickUp)) {
-        parts |= kPartRightStick;
         directions(kRStickUp, a.rx, a.ry, 0.5f, 0.35f, time, out);
     }
     // The d-pad as a hat: -1, 0 or 1 on each axis.
-    if (any(kUp)) {
-        parts |= kPartHat;
-        directions(kUp, a.hx, a.hy, 0.5f, 0.5f, time, out);
-    }
-    if (l.at[kL2].set) {
-        parts |= kPartLeftTrigger;
-        trigger(kL2, a.lt, time, out);
-    }
-    if (l.at[kR2].set) {
-        parts |= kPartRightTrigger;
-        trigger(kR2, a.rt, time, out);
-    }
+    if (any(kUp)) directions(kUp, a.hx, a.hy, 0.5f, 0.5f, time, out);
+    if (l.at[kL2].set) trigger(kL2, a.lt, time, out);
+    if (l.at[kR2].set) trigger(kR2, a.rt, time, out);
     if (moved) out.push_back(now(android::kMove, 0, time));
-    return parts;
+    return mask(a);
+}
+
+unsigned Pad::mask(const Axes& a) const {
+    if (!active()) return 0;
+    const Layout& l = layout();
+    unsigned m = 0;
+    // A stick or the hat as four directions: an axis while it leans toward a direction that has a place. The other way
+    // goes to the game as it is.
+    auto lean = [&](int up, float x, float y, unsigned bx, unsigned by) {
+        if ((y < 0 && l.at[up].set) || (y > 0 && l.at[up + 1].set)) m |= by;
+        if ((x < 0 && l.at[up + 2].set) || (x > 0 && l.at[up + 3].set)) m |= bx;
+    };
+    // A stick as a joystick: both of its axes, wherever it leans.
+    if (l.at[kLStick].set) m |= kAxisLX | kAxisLY;
+    else lean(kLStickUp, a.lx, a.ly, kAxisLX, kAxisLY);
+    if (l.at[kRStick].set) m |= kAxisRX | kAxisRY;
+    else lean(kRStickUp, a.rx, a.ry, kAxisRX, kAxisRY);
+    lean(kUp, a.hx, a.hy, kAxisHX, kAxisHY);
+    if (l.at[kL2].set) m |= kAxisLT;
+    if (l.at[kR2].set) m |= kAxisRT;
+    return m;
 }
 
 void Pad::gone(std::int64_t time, std::vector<Touch>& out) {
     // As if every stick, the hat and the triggers came back to rest.
     axes(Axes{}, time, out);
+}
+
+void Pad::unhandled(const Axes& a) {
+    // In Android's order (android.view.ViewRootImpl's joystick keys): the left stick's x and y, then the hat's, each held
+    // from half way on.
+    const float v[4] = {a.lx, a.ly, a.hx, a.hy};
+    for (int i = 0; i < 4; ++i) {
+        const int state = v[i] >= 0.5f ? 1 : v[i] <= -0.5f ? -1 : 0;
+        if (state == android_[i]) continue;
+        android_[i] = state;
+        // Back to the middle: Android makes the up of the key it held, which goes as its down went (fallback).
+        if (state == 0) continue;
+        // An x axis makes left or right, a y axis up or down: Control's order is up, down, left, right.
+        const int direction = (i % 2 == 0 ? 2 : 0) + (state > 0 ? 1 : 0);
+        const Layout& l = layout();
+        const bool take = active() && (i < 2 ? l.at[kLStick].set || l.at[kLStickUp + direction].set : l.at[kUp + direction].set);
+        // A few at most wait at once; more means Android made fewer than counted, and the oldest are of no use.
+        if (made_.size() >= 16) made_.erase(made_.begin());
+        made_.push_back({direction, take});
+    }
+}
+
+void Pad::handled() { std::fill(std::begin(android_), std::end(android_), 0); }
+
+bool Pad::fallback(int keycode, bool down, bool repeat) {
+    // DPAD_UP, DOWN, LEFT and RIGHT are four codes in a row, in Control's order.
+    const int d = keycode - android::kKeyDpadUp;
+    if (d < 0 || d > 3) return false;
+    if (!down) {
+        const bool taken = held_[d];
+        held_[d] = false;
+        return taken;
+    }
+    if (repeat) return held_[d];
+    // The first down made of that direction that has not come yet; any before it did not come at all.
+    for (std::size_t i = 0; i < made_.size(); ++i) {
+        if (made_[i].direction != d) continue;
+        held_[d] = made_[i].take;
+        made_.erase(made_.begin(), made_.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+        return held_[d];
+    }
+    held_[d] = false;
+    return false;
 }
 
 void Pad::stick(Control c, float x, float y, std::int64_t time, std::vector<Touch>& out, bool& moved) {

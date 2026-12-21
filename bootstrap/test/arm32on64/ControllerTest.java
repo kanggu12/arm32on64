@@ -147,12 +147,20 @@ public final class ControllerTest {
             } else if (w[0].equals("window")) {
                 pad.window(Float.parseFloat(w[1]), Float.parseFloat(w[2]), time, out);
             } else if (w[0].equals("release")) {
+                // The focus goes: the controller's fingers, and Android's own d-pad keys.
                 pad.release(time, out);
+                pad.handled();
             } else if (w[0].equals("gone")) {
                 pad.gone(time, out);
             } else if (w[0].equals("key")) {
                 got.add(pad.key(keycodeOf(w[1]), w[2].equals("down"), time, out) ? "taken" : "game");
-            } else if (w[0].equals("axes")) {
+            } else if (w[0].equals("fallback")) {
+                // A d-pad key Android made, by its direction.
+                int keycode = Controls.KEY_DPAD_UP + java.util.Arrays.asList("up", "down", "left", "right").indexOf(w[1]);
+                got.add(pad.fallback(keycode, !w[2].equals("up"), w[2].equals("repeat")) ? "taken" : "game");
+            } else if (w[0].equals("handled")) {
+                pad.handled();
+            } else if (w[0].equals("axes") || w[0].equals("unhandled")) {
                 Controls.Axes a = new Controls.Axes();
                 for (int i = 1; i < w.length; i++) {
                     String k = w[i].substring(0, 2);
@@ -175,15 +183,19 @@ public final class ControllerTest {
                         a.rt = v;
                     }
                 }
-                int parts = pad.axes(a, time, out);
-                String[] names = {"lstick", "rstick", "hat", "l2", "r2"};
-                StringBuilder taken = new StringBuilder();
-                for (int i = 0; i < names.length; i++) {
-                    if ((parts & (1 << i)) != 0) {
-                        taken.append(taken.length() == 0 ? "" : ",").append(names[i]);
+                if (w[0].equals("unhandled")) {
+                    pad.unhandled(a);
+                } else {
+                    int taken = pad.axes(a, time, out);
+                    String[] names = {"lx", "ly", "rx", "ry", "hx", "hy", "lt", "rt"};
+                    StringBuilder axes = new StringBuilder();
+                    for (int i = 0; i < names.length; i++) {
+                        if ((taken & (1 << i)) != 0) {
+                            axes.append(axes.length() == 0 ? "" : ",").append(names[i]);
+                        }
                     }
+                    got.add("takes " + (axes.length() == 0 ? "nothing" : axes.toString()));
                 }
-                got.add("takes " + (taken.length() == 0 ? "nothing" : taken.toString()));
             } else if (w[0].equals("touch")) {
                 got.add(pad.touch(touchOf(step.substring(6), time), out) ? "taken" : "game");
             } else {

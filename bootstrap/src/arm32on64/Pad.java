@@ -196,6 +196,12 @@ final class Pad {
             try {
                 ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
                 int action = e.getAction();
+                // A d-pad key Android made of a stick or the d-pad the app did not take: not for the app where the
+                // mapping takes what made it.
+                if (madeOfStick(e) && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP)
+                        && fingers.fallback(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getRepeatCount() > 0)) {
+                    return true;
+                }
                 // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
                 if (fromController(e) && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) && ready(e.getEventTime(), out)
                         && fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getEventTime(), out)) {
@@ -212,44 +218,61 @@ final class Pad {
 
         @Override
         public boolean dispatchGenericMotionEvent(MotionEvent e) {
-            MotionEvent rest = null;
+            if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) {
+                return inner.dispatchGenericMotionEvent(e);
+            }
+            Controls.Axes a = null;
+            int taken = 0;
+            boolean move = e.getAction() == MotionEvent.ACTION_MOVE;
             try {
-                if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
-                    stickDevice = e.getDeviceId();
-                    ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
-                    int parts = 0;
-                    if (ready(e.getEventTime(), out)) {
-                        Controls.Axes a = new Controls.Axes();
-                        // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest.
-                        if (e.getAction() == MotionEvent.ACTION_MOVE) {
-                            a.lx = e.getAxisValue(MotionEvent.AXIS_X);
-                            a.ly = e.getAxisValue(MotionEvent.AXIS_Y);
-                            a.rx = e.getAxisValue(MotionEvent.AXIS_Z);
-                            a.ry = e.getAxisValue(MotionEvent.AXIS_RZ);
-                            a.hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
-                            a.hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-                            a.lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
-                            a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
-                        }
-                        parts = fingers.axes(a, e.getEventTime(), out);
-                    }
-                    send(out);
-                    if (parts != 0) {
-                        // The app gets the event with those parts at rest, for a game that reads the rest; it counts as
-                        // handled, as Android would otherwise make d-pad keys of the parts it did not see.
-                        rest = rested(e, parts);
-                        inner.dispatchGenericMotionEvent(rest);
-                        return true;
+                stickDevice = e.getDeviceId();
+                ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
+                a = new Controls.Axes();
+                a.lx = e.getAxisValue(MotionEvent.AXIS_X);
+                a.ly = e.getAxisValue(MotionEvent.AXIS_Y);
+                a.rx = e.getAxisValue(MotionEvent.AXIS_Z);
+                a.ry = e.getAxisValue(MotionEvent.AXIS_RZ);
+                a.hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
+                a.hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
+                a.lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
+                a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
+                if (ready(e.getEventTime(), out)) {
+                    if (move) {
+                        taken = fingers.axes(a, e.getEventTime(), out);
+                    } else {
+                        // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at
+                        // rest, and the app reads the taken parts at rest in it too.
+                        fingers.axes(new Controls.Axes(), e.getEventTime(), out);
+                        taken = fingers.mask(a);
                     }
                 }
+                send(out);
             } catch (Throwable t) {
                 Log.w(TAG, "controller", t);
+                taken = 0;
+            }
+            // The app gets the event with the taken axes at rest, for a game that reads the rest.
+            MotionEvent rest = taken != 0 ? rested(e, taken) : null;
+            boolean handled;
+            try {
+                handled = inner.dispatchGenericMotionEvent(rest != null ? rest : e);
             } finally {
                 if (rest != null) {
                     rest.recycle();
                 }
             }
-            return inner.dispatchGenericMotionEvent(e);
+            try {
+                // What Android does next: of a move the app did not take, d-pad keys of the left stick and the hat, which
+                // dispatchKeyEvent sees as they come; after one it took, or one that is not a move, it lets go of them.
+                if (a != null && move && !handled) {
+                    fingers.unhandled(a);
+                } else if (a != null) {
+                    fingers.handled();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "controller", t);
+            }
+            return handled;
         }
 
         @Override
@@ -295,8 +318,10 @@ final class Pad {
                         }
                     }
                 } else {
-                    // What the controller held goes: its key ups now go to another window.
+                    // What the controller held goes: its key ups now go to another window. Android lets go of the d-pad
+                    // keys it made of the sticks too.
                     fingers.release(now, out);
+                    fingers.handled();
                 }
                 send(out);
             } catch (Throwable t) {
@@ -481,8 +506,18 @@ final class Pad {
                 || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
     }
 
-    /** A controller's event with the parts a mapping takes at rest, and without its history. */
-    static MotionEvent rested(MotionEvent e, int parts) {
+    /**
+     * A d-pad key Android made of a stick or the hat that the app did not take (android.view.ViewRootImpl's joystick
+     * keys): FLAG_FALLBACK, from a joystick.
+     */
+    static boolean madeOfStick(KeyEvent e) {
+        int code = e.getKeyCode();
+        return (e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 && (e.getSource() & InputDevice.SOURCE_CLASS_JOYSTICK) != 0
+                && code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
+
+    /** A controller's event with the axes a mapping takes at rest, and without its history. */
+    static MotionEvent rested(MotionEvent e, int taken) {
         int n = e.getPointerCount();
         MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[n];
         MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[n];
@@ -491,7 +526,7 @@ final class Pad {
             e.getPointerProperties(i, props[i]);
             coords[i] = new MotionEvent.PointerCoords();
             e.getPointerCoords(i, coords[i]);
-            for (int axis : axes(parts)) {
+            for (int axis : axes(taken)) {
                 coords[i].setAxisValue(axis, 0);
             }
         }
@@ -499,29 +534,20 @@ final class Pad {
                 e.getXPrecision(), e.getYPrecision(), e.getDeviceId(), e.getEdgeFlags(), e.getSource(), e.getFlags());
     }
 
-    /** The axes of the parts a mapping takes. */
-    private static int[] axes(int parts) {
+    /** Android's axes of those a mapping takes (Controls.AXIS_*), a trigger's on both of the axes it may be read on. */
+    private static int[] axes(int taken) {
+        int[][] of = {
+            {MotionEvent.AXIS_X}, {MotionEvent.AXIS_Y}, {MotionEvent.AXIS_Z}, {MotionEvent.AXIS_RZ}, {MotionEvent.AXIS_HAT_X},
+            {MotionEvent.AXIS_HAT_Y}, {MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE}, {MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS},
+        };
         int[] all = new int[10];
         int n = 0;
-        if ((parts & Controls.PART_LEFT_STICK) != 0) {
-            all[n++] = MotionEvent.AXIS_X;
-            all[n++] = MotionEvent.AXIS_Y;
-        }
-        if ((parts & Controls.PART_RIGHT_STICK) != 0) {
-            all[n++] = MotionEvent.AXIS_Z;
-            all[n++] = MotionEvent.AXIS_RZ;
-        }
-        if ((parts & Controls.PART_HAT) != 0) {
-            all[n++] = MotionEvent.AXIS_HAT_X;
-            all[n++] = MotionEvent.AXIS_HAT_Y;
-        }
-        if ((parts & Controls.PART_LEFT_TRIGGER) != 0) {
-            all[n++] = MotionEvent.AXIS_LTRIGGER;
-            all[n++] = MotionEvent.AXIS_BRAKE;
-        }
-        if ((parts & Controls.PART_RIGHT_TRIGGER) != 0) {
-            all[n++] = MotionEvent.AXIS_RTRIGGER;
-            all[n++] = MotionEvent.AXIS_GAS;
+        for (int i = 0; i < of.length; i++) {
+            if ((taken & 1 << i) != 0) {
+                for (int axis : of[i]) {
+                    all[n++] = axis;
+                }
+            }
         }
         return java.util.Arrays.copyOf(all, n);
     }

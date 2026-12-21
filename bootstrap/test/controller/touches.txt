@@ -7,7 +7,11 @@
 #   key NAME down|up          a key of the controller, by the name of its control: -> taken, or game for one the game gets
 #   axes lx= ly= rx= ry= hx= hy= lt= rt=
 #                             the sticks, the d-pad as a hat and the triggers (those not named at rest): -> takes and the
-#                             parts the mapping takes (lstick, rstick, hat, l2, r2), or takes nothing
+#                             axes the mapping takes (lx, ly, rx, ry, hx, hy, lt, rt), or takes nothing
+#   unhandled lx= ly= hx= hy= the game did not take a controller's motion event: Android makes d-pad keys of it
+#   handled                   the game took one, or one that is not a move came: Android lets go of those keys
+#   fallback DIRECTION down|repeat|up
+#                             a d-pad key Android made (up, down, left, right): -> taken, or game
 #   gone                      the controller went
 #   touch EVENT               a touch of the screen's: -> taken (the game gets what follows in its place), or game
 #   release                   the window lost the focus
@@ -68,51 +72,53 @@ key a down -> taken ; down 0: 0@100,50
 case a stick holds a finger down at its center and moves it within the radius
 map landscape|lstick 0.2 0.6 0.2
 window 1000 500
-axes lx=0.2 -> takes lstick
-axes lx=1 -> takes lstick ; down 0: 0@200,300 ; move 0: 0@300,300
-axes ly=-0.5 -> takes lstick ; move 0: 0@200,250
-axes ly=-0.2 -> takes lstick ; move 0: 0@200,280
-axes ly=-0.1 -> takes lstick ; up 0: 0@200,280
-axes lx=3 ly=4 -> takes lstick ; down 0: 0@200,300 ; move 0: 0@260,380
-axes -> takes lstick ; up 0: 0@260,380
+axes lx=0.2 -> takes lx,ly
+axes lx=1 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+axes ly=-0.5 -> takes lx,ly ; move 0: 0@200,250
+axes ly=-0.2 -> takes lx,ly ; move 0: 0@200,280
+axes ly=-0.1 -> takes lx,ly ; up 0: 0@200,280
+axes lx=3 ly=4 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@260,380
+axes -> takes lx,ly ; up 0: 0@260,380
 key l3 down -> game
 
 case both sticks at once move in one event
 map landscape|lstick 0.2 0.6 0.2|rstick 0.8 0.6 0.1
 window 1000 500
-axes lx=1 rx=-1 -> takes lstick,rstick ; down 0: 0@200,300 ; pointer_down 1: 0@300,300 1@800,300 ; move 0: 0@300,300 1@750,300
-axes lx=0.5 rx=-0.5 -> takes lstick,rstick ; move 0: 0@250,300 1@775,300
-axes -> takes lstick,rstick ; pointer_up 0: 0@250,300 1@775,300 ; up 0: 1@775,300
+axes lx=1 rx=-1 -> takes lx,ly,rx,ry ; down 0: 0@200,300 ; pointer_down 1: 0@300,300 1@800,300 ; move 0: 0@300,300 1@750,300
+axes lx=0.5 rx=-0.5 -> takes lx,ly,rx,ry ; move 0: 0@250,300 1@775,300
+axes -> takes lx,ly,rx,ry ; pointer_up 0: 0@250,300 1@775,300 ; up 0: 1@775,300
 
 case a stick as four directions, two at once on a slant
 map landscape|lstick-up 0.2 0.4|lstick-right 0.3 0.5
 window 1000 500
-axes lx=0.7 ly=-0.7 -> takes lstick ; down 0: 0@200,200 ; pointer_down 1: 0@200,200 1@300,250
-axes lx=0.4 ly=-0.4 -> takes lstick
-axes lx=0.3 ly=-0.4 -> takes lstick ; pointer_up 1: 0@200,200 1@300,250
-axes -> takes lstick ; up 0: 0@200,200
-axes ly=0.9 -> takes lstick
+axes lx=0.7 ly=-0.7 -> takes lx,ly ; down 0: 0@200,200 ; pointer_down 1: 0@200,200 1@300,250
+axes lx=0.4 ly=-0.4 -> takes lx,ly
+axes lx=0.3 ly=-0.4 -> takes lx,ly ; pointer_up 1: 0@200,200 1@300,250
+axes -> takes nothing ; up 0: 0@200,200
+axes ly=0.9 -> takes nothing
+axes lx=-0.9 ly=0.2 -> takes nothing
 
 case the d-pad as keys and as a hat
 map landscape|up 0.5 0.1|down 0.5 0.9
 window 1000 500
 key up down -> taken ; down 0: 0@500,50
 key up up -> taken ; up 0: 0@500,50
-axes hy=1 -> takes hat ; down 0: 0@500,450
-axes -> takes hat ; up 0: 0@500,450
+axes hy=1 -> takes hy ; down 0: 0@500,450
+axes -> takes nothing ; up 0: 0@500,450
+axes hx=-1 -> takes nothing
 key left down -> game
 
 case a trigger as a button, by its key and by its axis
 map landscape|r2 0.9 0.5
 window 1000 500
-axes rt=0.6 -> takes r2 ; down 0: 0@900,250
-axes rt=0.4 -> takes r2
-axes rt=0.3 -> takes r2 ; up 0: 0@900,250
+axes rt=0.6 -> takes rt ; down 0: 0@900,250
+axes rt=0.4 -> takes rt
+axes rt=0.3 -> takes rt ; up 0: 0@900,250
 key r2 down -> taken ; down 0: 0@900,250
-axes rt=0.6 -> takes r2
+axes rt=0.6 -> takes rt
 key r2 up -> taken
-axes -> takes r2 ; up 0: 0@900,250
-axes lt=1 -> takes r2
+axes -> takes rt ; up 0: 0@900,250
+axes lt=1 -> takes rt
 
 case the screen's fingers go as they are until the controller's come
 map landscape|a 0.5 0.5
@@ -164,6 +170,15 @@ key a up -> taken
 key b up -> taken
 key a down -> taken ; down 0: 0@500,250
 
+case the controller goes while its stick and a trigger are held: they lift, the buttons' ups come as keys
+map landscape|lstick 0.2 0.6 0.2|r2 0.9 0.5|a 0.5 0.5
+window 1000 500
+axes lx=1 rt=1 -> takes lx,ly,rt ; down 0: 0@200,300 ; pointer_down 1: 0@300,300 1@900,250 ; move 0: 0@300,300 1@900,250
+key a down -> taken ; pointer_down 2: 0@300,300 1@900,250 2@500,250
+gone -> pointer_up 0: 0@300,300 1@900,250 2@500,250 ; pointer_up 0: 1@900,250 2@500,250
+key a up -> taken ; up 0: 2@500,250
+gone
+
 case an up without its down taps the place
 map landscape|up 0.5 0.1
 window 1000 500
@@ -180,11 +195,75 @@ key a up -> game
 key a down -> taken ; down 0: 0@500,250
 key a up -> taken ; up 0: 0@500,250
 
-case the controller goes while its stick and a trigger are held: they lift, the buttons' ups come as keys
-map landscape|lstick 0.2 0.6 0.2|r2 0.9 0.5|a 0.5 0.5
+case a direction of the hat with no place goes to the game, as the hat and as Android's d-pad key
+map landscape|up 0.5 0.1
 window 1000 500
-axes lx=1 rt=1 -> takes lstick,r2 ; down 0: 0@200,300 ; pointer_down 1: 0@300,300 1@900,250 ; move 0: 0@300,300 1@900,250
-key a down -> taken ; pointer_down 2: 0@300,300 1@900,250 2@500,250
-gone -> pointer_up 0: 0@300,300 1@900,250 2@500,250 ; pointer_up 0: 1@900,250 2@500,250
-key a up -> taken ; up 0: 2@500,250
-gone
+axes hy=1 -> takes nothing
+unhandled hy=1
+fallback down down -> game
+fallback down repeat -> game
+axes -> takes nothing
+unhandled
+fallback down up -> game
+axes hy=-1 -> takes hy ; down 0: 0@500,50
+unhandled hy=-1
+fallback up down -> taken
+fallback up repeat -> taken
+axes -> takes nothing ; up 0: 0@500,50
+unhandled
+fallback up up -> taken
+
+case the d-pad's keys go to the game while the left stick, a joystick, is taken
+map landscape|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 hy=-1 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+unhandled lx=1 hy=-1
+fallback right down -> taken
+fallback up down -> game
+axes -> takes lx,ly ; up 0: 0@300,300
+unhandled
+fallback right up -> taken
+fallback up up -> game
+
+case a stick's direction with no place goes to the game as Android's d-pad key
+map landscape|lstick-up 0.2 0.4
+window 1000 500
+axes ly=1 -> takes nothing
+unhandled ly=1
+fallback down down -> game
+axes ly=-1 -> takes ly ; down 0: 0@200,200
+unhandled ly=-1
+fallback down up -> game
+fallback up down -> taken
+
+case a trigger's place leaves the d-pad's keys to the game
+map landscape|r2 0.9 0.5
+window 1000 500
+axes hx=1 rt=1 -> takes rt ; down 0: 0@900,250
+unhandled hx=1 rt=1
+fallback right down -> game
+fallback right up -> game
+
+case after an event the game took, Android starts its keys from rest
+map landscape|lstick-left 0.1 0.5
+window 1000 500
+axes lx=-1 -> takes lx ; down 0: 0@100,250
+unhandled lx=-1
+fallback left down -> taken
+handled
+fallback left up -> taken
+unhandled lx=-1
+fallback left down -> taken
+release -> cancel 0: 0@100,250
+fallback left up -> taken
+unhandled lx=-1
+fallback left down -> taken
+
+case Android's keys that never came are passed over
+map landscape|left 0.1 0.5
+window 1000 500
+unhandled hx=-1 ly=1
+unhandled
+unhandled hx=-1
+fallback left down -> taken
+fallback down down -> game

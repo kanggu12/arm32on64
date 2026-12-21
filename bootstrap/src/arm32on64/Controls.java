@@ -36,8 +36,12 @@ final class Controls {
     /** Android's motion actions (MotionEvent), and the flag of a finger that goes without being lifted. */
     static final int DOWN_ACTION = 0, UP_ACTION = 1, MOVE = 2, CANCEL = 3, POINTER_DOWN = 5, POINTER_UP = 6;
     static final int FLAG_CANCELED = 0x20;
-    /** The parts of a controller's motion event a mapping takes, which the game then reads at rest. */
-    static final int PART_LEFT_STICK = 1, PART_RIGHT_STICK = 2, PART_HAT = 4, PART_LEFT_TRIGGER = 8, PART_RIGHT_TRIGGER = 16;
+    /**
+     * The axes of a controller's motion event a mapping takes, which the game then reads at rest: a stick's both while
+     * it is a joystick, and of a stick or the hat as four directions, an axis while it leans toward a direction that
+     * has a place; a trigger's while it has one. What leans toward a direction without a place goes to the game.
+     */
+    static final int AXIS_LX = 1, AXIS_LY = 2, AXIS_RX = 4, AXIS_RY = 8, AXIS_HX = 16, AXIS_HY = 32, AXIS_LT = 64, AXIS_RT = 128;
 
     /** Places by shape and control: x and y in fractions of the window's width and height, then for a joystick its radius, a fraction of the shorter side; null for none. */
     final float[][][] at = new float[2][NAMES.length][];
@@ -366,6 +370,14 @@ final class Controls {
          */
         private final boolean[] letGo = new boolean[NAMES.length];
         private final boolean[] game = new boolean[NAMES.length];
+        /**
+         * Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the
+         * stick, x and y of the hat: -1, 0 or 1), the downs it made and the game has not had yet, in order (direction
+         * from up, and 4 more where the mapping takes it), and whether the last down of each direction was taken.
+         */
+        private final int[] android = new int[4];
+        private final ArrayList<Integer> made = new ArrayList<Integer>();
+        private final boolean[] heldKey = new boolean[4];
         /** The fingers down, in the order of their ids. */
         private final ArrayList<Slot> slots = new ArrayList<Slot>();
         private long downTime;
@@ -471,46 +483,70 @@ final class Controls {
             }
         }
 
-        /** The axes of a controller's motion event; returns the parts the mapping takes, which the game reads at rest. */
+        /** The axes of a controller's motion event; returns the axes the mapping takes in it (mask), read at rest. */
         int axes(Axes a, long time, ArrayList<Touch> out) {
             if (!active()) {
                 return 0;
             }
             float[][] l = mapping.at[shape];
-            int parts = 0;
             boolean[] movedOne = new boolean[1];
             if (l[LSTICK] != null) {
-                parts |= PART_LEFT_STICK;
                 stick(LSTICK, a.lx, a.ly, time, out, movedOne);
             } else if (any(l, LSTICK_UP)) {
-                parts |= PART_LEFT_STICK;
                 directions(LSTICK_UP, a.lx, a.ly, 0.5f, 0.35f, time, out);
             }
             if (l[RSTICK] != null) {
-                parts |= PART_RIGHT_STICK;
                 stick(RSTICK, a.rx, a.ry, time, out, movedOne);
             } else if (any(l, RSTICK_UP)) {
-                parts |= PART_RIGHT_STICK;
                 directions(RSTICK_UP, a.rx, a.ry, 0.5f, 0.35f, time, out);
             }
             // The d-pad as a hat: -1, 0 or 1 on each axis.
             if (any(l, UP)) {
-                parts |= PART_HAT;
                 directions(UP, a.hx, a.hy, 0.5f, 0.5f, time, out);
             }
             if (l[L2] != null) {
-                parts |= PART_LEFT_TRIGGER;
                 trigger(L2, a.lt, time, out);
             }
             if (l[R2] != null) {
-                parts |= PART_RIGHT_TRIGGER;
                 trigger(R2, a.rt, time, out);
             }
             // One move event for every joystick finger that moved.
             if (movedOne[0]) {
                 out.add(now(MOVE, 0, time));
             }
-            return parts;
+            return mask(a);
+        }
+
+        /** The axes the mapping takes in an event with these values (AXIS_*). */
+        int mask(Axes a) {
+            if (!active()) {
+                return 0;
+            }
+            float[][] l = mapping.at[shape];
+            int m = 0;
+            // A stick as a joystick: both of its axes, wherever it leans; as four directions, an axis while it leans
+            // toward a direction that has a place. The other way goes to the game as it is.
+            m |= l[LSTICK] != null ? AXIS_LX | AXIS_LY : lean(l, LSTICK_UP, a.lx, a.ly, AXIS_LX, AXIS_LY);
+            m |= l[RSTICK] != null ? AXIS_RX | AXIS_RY : lean(l, RSTICK_UP, a.rx, a.ry, AXIS_RX, AXIS_RY);
+            m |= lean(l, UP, a.hx, a.hy, AXIS_HX, AXIS_HY);
+            if (l[L2] != null) {
+                m |= AXIS_LT;
+            }
+            if (l[R2] != null) {
+                m |= AXIS_RT;
+            }
+            return m;
+        }
+
+        private static int lean(float[][] l, int up, float x, float y, int bx, int by) {
+            int m = 0;
+            if ((y < 0 && l[up] != null) || (y > 0 && l[up + 1] != null)) {
+                m |= by;
+            }
+            if ((x < 0 && l[up + 2] != null) || (x > 0 && l[up + 3] != null)) {
+                m |= bx;
+            }
+            return m;
         }
 
         /**
@@ -519,6 +555,73 @@ final class Controls {
          */
         void gone(long time, ArrayList<Touch> out) {
             axes(new Axes(), time, out);
+        }
+
+        /**
+         * The game did not take a controller's motion event, a move: Android turns it into d-pad keys of its own
+         * (FLAG_FALLBACK) where the left stick or the hat crosses half way (android.view.ViewRootImpl's joystick keys).
+         */
+        void unhandled(Axes a) {
+            // In Android's order: the left stick's x and y, then the hat's.
+            float[] v = {a.lx, a.ly, a.hx, a.hy};
+            for (int i = 0; i < 4; i++) {
+                int state = v[i] >= 0.5f ? 1 : v[i] <= -0.5f ? -1 : 0;
+                if (state == android[i]) {
+                    continue;
+                }
+                android[i] = state;
+                // Back to the middle: Android makes the up of the key it held, which goes as its down went (fallback).
+                if (state == 0) {
+                    continue;
+                }
+                // An x axis makes left or right, a y axis up or down, in the order of the controls: up, down, left, right.
+                int direction = (i % 2 == 0 ? 2 : 0) + (state > 0 ? 1 : 0);
+                float[][] l = mapping.at[shape];
+                boolean take = active() && (i < 2 ? l[LSTICK] != null || l[LSTICK_UP + direction] != null : l[UP + direction] != null);
+                // A few at most wait at once; more means Android made fewer than counted, and the oldest are of no use.
+                if (made.size() >= 16) {
+                    made.remove(0);
+                }
+                made.add(direction + (take ? 4 : 0));
+            }
+        }
+
+        /** The game took a controller's motion event, or one that is not a move came: Android lets go of its keys. */
+        void handled() {
+            Arrays.fill(android, 0);
+        }
+
+        /**
+         * A d-pad key Android made so: true when the mapping takes what made it, which the game then does not get (the
+         * left stick as a joystick, or a direction of it or of the hat that has a place). A key whose down was taken has
+         * its repeats and its up taken too.
+         */
+        boolean fallback(int keycode, boolean down, boolean repeat) {
+            // DPAD_UP, DOWN, LEFT and RIGHT are four codes in a row, in the order of the controls.
+            int d = keycode - KEY_DPAD_UP;
+            if (d < 0 || d > 3) {
+                return false;
+            }
+            if (!down) {
+                boolean taken = heldKey[d];
+                heldKey[d] = false;
+                return taken;
+            }
+            if (repeat) {
+                return heldKey[d];
+            }
+            // The first down made of that direction that has not come yet; any before it did not come at all.
+            for (int i = 0; i < made.size(); i++) {
+                int m = made.get(i);
+                if (m % 4 != d) {
+                    continue;
+                }
+                heldKey[d] = m >= 4;
+                made.subList(0, i + 1).clear();
+                return heldKey[d];
+            }
+            heldKey[d] = false;
+            return false;
         }
 
         private static boolean any(float[][] l, int from) {

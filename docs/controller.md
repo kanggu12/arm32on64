@@ -133,5 +133,8 @@ down 0.150 0.850
 | `lstick` `rstick` | a stick as a joystick | `AXIS_X` and `AXIS_Y`, and `AXIS_Z` and `AXIS_RZ` |
 | `lstick-up` ... `rstick-right` | a stick as four directions: `-up`, `-down`, `-left`, `-right` | the same axes |
 
-The game gets a controller's motion event with the parts a mapping takes at rest, and its other parts as they are: a
-game that reads the right stick itself keeps it while the left one presses the screen.
+The game gets a controller's motion event with the axes a mapping takes at rest, and its other axes as they are: a
+game that reads the right stick itself keeps it while the left one presses the screen. A stick or the d-pad as four
+directions is taken only toward the directions that have a place. Android turns the left stick and the d-pad into d-pad
+keys for a game that does not read them, and those go to the game the same way: with only `up` placed, the d-pad's down
+still reaches it, and a mapping of the left stick leaves the d-pad's keys alone.

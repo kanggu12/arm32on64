@@ -82,8 +82,12 @@ struct Axes {
     float lx = 0, ly = 0, rx = 0, ry = 0, hx = 0, hy = 0, lt = 0, rt = 0;
 };
 
-// The parts of Axes a mapping takes, which the game then reads as at rest.
-enum Part : unsigned { kPartLeftStick = 1, kPartRightStick = 2, kPartHat = 4, kPartLeftTrigger = 8, kPartRightTrigger = 16 };
+// The axes of Axes a mapping takes in an event, which the game then reads as at rest: a stick's both while it is a
+// joystick, and of a stick or the hat as four directions, an axis while it leans toward a direction that has a place;
+// a trigger's while it has one. What leans toward a direction without a place goes to the game as it is.
+enum AxisBit : unsigned {
+    kAxisLX = 1, kAxisLY = 2, kAxisRX = 4, kAxisRY = 8, kAxisHX = 16, kAxisHY = 32, kAxisLT = 64, kAxisRT = 128
+};
 
 // A finger of a touch: its pointer id and where it is, in the window's pixels.
 struct Finger {
@@ -119,11 +123,23 @@ public:
     bool active() const;
     // A key of a controller going down or up. Returns true when the mapping takes the key: the game does not get it.
     bool key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out);
-    // The axes of a controller's motion event. Returns the parts the mapping takes (Part), which the game reads at rest.
+    // The axes of a controller's motion event. Returns the axes the mapping takes in it (mask), which the game reads at
+    // rest.
     unsigned axes(const Axes& a, std::int64_t time, std::vector<Touch>& out);
+    // The axes the mapping takes in an event with these values (AxisBit).
+    unsigned mask(const Axes& a) const;
     // The controller went (unplugged, out of battery): what its sticks, d-pad and triggers held lifts, as no event of it
     // comes any more to say they came back to rest.
     void gone(std::int64_t time, std::vector<Touch>& out);
+    // What the game answered to a controller's motion event, as Android goes on with it: one it did not take, a move,
+    // Android turns into d-pad keys of its own (FLAG_FALLBACK) where the left stick or the hat crosses half way; after
+    // one it took, or one that is not a move, Android lets go of those keys (their ups follow) and starts from rest.
+    void unhandled(const Axes& a);
+    void handled();
+    // A d-pad key Android made so (keycode, down or up, and whether a down repeats). Returns true when the mapping takes
+    // what made it, which the game then does not get: the left stick as a joystick, or a direction of it or of the hat
+    // that has a place. A key whose down was taken has its repeats and its up taken too.
+    bool fallback(int keycode, bool down, bool repeat);
     // A touch of the screen's. Returns true when it is merged: the game gets `out` in its place. False: it goes to the
     // game as it is.
     bool touch(const Touch& real, std::vector<Touch>& out);
@@ -179,6 +195,16 @@ private:
     // whose down went to the game: their ups go there too.
     bool let_go_[kControls] = {};
     bool game_[kControls] = {};
+    // Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the stick,
+    // x and y of the hat: -1, 0 or 1), the downs it made and the game has not had yet, in order (direction: up, down,
+    // left, right; and whether the mapping takes it), and whether the last down of each direction was taken.
+    int android_[4] = {};
+    struct Made {
+        int direction;
+        bool take;
+    };
+    std::vector<Made> made_;
+    bool held_[4] = {};
     // The fingers down, in the order of their ids.
     std::vector<Slot> slots_;
     std::int64_t down_time_ = 0;

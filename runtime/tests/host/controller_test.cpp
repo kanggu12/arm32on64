@@ -154,12 +154,20 @@ void touch_cases() {
         } else if (w[0] == "window") {
             pad.set_window(std::stof(w[1]), std::stof(w[2]), time, out);
         } else if (w[0] == "release") {
+            // The focus goes: the controller's fingers, and Android's own d-pad keys.
             pad.release(time, out);
+            pad.handled();
         } else if (w[0] == "gone") {
             pad.gone(time, out);
         } else if (w[0] == "key") {
             got.push_back(pad.key(keycode_of(w[1]), w[2] == "down", time, out) ? "taken" : "game");
-        } else if (w[0] == "axes") {
+        } else if (w[0] == "fallback") {
+            // A d-pad key Android made, by its direction.
+            const int keycode = android::kKeyDpadUp + (w[1] == "up" ? 0 : w[1] == "down" ? 1 : w[1] == "left" ? 2 : 3);
+            got.push_back(pad.fallback(keycode, w[2] != "up", w[2] == "repeat") ? "taken" : "game");
+        } else if (w[0] == "handled") {
+            pad.handled();
+        } else if (w[0] == "axes" || w[0] == "unhandled") {
             Axes a;
             for (std::size_t i = 1; i < w.size(); ++i) {
                 const std::string k = w[i].substr(0, 2);
@@ -167,13 +175,17 @@ void touch_cases() {
                 float* to = k == "lx" ? &a.lx : k == "ly" ? &a.ly : k == "rx" ? &a.rx : k == "ry" ? &a.ry : k == "hx" ? &a.hx : k == "hy" ? &a.hy : k == "lt" ? &a.lt : &a.rt;
                 *to = v;
             }
-            const unsigned parts = pad.axes(a, time, out);
-            std::string taken;
-            const char* const names[] = {"lstick", "rstick", "hat", "l2", "r2"};
-            for (int i = 0; i < 5; ++i) {
-                if (parts & (1u << i)) taken += std::string(taken.empty() ? "" : ",") + names[i];
+            if (w[0] == "unhandled") {
+                pad.unhandled(a);
+            } else {
+                const unsigned taken = pad.axes(a, time, out);
+                std::string names;
+                const char* const axes[] = {"lx", "ly", "rx", "ry", "hx", "hy", "lt", "rt"};
+                for (int i = 0; i < 8; ++i) {
+                    if (taken & (1u << i)) names += std::string(names.empty() ? "" : ",") + axes[i];
+                }
+                got.push_back("takes " + (names.empty() ? std::string("nothing") : names));
             }
-            got.push_back("takes " + (taken.empty() ? std::string("nothing") : taken));
         } else if (w[0] == "touch") {
             Touch t = touch_of(step.substr(6));
             t.time = t.down_time = time;

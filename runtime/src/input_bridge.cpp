@@ -9,8 +9,9 @@
 //
 // With a controller's mapping (controller.h), the input queue hands the guest touches in place of the controller's keys
 // and moves that the mapping takes: events of the runtime's own, which every getter answers for, merged with the screen's
-// touches into one stream. A controller's motion event that the mapping takes a part of goes to the guest with that part
-// at rest, and as handled to Android, which would otherwise make d-pad keys of it.
+// touches into one stream. A controller's motion event that the mapping takes an axis of goes to the guest with that
+// axis at rest; the d-pad keys Android makes of one the guest did not take (FLAG_FALLBACK) go to the guest only where the
+// mapping does not take what made them.
 #include "android_numbers.h"
 #include "controller.h"
 #include "gl_bridge.h"
@@ -205,7 +206,8 @@ bool g_pad_read = false;
 // Events made and waiting for the guest's next call to AInputQueue_getEvent, in order: virtual ones, and the
 // controller's own motion events, which go after the touches made of them.
 std::deque<const void*> g_pending;
-// The runtime's events the guest holds now, and the controller's events whose parts the mapping takes, by event.
+// The runtime's events the guest holds now, and the controller's events that go after touches made of them, with the
+// axes the mapping takes in each (none, for one whose touches lifted what it held).
 std::unordered_set<const void*> g_virtual;
 std::unordered_map<const void*, unsigned> g_masked;
 // How many of those two the guest holds: while none, the getters ask nothing more.
@@ -377,16 +379,42 @@ bool controllers(const AInputEvent* e) {
     return type == AINPUT_EVENT_TYPE_MOTION && (AInputEvent_getSource(e) & AINPUT_SOURCE_CLASS_JOYSTICK);
 }
 
-// The axes the parts the mapping takes are read on, which the guest reads at rest.
-bool masked_axis(unsigned parts, std::int32_t axis) {
+// Whether an axis is one of those the mapping takes (pad::AxisBit), which the guest reads at rest; a trigger may be read
+// on either of two.
+bool masked_axis(unsigned taken, std::int32_t axis) {
     switch (axis) {
-    case AMOTION_EVENT_AXIS_X: case AMOTION_EVENT_AXIS_Y: return parts & pad::kPartLeftStick;
-    case AMOTION_EVENT_AXIS_Z: case AMOTION_EVENT_AXIS_RZ: return parts & pad::kPartRightStick;
-    case AMOTION_EVENT_AXIS_HAT_X: case AMOTION_EVENT_AXIS_HAT_Y: return parts & pad::kPartHat;
-    case AMOTION_EVENT_AXIS_LTRIGGER: case AMOTION_EVENT_AXIS_BRAKE: return parts & pad::kPartLeftTrigger;
-    case AMOTION_EVENT_AXIS_RTRIGGER: case AMOTION_EVENT_AXIS_GAS: return parts & pad::kPartRightTrigger;
+    case AMOTION_EVENT_AXIS_X: return taken & pad::kAxisLX;
+    case AMOTION_EVENT_AXIS_Y: return taken & pad::kAxisLY;
+    case AMOTION_EVENT_AXIS_Z: return taken & pad::kAxisRX;
+    case AMOTION_EVENT_AXIS_RZ: return taken & pad::kAxisRY;
+    case AMOTION_EVENT_AXIS_HAT_X: return taken & pad::kAxisHX;
+    case AMOTION_EVENT_AXIS_HAT_Y: return taken & pad::kAxisHY;
+    case AMOTION_EVENT_AXIS_LTRIGGER: case AMOTION_EVENT_AXIS_BRAKE: return taken & pad::kAxisLT;
+    case AMOTION_EVENT_AXIS_RTRIGGER: case AMOTION_EVENT_AXIS_GAS: return taken & pad::kAxisRT;
     }
     return false;
+}
+
+// A controller's sticks, d-pad and triggers as an event of its reads them.
+pad::Axes axes_of(const AInputEvent* e) {
+    pad::Axes a;
+    a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
+    a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
+    a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
+    a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
+    a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
+    a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
+    a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
+    a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
+    return a;
+}
+
+// A d-pad key Android made of a stick or the hat that the guest did not take (android.view.ViewRootImpl's joystick keys):
+// FLAG_FALLBACK, from a joystick.
+bool made_of_stick(const AInputEvent* e) {
+    const std::int32_t code = AKeyEvent_getKeyCode(e);
+    return (AKeyEvent_getFlags(e) & AKEY_EVENT_FLAG_FALLBACK) && (AInputEvent_getSource(e) & AINPUT_SOURCE_CLASS_JOYSTICK) &&
+           code >= AKEYCODE_DPAD_UP && code <= AKEYCODE_DPAD_RIGHT;
 }
 
 // An event of the queue's, with a mapping: one of the controller's that the mapping takes turned into touches, and the
@@ -401,6 +429,14 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         read_mapping(touches);
         enqueue(touches, nullptr);
     }
+    if (type == AINPUT_EVENT_TYPE_KEY && made_of_stick(e)) {
+        const std::int32_t action = AKeyEvent_getAction(e);
+        if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return true;
+        if (!g_pad.fallback(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getRepeatCount(e) > 0)) return true;
+        // Made of what the mapping takes: the guest does not get it.
+        AInputQueue_finishEvent(queue, e, 1);
+        return false;
+    }
     if (type == AINPUT_EVENT_TYPE_KEY && from_controller(e)) {
         const std::int32_t action = AKeyEvent_getAction(e);
         // A key held down repeats as more downs, which change nothing; a key of several at once is no controller's.
@@ -413,23 +449,20 @@ bool take(AInputQueue* queue, AInputEvent* e) {
     }
     if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_CLASS_JOYSTICK)) {
         g_stick_device = AInputEvent_getDeviceId(e);
-        pad::Axes a;
-        // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest.
+        const pad::Axes a = axes_of(e);
+        unsigned taken;
         if ((AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_MOVE) {
-            a.lx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_X, 0);
-            a.ly = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Y, 0);
-            a.rx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_Z, 0);
-            a.ry = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RZ, 0);
-            a.hx = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_X, 0);
-            a.hy = AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_HAT_Y, 0);
-            a.lt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_LTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_BRAKE, 0));
-            a.rt = std::max(AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_RTRIGGER, 0), AMotionEvent_getAxisValue(e, AMOTION_EVENT_AXIS_GAS, 0));
+            taken = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
+        } else {
+            // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest, and the
+            // guest reads the taken axes at rest in it too.
+            g_pad.axes(pad::Axes{}, AMotionEvent_getEventTime(e), touches);
+            taken = g_pad.mask(a);
         }
-        const unsigned parts = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
-        if (!parts) return true;
-        // The touches first, then the event itself with those parts at rest, for a game that reads the rest.
+        if (!taken && touches.empty()) return true;
+        // The touches first, then the event itself with those axes at rest, for a game that reads the rest.
         enqueue(touches, nullptr);
-        g_masked[e] = parts;
+        g_masked[e] = taken;
         g_held.fetch_add(1);
         g_pending.push_back(e);
         return false;
@@ -530,7 +563,7 @@ std::uint64_t a_AInputQueue_detachLooper(Thread& t) {
             g_queue = nullptr;
             g_looper = nullptr;
             // What waits for the guest goes with the queue: the screen's events among it are finished as not handled,
-            // the controller's as handled, as they would have been.
+            // the controller's as handled, as the window that would make d-pad keys of them goes too.
             for (const void* p : g_pending) {
                 if (g_virtual.erase(p)) {
                     auto* v = static_cast<const VirtualEvent*>(p);
@@ -651,10 +684,17 @@ std::uint64_t a_AInputQueue_finishEvent(Thread& t) {
             delete v;
             g_held.fetch_sub(1);
         } else if (g_masked.erase(p)) {
-            // Handled, whatever the guest says: Android would otherwise make d-pad keys of the parts it did not see.
-            handled = 1;
             g_held.fetch_sub(1);
         }
+    }
+    // What Android does next with a controller's motion event: of a move the guest did not take, d-pad keys of the left
+    // stick and the hat, which take sees as they come; after one it took, or one that is not a move, it lets go of them.
+    if (real && g_pad_on.load() && AInputEvent_getType(real) == AINPUT_EVENT_TYPE_MOTION && (AInputEvent_getSource(real) & AINPUT_SOURCE_CLASS_JOYSTICK)) {
+        const bool move = (AMotionEvent_getAction(real) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_MOVE;
+        const pad::Axes a = axes_of(real);
+        std::lock_guard<std::mutex> l(g_pad_lock);
+        if (move && !handled) g_pad.unhandled(a);
+        else g_pad.handled();
     }
     if (real) AInputQueue_finishEvent(queue, real, handled);
     handles().drop(HandleKind::kInputEvent, h);
@@ -859,8 +899,10 @@ void pad_focus(bool focused) {
         // Back from the settings screen, or from another app: the mapping as it is now. Not before the guest takes input.
         if (g_queue) read_mapping(touches);
     } else if (g_pad_on.load()) {
-        // What the controller held goes: its key ups now go to another window.
+        // What the controller held goes: its key ups now go to another window. Android lets go of the d-pad keys it made
+        // of the sticks too.
         g_pad.release(now_ns(), touches);
+        g_pad.handled();
     }
     enqueue(touches, nullptr);
     wake_set();
