@@ -72,7 +72,6 @@ final class Say {
         w("again", "Back to the app", "앱 정보로");
         w("stop", "Stop", "멈추기");
         w("reading", "Reading the file", "파일 읽는 중");
-        w("not_read", "Not an app file", "앱 파일이 아닙니다");
         w("package", "Package", "패키지");
         w("size", "Size", "크기");
         w("native_code", "Native code", "네이티브 코드");
@@ -149,7 +148,7 @@ final class Say {
         w("allow", "Open Android's setting", "Android 설정 열기");
         w("busy_title", "Busy", "아직 하는 중");
         // What goes wrong with files.
-        w("one_app", "One app at a time: an app file, or the APKs of one app, with its expansion files", "한 번에 앱 하나: 앱 파일 하나나 한 앱의 APK 들과 확장 파일");
+        w("one_app", "One app at a time: an app file, or the APKs of one app, with its expansion files", "한 번에 앱 하나: 앱 파일 하나나 한 앱의 APK들과 확장 파일");
         w("not_app", "Not an app file (.apk, .apks, .xapk, .apkm) or an expansion file (.obb)", "앱 파일(.apk, .apks, .xapk, .apkm)이나 확장 파일(.obb)이 아닙니다");
         w("no_app", "No app file among them, only expansion files", "앱 파일 없이 확장 파일만 있습니다");
         w("cannot_read", "The file cannot be read", "파일을 읽을 수 없습니다");

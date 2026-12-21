@@ -241,7 +241,7 @@ public final class AppTest {
      */
     private static void testKorean() {
         // A particle set apart from a Latin word or a number; and one that goes by the sound of a version number before it.
-        java.util.regex.Pattern apart = java.util.regex.Pattern.compile("[A-Za-z0-9)] (이|가|을|를|은|는|와|과|으로|로|에|에서)([ .,:]|$)"
+        java.util.regex.Pattern apart = java.util.regex.Pattern.compile("[A-Za-z0-9)] (이|가|을|를|은|는|와|과|으로|로|에|에서|들[가-힣]*)([ .,:]|$)"
                 + "|[0-9]\\.[0-9]+(이|가|을|를|은|는|와|과|으로|로)([ .,:]|$)");
         Say.korean = true;
         List<String> all = new ArrayList<String>();

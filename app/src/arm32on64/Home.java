@@ -925,7 +925,7 @@ public final class Home extends Activity implements Job.Listener {
         if (info == null) {
             // Still reading the file, or it could not be read.
             boolean failed = j.stage == Job.FAILED;
-            s.addView(sheetHead(null, failed ? Say.t("not_read") : Say.t("reading"), j.source, true));
+            s.addView(sheetHead(null, failed ? Say.t("failed_read") : Say.t("reading"), j.source, true));
             sheetBody(body);
             LinearLayout c = p.card();
             if (failed) {
