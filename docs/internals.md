@@ -199,15 +199,14 @@ its window having the focus, and the page takes them; it keeps each change throu
 
 A second provider, `arm32on64.Owner` (`PACKAGE.arm32on64.owner`), is for whoever holds the key the app is signed with:
 the [app on the phone](phone-app.md), which packs and signs apps there. No app can hold `DUMP`, so Android lets any app
-call this one, and it lets a caller in only once it has shown the key (`Proof.java`). The caller asks for a question,
-32 random bytes, and signs a message with the key that names the app, the caller's user ID and the question; the
-provider checks the signature against the certificates the app is signed with now, and lets that user ID in for a
-minute. A question is answered once and waits a minute at most. Then the caller may list and read the reports, get
-the settings panel as a `PendingIntent` of the app's own, which it starts as if the app did, and copy expansion files
-into the app's folder through the same code and checks as a computer's copies take. Nothing else is there: the data and
-the settings stay with the bootstrap's provider. Whoever holds the key could sign an
-update of the app, which Android installs over it with its data, so the key lets in nobody who did not have the app in
-hand already.
+call this one, and it lets a caller in only once it has shown the key (`Proof.java`). The caller asks for a question, 32
+random bytes, and signs a message with the key that names the app, the caller's user ID and the question; the provider
+checks the signature against the certificates the app is signed with now, and lets that user ID in for a minute. A
+question is answered once and waits a minute at most. Then the caller may list and read the reports, get the settings
+panel as a `PendingIntent` of the app's own, which it starts as if the app did, and copy expansion files into the app's
+folder through the same code and checks as a computer's copies take. Nothing else is there: the data and the settings
+stay with the bootstrap's provider. Whoever holds the key could sign an update of the app, which Android installs over
+it with its data, so the key lets in nobody who did not have the app in hand already.
 
 The phone app, for its part, talks to such a provider only when Android says it belongs to that package and the package
 is signed with one of its keys, and signs only a question of the provider's form: a provider's name is any app's to
@@ -441,10 +440,11 @@ phone, writes the installers with the version in them, and the checksums over al
 give the same archives, and the same app where both are signed with one key. `scripts/check-dist.sh` then opens them as
 a person would. A tag runs all of CI, publishes the files that run built with the changelog's section as the notes, and
 then downloads and runs each program and installer from the published release. The app is published only when it is
-signed with the release's own key, whose certificate's SHA-256 is in `app/release-certificate.txt`: an app signed with
-a key made for one build could never be updated by the next release. That file is one line, made once from the key:
+signed with the release's own key, whose certificate's SHA-256 is in `app/release-certificate.txt`: an app signed with a
+key made for one build could never be updated by the next release. That file is one line, made once from the key:
 `keytool -exportcert -keystore FILE -alias arm32on64 | sha256sum | cut -d ' ' -f 1`. The key is in two of the
-repository's secrets, `ARM32ON64_APP_KEYSTORE_BASE64`, the PKCS#12 keystore, and `ARM32ON64_APP_KEYSTORE_PASSWORD`. A tag
-on a tree without that line (`scripts/release-check.sh`), or with a secret missing or of another key
+repository's secrets, `ARM32ON64_APP_KEYSTORE_BASE64`, the PKCS#12 keystore, and `ARM32ON64_APP_KEYSTORE_PASSWORD`. A
+tag on a tree without that line (`scripts/release-check.sh`), or with a secret missing or of another key
 (`scripts/app-key-check.sh`), stops in its first minute. The release passes the two on to CI, whose build signs the app
-with them on a tag; any other build has neither, and signs with a key made for it alone. A release of the command alone goes out from a tree without `app/`.
+with them on a tag; any other build has neither, and signs with a key made for it alone. A release of the command alone
+goes out from a tree without `app/`.
