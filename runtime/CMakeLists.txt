@@ -46,7 +46,14 @@ if(NOT ANDROID)
   target_include_directories(arm32core PRIVATE ${ARM32_GEN_DIR}/vkinclude)
 endif()
 # The generated thunks read every argument, and use not all that they read.
-set_source_files_properties(${ARM32_GEN_DIR}/vk_thunks.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-variable;-Wno-unused-but-set-variable")
+set_property(SOURCE ${ARM32_GEN_DIR}/vk_thunks.cpp APPEND PROPERTY COMPILE_OPTIONS -Wno-unused-variable -Wno-unused-but-set-variable)
+# A test build of the command-line runner on a Linux host, with the Vulkan bridge's conversions checked by the address and
+# undefined-behaviour sanitizers: a read or write outside a struct, a misaligned access or an overflow stops it there.
+option(ARM32_SANITIZE_VULKAN "Build the Vulkan bridge with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(ARM32_SANITIZE_VULKAN)
+  set_property(SOURCE src/vk_bridge.cpp ${ARM32_GEN_DIR}/vk_thunks.cpp APPEND PROPERTY COMPILE_OPTIONS
+               -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
+endif()
 target_compile_definitions(arm32core PRIVATE ARM32ON64_VERSION="${ARM32ON64_VERSION}")
 if(ANDROID)
   target_link_libraries(arm32core PUBLIC dynarmic log)
@@ -59,6 +66,9 @@ endif()
 add_executable(arm32run src/main.cpp)
 target_compile_options(arm32run PRIVATE -Wall -Wextra -Wno-unused-parameter)
 target_link_libraries(arm32run PRIVATE arm32core)
+if(ARM32_SANITIZE_VULKAN)
+  target_link_options(arm32run PRIVATE -fsanitize=address,undefined)
+endif()
 # 16 KB segment alignment: Android on 16 KB pages starts no program aligned for 4 KB, and the tests run there as well.
 target_link_options(arm32run PRIVATE -Wl,-z,max-page-size=16384)
 

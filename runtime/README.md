@@ -209,6 +209,11 @@ KEEP_BLOCKS=/data/local/tmp/kept runtime/test.sh  # every run keeps its translat
 runtime/test_apps.sh            # the packed GLES and Vulkan test apps on that device (tests/apps/build.sh first)
 ```
 
+The Vulkan bridge's conversions also build with AddressSanitizer and UndefinedBehaviorSanitizer, for the Linux runner:
+`cmake` with `-DARM32_SANITIZE_VULKAN=ON` as `build.sh linux` runs it, into a folder of its own, and `tests/vulkan
+--dangling` run with it in the build's container (`ASAN_OPTIONS=detect_leaks=0:allow_user_segv_handler=1:handle_segv=0`:
+the runtime handles its own faults).
+
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
 memory, the translations kept from one run for the next (a first run, a second that takes them, a third that translates
 them again and compares, and files cut short, changed or kept with other settings, where the arm64 back end keeps them),
