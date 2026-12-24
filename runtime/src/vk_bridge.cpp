@@ -84,15 +84,21 @@ struct Scratch {
         for (char* b : big) delete[] b;
     }
 };
-thread_local Scratch t_scratch;
-// The calls of the bridge running on this thread now: a debug message that comes during one waits for its end, as only
-// a call that leaves the translated code may run the app's code.
-thread_local int t_depth = 0;
+// What the calls on a thread keep: its scratch memory, and how many of the bridge's calls run on it now, as a debug message
+// that comes during one waits for its end (only a call that leaves the translated code may run the app's code). One
+// thread-local object, which a call looks up once: a library's thread-local variables cost a call each to find.
+struct ThreadState {
+    Scratch scratch;
+    int depth = 0;
+};
+thread_local ThreadState t_state;
 
 // ---- the host's loader, and the table of the commands of no instance (vkCreateInstance and the lists).
 PFN_vkGetInstanceProcAddr g_gipa = nullptr;
 VkTable g_global;
 std::once_flag g_loaded;
+// Set once the loader was looked for, whatever came of it.
+std::atomic<bool> g_loaded_now{false};
 void load() {
     std::call_once(g_loaded, [] {
 #ifdef __ANDROID__
@@ -104,6 +110,7 @@ void load() {
         if (lib) g_gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(lib, "vkGetInstanceProcAddr"));
         if (g_gipa) vk_load_table(g_global, g_gipa, VK_NULL_HANDLE, nullptr, VK_NULL_HANDLE);
         else log("arm32: vulkan: this device has no Vulkan loader");
+        g_loaded_now.store(true, std::memory_order_release);
     });
 }
 
@@ -360,7 +367,7 @@ void deliver(Thread& t, const Message& m) {
 // that is in one now (its stub sees the word and asks for them, vk_deliver).
 void hand_over(Message&& m) {
     if (!m.fn) return;
-    if (t_depth == 0) {
+    if (t_state.depth == 0) {
         // A thread of the driver's own, in an app: a guest thread of its own, as the sound's callbacks have. The
         // command-line runner has no agent to make one with.
         if (Guest::get().ready) {
@@ -456,18 +463,24 @@ ANativeWindow* window_of(std::uint32_t h) { return static_cast<ANativeWindow*>(h
 
 // ---- VkCtx
 
-VkCtx::VkCtx(Thread& thread) : t(thread), mem(thread.proc.mem), mark_(t_scratch.used), big_mark_(t_scratch.big.size()) {
-    load();
-    ++t_depth;
+VkCtx::VkCtx(Thread& thread) : t(thread), mem(thread.proc.mem), thread_(&t_state) {
+    auto* ts = static_cast<ThreadState*>(thread_);
+    mark_ = ts->scratch.used;
+    big_mark_ = ts->scratch.big.size();
+    ++ts->depth;
+    // The loader once; after that one look at a flag.
+    if (!g_loaded_now.load(std::memory_order_acquire)) load();
 }
 
 VkCtx::~VkCtx() {
-    --t_depth;
+    auto* ts = static_cast<ThreadState*>(thread_);
+    --ts->depth;
     // The scratch memory of this call goes back; that of a call around it stays.
-    t_scratch.used = mark_;
-    while (t_scratch.big.size() > big_mark_) {
-        delete[] t_scratch.big.back();
-        t_scratch.big.pop_back();
+    Scratch& s = ts->scratch;
+    s.used = mark_;
+    while (s.big.size() > big_mark_) {
+        delete[] s.big.back();
+        s.big.pop_back();
     }
 }
 
@@ -478,7 +491,7 @@ bool VkCtx::readable(std::uint32_t g, std::uint64_t bytes) const {
 }
 
 void* VkCtx::alloc_bytes(std::size_t n) {
-    Scratch& s = t_scratch;
+    Scratch& s = static_cast<ThreadState*>(thread_)->scratch;
     n = (n + 15) & ~std::size_t{15};
     if (n > Scratch::kBlock) {
         // Larger than a block (thousands of structs in one call): memory of its own until the call returns.

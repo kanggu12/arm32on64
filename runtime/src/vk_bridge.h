@@ -140,7 +140,9 @@ struct VkCtx {
     void unknown_in_chain(VkStructureType type) const;
 
 private:
-    std::size_t mark_, big_mark_;
+    // The calling thread's own state (vk_bridge.cpp), found once a call; where its scratch memory stood when it began.
+    void* thread_;
+    std::size_t mark_ = 0, big_mark_ = 0;
 };
 
 // A command the bridge has nothing behind: logged once, and the app is told that the feature is not there.
