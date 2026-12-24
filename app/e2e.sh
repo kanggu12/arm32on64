@@ -124,6 +124,21 @@ obb='main[.].*split[.].*obb'
 # A screen that never stands still is not read at all ("could not get idle state"): the file of the last one read is
 # removed first, so it is not taken for this one.
 ui_find() {
+    ui_read "$1" "$2" && return 0
+    # Not there: what Android may have laid over it on its own is answered, and the screen read again, once; not from
+    # within notes, which reads the screen itself.
+    [ -z "$noting" ] || return 1
+    ui_missed=$last
+    noting=yes
+    notes
+    noting=
+    [ "$notes_n" -gt 0 ] || { last=$ui_missed; return 1; }
+    ui_read "$1" "$2"
+}
+noting=
+notes_n=0
+# ui_read ATTRIBUTE VALUE: ui_find without answering Android's notes first.
+ui_read() {
     sh_ rm -f /data/local/tmp/app-e2e-ui.xml
     said=$(sh_ uiautomator dump --compressed /data/local/tmp/app-e2e-ui.xml 2>&1)
     screen=$(sh_ cat /data/local/tmp/app-e2e-ui.xml 2>/dev/null | tr '>' '\n')
@@ -195,8 +210,10 @@ in_front() {
     printf '%s' "$last" | grep -qE "^in front: .*($1)"
 }
 # notes: answers what Android puts over an app on its own, as a person would: the note that a test app was made for an
-# older Android, which may come a while after the app ended (OK), and a test app's asks for permissions, which may
-# outlive it and come up again with its task (Don't allow). Several may lie one over another.
+# older Android, which may come a while after the app ended (OK), a test app's asks for permissions, which may outlive it
+# and come up again with its task (Don't allow), and the note that one of Android's own apps, such as its file picker, is
+# slow to answer on a busy emulator (Wait). That this app does not answer is not waited out: it stays a failure. Several
+# may lie one over another.
 notes() {
     notes_n=0
     while [ $notes_n -lt 4 ]; do
@@ -204,6 +221,8 @@ notes() {
             ui_tap resource-id 'android:id/button1'
         elif in_front GrantPermissionsActivity; then
             ui_tap resource-id '[a-z.]*:id/permission_deny_button' || ui_tap text "Don.t allow"
+        elif in_front 'Application Not Responding' && ! in_front "Application Not Responding: $pkg"; then
+            ui_tap text 'Wait'
         else
             break
         fi
