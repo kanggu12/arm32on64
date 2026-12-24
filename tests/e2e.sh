@@ -565,6 +565,16 @@ check "controls --json reads it back" has "$out" '"radius": 0.1'
 out=$("$bin" controls $jni --import "$work/controls.txt" 2>&1)
 last=$out
 check "and sets it for the app of Java views" has "$out" "set the controller mapping of $jni"
+# let_go_as_it_goes WINDOW: with WINDOW in front, A pressed, and let go as the controller goes while a second device keeps
+# Android's input reader busy: the release then often goes unread with the controller, and Android 17 tells nothing of
+# it. Whether the game's finger lifted all the same.
+let_go_as_it_goes() {
+    pressed "$1" "input touch down" "a 1" "wait 200" "busy 3000" "a 0" || return 1
+    sleep 1
+    input=$("$adb" logcat -d -s a32test:I 2>/dev/null | tr -d '\r' | grep ' input touch ')
+    last=$input
+    case "$(printf '%s\n' "$input" | tail -n 1)" in *"input touch up 0"* | *"input touch cancel 0"*) ;; *) return 1 ;; esac
+}
 # raw_place WINDOW: with WINDOW in front, a tap of the screen and then A: whether every touch's raw place lies as far
 # from its place in the window as the tap's does, the window's place on the screen.
 raw_place() {
@@ -621,6 +631,7 @@ for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
     pad_check "$to: the d-pad's keys, which have no place, reach the app" pressed "$app" "input key 19 up" "hy -1" "wait 300" "hy 0" \
         "wait 300"
     pad_check "$to: a stick held as the controller goes lets go" pressed "$app" "input touch up" "lx 1" "wait 400"
+    pad_check "$to: A let go as the controller goes lets go" let_go_as_it_goes "$app"
     check "$to: the controller's touches have the screen's raw place" raw_place "$app"
     pad_check "$to: A held as the settings panel opens is canceled" canceled_at_panel "$app"
 done

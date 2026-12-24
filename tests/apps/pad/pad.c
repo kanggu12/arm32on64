@@ -5,9 +5,11 @@
 //   pad STEP...
 //
 // Each step: a button (a b x y l1 r1 l2 r2 select start l3 r3 up down left right) and 1 or 0 for down or up; an axis (lx
-// ly rx ry: -1 to 1; hx hy, the d-pad as a hat: -1, 0 or 1; lt rt: 0 to 1) and its value; or wait and milliseconds. Each
-// button or axis step is one report of the controller's. The controller is made before the first step, and goes after
-// the last. It prints what it does, for the test's log.
+// ly rx ry: -1 to 1; hx hy, the d-pad as a hat: -1, 0 or 1; lt rt: 0 to 1) and its value; wait and milliseconds; or busy
+// and a number of reports of a second device, made with the controller where a step asks for it, which keep Android's
+// input reader busy as a phone under load is: what the controller sends right after them waits to be read, and its last
+// report can go unread with it as it goes. Each button or axis step is one report of the controller's. The controller is
+// made before the first step, and goes after the last. It prints what it does, for the test's log.
 #include <fcntl.h>
 #include <linux/uinput.h>
 #include <stdio.h>
@@ -49,6 +51,30 @@ static void emit(int fd, int type, int code, int value) {
     if (write(fd, &e, sizeof e) != sizeof e) perror("pad: write");
 }
 
+// The second device for busy: a button of its own, which no layout of Android's makes a key of, and scan codes, which go
+// no further than Android's input reader.
+static int make_busy(void) {
+    int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
+    if (fd < 0) return -1;
+    ioctl(fd, UI_SET_EVBIT, EV_KEY);
+    ioctl(fd, UI_SET_KEYBIT, BTN_C);
+    ioctl(fd, UI_SET_EVBIT, EV_MSC);
+    ioctl(fd, UI_SET_MSCBIT, MSC_SCAN);
+    struct uinput_user_dev dev;
+    memset(&dev, 0, sizeof dev);
+    snprintf(dev.name, UINPUT_MAX_NAME_SIZE, "arm32on64 test busy device");
+    dev.id.bustype = BUS_USB;
+    dev.id.vendor = 0x0a32;
+    dev.id.product = 0x0065;
+    dev.id.version = 1;
+    if (write(fd, &dev, sizeof dev) != sizeof dev || ioctl(fd, UI_DEV_CREATE) < 0) {
+        perror("pad: making the busy device");
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
 static void sleep_ms(long ms) {
     struct timespec ts = {ms / 1000, (ms % 1000) * 1000000};
     nanosleep(&ts, NULL);
@@ -81,6 +107,11 @@ int main(int argc, char** argv) {
         perror("pad: making the controller");
         return 1;
     }
+    // The second device with the controller, where a step asks for it: Android takes as long to find it.
+    int busy = -1;
+    for (int i = 1; i < argc && busy < 0; i++) {
+        if (strncmp(argv[i], "busy ", 5) == 0) busy = make_busy();
+    }
     printf("pad: made\n");
     fflush(stdout);
     for (int i = 1; i < argc; i++) {
@@ -92,6 +123,16 @@ int main(int argc, char** argv) {
         }
         if (strcmp(name, "wait") == 0) {
             sleep_ms((long)value);
+            continue;
+        }
+        if (strcmp(name, "busy") == 0) {
+            // Two scan codes in turn, each a report of its own, as fast as they go.
+            for (long k = 0; k < (long)value && busy >= 0; k++) {
+                emit(busy, EV_MSC, MSC_SCAN, 0x90003 + (int)(k & 1));
+                emit(busy, EV_SYN, SYN_REPORT, 0);
+            }
+            printf("pad: %s\n", argv[i]);
+            fflush(stdout);
             continue;
         }
         int done = 0;
@@ -120,6 +161,11 @@ int main(int argc, char** argv) {
     }
     ioctl(fd, UI_DEV_DESTROY);
     close(fd);
+    // The second device after the controller, so that the reader is still busy as the controller goes.
+    if (busy >= 0) {
+        ioctl(busy, UI_DEV_DESTROY);
+        close(busy);
+    }
     printf("pad: gone\n");
     return 0;
 }
