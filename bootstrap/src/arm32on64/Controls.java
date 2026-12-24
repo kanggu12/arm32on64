@@ -455,8 +455,12 @@ final class Controls {
          */
         private final Ids[] holders = Ids.each(NAMES.length);
         private final boolean[] moved = new boolean[NAMES.length];
-        /** Whether each stick's joystick finger is down. */
+        /**
+         * Whether each stick's joystick finger is down, and the controller whose motion events were read last, whose axes
+         * those are.
+         */
         private final boolean[] engaged = new boolean[2];
+        private int sticksFrom = -1;
         /**
          * Keys whose down the mapping took and which counted as let go since (release), by their controllers: their
          * repeats and ups change nothing. Keys whose down went to the game, and whose: their ups go there too.
@@ -640,19 +644,38 @@ final class Controls {
          * count as let go.
          */
         private void end(int from, long time, ArrayList<Touch> out) {
-            // The places this controller's keys held and no other controller's do: those fingers go. Its keys count as
-            // let go.
-            ArrayList<Integer> going = new ArrayList<Integer>();
+            // Its keys count as let go, their ups to change nothing.
+            boolean had = false;
             for (int c = 0; c < NAMES.length; c++) {
                 if (!holders[c].has(from)) {
                     continue;
                 }
                 holders[c].drop(from);
                 letGo[c].add(from);
-                // A place an axis holds too stays down.
-                if (holders[c].empty() && !moved[c] && controlSlot(c) != null) {
-                    going.add(c);
+                had = true;
+            }
+            // None of its keys held anything: a stick of it lifts when it comes back to rest, or as the controller goes
+            // (gone).
+            if (!had) {
+                return;
+            }
+            // Its axes, where its motion events were the last read: they go with its keys, so that its whole hold ends at
+            // once.
+            boolean axes = from == sticksFrom;
+            // The places no other controller holds now: those fingers go. One an axis holds stays, unless the axes go too.
+            ArrayList<Integer> going = new ArrayList<Integer>();
+            for (int c = 0; c < NAMES.length; c++) {
+                if (controlSlot(c) == null || !holders[c].empty() || (moved[c] && !axes)) {
+                    continue;
                 }
+                going.add(c);
+            }
+            if (axes) {
+                // From rest, as after the focus went (release).
+                java.util.Arrays.fill(moved, false);
+                engaged[0] = false;
+                engaged[1] = false;
+                sticksFrom = -1;
             }
             if (going.isEmpty()) {
                 return;
@@ -696,6 +719,8 @@ final class Controls {
             if (gone.contains(from)) {
                 return mask(a);
             }
+            // Whose these axes are: its going, or Android's cancel of its key, ends them with its keys (end).
+            sticksFrom = from;
             return sticks(a, time, out);
         }
 

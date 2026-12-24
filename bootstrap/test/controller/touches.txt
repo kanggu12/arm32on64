@@ -400,3 +400,195 @@ axes lx=1 rt=1 from 3 -> takes lx,ly,rt
 axes from 3 -> takes lx,ly,rt
 axes lx=1 from 4 -> takes lx,ly,rt ; down 0: 0@200,300 ; move 0: 0@300,300
 gone -> up 0: 0@300,300
+
+case the focus goes while one controller holds a button and its stick, Android's cancel of the button first
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+axes lx=1 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+key a canceled -> taken ; cancel 0: 0@500,250 1@300,300
+release
+key a down -> taken ; down 0: 0@500,250
+
+case the focus goes while one controller holds a button and the d-pad as a hat, Android's cancel first
+map landscape|a 0.5 0.5|up 0.5 0.1
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+axes hy=-1 -> takes hy ; pointer_down 1: 0@500,250 1@500,50
+key a canceled -> taken ; cancel 0: 0@500,250 1@500,50
+release
+
+case a trigger that sends its key and its axis, canceled by Android as the controller goes (Android 11)
+map landscape|l2 0.1 0.9
+window 1000 500
+key l2 down -> taken ; down 0: 0@100,450
+axes lt=1 -> takes lt
+key l2 canceled -> taken ; cancel 0: 0@100,450
+axes -> takes lt
+
+case a controller that goes holding a button and moving its stick
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down -> taken ; down 0: 0@500,250
+axes lx=1 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+unplugged 0 -> cancel 0: 0@500,250 1@300,300
+gone
+
+case a controller that goes holding a trigger that sends its key and its axis
+map landscape|l2 0.1 0.9
+window 1000 500
+key l2 down -> taken ; down 0: 0@100,450
+axes lt=1 -> takes lt
+unplugged 0 -> cancel 0: 0@100,450
+gone
+
+case three controllers on one button, going one by one
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a down from 4 -> taken
+key a down from 5 -> taken
+unplugged 4
+key a up from 3 -> taken
+unplugged 5 -> cancel 0: 0@500,250
+key a up from 5 -> taken
+key a up from 4 -> taken
+key a down from 6 -> taken ; down 0: 0@500,250
+key a up from 6 -> taken ; up 0: 0@500,250
+
+case two controllers on one button as the focus goes, the focus first
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a down from 4 -> taken
+release -> cancel 0: 0@500,250
+key a canceled from 3 -> taken
+key a canceled from 4 -> taken
+key a down from 3 -> taken ; down 0: 0@500,250
+
+case two controllers on one button as the focus goes, Android's cancels first
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a down from 4 -> taken
+key a canceled from 3 -> taken
+key a canceled from 4 -> taken ; cancel 0: 0@500,250
+release
+key a down from 4 -> taken ; down 0: 0@500,250
+
+case two controllers on two buttons as the focus goes, Android's cancels first (as it is now)
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@100,50
+key b canceled from 4 -> taken ; cancel 0: 1@100,50
+release
+
+case an up without its down while another controller holds the place, and with none
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a up from 4 -> taken
+key a up from 3 -> taken ; up 0: 0@500,250
+key a up from 4 -> taken ; down 0: 0@500,250 ; up 0: 0@500,250
+
+case the screen's finger and two controllers, one going
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down from 3 -> taken ; pointer_down 1: 0@10,10 1@500,250
+key b down from 4 -> taken ; pointer_down 2: 0@10,10 1@500,250 2@100,50
+unplugged 3 -> pointer_up 1 canceled: 0@10,10 1@500,250 2@100,50
+touch up 0: 0@10,10 -> taken ; pointer_up 0: 0@10,10 2@100,50
+key b up from 4 -> taken ; up 0: 2@100,50
+
+case a d-pad place held by one controller's key and another's hat
+map landscape|up 0.5 0.1
+window 1000 500
+key up down from 3 -> taken ; down 0: 0@500,50
+axes hy=-1 from 4 -> takes hy
+unplugged 3
+axes from 4 -> takes nothing ; up 0: 0@500,50
+
+case a trigger place held by one controller's key and another's axis
+map landscape|l2 0.1 0.9
+window 1000 500
+key l2 down from 3 -> taken ; down 0: 0@100,450
+axes lt=1 from 4 -> takes lt
+unplugged 3
+axes from 4 -> takes lt ; up 0: 0@100,450
+
+case the late stick of a controller that went does not move another's
+map landscape|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 4 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+unplugged 3
+axes lx=-1 from 3 -> takes lx,ly
+axes from 3 -> takes lx,ly
+axes from 4 -> takes lx,ly ; up 0: 0@300,300
+
+case a controller that comes back under a new number after going with a button down
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+unplugged 3 -> cancel 0: 0@500,250
+key a down from 7 -> taken ; down 0: 0@500,250
+key a up from 3 -> taken
+key a up from 7 -> taken ; up 0: 0@500,250
+
+case Android 11 order: the cancel of a key, the controller's going, then its motion's cancel
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@100,50
+unplugged 3
+axes from 3 -> takes nothing
+key b up from 4 -> taken ; up 0: 1@100,50
+
+case the focus goes, then the controller goes before Android's cancel of its key comes
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+release -> cancel 0: 0@500,250
+unplugged 3
+key a canceled from 3 -> taken
+key a down from 4 -> taken ; down 0: 0@500,250
+
+case after the focus goes, another controller's press of the same button presses it
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+release -> cancel 0: 0@500,250
+key a down from 4 -> taken ; down 0: 0@500,250
+key a up from 3 -> taken
+key a up from 4 -> taken ; up 0: 0@500,250
+
+case Android's cancel of the keys of a controller whose fingers lie among others'
+map landscape|a 0.5 0.5|b 0.1 0.1|x 0.9 0.9|y 0.9 0.1
+window 1000 500
+key b down from 4 -> taken ; down 0: 0@100,50
+key a down from 3 -> taken ; pointer_down 1: 0@100,50 1@500,250
+key x down from 3 -> taken ; pointer_down 2: 0@100,50 1@500,250 2@900,450
+key y down from 5 -> taken ; pointer_down 3: 0@100,50 1@500,250 2@900,450 3@900,50
+key a canceled from 3 -> taken ; pointer_up 1 canceled: 0@100,50 1@500,250 2@900,450 3@900,50 ; pointer_up 1 canceled: 0@100,50 2@900,450 3@900,50
+key x canceled from 3 -> taken
+key a down from 6 -> taken ; pointer_down 1: 0@100,50 1@500,250 3@900,50
+
+case a controller that goes holding a button leaves another's stick down
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+axes lx=1 from 4 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+unplugged 3 -> pointer_up 0 canceled: 0@500,250 1@300,300
+axes from 4 -> takes lx,ly ; up 0: 1@300,300
+
+case a controller that goes holding a button and moving its own stick, numbered
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+unplugged 3 -> cancel 0: 0@500,250 1@300,300
+gone
+axes lx=1 from 3 -> takes lx,ly

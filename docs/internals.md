@@ -334,9 +334,10 @@ and each place has the same code for it, written twice, in Java and in C++, and 
   keys of the left stick and the hat (`FLAG_FALLBACK`, in `ViewRootImpl`): both places count them as Android does, from
   half way, in its order, let go of after an event the game took, and keep from the game those made of what the mapping
   takes, which must not press a place a second time.
-- **What ends a gesture**: the window losing the focus, a new mapping or size, and for one controller's keys alone, an
-  up of one that Android canceled as it does. Those fingers then go with `ACTION_CANCEL` where they are all the fingers
-  down, or each with `FLAG_CANCELED` where others stay, the screen's or another controller's. A
+- **What ends a gesture**: the window losing the focus, a new mapping or size, and for one controller alone, an up of
+  one of its keys that Android canceled as it does: what its keys hold ends, and with it what its sticks, d-pad and
+  triggers hold where its motion events were the last read. Those fingers then go with `ACTION_CANCEL` where they are
+  all the fingers down, or each with `FLAG_CANCELED` where others stay, the screen's or another controller's. A
   controller that goes sends nothing more: the bootstrap hears of it (`InputManager.InputDeviceListener`) and lifts what
   its sticks, d-pad and triggers held, in the runtime through `Pad.controllerGone`, a native method the runtime
   registers. A key's up can go unread with the controller, where the kernel drops the device before Android's input

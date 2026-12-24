@@ -181,9 +181,9 @@ private:
     void place(Control c, float& x, float& y) const;
     // Whether a control's state changed, pressing or lifting its finger.
     void update(Control c, std::int64_t time, std::vector<Touch>& out);
-    // What one controller's keys hold goes as an interrupted gesture's does: the fingers of places no other controller
-    // holds too go, with a cancel where they are all the fingers down, else each up as canceled; its keys count as let
-    // go.
+    // What one controller's keys hold goes as an interrupted gesture's does, and with them what its sticks, d-pad and
+    // triggers hold where its motion events were the last read: the fingers of places no other controller holds too go,
+    // with a cancel where they are all the fingers down, else each up as canceled; its keys count as let go.
     void end(int device, std::int64_t time, std::vector<Touch>& out);
     // The sticks, the hat and the triggers as they read now (axes).
     unsigned sticks(const Axes& a, std::int64_t time, std::vector<Touch>& out);
@@ -212,8 +212,10 @@ private:
     // does), or an axis past its threshold.
     std::vector<int> holders_[kControls];
     bool moved_[kControls] = {};
-    // Whether each stick's joystick finger is down.
+    // Whether each stick's joystick finger is down, and the controller whose motion events were read last, whose axes
+    // those are.
     bool engaged_[2] = {};
+    int sticks_from_ = -1;
     // Keys whose down the mapping took and which counted as let go since (release), by their controllers: their repeats
     // and ups change nothing. Keys whose down went to the game, and whose: their ups go there too.
     std::vector<int> let_go_[kControls];

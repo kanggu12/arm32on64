@@ -305,14 +305,29 @@ void Pad::unplugged(int device, std::int64_t time, std::vector<Touch>& out) {
     for (int c = 0; c < kControls; ++c) drop(let_go_[c], device);
 }
 void Pad::end(int device, std::int64_t time, std::vector<Touch>& out) {
-    // The places this controller's keys held and no other controller's do: those fingers go. Its keys count as let go.
-    std::vector<int> going;
+    // Its keys count as let go, their ups to change nothing.
+    bool had = false;
     for (int c = 0; c < kControls; ++c) {
         if (!has(holders_[c], device)) continue;
         drop(holders_[c], device);
         add(let_go_[c], device);
-        // A place an axis holds too stays down.
-        if (holders_[c].empty() && !moved_[c] && control_slot(c)) going.push_back(c);
+        had = true;
+    }
+    // None of its keys held anything: a stick of it lifts when it comes back to rest, or as the controller goes (gone).
+    if (!had) return;
+    // Its axes, where its motion events were the last read: they go with its keys, so that its whole hold ends at once.
+    const bool axes = device == sticks_from_;
+    // The places no other controller holds now: those fingers go. One an axis holds stays, unless the axes go too.
+    std::vector<int> going;
+    for (int c = 0; c < kControls; ++c) {
+        if (!control_slot(c) || !holders_[c].empty() || (moved_[c] && !axes)) continue;
+        going.push_back(c);
+    }
+    if (axes) {
+        // From rest, as after the focus went (release).
+        std::fill(std::begin(moved_), std::end(moved_), false);
+        engaged_[0] = engaged_[1] = false;
+        sticks_from_ = -1;
     }
     if (going.empty()) return;
     if (going.size() == slots_.size()) {
@@ -348,6 +363,8 @@ unsigned Pad::axes(const Axes& a, int device, std::int64_t time, std::vector<Tou
     // Of a controller that went: its going was told already, and nothing would lift what this pressed. The game reads
     // what the mapping takes at rest all the same.
     if (went(device)) return mask(a);
+    // Whose these axes are: its going, or Android's cancel of its key, ends them with its keys (end).
+    sticks_from_ = device;
     return sticks(a, time, out);
 }
 
