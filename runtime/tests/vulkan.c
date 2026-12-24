@@ -17,6 +17,7 @@
 #include <vulkan/vulkan.h>
 
 #include <pthread.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -177,7 +178,8 @@ int main(int argc, char** argv) {
      * which no struct that is not used may be followed to; null without --dangling. */
     static uint64_t stale_bytes[32];
     memset(stale_bytes, 0x11, sizeof stale_bytes);
-    ((VkBaseInStructure*)stale_bytes)->pNext = (const VkBaseInStructure*)(uintptr_t)0x1000;
+    const void* nothing = (const void*)(uintptr_t)0x1000;
+    memcpy((char*)stale_bytes + offsetof(VkBaseInStructure, pNext), &nothing, sizeof nothing);
     const void* stale = dangling_ok ? (const void*)stale_bytes : NULL;
     printf("pointer size %u\n", (unsigned)sizeof(void*));
 
@@ -344,7 +346,9 @@ int main(int argc, char** argv) {
     CHECK(queue && queue2, "queues %p %p", (void*)queue, (void*)queue2);
     VkDeviceQueueInfo2 queue_info2 = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_INFO_2, NULL, 0, family, 0};
     VkQueue queue3 = VK_NULL_HANDLE;
-    vkGetDeviceQueue2(device, &queue_info2, &queue3);
+    /* Vulkan 1.1's, which Android's library exports from Android 9 on: by its address, as an app for older ones takes it. */
+    PFN_vkGetDeviceQueue2 queue2_fn = (PFN_vkGetDeviceQueue2)vkGetDeviceProcAddr(device, "vkGetDeviceQueue2");
+    if (queue2_fn) queue2_fn(device, &queue_info2, &queue3);
     CHECK(queue3 != VK_NULL_HANDLE, "a queue by vkGetDeviceQueue2");
     if (sizeof(void*) == 4) CHECK(queue == queue2 && queue == queue3, "one handle for one queue: %p %p %p", (void*)queue, (void*)queue2, (void*)queue3);
     CHECK(vkGetDeviceProcAddr(device, "vkCmdFillBuffer") != NULL, "no vkCmdFillBuffer for the device");
