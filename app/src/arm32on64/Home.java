@@ -833,6 +833,8 @@ public final class Home extends Activity implements Job.Listener {
         LinearLayout body = p.column();
         body.setClipChildren(false);
         body.setClipToPadding(false);
+        // The column of the sheet's rows, whose cards a field over the keyboard brings into sight (Typing).
+        body.setTag("rows");
         scroll.addView(body, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (sheet instanceof Job) {
             importSheet(s, body, (Job) sheet);
@@ -903,23 +905,52 @@ public final class Home extends Activity implements Job.Listener {
         }
     }
 
-    /** Brings the field that is typed in into sight, once the sheet has its new size over the keyboard. */
-    private static final class Typing implements Runnable {
+    /**
+     * Brings the field that is typed in into sight, once the sheet has its new size over the keyboard, and the rest of
+     * its card under it as far as there is room: the second password under the first, and what is said of them.
+     */
+    private static final class Typing implements Runnable, View.OnFocusChangeListener {
+        private final Home home;
         private final View field;
 
-        Typing(View field) {
+        Typing(Home home, View field) {
+            this.home = home;
             this.field = field;
         }
 
         @Override
         public void run() {
-            field.requestRectangleOnScreen(new android.graphics.Rect(0, 0, field.getWidth(), field.getHeight()), true);
+            // The card the field lies in: the column of the sheet's rows holds it.
+            View card = field;
+            while (card.getParent() instanceof View && !"rows".equals(((View) card.getParent()).getTag())) {
+                card = (View) card.getParent();
+            }
+            android.graphics.Rect r = new android.graphics.Rect();
+            field.getDrawingRect(r);
+            if (card != field && card.getParent() instanceof View) {
+                ((ViewGroup) card).offsetDescendantRectToMyCoords(field, r);
+                // From the field down to the card's end; where that is more than there is room for, the field comes first.
+                r.bottom = card.getHeight();
+                card.requestRectangleOnScreen(r, true);
+                return;
+            }
+            field.requestRectangleOnScreen(r, true);
+        }
+
+        /** A field that gets the focus while the keyboard is up, as the second password does from the first. */
+        @Override
+        public void onFocusChange(View v, boolean has) {
+            if (has && home.keyboard) {
+                v.post(new Typing(home, v));
+            }
         }
     }
 
     /**
-     * Keeps the sheet's foot clear of the navigation bar and the keyboard. Where the keyboard leaves too little room for
-     * a sheet, as on a small screen with large words, the words under its title give way to its fields.
+     * Keeps the sheet's foot clear of the navigation bar and the keyboard. Where the keyboard leaves too little room for a
+     * sheet's fields, as on a small screen with large words, what is around them gives way, a step at a time, for as long
+     * as the keyboard is up: the words under the title, then the title's second line, then the room around each field,
+     * then the head itself, which Back brings back with the keyboard's going. The fields and the button stay.
      */
     void padSheet() {
         if (sheetLayer == null) {
@@ -930,20 +961,72 @@ public final class Home extends Activity implements Job.Listener {
             // A sheet narrower than the window stands apart from its edges, and from a cut-out there.
             boolean full = getResources().getConfiguration().screenWidthDp <= 600;
             s.setPadding(full ? insets[0] : 0, 0, full ? insets[2] : 0, insets[3] + p.dp(12));
-            View words = s.findViewWithTag("words");
-            if (words != null && sheet instanceof Ask) {
-                words.setVisibility(View.VISIBLE);
-                int width = full ? sheetLayer.getWidth() : p.dp(600);
-                if (keyboard && width > 0) {
-                    s.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-                    if (s.getMeasuredHeight() > most()) {
-                        words.setVisibility(View.GONE);
-                    }
-                }
+            if (sheet instanceof Ask) {
+                roomForFields((ViewGroup) s, full ? sheetLayer.getWidth() : p.dp(600));
             }
             View field = keyboard ? s.findFocus() : null;
             if (field != null) {
-                field.post(new Typing(field));
+                field.post(new Typing(this, field));
+            }
+        }
+    }
+
+    /** Lays a question's sheet out as it is, then, while the keyboard is up and it does not fit, closer, step by step. */
+    private void roomForFields(ViewGroup s, int width) {
+        View words = s.findViewWithTag("words");
+        View title = s.findViewWithTag("title");
+        View head = s.findViewWithTag("head");
+        List<View> rows = new ArrayList<View>();
+        tagged(s, "field", rows);
+        // As it is drawn without the keyboard.
+        if (head != null) {
+            head.setVisibility(View.VISIBLE);
+        }
+        if (words != null) {
+            words.setVisibility(View.VISIBLE);
+        }
+        if (title instanceof TextView) {
+            ((TextView) title).setMaxLines(2);
+        }
+        for (View f : rows) {
+            ((View) f.getParent()).setPadding(p.dp(12), p.dp(10), p.dp(12), p.dp(10));
+            f.setPadding(p.dp(14), p.dp(12), p.dp(14), p.dp(12));
+        }
+        if (!keyboard || width <= 0) {
+            return;
+        }
+        for (int step = 0; step < 4 && tall(s, width); step++) {
+            if (step == 0 && words != null) {
+                words.setVisibility(View.GONE);
+            } else if (step == 1 && title instanceof TextView) {
+                ((TextView) title).setMaxLines(1);
+            } else if (step == 2) {
+                // Closer, and still a touch target's height, which each field keeps.
+                for (View f : rows) {
+                    ((View) f.getParent()).setPadding(p.dp(12), p.dp(3), p.dp(12), p.dp(3));
+                    f.setPadding(p.dp(14), p.dp(6), p.dp(14), p.dp(6));
+                }
+            } else if (step == 3 && head != null) {
+                // The title and Close, seen before the field was tapped: what is typed comes first.
+                head.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    /** Whether a sheet as it is laid out now is taller than a sheet may be. */
+    private boolean tall(ViewGroup s, int width) {
+        s.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return s.getMeasuredHeight() > most();
+    }
+
+    /** The views under one that have a tag, in their order. */
+    private static void tagged(View v, String tag, List<View> out) {
+        if (tag.equals(v.getTag())) {
+            out.add(v);
+        }
+        if (v instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                tagged(((ViewGroup) v).getChildAt(i), tag, out);
             }
         }
     }
@@ -951,6 +1034,8 @@ public final class Home extends Activity implements Job.Listener {
     /** The head of a sheet: an icon, a title and the words under it, and Close. */
     private View sheetHead(Drawable icon, String title, String under, boolean close) {
         LinearLayout r = p.row();
+        // Found by roomForFields, which lets it give way over the keyboard where nothing else would make room.
+        r.setTag("head");
         int pad = p.dp(Parts.PILL_PAD);
         // The faces of its pills end where the cards' end, 20 dp in.
         r.setPadding(p.dp(20), p.dp(18) - pad, p.dp(20) - pad, p.dp(6));
@@ -964,7 +1049,10 @@ public final class Home extends Activity implements Job.Listener {
         LinearLayout names = p.column();
         names.setPadding(icon == null ? 0 : p.dp(14), 0, p.dp(12), 0);
         TextView t = p.text(title, 19, look.ink, true);
+        t.setTag("title");
         t.setMaxLines(2);
+        // Cut with an ellipsis where it is given fewer lines, as over the keyboard on a small screen.
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         names.addView(t, Parts.wide());
         if (under != null && !under.isEmpty()) {
             TextView u = p.text(under, 14, look.onGlass, false);
@@ -1476,6 +1564,9 @@ public final class Home extends Activity implements Job.Listener {
         }
         e.addTextChangedListener(new Typed(a, which));
         e.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        // Found by padSheet, which brings it and its card into sight over the keyboard, and lays it closer there.
+        e.setTag("field");
+        e.setOnFocusChangeListener(new Typing(this, e));
         android.graphics.drawable.GradientDrawable well = new android.graphics.drawable.GradientDrawable();
         well.setColor(look.sunken);
         well.setCornerRadius(p.dp(14));
