@@ -190,7 +190,9 @@ int main(int argc, char** argv) {
     uint32_t version = 0;
     if (version_fn) version_fn(&version);
     printf("instance version %u.%u.%u\n", VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version), VK_VERSION_PATCH(version));
-    CHECK(version >= VK_API_VERSION_1_1 && VK_VERSION_MINOR(version) <= 3, "version %#x", version);
+    CHECK(version >= VK_API_VERSION_1_1, "version %#x", version);
+    /* The bridge says at most the version it was generated for (1.3); a host's own loader may be newer, Android 17's is 1.4. */
+    if (sizeof(void*) == 4) CHECK(VK_VERSION_MINOR(version) <= 3, "version %#x", version);
     uint32_t layers = 99;
     CHECK(vkEnumerateInstanceLayerProperties(&layers, NULL) == VK_SUCCESS, "layers");
     printf("instance layers: %u\n", layers);
@@ -266,7 +268,7 @@ int main(int argc, char** argv) {
            (unsigned long long)l->minTexelBufferOffsetAlignment, (unsigned long long)l->nonCoherentAtomSize, l->maxSamplerAnisotropy,
            l->pointSizeRange[0], l->pointSizeRange[1], l->timestampPeriod, l->maxColorAttachments,
            props.sparseProperties.residencyStandard2DBlockShape);
-    CHECK(VK_VERSION_MINOR(props.apiVersion) <= 3, "api %#x", props.apiVersion);
+    if (sizeof(void*) == 4) CHECK(VK_VERSION_MINOR(props.apiVersion) <= 3, "api %#x", props.apiVersion);
     CHECK(strlen(props.deviceName) > 0 && strlen(props.deviceName) < 256, "name");
     CHECK(l->maxImageDimension2D >= 4096, "%u", l->maxImageDimension2D);
     CHECK(power_of_two(l->minMemoryMapAlignment) && l->minMemoryMapAlignment >= 64, "%zu", l->minMemoryMapAlignment);
@@ -286,15 +288,23 @@ int main(int argc, char** argv) {
     p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
     p2.pNext = &m3;
     if (props2_fn) props2_fn(gpu, &p2);
+    /* Byte for byte in the guest, where the bridge writes the members alone. A host's driver may write the padding too,
+     * as the emulator's of Android 17 does (byte 292, before the limits): there it says nothing of the bridge. */
     size_t first = 0;
     while (first < sizeof props && ((const unsigned char*)&p2.properties)[first] == ((const unsigned char*)&props)[first]) ++first;
-    CHECK(first == sizeof props, "properties2 differ from properties at byte %zu of %zu", first, sizeof props);
+    if (sizeof(void*) == 4) CHECK(first == sizeof props, "properties2 differ from properties at byte %zu of %zu", first, sizeof props);
     CHECK(m3.maxMemoryAllocationSize > 0 && m3.maxPerSetDescriptors > 0, "maintenance3: %llu", (unsigned long long)m3.maxMemoryAllocationSize);
     CHECK(unknown.pNext == &id && unknown.payload[0] == 1 && unknown.payload[3] == 4, "the unknown struct was changed");
+    /* The same UUID asked for without the unknown struct, which both sides print: the emulator's driver of Android 17
+     * stops at a struct it does not know, where the bridge leaves it out and fills what follows. */
+    VkPhysicalDeviceIDProperties id_alone = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2_alone = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id_alone};
+    if (props2_fn) props2_fn(gpu, &p2_alone);
     int uuid = 0;
-    for (unsigned i = 0; i < VK_UUID_SIZE; ++i) uuid |= id.deviceUUID[i];
-    CHECK(uuid, "no device UUID after the unknown struct");
-    printf("same uuid %u\n", fnv(id.deviceUUID, VK_UUID_SIZE));
+    for (unsigned i = 0; i < VK_UUID_SIZE; ++i) uuid |= id_alone.deviceUUID[i];
+    CHECK(uuid, "no device UUID");
+    if (sizeof(void*) == 4) CHECK(!memcmp(id.deviceUUID, id_alone.deviceUUID, VK_UUID_SIZE), "no device UUID after the unknown struct");
+    printf("same uuid %u\n", fnv(id_alone.deviceUUID, VK_UUID_SIZE));
     printf("maintenance3: maxMemoryAllocationSize %llu maxPerSetDescriptors %u\n", (unsigned long long)m3.maxMemoryAllocationSize,
            m3.maxPerSetDescriptors);
 
