@@ -217,6 +217,9 @@ std::atomic<int> g_held{0};
 std::int32_t g_touch_device = 0;
 // The controller of the last motion event of a stick, the d-pad or a trigger: the one whose going lifts what they held.
 std::int32_t g_stick_device = -1;
+// The keys whose first copy, from before the input method, went to the guest: their second copy, the key itself, goes
+// there too without being read again (pad::Copies).
+pad::Copies g_copies;
 float g_raw_dx = 0, g_raw_dy = 0;
 
 // The queue the guest reads, its looper, and a descriptor added to that looper with the queue's ident, callback and
@@ -441,6 +444,19 @@ pad::Touch touch_of(const AInputEvent* e) {
     return t;
 }
 
+// What both copies of a key in the queue read alike (pad::Copies).
+pad::KeyCopy copy_of(const AInputEvent* e) {
+    return {AInputEvent_getDeviceId(e), AKeyEvent_getKeyCode(e), AKeyEvent_getAction(e), AKeyEvent_getRepeatCount(e),
+            AKeyEvent_getDownTime(e), AKeyEvent_getEventTime(e)};
+}
+
+// A key the mapping read and leaves to the guest: true. Where it is the first copy, from before the input method, the
+// key itself comes next and goes there too, unread (pad::Copies). g_pad_lock is held.
+bool to_guest(const AInputEvent* e) {
+    if (AKeyEvent_getFlags(e) & pad::android::kFlagPredispatch) g_copies.first(copy_of(e));
+    return true;
+}
+
 // An event of the queue's, with a mapping: one of the controller's that the mapping takes turned into touches, and the
 // screen's merged with those, which wait for the guest. True when the guest gets the event itself; false when it went
 // into what waits, or was finished. g_pad_lock is held.
@@ -448,6 +464,9 @@ bool take(AInputQueue* queue, AInputEvent* e) {
     std::vector<pad::Touch> touches;
     const std::int32_t type = AInputEvent_getType(e);
     const std::int32_t source = AInputEvent_getSource(e);
+    // The key itself after its first copy went to the guest: it goes there too, as the mapping read it once. Read again,
+    // it can find the mark of its down taken by the first copy of its up (pad::Copies).
+    if (type == AINPUT_EVENT_TYPE_KEY && !(AKeyEvent_getFlags(e) & pad::android::kFlagPredispatch) && g_copies.second(copy_of(e))) return true;
     // A mapping changed from the computer while the game is in front applies from the controller's next press.
     if (controllers(e) && mapping_changed(type == AINPUT_EVENT_TYPE_KEY ? AKeyEvent_getEventTime(e) : AMotionEvent_getEventTime(e))) {
         read_mapping(touches);
@@ -456,7 +475,7 @@ bool take(AInputQueue* queue, AInputEvent* e) {
     if (type == AINPUT_EVENT_TYPE_KEY && made_of_stick(e)) {
         const std::int32_t action = AKeyEvent_getAction(e);
         if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return true;
-        if (!g_pad.fallback(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getRepeatCount(e) > 0)) return true;
+        if (!g_pad.fallback(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getRepeatCount(e) > 0)) return to_guest(e);
         // Made of what the mapping takes: the guest does not get it.
         AInputQueue_finishEvent(queue, e, 1);
         return false;
@@ -472,7 +491,7 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         const std::int32_t device = AInputEvent_getDeviceId(e);
         const bool taken = canceled ? g_pad.cancel(AKeyEvent_getKeyCode(e), device, AKeyEvent_getEventTime(e), touches)
                                     : g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, device, AKeyEvent_getEventTime(e), touches);
-        if (!taken) return true;
+        if (!taken) return to_guest(e);
         // Taken: Android hears it was handled, and the guest gets the touches, if it made any.
         AInputQueue_finishEvent(queue, e, 1);
         enqueue(touches, nullptr);
@@ -598,6 +617,8 @@ std::uint64_t a_AInputQueue_detachLooper(Thread& t) {
                 }
             }
             g_pending.clear();
+            // No second copy of a key comes through a queue that went.
+            g_copies.clear();
         }
     }
     AInputQueue_detachLooper(queue);

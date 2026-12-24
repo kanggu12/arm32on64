@@ -67,6 +67,9 @@ std::string format(const Mapping& m);
 namespace android {
 // A gesture's finger that goes away without being lifted (MotionEvent.FLAG_CANCELED).
 constexpr int kFlagCanceled = 0x20;
+// The copy of a key that a NativeActivity's queue has before the input method sees the key (AKEY_EVENT_FLAG_PREDISPATCH,
+// one of Android's own flags that the NDK's headers leave out).
+constexpr int kFlagPredispatch = 0x20000000;
 constexpr int kKeyDpadUp = 19, kKeyDpadDown = 20, kKeyDpadLeft = 21, kKeyDpadRight = 22;
 constexpr int kKeyA = 96, kKeyB = 97, kKeyX = 99, kKeyY = 100, kKeyL1 = 102, kKeyR1 = 103, kKeyL2 = 104, kKeyR2 = 105;
 constexpr int kKeyThumbL = 106, kKeyThumbR = 107, kKeyStart = 108, kKeySelect = 109;
@@ -242,6 +245,36 @@ private:
     // The fingers down, in the order of their ids.
     std::vector<Slot> slots_;
     std::int64_t down_time_ = 0;
+};
+
+// What both copies of a key in a NativeActivity's queue (Copies) read alike: its controller, code, action and repeat,
+// and its two times.
+struct KeyCopy {
+    int device = 0, keycode = 0, action = 0, repeat = 0;
+    std::int64_t down_time = 0, time = 0;
+    bool operator==(const KeyCopy&) const = default;
+};
+
+// A NativeActivity's queue has each key twice where the app does not take it at once: first a copy from before the
+// input method sees the key (android::kFlagPredispatch), which the app passes on unread (AInputQueue_preDispatchEvent),
+// then the key itself. A key taken at its first copy is handled for Android, and its second never comes. The mapping
+// reads each key once, at its first copy: the second copy of one whose first went to the game goes there too, unread.
+// Read twice, the first copy of an up took away the mark of a key whose down went to the game (Pad::key), and the key
+// itself, where its controller went in between, found none: the game never got the up. An app of Java views has one
+// copy of each key; this is the runtime's alone. Not thread-safe: one caller at a time.
+class Copies {
+public:
+    // A key's first copy went to the game: its second goes there too.
+    void first(const KeyCopy& k);
+    // Whether a key is the second copy of one whose first went to the game; it is forgotten then.
+    bool second(const KeyCopy& k);
+    // The queue went: no second copy comes of those waiting.
+    void clear() { waiting_.clear(); }
+
+private:
+    // First copies whose second has not come, the last few: a second copy comes soon after its first, or never, where
+    // the input method took the key.
+    std::vector<KeyCopy> waiting_;
 };
 
 }  // namespace arm32::pad

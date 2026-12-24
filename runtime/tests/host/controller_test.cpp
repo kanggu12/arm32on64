@@ -215,11 +215,84 @@ void touch_cases() {
     }
 }
 
+// A key of a NativeActivity's queue as the runtime reads it (input_bridge.cpp's take): the second copy of a key whose first
+// went to the game goes there unread; the mapping reads the rest, and a first copy it leaves to the game waits for its
+// second. Whether the game gets it.
+bool queued(Pad& pad, Copies& copies, const KeyCopy& k, bool first, std::vector<Touch>& out) {
+    if (!first && copies.second(k)) return true;
+    // A key's down and up are 0 and 1, as a touch's are.
+    const bool taken = pad.key(k.keycode, k.action == android::kDown, k.device, k.time, out);
+    if (!taken && first) copies.first(k);
+    return !taken;
+}
+
+// Both copies of each key, as Android hands them to a NativeActivity's queue where the game does not take the key.
+void key_copies() {
+    Mapping m;
+    parse("landscape\na 0.5 0.5\n", m);
+    {
+        // X, which has no place, let go just as its controller goes: the notice of its going comes between the two copies
+        // of the up, and the game gets the up all the same.
+        Pad pad;
+        Copies copies;
+        std::vector<Touch> out;
+        pad.set_mapping(m, 1, out);
+        pad.set_window(1000, 500, 2, out);
+        const KeyCopy down{3, android::kKeyX, android::kDown, 0, 10, 10}, up{3, android::kKeyX, android::kUp, 0, 10, 20};
+        check(queued(pad, copies, down, true, out) && queued(pad, copies, down, false, out), "both copies of an unmapped key's down go to the game");
+        check(queued(pad, copies, up, true, out), "the first copy of its up goes to the game");
+        pad.unplugged(3, 30, out);
+        check(queued(pad, copies, up, false, out), "the up itself, after its controller went, goes to the game");
+        check(out.empty(), "and none of it presses anything");
+    }
+    {
+        // A place given to X while it is held, from the computer: its up still goes to the game, and taps nothing.
+        Pad pad;
+        Copies copies;
+        std::vector<Touch> out;
+        pad.set_mapping(m, 1, out);
+        pad.set_window(1000, 500, 2, out);
+        const KeyCopy down{3, android::kKeyX, android::kDown, 0, 10, 10}, up{3, android::kKeyX, android::kUp, 0, 10, 20};
+        queued(pad, copies, down, true, out);
+        queued(pad, copies, down, false, out);
+        Mapping x;
+        parse("landscape\na 0.5 0.5\nx 0.9 0.5\n", x);
+        pad.set_mapping(x, 15, out);
+        check(queued(pad, copies, up, true, out) && queued(pad, copies, up, false, out) && out.empty(),
+              "a key whose down went to the game, given a place while held, sends both copies of its up there");
+    }
+    {
+        // A key the mapping takes at its first copy: Android hears it was handled, and no second copy waits.
+        Pad pad;
+        Copies copies;
+        std::vector<Touch> out;
+        pad.set_mapping(m, 1, out);
+        pad.set_window(1000, 500, 2, out);
+        const KeyCopy a{3, android::kKeyA, android::kDown, 0, 10, 10};
+        check(!queued(pad, copies, a, true, out) && out.size() == 1, "a key with a place is taken at its first copy");
+        check(!copies.second(a), "and no second copy of it waits");
+    }
+    Copies copies;
+    const KeyCopy k{3, android::kKeyX, android::kDown, 0, 10, 10};
+    copies.first(k);
+    check(!copies.second(KeyCopy{3, android::kKeyX, android::kDown, 1, 10, 60}), "a repeat of a key is no second copy of its down");
+    check(!copies.second(KeyCopy{4, android::kKeyX, android::kDown, 0, 10, 10}), "nor is another controller's key");
+    check(copies.second(k) && !copies.second(k), "a first copy has one second");
+    // The input method took the key: its second copy never comes, and it goes once 16 more wait.
+    copies.first(k);
+    for (int i = 0; i < 16; ++i) copies.first(KeyCopy{3, android::kKeyY, android::kDown, 0, 100 + i, 100 + i});
+    check(!copies.second(k), "a first copy whose second never came is let go");
+    copies.first(k);
+    copies.clear();
+    check(!copies.second(k), "a queue that went leaves none waiting");
+}
+
 }  // namespace
 
 int main() {
     mapping_cases();
     touch_cases();
+    key_copies();
     // A file longer than any mapping is not read.
     Mapping m;
     check(parse(std::string(kMostText + 1, ' '), m) == "the mapping is longer than 16 KB", "a file over 16 KB is refused");

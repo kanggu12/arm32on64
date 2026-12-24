@@ -322,8 +322,11 @@ and each place has the same code for it, written twice, in Java and in C++, and 
   (`input_bridge.cpp`). `AInputQueue_getEvent` hands it events of the runtime's own in place of the controller's keys
   and moves that the mapping takes, and every `AMotionEvent` getter answers for those; Android hears the keys it took as
   handled. A descriptor added to the queue's looper is readable while such events wait, for an app that reads one event
-  each time its looper wakes. The bootstrap's callback leaves these screens alone: Android gives their input to the
-  queue before any callback.
+  each time its looper wakes. Android hands the queue each key the app does not take twice: a copy from before the
+  input method sees it (`AKEY_EVENT_FLAG_PREDISPATCH`, which the app passes on unread), then the key itself. The mapping
+  reads a key once, at its first copy, and the second goes where the first went (`pad::Copies`): read again, the up of
+  a button with no place could find its controller gone and be kept from the game. The bootstrap's callback leaves
+  these screens alone: Android gives their input to the queue before any callback.
 - **The screen's own touches** are followed from the first, mapping or not, and go to the app as they are while no
   finger of the controller is down. Then both are rewritten into one stream: a finger of the controller's takes the
   lowest pointer id that none has, and one of the screen's keeps its own id unless the controller's has it, until it

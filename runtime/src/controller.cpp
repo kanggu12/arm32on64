@@ -688,4 +688,21 @@ bool Pad::merging() const {
 
 bool Pad::went(int device) const { return std::find(gone_.begin(), gone_.end(), device) != gone_.end(); }
 
+// ---- Copies
+
+void Copies::first(const KeyCopy& k) {
+    // Where many wait, the oldest goes: its second copy is not coming.
+    if (waiting_.size() >= 16) waiting_.erase(waiting_.begin());
+    waiting_.push_back(k);
+}
+
+bool Copies::second(const KeyCopy& k) {
+    // Only the key itself reads alike in every part, Android's copy of the same event.
+    const auto it = std::find(waiting_.begin(), waiting_.end(), k);
+    if (it == waiting_.end()) return false;
+    // Each first copy has one second.
+    waiting_.erase(it);
+    return true;
+}
+
 }  // namespace arm32::pad
