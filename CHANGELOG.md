@@ -7,6 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
 A game controller's button no longer stays pressed on the game's screen after the controller goes.
 
 ### Fixed
@@ -480,7 +482,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.5.1
 [0.5.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.5.0
 [0.4.3]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.3
 [0.4.2]: https://github.com/kanggu12/arm32on64/releases/tag/v0.4.2
