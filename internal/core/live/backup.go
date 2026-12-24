@@ -179,7 +179,8 @@ func (s *Service) readable(ctx context.Context, file string, withApp bool) error
 	if err := b.Close(); err != nil || !withApp {
 		return err
 	}
-	_, err = s.Inspect(ctx, file)
+	// The app in it read as any app file is, without its libraries, which nothing here asks about.
+	_, err = apk.Inspect(file)
 	return err
 }
 

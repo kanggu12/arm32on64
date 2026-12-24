@@ -144,10 +144,10 @@ func (s *Service) Devices(ctx context.Context, got func([]core.Device)) ([]core.
 	return c.Devices(ctx, got)
 }
 
-// Inspect reads an app file.
+// Inspect reads an app file, with whether it needs Vulkan, which inspect and the choice of an app to pack show.
 func (s *Service) Inspect(ctx context.Context, path string) (core.ApkInfo, error) {
 	// No runtime or key needed: inspect works before either is set up.
-	return apk.Inspect(path)
+	return apk.InspectWithVulkan(path)
 }
 
 // tempFolder makes a folder for an install's files; whoever asks for it removes it.

@@ -193,8 +193,16 @@ func (in *Input) icon(tables []*arsc.Table) []byte {
 	return out.Bytes()
 }
 
-// Inspect opens an app file and says what it is.
-func Inspect(file string) (core.ApkInfo, error) {
+// Inspect opens an app file and says what it is, all but whether it needs Vulkan (InspectWithVulkan): for what reads an
+// app file to check it, such as packing that reads what it wrote, and a backup's app.
+func Inspect(file string) (core.ApkInfo, error) { return inspect(file, false) }
+
+// InspectWithVulkan is Inspect with whether the app's 32-bit code needs Vulkan, as packing will find it, for those who show
+// it: its 32-bit libraries are read for it.
+func InspectWithVulkan(file string) (core.ApkInfo, error) { return inspect(file, true) }
+
+// inspect is Inspect, with Vulkan or without.
+func inspect(file string, vulkan bool) (core.ApkInfo, error) {
 	in, err := Open(file)
 	// A backup of the data alone is no app file, and says as much of the app as it knows.
 	var data *DataOnlyError
@@ -209,8 +217,9 @@ func Inspect(file string) (core.ApkInfo, error) {
 	// The file stays open while Info reads entries from it, and no longer.
 	defer in.Close()
 	info := in.Info()
-	// Whether its 32-bit code needs Vulkan, as packing will find it: every 32-bit library is read for it, which only this
-	// asks for.
+	if !vulkan {
+		return info, nil
+	}
 	if info.Vulkan, err = in.Vulkan(); err != nil {
 		return core.ApkInfo{}, Damaged(file, err)
 	}

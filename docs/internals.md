@@ -340,7 +340,9 @@ thread, with the command's result kept.
 Whether the guest finds its `libvulkan.so` is the [`vulkan` setting](settings.md#vulkan)'s: the runtime's file lookup
 has no such file where it is not offered. At `auto` packing decides (`apk.Input.Vulkan`): a 32-bit library that links
 `libvulkan.so`, or Godot 4.0 to 4.3 by the version in its library, makes a fact in the packed settings file, `# vulkan:
-...`, which the runtime reads. A runtime with the bridge, which its bundle shows by the guest's `libvulkan.so`, has
+...`, which the runtime reads. Of each library only the headers and the dynamic section are read, in place where it is
+stored as it is and as a stream no further than them where it is compressed, and of Godot's its constants; in a test
+build the libraries are the ones under their packed names in the 64-bit folder. A runtime with the bridge, which its bundle shows by the guest's `libvulkan.so`, has
 another, `# reads: vulkan`, by which the tool and the app's own panel know that it reads the setting, however its build
 is numbered; without it a value given to `vulkan` waits for a refresh. The bootstrap has a Godot 4 game draw with
 OpenGL ES unless it is given Vulkan.

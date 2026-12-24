@@ -47,7 +47,7 @@ func (s *Service) Restore(ctx context.Context, serial, file string, opts core.Re
 	}
 	if b.App {
 		// What is asked about is the app that the file names, and what is installed the one in it.
-		if info, err := s.Inspect(ctx, file); err != nil {
+		if info, err := apk.Inspect(file); err != nil {
 			return core.RestoreResult{}, err
 		} else if info.Package != b.Package {
 			return core.RestoreResult{}, fmt.Errorf("%s says that it is a backup of %s, and the app in it is %s: it is not one that arm32on64 made",
