@@ -292,9 +292,13 @@ fi
 # be told the same by vkCreateInstance. With vulkan=off the guest has no libvulkan.so, and a program that links it does not
 # start, as on a phone without Vulkan.
 vk_same=
+vk_loses=
 if [ -n "${vk_native:-}" ]; then
     vk_host=$(on "$vk_native")
     vk_same=$(echo "$vk_host" | grep '^same ' || true)
+    # Android 11's emulator driver loses work that threads record at once, also for the host's own program: the guest
+    # is let off that loss alone (tests/vulkan.c).
+    ! echo "$vk_host" | grep -q '^the driver loses work recorded at once' || vk_loses="--driver-loses-work-at-once"
 fi
 if [ -z "${vk_native:-}" ] || echo "$vk_host" | grep -q "no Vulkan driver here"; then
     text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan")
@@ -306,7 +310,7 @@ else
     dangling=
     [ "$mode" = linux ] && dangling="--dangling"
     for options in "$app_mode" "" "--host-page 16384 $app_mode"; do
-        text=$(on "$runner --sysroot $sysroot $options $dir/vulkan")
+        text=$(on "$runner --sysroot $sysroot $options $dir/vulkan $vk_loses")
         echo "$text" | grep -q "ALL CHECKS PASSED" && [ "$(echo "$text" | grep '^same ' || true)" = "$vk_same" ] && code=0 || code=1
         result "$code" "vulkan${options:+ $options}, the same as the program built for this host" "$text
     the host's:
@@ -314,7 +318,7 @@ $vk_same"
     done
     if [ -n "$dangling" ]; then
         vk_dangling=$(on "$vk_native $dangling" | grep '^same ' || true)
-        text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan $dangling")
+        text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan $dangling $vk_loses")
         echo "$text" | grep -q "ALL CHECKS PASSED" && [ "$(echo "$text" | grep '^same ' || true)" = "$vk_dangling" ] && [ -n "$vk_dangling" ] && code=0 || code=1
         result "$code" "vulkan with dangling pointers, the same as the program built for this host" "$text"
     fi
