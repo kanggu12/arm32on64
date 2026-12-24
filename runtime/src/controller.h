@@ -123,12 +123,18 @@ public:
     void set_window(float width, float height, std::int64_t time, std::vector<Touch>& out);
     // Whether the layout for the window as it is has any place: with none, the controller goes to the game as it is.
     bool active() const;
-    // A key of a controller going down or up. Returns true when the mapping takes the key: the game does not get it.
-    bool key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out);
+    // A key of a controller going down or up; device is the controller's, as Android numbers it. Returns true when the
+    // mapping takes the key: the game does not get it.
+    bool key(int keycode, bool down, int device, std::int64_t time, std::vector<Touch>& out);
     // A key's up that Android canceled (FLAG_CANCELED), as it does for a key down when the window loses the focus or the
     // controller goes: what the controller holds goes as an interrupted gesture's does (release). Returns true when the
     // mapping takes the key.
-    bool cancel(int keycode, std::int64_t time, std::vector<Touch>& out);
+    bool cancel(int keycode, int device, std::int64_t time, std::vector<Touch>& out);
+    // The controller `device` went (unplugged, out of battery). The up of a key it held can go with it, unread, and
+    // Android 17 then sends none, not even a cancel: a key of it whose down the mapping took and that is still down ends
+    // as Android's cancel of it would end it (cancel). What comes of the controller after, its up read late or Android's
+    // cancel of a key it still counts down as the focus goes, changes nothing, but where the key's down went to the game.
+    void unplugged(int device, std::int64_t time, std::vector<Touch>& out);
     // The axes of a controller's motion event. Returns the axes the mapping takes in it (mask), which the game reads at
     // rest.
     unsigned axes(const Axes& a, std::int64_t time, std::vector<Touch>& out);
@@ -188,6 +194,8 @@ private:
     Slot* real_slot(int real);
     // Whether the screen's events are rewritten: a finger of the controller is down, or one of the screen's has another id.
     bool merging() const;
+    // Whether a controller is one that went (unplugged).
+    bool went(int device) const;
 
     Mapping mapping_;
     Shape shape_ = kLandscape;
@@ -201,6 +209,9 @@ private:
     // whose down went to the game: their ups go there too.
     bool let_go_[kControls] = {};
     bool game_[kControls] = {};
+    // The controller whose key last went down for each control, and the controllers that went, the last few of them.
+    int device_[kControls] = {};
+    std::vector<int> gone_;
     // Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the stick,
     // x and y of the hat: -1, 0 or 1), the downs it made and the game has not had yet, in order (direction: up, down,
     // left, right; and whether the mapping takes it), and whether the last down of each direction was taken.

@@ -225,9 +225,14 @@ void Pad::place(Control c, float& x, float& y) const {
     y = layout().at[c].y * height_;
 }
 
-bool Pad::key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out) {
+bool Pad::key(int keycode, bool down, int device, std::int64_t time, std::vector<Touch>& out) {
     const int c = control_of_key(keycode);
     if (c < 0) return false;
+    // A key of a controller that went: what it held went with it (unplugged), and what comes of it after (its up read
+    // late, a repeat on the way, Android's cancel of a key it still counts down as the focus goes) changes nothing, but
+    // where the key's down went to the game, which gets the rest as it would. Android numbers each controller that comes
+    // anew, so one that went never comes back under its number.
+    if (went(device) && !(game_[c] && device_[c] == device)) return true;
     // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
     if (game_[c]) {
         if (!down) game_[c] = false;
@@ -239,6 +244,8 @@ bool Pad::key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out
         if (!down) let_go_[c] = false;
         return true;
     }
+    // Whose key went down last, for the controller's going.
+    if (down) device_[c] = device;
     // A key the layout has no place for goes to the game.
     if (!active() || !layout().at[c].set) {
         if (down) game_[c] = true;
@@ -258,14 +265,29 @@ bool Pad::key(int keycode, bool down, std::int64_t time, std::vector<Touch>& out
     return true;
 }
 
-bool Pad::cancel(int keycode, std::int64_t time, std::vector<Touch>& out) {
+bool Pad::cancel(int keycode, int device, std::int64_t time, std::vector<Touch>& out) {
     const int c = control_of_key(keycode);
-    // A key the mapping did not press a place for goes as any up does.
-    if (c < 0 || !keys_[c]) return key(keycode, false, time, out);
+    // A key the mapping did not press a place for, or one of a controller that went, goes as any up does.
+    if (c < 0 || !keys_[c] || went(device)) return key(keycode, false, device, time, out);
     release(time, out);
     // Its up is this one; the other keys still down find nothing to lift when theirs come.
     let_go_[c] = false;
     return true;
+}
+void Pad::unplugged(int device, std::int64_t time, std::vector<Touch>& out) {
+    if (went(device)) return;
+    gone_.push_back(device);
+    // The last few are enough, as each controller that comes has a number of its own.
+    if (gone_.size() > 8) gone_.erase(gone_.begin());
+    // A key of it still down: as Android's cancel of it would, what the controller holds goes as an interrupted gesture's
+    // does.
+    bool held = false;
+    for (int c = 0; c < kControls; ++c) held = held || (keys_[c] && device_[c] == device);
+    if (held) release(time, out);
+    // Its keys counted as let go wait for an up that changes nothing now (key), whether it comes or not.
+    for (int c = 0; c < kControls; ++c) {
+        if (let_go_[c] && device_[c] == device) let_go_[c] = false;
+    }
 }
 
 void Pad::update(Control c, std::int64_t time, std::vector<Touch>& out) {
@@ -583,5 +605,7 @@ Pad::Slot* Pad::real_slot(int real) {
 bool Pad::merging() const {
     return std::any_of(slots_.begin(), slots_.end(), [](const Slot& s) { return s.control >= 0 || s.id != s.real; });
 }
+
+bool Pad::went(int device) const { return std::find(gone_.begin(), gone_.end(), device) != gone_.end(); }
 
 }  // namespace arm32::pad

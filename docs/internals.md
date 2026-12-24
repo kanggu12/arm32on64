@@ -338,7 +338,11 @@ and each place has the same code for it, written twice, in Java and in C++, and 
   size. The controller's fingers then go with `ACTION_CANCEL`, or each with `FLAG_CANCELED` where the screen's stay. A
   controller that goes sends nothing more: the bootstrap hears of it (`InputManager.InputDeviceListener`) and lifts what
   its sticks, d-pad and triggers held, in the runtime through `Pad.controllerGone`, a native method the runtime
-  registers.
+  registers. A key's up can go unread with the controller, where the kernel drops the device before Android's input
+  reader gets to it, and Android 17 then sends no cancel either: a key of the controller whose down pressed a place and
+  that is still down ends there as that cancel would end it. Both places keep the controller's number with each key, and
+  what comes of a controller that went (its up read late, the cancel Android sends of a key it still counts down as the
+  focus goes) changes nothing, but where the key's down went to the game.
 - **The window's size** turns fractions into pixels and picks the layout. The bootstrap reads the screen's decor view;
   the runtime asks the `NativeActivity` for it over JNI, on the app's main thread, as the window is laid out, changes
   size and gets the focus. The size of the window's buffers says nothing: an app may set its own.

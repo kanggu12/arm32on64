@@ -159,8 +159,13 @@ void touch_cases() {
             pad.handled();
         } else if (w[0] == "gone") {
             pad.gone(time, out);
+        } else if (w[0] == "unplugged") {
+            pad.unplugged(std::stoi(w[1]), time, out);
         } else if (w[0] == "key") {
-            const bool taken = w[2] == "canceled" ? pad.cancel(keycode_of(w[1]), time, out) : pad.key(keycode_of(w[1]), w[2] == "down", time, out);
+            // The controller's number after "from", 0 without.
+            const int device = w.size() > 4 && w[3] == "from" ? std::stoi(w[4]) : 0;
+            const bool taken = w[2] == "canceled" ? pad.cancel(keycode_of(w[1]), device, time, out)
+                                                  : pad.key(keycode_of(w[1]), w[2] == "down", device, time, out);
             got.push_back(taken ? "taken" : "game");
         } else if (w[0] == "fallback") {
             // A d-pad key Android made, by its direction.
@@ -221,8 +226,8 @@ int main() {
     parse("landscape\na 0.5 0.5\nb 0.1 0.1\n", m);
     pad.set_mapping(m, 1, out);
     pad.set_window(100, 50, 2, out);
-    pad.key(96, true, 10, out);
-    pad.key(97, true, 20, out);
+    pad.key(96, true, 0, 10, out);
+    pad.key(97, true, 0, 20, out);
     check(out.size() == 2 && out[1].down_time == 10 && out[1].time == 20, "a finger that joins keeps the gesture's first time");
     std::printf("%d checks\n", g_checks);
     if (g_failures == 0) std::printf("ALL CHECKS PASSED\n");

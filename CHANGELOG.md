@@ -7,6 +7,16 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+A game controller's button no longer stays pressed on the game's screen after the controller goes.
+
+### Fixed
+
+- A button of a game controller with a place on the screen, held or let go just as the controller went (unplugged, out
+  of battery, out of range), no longer stays pressed there until the game is left. On Android 17 the button's release
+  can go with the controller, and Android then says nothing more of it: the game kept the finger down, and the next
+  controller's press of the same button did nothing. Now the place lets go as the controller goes, in apps of Java
+  views and in `NativeActivity` games alike.
+
 ## [0.5.0] - 2026-12-21
 
 A game controller presses a game's buttons on the screen, as a mapping made on the phone says, and 32-bit apps play

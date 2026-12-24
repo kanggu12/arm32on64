@@ -419,6 +419,9 @@ final class Controls {
          */
         private final boolean[] letGo = new boolean[NAMES.length];
         private final boolean[] game = new boolean[NAMES.length];
+        /** The controller whose key last went down for each control, and the controllers that went, the last few of them. */
+        private final int[] device = new int[NAMES.length];
+        private final ArrayList<Integer> gone = new ArrayList<Integer>();
         /**
          * Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the
          * stick, x and y of the hat: -1, 0 or 1), the downs it made and the game has not had yet, in order (direction
@@ -479,11 +482,21 @@ final class Controls {
             return new float[] {p[0] * width, p[1] * height};
         }
 
-        /** A key of a controller going down or up; true when the mapping takes it, which the game then does not get. */
-        boolean key(int keycode, boolean down, long time, ArrayList<Touch> out) {
+        /**
+         * A key of a controller going down or up; from is the controller's number, as Android gives it. True when the
+         * mapping takes it, which the game then does not get.
+         */
+        boolean key(int keycode, boolean down, int from, long time, ArrayList<Touch> out) {
             int c = ofKey(keycode);
             if (c < 0) {
                 return false;
+            }
+            // A key of a controller that went: what it held went with it (unplugged), and what comes of it after (its up
+            // read late, a repeat on the way, Android's cancel of a key it still counts down as the focus goes) changes
+            // nothing, but where the key's down went to the game, which gets the rest as it would. Android numbers each
+            // controller that comes anew, so one that went never comes back under its number.
+            if (gone.contains(from) && !(game[c] && device[c] == from)) {
+                return true;
             }
             // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
             if (game[c]) {
@@ -499,6 +512,10 @@ final class Controls {
                     letGo[c] = false;
                 }
                 return true;
+            }
+            // Whose key went down last, for the controller's going.
+            if (down) {
+                device[c] = from;
             }
             // A key the layout has no place for goes to the game.
             if (!active() || mapping.at[shape][c] == null) {
@@ -526,16 +543,49 @@ final class Controls {
          * the controller goes: what the controller holds goes as an interrupted gesture's does (release). True when the
          * mapping takes the key.
          */
-        boolean cancel(int keycode, long time, ArrayList<Touch> out) {
+        boolean cancel(int keycode, int from, long time, ArrayList<Touch> out) {
             int c = ofKey(keycode);
-            // A key the mapping did not press a place for goes as any up does.
-            if (c < 0 || !keys[c]) {
-                return key(keycode, false, time, out);
+            // A key the mapping did not press a place for, or one of a controller that went, goes as any up does.
+            if (c < 0 || !keys[c] || gone.contains(from)) {
+                return key(keycode, false, from, time, out);
             }
             release(time, out);
             // Its up is this one; the other keys still down find nothing to lift when theirs come.
             letGo[c] = false;
             return true;
+        }
+
+        /**
+         * The controller `from` went (unplugged, out of battery). The up of a key it held can go with it, unread, and
+         * Android 17 then sends none, not even a cancel: a key of it whose down the mapping took and that is still down
+         * ends as Android's cancel of it would end it (cancel). What comes of the controller after, its up read late or
+         * Android's cancel of a key it still counts down as the focus goes, changes nothing, but where the key's down went
+         * to the game.
+         */
+        void unplugged(int from, long time, ArrayList<Touch> out) {
+            if (gone.contains(from)) {
+                return;
+            }
+            gone.add(from);
+            // The last few are enough, as each controller that comes has a number of its own.
+            if (gone.size() > 8) {
+                gone.remove(0);
+            }
+            // A key of it still down: as Android's cancel of it would, what the controller holds goes as an interrupted
+            // gesture's does.
+            boolean held = false;
+            for (int c = 0; c < NAMES.length; c++) {
+                held |= keys[c] && device[c] == from;
+            }
+            if (held) {
+                release(time, out);
+            }
+            // Its keys counted as let go wait for an up that changes nothing now (key), whether it comes or not.
+            for (int c = 0; c < NAMES.length; c++) {
+                if (letGo[c] && device[c] == from) {
+                    letGo[c] = false;
+                }
+            }
         }
 
         private void update(int c, long time, ArrayList<Touch> out) {

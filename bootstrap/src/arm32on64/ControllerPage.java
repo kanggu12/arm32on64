@@ -161,7 +161,7 @@ final class ControllerPage extends FrameLayout {
         int action = e.getAction();
         if (testing) {
             ArrayList<Controls.Touch> none = new ArrayList<Controls.Touch>();
-            fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getEventTime(), none);
+            fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getDeviceId(), e.getEventTime(), none);
             field.invalidate();
         } else if (action == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
             arm(c);

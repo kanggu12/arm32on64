@@ -36,9 +36,10 @@ import java.util.ArrayList;
  * The mapping is read when the app starts and each time the window gets the focus back: one made on the settings screen
  * applies as the screen closes. Whatever goes wrong here is logged, and the event goes to the app as it came.
  *
- * A controller that goes (unplugged, out of battery) sends nothing more to say its sticks are back at rest: Android tells
- * of it here (InputManager.InputDeviceListener), and the fingers its sticks, d-pad and triggers held lift, in the
- * windows of Java views and, through controllerGone, in the runtime's.
+ * A controller that goes (unplugged, out of battery) sends nothing more to say its sticks are back at rest, and the up of
+ * a button let go as it went can go unread with it: Android tells of it here (InputManager.InputDeviceListener), and the
+ * fingers its sticks, d-pad, triggers and buttons held lift, in the windows of Java views and, through controllerGone, in
+ * the runtime's.
  */
 final class Pad {
     /** The log tag, the same as the runtime's reports go by. */
@@ -152,15 +153,22 @@ final class Pad {
             CALLBACKS.add(new WeakReference<Callback>(this));
         }
 
-        /** A device went: if it is the controller whose sticks were read last, what they held lifts. */
+        /**
+         * A device went. Its keys still down may never have their ups (Android 17 sends none for one whose up went unread
+         * with the controller), and if it is the controller whose sticks were read last, they never come back to rest.
+         */
         void gone(int id) {
             try {
-                if (id != stickDevice) {
-                    return;
-                }
-                stickDevice = -1;
                 ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
-                fingers.gone(SystemClock.uptimeMillis(), out);
+                long now = SystemClock.uptimeMillis();
+                // Its keys that pressed places, as Android's cancel of them would end them, and the rest of its keys,
+                // which change nothing now.
+                fingers.unplugged(id, now, out);
+                if (id == stickDevice) {
+                    // What its sticks, d-pad and triggers held lifts.
+                    stickDevice = -1;
+                    fingers.gone(now, out);
+                }
                 send(out);
             } catch (Throwable t) {
                 Log.w(TAG, "controller", t);
@@ -207,8 +215,8 @@ final class Pad {
                 // an interrupted gesture.
                 boolean canceled = action == KeyEvent.ACTION_UP && e.isCanceled();
                 if (fromController(e) && (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) && ready(e.getEventTime(), out)
-                        && (canceled ? fingers.cancel(e.getKeyCode(), e.getEventTime(), out)
-                                : fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getEventTime(), out))) {
+                        && (canceled ? fingers.cancel(e.getKeyCode(), e.getDeviceId(), e.getEventTime(), out)
+                                : fingers.key(e.getKeyCode(), action == KeyEvent.ACTION_DOWN, e.getDeviceId(), e.getEventTime(), out))) {
                     send(out);
                     return true;
                 }

@@ -468,8 +468,10 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         // An up Android canceled (the window loses the focus, the controller goes) ends what the controller holds as an
         // interrupted gesture.
         const bool canceled = action == AKEY_EVENT_ACTION_UP && (AKeyEvent_getFlags(e) & AKEY_EVENT_FLAG_CANCELED);
-        const bool taken = canceled ? g_pad.cancel(AKeyEvent_getKeyCode(e), AKeyEvent_getEventTime(e), touches)
-                                    : g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, AKeyEvent_getEventTime(e), touches);
+        // The controller's number goes with it: what it held goes as it does (controller_gone).
+        const std::int32_t device = AInputEvent_getDeviceId(e);
+        const bool taken = canceled ? g_pad.cancel(AKeyEvent_getKeyCode(e), device, AKeyEvent_getEventTime(e), touches)
+                                    : g_pad.key(AKeyEvent_getKeyCode(e), action == AKEY_EVENT_ACTION_DOWN, device, AKeyEvent_getEventTime(e), touches);
         if (!taken) return true;
         // Taken: Android hears it was handled, and the guest gets the touches, if it made any.
         AInputQueue_finishEvent(queue, e, 1);
@@ -962,13 +964,20 @@ jclass class_by_loader(JNIEnv* env, jobject context, const char* name) {
     return found;
 }
 
-// arm32on64.Pad.controllerGone(int device): the controller whose sticks were read last went.
+// arm32on64.Pad.controllerGone(int device): a controller went. Its keys still down may never have their ups (Android 17
+// sends none for one whose up went unread with the controller), and its sticks never come back to rest.
 void JNICALL controller_gone(JNIEnv*, jclass, jint device) {
     std::vector<pad::Touch> touches;
     std::lock_guard<std::mutex> l(g_pad_lock);
-    if (!g_pad_on.load() || device != g_stick_device) return;
-    g_stick_device = -1;
-    g_pad.gone(now_ns(), touches);
+    if (!g_pad_on.load()) return;
+    // Its keys that pressed places, as Android's cancel of them would end them, and the rest of its keys, which change
+    // nothing now.
+    g_pad.unplugged(device, now_ns(), touches);
+    // The sticks, d-pad and triggers, where it is the controller whose motion events were read last.
+    if (device == g_stick_device) {
+        g_stick_device = -1;
+        g_pad.gone(now_ns(), touches);
+    }
     enqueue(touches, nullptr);
     wake_set();
 }

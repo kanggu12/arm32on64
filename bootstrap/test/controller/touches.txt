@@ -4,8 +4,9 @@
 # A case begins with "case" and its name. Each step is a line, and after -> what comes of it, items parted by " ; ":
 #   map FILE                  the mapping, | for each line's end; with nothing after it, none
 #   window W H                the window's size in pixels
-#   key NAME down|up|canceled a key of the controller, by the name of its control, an up canceled by Android among them:
-#                             -> taken, or game for one the game gets
+#   key NAME down|up|canceled [from N]
+#                             a key of the controller, by the name of its control, an up canceled by Android among them,
+#                             and the controller's number (0 without): -> taken, or game for one the game gets
 #   axes lx= ly= rx= ry= hx= hy= lt= rt=
 #                             the sticks, the d-pad as a hat and the triggers (those not named at rest): -> takes and the
 #                             axes the mapping takes (lx, ly, rx, ry, hx, hy, lt, rt), or takes nothing
@@ -13,7 +14,8 @@
 #   handled                   the game took one, or one that is not a move came: Android lets go of those keys
 #   fallback DIRECTION down|repeat|up
 #                             a d-pad key Android made (up, down, left, right): -> taken, or game
-#   gone                      the controller went
+#   gone                      the controller went: its sticks, d-pad and triggers
+#   unplugged N               the controller N went: its keys
 #   touch EVENT               a touch of the screen's: -> taken (the game gets what follows in its place), or game
 #   release                   the window lost the focus
 # then the events the game gets: the action, the index of the finger it is about (and canceled, for a finger that goes
@@ -288,3 +290,82 @@ touch down 0: 0@10,10 -> game
 key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
 key a canceled -> taken ; pointer_up 1 canceled: 0@10,10 1@500,250
 touch up 0: 0@10,10 -> game
+
+case a controller that goes with a key down whose up never comes ends it as a cancel
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+unplugged 3 -> cancel 0: 0@500,250
+key a down from 4 -> taken ; down 0: 0@500,250
+key a up from 4 -> taken ; up 0: 0@500,250
+
+case the up of a controller that went, read late, changes nothing
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+unplugged 3 -> cancel 0: 0@500,250
+key a up from 3 -> taken
+unplugged 3
+key a down from 4 -> taken ; down 0: 0@500,250
+
+case Android's cancel of a key of a controller that went, as the focus goes, presses nothing
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+unplugged 3 -> cancel 0: 0@500,250
+key a down from 4 -> taken ; down 0: 0@500,250
+release -> cancel 0: 0@500,250
+key a canceled from 3 -> taken
+key a canceled from 4 -> taken
+key a down from 4 -> taken ; down 0: 0@500,250
+
+case a controller that goes with nothing held changes nothing
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a up from 3 -> taken ; up 0: 0@500,250
+unplugged 3
+key a down from 4 -> taken ; down 0: 0@500,250
+
+case a controller that goes with two keys down leaves neither waiting for its up
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 3 -> taken ; pointer_down 1: 0@500,250 1@100,50
+unplugged 3 -> cancel 0: 0@500,250 1@100,50
+key b down from 4 -> taken ; down 0: 0@100,50
+key b up from 4 -> taken ; up 0: 0@100,50
+
+case a controller that goes ends another's keys as its cancel would
+map landscape|a 0.5 0.5|b 0.1 0.1
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+unplugged 3 -> cancel 0: 0@500,250 1@100,50
+key b up from 4 -> taken
+key b down from 4 -> taken ; down 0: 0@100,50
+
+case a controller that goes beside the screen's finger ends only its own
+map landscape|a 0.5 0.5
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down from 3 -> taken ; pointer_down 1: 0@10,10 1@500,250
+unplugged 3 -> pointer_up 1 canceled: 0@10,10 1@500,250
+touch up 0: 0@10,10 -> game
+
+case the up of a key whose down went to the game goes there after its controller went
+map landscape|a 0.5 0.5
+window 1000 500
+key x down from 3 -> game
+unplugged 3
+key x up from 3 -> game
+key x canceled from 3 -> taken
+
+case a repeat of a key of a controller that went, on its way as it went, presses nothing
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a down from 3 -> taken
+unplugged 3 -> cancel 0: 0@500,250
+key a down from 3 -> taken
+key a down from 4 -> taken ; down 0: 0@500,250

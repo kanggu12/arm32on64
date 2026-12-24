@@ -152,8 +152,13 @@ public final class ControllerTest {
                 pad.handled();
             } else if (w[0].equals("gone")) {
                 pad.gone(time, out);
+            } else if (w[0].equals("unplugged")) {
+                pad.unplugged(Integer.parseInt(w[1]), time, out);
             } else if (w[0].equals("key")) {
-                boolean taken = w[2].equals("canceled") ? pad.cancel(keycodeOf(w[1]), time, out) : pad.key(keycodeOf(w[1]), w[2].equals("down"), time, out);
+                // The controller's number after "from", 0 without.
+                int device = w.length > 4 && w[3].equals("from") ? Integer.parseInt(w[4]) : 0;
+                boolean taken = w[2].equals("canceled") ? pad.cancel(keycodeOf(w[1]), device, time, out)
+                        : pad.key(keycodeOf(w[1]), w[2].equals("down"), device, time, out);
                 got.add(taken ? "taken" : "game");
             } else if (w[0].equals("fallback")) {
                 // A d-pad key Android made, by its direction.
@@ -266,8 +271,8 @@ public final class ControllerTest {
         ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
         pad.mapping(Controls.parse("landscape\na 0.5 0.5\nb 0.1 0.1\n"), 1, out);
         pad.window(100, 50, 2, out);
-        pad.key(96, true, 10, out);
-        pad.key(97, true, 20, out);
+        pad.key(96, true, 0, 10, out);
+        pad.key(97, true, 0, 20, out);
         check(out.size() == 2 && out.get(1).downTime == 10 && out.get(1).time == 20, "a finger that joins keeps the gesture's first time");
         check(pad.held(Controls.A) && !pad.held(Controls.X), "a held control is told");
     }
