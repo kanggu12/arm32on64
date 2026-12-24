@@ -632,7 +632,8 @@ for app in "$gles/android.app.NativeActivity" "$jni/$jni.MainActivity"; do
     # while the key is down, its last event dropped.
     pad_check "$to: the d-pad's keys, which have no place, reach the app" pressed "$app" "input key 19 up" "hy -1" "wait 300" "hy 0" \
         "wait 300"
-    pad_check "$to: a stick held as the controller goes lets go" pressed "$app" "input touch up" "lx 1" "wait 400"
+    # Its finger ends as an interrupted touch does: the person did not let go, the controller went.
+    pad_check "$to: a stick held as the controller goes lets go" pressed "$app" "input touch cancel" "lx 1" "wait 400"
     pad_check "$to: A let go as the controller goes lets go" let_go_as_it_goes "$app"
     check "$to: the controller's touches have the screen's raw place" raw_place "$app"
     pad_check "$to: A held as the settings panel opens is canceled" canceled_at_panel "$app"
