@@ -65,6 +65,21 @@ if [ "${1:-}" = host ]; then
             echo "SKIP ${name}_fuzz (no -fsanitize=address,undefined here)"
         fi
     done
+    # The Vulkan bridge's generator on a registry of its own, and on the pinned one with the NDK's headers where a build
+    # left both (build/cache, build/runtime/gen).
+    if command -v python3 >/dev/null; then
+        registry=$(dirname "$here")/build/cache/vk-1.3.204.xml
+        if [ -f "$registry" ] && [ -d "$out/gen/vkinclude" ]; then set -- VK_XML="$registry" VK_INCLUDE="$out/gen/vkinclude"; else set --; fi
+        if env "$@" python3 -I "$here/tools/gen_vk_test.py" > "$out/host/gen_vk_test.log" 2>&1; then
+            echo "PASS gen_vk_test ($(grep " checks$" "$out/host/gen_vk_test.log"))"
+        else
+            echo "FAIL gen_vk_test"
+            sed 's/^/    /' "$out/host/gen_vk_test.log"
+            status=1
+        fi
+    else
+        echo "SKIP gen_vk_test (no python3 here)"
+    fi
     exit $status
 fi
 runs=${SIGNAL_RUNS:-5}

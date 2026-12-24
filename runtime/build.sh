@@ -29,6 +29,9 @@ dynarmic_url=https://github.com/azahar-emu/dynarmic
 dynarmic_commit=a46601580d5512d324104f985b5f0209dc980ddc
 image_url=https://dl.google.com/android/repository/sys-img/android/armeabi-v7a-23_r06.zip
 image_sha1=7cf2ad756e54a3acfd81064b63cb0cb9dff2798d
+vk_registry=vk-1.3.204.xml
+vk_url=https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.3.204/registry/vk.xml
+vk_sha256=db19a9f88860d50202d593261805e59264895152b0475d49a43630b3e9969578
 
 mkdir -p "$cache" "$out"
 # The NDK's compilers are x86-64 programs: all of this runs as x86-64, emulated on an ARM machine.
@@ -71,6 +74,17 @@ if [ "$(cat "$cache/dynarmic/.git/arm32on64-patched" 2>/dev/null)" != "$patched"
         git -C "$cache/dynarmic" apply "$patch"
     done
     echo "$patched" > "$cache/dynarmic/.git/arm32on64-patched"
+fi
+
+# The Vulkan registry the bridge is generated from (tools/gen_vk.py): Khronos' vk.xml of the release nearest the NDK's
+# header (1.3.203, which has no release of its own). The NDK's own copy is older than its header. Under its name only
+# when whole and the same as it ever was.
+if [ ! -f "$cache/$vk_registry" ]; then
+    run registry "
+      cd build/cache
+      curl -fsSL --retry 3 --retry-delay 5 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -o $vk_registry.part $vk_url
+      echo '$vk_sha256  $vk_registry.part' | sha256sum -c --quiet - || { rm -f $vk_registry.part; exit 1; }
+      mv $vk_registry.part $vk_registry"
 fi
 
 # Guest system libraries: the 32-bit linker and libraries of the AOSP Android 6.0 image, with their licenses.
@@ -119,6 +133,12 @@ run gen "
   \$cc -shared -nostdlib -Wl,-soname,libOpenSLES.so -o \$lib/libOpenSLES.so \$gen/opensl.S
   \$cc -shared -nostdlib -Wl,-soname,libjnigraphics.so -o \$lib/libjnigraphics.so \$gen/jnigraphics.S
   \$cc -shared -nostdlib -Wl,-soname,libaaudio.so -o \$lib/libaaudio.so \$gen/aaudio.S
+  # The Vulkan bridge from the registry, and the layout of each struct it worked out checked by the compilers of both
+  # ABIs: a wrong offset stops the build here. The headers go along for the runner of a Linux host.
+  python3 runtime/tools/gen_vk.py build/cache/$vk_registry \$inc \$gen
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang -fsyntax-only \$gen/vk_layout_arm32.c
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -fsyntax-only \$gen/vk_layout_arm64.c
+  rm -rf \$gen/vkinclude && mkdir \$gen/vkinclude && cp -R \$inc/vulkan \$gen/vkinclude/
   # With the SysV hash table too, whose size is the number of symbols: the runtime takes some out at the start.
   \$cc -shared -nostdlib -Wl,-soname,libmediandk.so -Wl,--hash-style=both -o \$lib/libmediandk.so \$gen/media.S
   # What an app may link to and has nothing behind it here (guest/absent), in a library that libarm32compat brings along:
