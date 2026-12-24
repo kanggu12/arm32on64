@@ -2,6 +2,7 @@
 # Builds the test apps from source into build/test-apps/:
 #
 #   gles-test.apk     a NativeActivity app drawing with GLES2, armeabi-v7a, target SDK 22
+#   vulkan-test.apk   a NativeActivity app drawing with Vulkan, which it links, armeabi-v7a, target SDK 24
 #   jni-test.apk      a Java app with a JNI library bound both ways, armeabi-v7a, target SDK 22,
 #                     and main.1.org.arm32on64.test.jni.obb, an expansion file it reads
 #   armv6-test.apk    the Java app again with its library built for ARMv6, in lib/armeabi
@@ -91,6 +92,12 @@ mkdir -p "$work/gles/lib/armeabi-v7a"
     -u ANativeActivity_onCreate -landroid -lEGL -lGLESv2 -llog -lm \
     -o "$work/gles/lib/armeabi-v7a/libglestest.so"
 apk gles-test "$here/gles/AndroidManifest.xml" "$work/gles"
+
+# The Vulkan app: the glue and the frames, one library that links libvulkan.so, which the NDK has from Android 7.
+mkdir -p "$work/vulkan/lib/armeabi-v7a"
+"$llvm/bin/armv7a-linux-androideabi24-clang" -shared -fPIC -O2 -Wall -I"$glue" "$here/vulkan/main.c" "$glue/android_native_app_glue.c" \
+    -u ANativeActivity_onCreate -landroid -lvulkan -llog -o "$work/vulkan/lib/armeabi-v7a/libvulkantest.so"
+apk vulkan-test "$here/vulkan/AndroidManifest.xml" "$work/vulkan"
 
 # The Java app's code: Java 8 bytecode, then a dex for Android 5 and later.
 mkdir -p "$work/java/classes"

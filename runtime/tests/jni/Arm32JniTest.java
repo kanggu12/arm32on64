@@ -1,7 +1,7 @@
 // Exercises the arm32 JNI bridge from ART: native methods implemented in a 32-bit library,
 // called from Java with every kind of argument, calling back into Java.
 //
-//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures | media | media-native | plain]
+//   app_process -cp test.dex /system/bin Arm32JniTest <folder with libarm32.so and libjnitest.so> [hud | picture | textures | vulkan | media | media-native | plain]
 //
 // With "hud", only the performance overlay's check, for a run with the setting hud on. With "picture", only what an app
 // finds in a window, for runs with the picture's settings (scale and the like) as their properties have them. With
@@ -96,6 +96,7 @@ public class Arm32JniTest {
     static native String picture(android.view.Surface s, int es, int samples, int[] colours);
     static native int gles1();
     static native String textures(android.view.Surface s, int es);
+    static native String vulkan(android.view.Surface s);
     static native String codecs(String folder, int api);
     static native String codecChurn(String folder, int cycles, int api);
     static native int bitmap(android.graphics.Bitmap b);
@@ -422,6 +423,35 @@ public class Arm32JniTest {
         }
     }
 
+    // Whether a pixel as frame() gives it has a colour, within the rounding of a driver's.
+    static boolean near(int pixel, int r, int g, int b) {
+        return Math.abs((pixel >> 16 & 255) - r) <= 2 && Math.abs((pixel >> 8 & 255) - g) <= 2 && Math.abs((pixel & 255) - b) <= 2;
+    }
+
+    // Vulkan in a window, with the run's vulkan setting as its property has it. Given Vulkan, three frames cleared to
+    // colours of their own come to an ImageReader's window through a swapchain, and the last is the one read back. Not
+    // given it, as an app that packing did not find to need it, the 32-bit code finds no library to open.
+    static void vulkanWindow() throws ReflectiveOperationException {
+        final String given = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class)
+                .invoke(null, "debug.arm32on64.com.example.arm32on64test.vulkan");
+        reader = android.media.ImageReader.newInstance(64, 64, android.graphics.PixelFormat.RGBA_8888, 3);
+        final String text = vulkan(reader.getSurface());
+        if (!given.equals("on")) {
+            check("no Vulkan to open with vulkan=" + (given.isEmpty() ? "auto" : given) + ", in an app that does not need it", "absent".equals(text));
+        } else if ("no driver".equals(text)) {
+            // A device without Vulkan: the instance says so to 32-bit code, and that is all there is to see.
+            System.out.println("no Vulkan driver on this device: 32-bit code finds no instance or no GPU");
+        } else {
+            final String[] said = text.split("\\|", -1);
+            check("Vulkan frames presented to a window" + (said[0].isEmpty() ? "" : ": " + said[0]), said.length == 2 && said[0].isEmpty());
+            if (said.length == 2) System.out.println("     " + said[1]);
+            final int[] f = frame();
+            check("the last frame read back from the window", f != null && near(f[32 * 64 + 32], 255, 128, 64));
+            if (f != null) System.out.println(String.format("     the window's middle pixel %08x", f[32 * 64 + 32]));
+        }
+        reader.close();
+    }
+
     // What the 32-bit code said: what went wrong, a bar, and the lines of numbers it measured, each printed.
     static void said(String name, String text) {
         final String[] parts = text.split("\\|", -1);
@@ -492,6 +522,11 @@ public class Arm32JniTest {
             final int api = android.os.Build.VERSION.SDK_INT;
             said("the phone's codecs, extractor, muxer and image reader from 32-bit code", codecs(args[0], api));
             said("60 codecs one after the other leave nothing of the runtime's behind", codecChurn(args[0], 60, api));
+            System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
+            System.exit(failures == 0 ? 0 : 1);
+        }
+        if (args.length > 1 && args[1].equals("vulkan")) {
+            vulkanWindow();
             System.out.println(failures == 0 ? "ALL CHECKS PASSED" : "SOME CHECKS FAILED");
             System.exit(failures == 0 ? 0 : 1);
         }

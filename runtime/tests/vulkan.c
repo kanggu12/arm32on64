@@ -191,9 +191,14 @@ int main(int argc, char** argv) {
     CHECK(r == VK_SUCCESS && instance, "vkCreateInstance %d", r);
     if (r != VK_SUCCESS) return 1;
 
-    /* Physical devices, twice: the same handles. */
+    /* Physical devices, twice: the same handles. An Android whose loader makes an instance without a driver has none. */
     uint32_t gpus_n = 0;
-    CHECK(vkEnumeratePhysicalDevices(instance, &gpus_n, NULL) == VK_SUCCESS && gpus_n > 0, "no GPU");
+    CHECK(vkEnumeratePhysicalDevices(instance, &gpus_n, NULL) == VK_SUCCESS, "physical devices");
+    if (gpus_n == 0) {
+        printf("no Vulkan driver here: the instance has no GPU\n");
+        vkDestroyInstance(instance, NULL);
+        return failures ? 1 : 3;
+    }
     VkPhysicalDevice gpus[8], again[8];
     if (gpus_n > 8) gpus_n = 8;
     uint32_t again_n = gpus_n;

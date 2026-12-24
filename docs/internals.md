@@ -460,9 +460,9 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 |:---:|:---|
 | `go test ./...` | every package, with a stand-in for adb that the test binary plays itself; packed apps are read with Android's own tools where the SDK is there |
 | `internal/tui` | each screen against its picture in `testdata/golden`, in two sizes |
-| `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, run by the runtime on Linux and on the emulator |
-| `runtime/tests/host` | the parts with no phone in them, such as the steps of the frame rate and the file of kept translations |
-| `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, the phone's codecs (compared with the same test built for the phone), and the drawing app with the performance HUD |
+| `runtime/tests` | 32-bit programs for instructions, atomics, signals, threads, futexes and system calls, and Vulkan against the same program built for the host, run by the runtime on Linux and on the emulator |
+| `runtime/tests/host`, `runtime/tools/gen_vk_test.py` | the parts with no phone in them, such as the steps of the frame rate, the file of kept translations and the Vulkan generator |
+| `runtime/tests/jni`, `runtime/test_apps.sh` | JNI inside ART, the phone's codecs (compared with the same test built for the phone), Vulkan frames presented to a window, the drawing app with the performance HUD, and the Vulkan app, which links Vulkan and draws with the CPU where there is no driver |
 | `bootstrap/test/controller` | a controller's mapping and the touches it makes, the cases that the runtime's host test, the bootstrap's and the tool's read alike |
 | `tests/e2e.sh` | the command against an emulator: install, run, set, restart, update, report, and a controller, made through uinput by `tests/apps/pad`, pressing both test apps (on Android 8, whose shell may not make one, a gamepad's keys from Android's input command) |
 | `tests/device_crashes.sh` | after a failed check on a device, which processes of Android's own crashed meanwhile; it changes no result |

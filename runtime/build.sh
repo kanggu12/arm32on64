@@ -294,7 +294,7 @@ run guest "
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi26-clang -O2 -fPIC -c -o \$out/aaudio.o \$t/jni/aaudio.c
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi30-clang -O2 -fPIC -c -o \$out/newer_android.o \$t/jni/newer.c
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi33-clang -O2 -fPIC -Wall -Wextra -c -o \$out/codec.o \$t/jni/codec.c
-  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \$t/jni/picture.c \$t/jni/textures.c \
+  \$cc -O2 -shared -fPIC -o \$out/libarm32g-libjnitest.so \$t/jni/jnitest.c \$t/jni/media.c \$t/jni/gles1.c \$t/jni/pixels.c \$t/jni/android.c \$t/jni/picture.c \$t/jni/textures.c \$t/jni/vulkan.c \
     \$out/aaudio.o \$out/newer_android.o \$out/codec.o build/runtime/sysroot/lib/libEGL.so -lGLESv3 -lGLESv1_CM -lOpenSLES -ljnigraphics build/runtime/sysroot/lib/libandroid.so \
     build/runtime/sysroot/lib/libaaudio.so build/runtime/sysroot/lib/libmediandk.so
   rm \$out/aaudio.o \$out/newer_android.o \$out/codec.o

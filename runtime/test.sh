@@ -452,6 +452,18 @@ if [ "$mode" = adb ]; then
         [ "$contexts" -gt 0 ] || code=1
         result "$code" "textures${settings:+, $settings}" "$text"
     done
+    # Vulkan in a window (tests/jni/vulkan.c): with vulkan=on, frames cleared to colours of their own go to an image
+    # reader's window through a swapchain, and the last is read back; at auto, its default, an app that packing did not
+    # find to need Vulkan has no library to open.
+    for v in on ""; do
+        [ -z "$v" ] || $adb shell "setprop debug.arm32on64.$package.vulkan $v"
+        text=$(jni vulkan)
+        [ -z "$v" ] || $adb shell "setprop debug.arm32on64.$package.vulkan ''"
+        echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+        # Drawn to the window, where the device has a driver.
+        [ "$v" != on ] || echo "$text" | grep -q "no Vulkan driver" || echo "$text" | grep -q "arm32: vulkan: drawing to a window" || code=1
+        result "$code" "vulkan in a window, vulkan=${v:-auto}" "$text"
+    done
     # The phone's codecs from 32-bit code (src/media_bridge.cpp): the clips decoded into buffers, in the asynchronous mode,
     # from a source of the app's own, into an image reader's window and a texture read back with OpenGL ES; settings, the
     # muxer, protected content, the functions the phone's library lacks, and codecs made and deleted one after the other.

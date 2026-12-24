@@ -189,8 +189,8 @@ A 32-bit app draws with OpenGL ES or with Vulkan. The runtime has a stand-in for
   phone without Vulkan.
 
 On Vulkan the frame rate and frame pacing, latency, the picture settings and the HUD do nothing: in this version they
-work on OpenGL ES alone. The interface and the settings panel say so under them for an app that is given Vulkan. A phone
-without a Vulkan driver says so to the app when it asks for an instance, as it would to the app's 64-bit build.
+work on OpenGL ES alone. The interface and the settings panel say so under them for an app that is given Vulkan. On a phone
+without a Vulkan driver the app finds no instance or no GPU, as its 64-bit build would.
 
 The app is told of Vulkan 1.0 to 1.3, as far as the phone has it, with the extensions of Android's Vulkan profiles and
 those that Vulkan 1.1 to 1.3 took over, of no layers, and of memory heaps of at most 2 GB, all that a 32-bit app could

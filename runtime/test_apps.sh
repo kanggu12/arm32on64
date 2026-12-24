@@ -3,7 +3,8 @@
 # runtime and runs it on the device adb sees: it has to start, draw frames, take touches, stop drawing in the
 # background and draw again when it comes back, draw the performance overlay (hud) cheaply and without changing the
 # app's GL state, and go through the picture settings (scale and the like) with its pixels and its state as it left them. With latency=low
-# its frames have to start later, and so reach the screen sooner after their start.
+# its frames have to start later, and so reach the screen sooner after their start. Then the Vulkan app (tests/apps/vulkan)
+# has to draw with Vulkan, or with the CPU on a device without a Vulkan driver, and not start with vulkan=off.
 #
 #   runtime/test_apps.sh     (build first: runtime/bundle.sh and tests/apps/build.sh; needs Go for the packer)
 #
@@ -52,7 +53,7 @@ began=$(now)
 # state query it does not know, a thousand lines a second while glcheck compares the state, and the log then keeps less
 # than a minute of the app's lines.
 lines=$out/apps-log.txt
-$adb logcat -v threadtime -T "$(now)" -s a32test:I threaded_app:V arm32:I >"$lines" 2>/dev/null &
+$adb logcat -v threadtime -T "$(now)" -s a32test:I a32vk:I threaded_app:V arm32:I >"$lines" 2>/dev/null &
 logger=$!
 # It ends with the test, however the test ends. Called from the traps alone, which shellcheck does not follow.
 # shellcheck disable=SC2329
@@ -315,6 +316,63 @@ for settings in latency=normal latency=low "framerate=30 latency=normal" "framer
     [ "$untold" = 0 ] && echo "    ${took:-?} ms from a frame's start to the screen" || echo "    this device does not tell when it takes a frame"
     before=$took
 done
+
+# The Vulkan app (tests/apps/vulkan), which links libvulkan.so: packing finds that it needs Vulkan and says so, and the
+# runtime gives it Vulkan with the setting at its default, auto. On a device with a Vulkan driver it draws its frames with
+# it and finds its window's frame as it drew it; on one without, it finds no instance or no GPU for it, and starts all
+# the same and draws with the CPU. It draws again when it comes back from the home screen. With vulkan=off it does not start: the
+# guest's linker finds no libvulkan.so, as on a phone without Vulkan.
+vkpackage=org.arm32on64.test.vulkan
+vkpacked=$out/vulkan-test-$abi.apk
+if (cd "$repo" && ARM32ON64_KEY="$out/test-key.pem" go run ./cmd/arm32on64 --runtime "$out/bundle" pack "$repo/build/test-apps/vulkan-test.apk" \
+    --host-abi "$abi" -o "$vkpacked") >"$out/pack-vulkan.log" 2>&1; then
+    grep -q "offered the Vulkan library to its 32-bit code, which needs it: libvulkantest.so links libvulkan.so" "$out/pack-vulkan.log" && code=0 || code=1
+    result "$code" "vulkan app: packing finds that it needs Vulkan" "$(cat "$out/pack-vulkan.log")"
+    timeout 120 $adb install -r "$vkpacked" >/dev/null 2>&1 || { timeout 60 $adb uninstall $vkpackage >/dev/null 2>&1 || true; timeout 120 $adb install "$vkpacked" >/dev/null; }
+    driver=0
+    timeout 30 $adb shell pm list features | grep -q "android.hardware.vulkan.level" && driver=1
+    for round in start again; do
+        t0=$(now)
+        if [ $round = start ]; then
+            timeout 30 $adb shell am force-stop $vkpackage
+            timeout 60 $adb shell am start -W -n $vkpackage/android.app.NativeActivity >/dev/null || true
+        else
+            # The home screen, then the app again: its window goes and comes back.
+            timeout 30 $adb shell input keyevent KEYCODE_HOME
+            sleep 2
+            t0=$(now)
+            timeout 60 $adb shell am start -W -n $vkpackage/android.app.NativeActivity >/dev/null || true
+        fi
+        await "$t0" "a32vk.*frames [0-9]+ with" 2 25
+        if [ $driver = 1 ]; then
+            frames=$(count "$t0" "a32vk.*frames [0-9]+ with Vulkan")
+            [ "$frames" -ge 2 ] && [ "$(count "$t0" "a32vk.*window as drawn")" -ge 1 ] && [ "$(count "$t0" "a32vk.*WRONG")" = 0 ] && code=0 || code=1
+            result "$code" "vulkan app, $round: frames drawn with Vulkan, the window as drawn" "$(log_since "$t0" | grep -E "a32vk|vulkan|cannot" | tail -n 8)"
+        else
+            code=0
+            [ "$(count "$t0" "a32vk.*frames [0-9]+ with the CPU")" -ge 2 ] || code=1
+            # At the first start it found no instance or no GPU.
+            [ $round = again ] || log_since "$t0" | grep -q "a32vk.*no Vulkan driver here" || code=1
+            result "$code" "vulkan app, $round, a device without Vulkan: it finds no driver, and draws with the CPU" \
+                "$(log_since "$t0" | grep -E "a32vk|vulkan|cannot" | tail -n 8)"
+        fi
+    done
+    timeout 30 $adb shell "setprop debug.arm32on64.$vkpackage.vulkan off"
+    timeout 30 $adb shell am force-stop $vkpackage
+    gone_vk() { tries=0; while timeout 10 $adb shell pidof $vkpackage >/dev/null 2>&1 && [ $tries -lt 50 ]; do sleep 0.2; tries=$((tries + 1)); done; sleep 1; }
+    gone_vk
+    t0=$(now)
+    timeout 60 $adb shell am start -n $vkpackage/android.app.NativeActivity >/dev/null || true
+    await "$t0" 'library "libvulkan.so" not found' 1 15
+    sleep 3
+    [ "$(count "$t0" 'library "libvulkan.so" not found')" -ge 1 ] && [ "$(count "$t0" "a32vk.*frames")" = 0 ] && code=0 || code=1
+    result "$code" "vulkan app, vulkan=off: it does not start, as on a phone without Vulkan" "$(log_since "$t0" | grep -E "a32vk|vulkan|cannot" | tail -n 8)"
+    timeout 30 $adb shell "setprop debug.arm32on64.$vkpackage.vulkan ''"
+    timeout 30 $adb shell am force-stop $vkpackage
+    timeout 60 $adb uninstall $vkpackage >/dev/null 2>&1 || true
+else
+    result 1 "vulkan app: packing" "$(cat "$out/pack-vulkan.log")"
+fi
 
 echo "$passed passed"
 # After a failure, what crashed of Android's own meanwhile: an emulator image may be why.

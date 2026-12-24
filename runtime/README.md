@@ -206,7 +206,7 @@ runtime/test.sh linux-arm64     # the guest tests on an arm64 Linux, with the fo
 SIGNAL_RUNS=50 runtime/test.sh  # everything on the device adb sees (an x86_64 emulator, or a phone)
 ABI=arm64-v8a runtime/test.sh   # the same with the arm64 runner, on an x86_64 emulator that runs arm64 programs
 KEEP_BLOCKS=/data/local/tmp/kept runtime/test.sh  # every run keeps its translations there: run it twice
-runtime/test_apps.sh            # the packed GLES test app on that device (tests/apps/build.sh first)
+runtime/test_apps.sh            # the packed GLES and Vulkan test apps on that device (tests/apps/build.sh first)
 ```
 
 On a device the tests are: the guest programs in `tests/` (each prints `ALL CHECKS PASSED`), a guard page under fast
@@ -229,8 +229,9 @@ threads and buffers are gone and the process keeps no more descriptors than the 
 from Android 13 on), Vulkan (`tests/vulkan.c`, against the device's driver: an instance, a device, properties and chains, mapped memory,
 four threads recording, debug callbacks and a drawing read back, each line that starts with `same ` the same as in the
 program built for the host; with `vulkan=off` no library to open, and a program that links it does not start; on Linux
-with Mesa's software driver in the build's container, also with dangling pointers), the time a Vulkan call takes
-against the program built for the host, and the benchmark against the same code built natively, with each line's ratio. The guest
+with Mesa's software driver in the build's container, also with dangling pointers; `tests/jni/vulkan.c`: frames
+presented to an ImageReader's window and read back), the time a Vulkan call takes against the program built for the
+host, and the benchmark against the same code built natively, with each line's ratio. The guest
 programs run with the speed-ups an app has by default, and those about memory, NEON and atomic operations without them
 too; the benchmark runs both with an app's default settings and with `accuracy=exact`. Beside plain loops it times calls
 through pointers, calls of the runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a
@@ -238,7 +239,9 @@ line that is missing fails the tests. `test_apps.sh` packs the repository's Nati
 installs it, and checks that it draws, takes a tap and a swipe, stops drawing in the background and draws again when it
 comes back, draws the HUD in under 0.3 ms a frame with the copy of the app's GL state equal to the driver's (`glcheck`),
 and finds its pixels and its state as it left them at several render scales and with the filters, also when the screen
-turns and after a pause.
+turns and after a pause. Then it packs the Vulkan test app, which links Vulkan, so that packing finds it needs it: with a
+Vulkan driver it draws with it and finds its frame as it drew it, without one it starts all the same and draws with the
+CPU, both again after the home screen, and with `vulkan=off` it does not start.
 
 Dynarmic has a back end for each processor, and phones use the arm64 one, which neither an x86-64 machine nor its
 emulators run. `build.sh linux-arm64` builds the runner for arm64 Linux on an x86-64 machine (the NDK is x86-64 only),
