@@ -68,6 +68,9 @@ done
     # The filters the runtime'"'"'s shaders are written after.
     printf "\n\n---- picture filters\n\n"
     cat /r/runtime/filters-LICENSE.txt
+    # The registry the Vulkan bridge is generated from.
+    printf "\n\n---- Vulkan registry\n\n"
+    cat /r/runtime/vulkan-LICENSE.txt
     for part in $parts; do
         # The part'"'"'s name: its folder, or Dynarmic for its own license at the top.
         name=$(basename "$(dirname "$part")")

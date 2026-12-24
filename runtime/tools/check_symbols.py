@@ -23,7 +23,7 @@ LEFT_OUT = {"__free_hook", "__malloc_hook", "__memalign_hook", "__realloc_hook",
 LEFT_OUT |= {"_dist_code", "_length_code", "_tr_align", "_tr_flush_bits", "_tr_flush_block", "_tr_init", "_tr_stored_block", "_tr_tally"}
 DEPRECATED = "LIBC_DEPRECATED"
 # Libraries left out whole, as docs/compatibility.md says: an app that can do without them finds out by dlopen.
-LEFT_OUT_LIBRARIES = {"libvulkan.so", "libneuralnetworks.so", "libbinder_ndk.so"}
+LEFT_OUT_LIBRARIES = {"libneuralnetworks.so", "libbinder_ndk.so"}
 # No library but a script for the NDK's own linker.
 SCRIPTS = {"libc++.so"}
 

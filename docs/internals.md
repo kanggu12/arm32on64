@@ -279,6 +279,7 @@ packed apps is, and `Proof.java`, which it signs with. No Gradle and no library:
 | `own_frame.cpp`, `own_frame_gl.cpp`, `shader_text.cpp` | the buffer between an app and its window at a render scale of its own, and the app's calls converted to it |
 | `passes.cpp`, `pass_shaders.h`, `smaa_area.cpp` | the upscaling, anti-aliasing and color filters on the way to the window |
 | `gl_state.cpp` | the app's OpenGL ES state, set back after the runtime draws |
+| `vk_bridge.cpp`, `vk_bridge.h` | the phone's Vulkan: what `gen_vk.py` leaves to hand-written code, with its handles, memory, window surface and debug messengers |
 | `qt.cpp` | reads Android's nine-patch tables for Qt, whose 32-bit code cannot hold their addresses |
 | `focus_watch.cpp` | tells a Unity game it has the focus when Android says so and the game missed it |
 | `hud.cpp`, `hud_layout.cpp` | the performance HUD |
@@ -291,6 +292,7 @@ The scripts in `runtime/tools` write what is too long to write by hand, and chan
 | In `runtime/tools` | What it does |
 |:---:|:---|
 | `gen_gl.py` | writes the OpenGL ES bridge from the headers, function by function; `gl_special.cpp` has those that need more than converted arguments |
+| `gen_vk.py`, `vkreg.py` | write the Vulkan bridge from Khronos' registry: a stub and a thunk for each command, a converter for each struct whose 32-bit layout differs, and checks of those layouts for the compilers; `gen_vk_test.py` checks it |
 | `gen_stubs.py` | writes the 32-bit stand-ins from the lists in `guest/`, with the names of settings that libmediandk exports |
 | `gen_absent.py` | writes those of functions with nothing behind them, from the lists in `guest/absent/` |
 | `check_symbols.py` | compares the guest's libraries with all that the NDK lets an app link to |
@@ -298,6 +300,39 @@ The scripts in `runtime/tools` write what is too long to write by hand, and chan
 | `move_errno.py` | moves `errno` out of the place in a thread's storage that apps have had for themselves since Android 10 |
 | `host_strings.py` | leads the 32-bit libc's `memcpy`, `strlen` and the like to `strings.cpp`, where the phone's own functions do the work; `runtime/tests/strings.c` calls each both ways |
 | `bundle_manifest.py` | writes the list of the files that packing reads, described in [BUNDLE.md](../runtime/BUNDLE.md) |
+
+**Vulkan** is generated from Khronos' registry, `vk.xml`, pinned at the release nearest the NDK's header and fetched
+into `build/cache` with its checksum (the NDK's own copy is older than the header). The scope is Vulkan 1.0 to 1.3, the
+extensions of Android's Vulkan profiles, those that core took over, and the two debug extensions: 342 commands, 349
+structs. ARM's EABI aligns 64-bit members as the 64-bit ABIs do, so a struct's two layouts differ only where it holds a
+pointer, a `size_t`, a dispatchable handle or a function pointer, as nearly all do through `pNext`. `gen_vk.py` lays
+each struct out for both, and writes 2,840 static assertions of every offset, size and alignment, which the build
+compiles with the NDK's compilers for 32-bit ARM and arm64: a wrong offset stops the build. For each of 288 structs it
+writes a converter in (the guest's struct into the host's, deep, into scratch memory of the call), and for the 105 that
+can be answers a preparing one and one back; a `pNext` chain goes through a switch on `sType` in each direction, which
+leaves out a struct it does not know, and logs it once. A pointer the specification lets an app leave dangling where it
+is not used is read only where the guest has memory; some drivers read them all the same. Non-dispatchable handles are 64
+bits on both sides and pass as they are. Dispatchable ones (instances, physical devices, devices, queues, command
+buffers) are numbers in a table of the bridge's, read without a lock, each with the dispatch table of its instance or
+device; a queue or a command buffer goes with its device, a command buffer with its pool. 318 commands are generated;
+the 22 written by hand in `vk_bridge.cpp` check the extensions and layers an app asks for, cap the versions at 1.3 and
+the memory heaps at 2 GB, lend device memory to the guest, and make the window surface from the app's window handle.
+Calls that can wait for the GPU, or compile pipelines, are reentrant, as OpenGL ES's are.
+
+`vkMapMemory` lends the driver's mapping to the guest (`Memory::lend`): the app reads and writes the driver's memory
+itself, with no copies, as a coherent mapping needs, since the GPU reads it at a submit with no unmap in between. The
+whole allocation is mapped at the first map and stays so until it is freed, so a map again is the same range, and
+mapping costs nothing after the first; where the guest's 4 GB have no room for all of it, only the part asked for is.
+The guest's `libvulkan.so` holds the stubs, exports what Android's does, and answers `vkGetInstanceProcAddr` and
+`vkGetDeviceProcAddr` itself from a sorted table of names, once the host says it has that command for that instance or
+device: an app gets null for a command that is not there, as on a phone. A debug messenger's callback is the app's code,
+which a call that does not leave the translated code cannot run: its messages wait in the thread's own queue, a word of
+the library says so, and each stub looks at that word when its call returns and has them handed over then, on the same
+thread, with the command's result kept.
+
+Whether the guest finds its `libvulkan.so` is the `vulkan` setting's: the runtime's file lookup has no such file where
+it is not offered. At `auto`, its default, it is offered where the packed settings file says the app needs it, in a
+comment of its own, `# vulkan: ...`.
 
 **Functions with nothing behind them** are all in one library, `libarm32absent.so`, which the guest's C library brings
 along. So the linker finds them for an app linked to them, while `dlsym` on their own library does not, and an app that

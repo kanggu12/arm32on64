@@ -91,5 +91,7 @@ void aaudio_register();
 // Also has the libraries the app loads find the guest's own dlsym (guest/compat.c); the functions the phone's libmediandk
 // lacks go out of the guest's when that is loaded.
 void media_register();
+// The Vulkan bridge (vk_bridge.h), in the runtime's core: the command-line runner has it too.
+void vk_register();
 
 }  // namespace arm32

@@ -73,6 +73,12 @@ int main() {
         refused = refused && !arm32::settings_rate(v, rate);
     }
     check(refused && rate == 7, "no sign, fraction, exponent, hexadecimal, nan, inf, leading zero, or rate past 1000, and nothing set then");
+    // The facts the packer writes in comments: the one of Vulkan the runtime takes, by its name in any case; a comment
+    // after a setting, and one without a colon, is none.
+    Map facts;
+    arm32::settings_facts("# app: Game\r\n#  Vulkan : libgame.so links libvulkan.so \nhud=on # engine: none\n# words alone\n", facts);
+    check(facts.size() == 2 && facts.at("app") == "Game" && facts.at("vulkan") == "libgame.so links libvulkan.so",
+          "the facts of the comments, by their names in any case, and no other comment");
     std::printf("%d checks\n%s\n", g_checks, g_failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
     return g_failures ? 1 : 0;
 }

@@ -3,7 +3,7 @@ What arm32on64 adds to this app, and the licenses of those parts. None of this c
 The arm32on64 runtime (https://github.com/kanggu12/arm32on64): libarm32.so, the proxy libraries under the app's 32-bit
 library names, the guest agent and the guest stub libraries (libEGL, libGLESv1_CM, libGLESv2, libGLESv3, libandroid,
 libnativewindow, libjnigraphics, libOpenSLES, libaaudio, libcamera2ndk, libmediandk, libOpenMAXAL, libamidi, libsync and
-libarm32absent) are under the MIT License, below.
+libarm32absent, libvulkan) are under the MIT License, below.
 
 Android's 32-bit linker and system libraries (libc, libm, libdl, libstdc++, libc++, liblog) come from the Android
 Open Source Project by way of Google's Android 6.0 ARM system image. Two of them are changed, in their finished files, by
@@ -25,5 +25,8 @@ ndk-NOTICE.gz.
 The filters for an app's picture in libarm32.so are written after FidelityFX Super Resolution 1 (Advanced Micro Devices),
 NVIDIA Image Scaling and SMAA (Jorge Jimenez and others), under the MIT License each, and FXAA 3.11 (NVIDIA), under a BSD
 license. Their notices are below.
+
+The Vulkan bridge in libarm32.so and the guest's libvulkan are generated from the Vulkan registry of The Khronos Group,
+under the Apache License 2.0 or the MIT License. Its notice is below.
 
 Dynarmic and the libraries built into the runtime with it follow too, each with its license.

@@ -108,6 +108,9 @@ if [ "$mode" != adb ]; then
     dir=$out/guest
     sysroot=$out/sysroot
     native=$out/$mode/bench-native
+    # The Vulkan test built for this machine; none for the static runner of an arm64 Linux, which has no loader to open.
+    vk_native=
+    [ ! -x "$out/$mode/vulkan-native" ] || vk_native=$out/$mode/vulkan-native
     if [ "$mode" = linux-arm64 ]; then
         [ "$(uname -m)" = aarch64 ] || [ -n "${QEMU:-}" ] || { echo "this machine is no arm64 one; run runtime/test.sh linux here" >&2; exit 1; }
         # Without a container, whose thread ids start at one (above), they are the machine's.
@@ -127,6 +130,7 @@ else
     runner=$out/$abi/arm32run
     [ -f "$runner" ] || { echo "no runner for $abi; run runtime/build.sh $abi" >&2; exit 1; }
     native=$dir/bench-native
+    vk_native=$dir/vulkan-native
     # A test that hangs is stopped after five minutes here too, where the device has timeout (Android 7 and later).
     on() { $adb shell "cd $dir && if command -v timeout >/dev/null; then timeout -k 10 300 sh -c '$1'; else sh -c '$1'; fi 2>&1" | tr -d '\r' || true; }
     $adb shell "rm -rf $dir && mkdir -p $dir/sysroot"
@@ -134,7 +138,8 @@ else
     $adb push -q "$runner" "$dir/arm32run"
     $adb push -q "$out/guest/." "$dir/"
     $adb push -q "$out/$abi/bench-native" "$dir/bench-native"
-    $adb shell "chmod 755 $dir/arm32run $dir/bench-native"
+    $adb push -q "$out/$abi/vulkan-native" "$dir/vulkan-native"
+    $adb shell "chmod 755 $dir/arm32run $dir/bench-native $dir/vulkan-native"
     runner=$dir/arm32run
 fi
 # Every run keeps its translations there, and takes those of the runs before (src/code_cache.cpp).
@@ -279,6 +284,47 @@ else
     fi
     on "rm -rf $kept $dir/kept-basic" >/dev/null
 fi
+
+# Vulkan through the bridge (src/vk_bridge.cpp), against the host's driver: the program in the guest and built for the
+# host, whose lines that start with "same " must agree, the picture drawn among them byte for byte; with the speed-ups,
+# without them, and as on 16 KB pages, and on a Linux host's software driver with the pointers an app may leave dangling
+# too (the emulator's driver reads those itself, also natively). A host without a Vulkan driver says so, and the guest must
+# be told the same by vkCreateInstance. With vulkan=off the guest has no libvulkan.so, and a program that links it does not
+# start, as on a phone without Vulkan.
+vk_same=
+if [ -n "${vk_native:-}" ]; then
+    vk_host=$(on "$vk_native")
+    vk_same=$(echo "$vk_host" | grep '^same ' || true)
+fi
+if [ -z "${vk_native:-}" ] || echo "$vk_host" | grep -q "no Vulkan driver here"; then
+    text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan")
+    echo "$text" | grep -q "no Vulkan driver here" && code=0 || code=1
+    result "$code" "vulkan: no Vulkan driver here${vk_native:+, nor for the program built for this host}, and the guest is told so" "$text"
+elif ! echo "$vk_host" | grep -q "ALL CHECKS PASSED" || [ -z "$vk_same" ]; then
+    result 1 "vulkan, the program built for this host" "$vk_host"
+else
+    dangling=
+    [ "$mode" = linux ] && dangling="--dangling"
+    for options in "$app_mode" "" "--host-page 16384 $app_mode"; do
+        text=$(on "$runner --sysroot $sysroot $options $dir/vulkan")
+        echo "$text" | grep -q "ALL CHECKS PASSED" && [ "$(echo "$text" | grep '^same ' || true)" = "$vk_same" ] && code=0 || code=1
+        result "$code" "vulkan${options:+ $options}, the same as the program built for this host" "$text
+    the host's:
+$vk_same"
+    done
+    if [ -n "$dangling" ]; then
+        vk_dangling=$(on "$vk_native $dangling" | grep '^same ' || true)
+        text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan $dangling")
+        echo "$text" | grep -q "ALL CHECKS PASSED" && [ "$(echo "$text" | grep '^same ' || true)" = "$vk_dangling" ] && [ -n "$vk_dangling" ] && code=0 || code=1
+        result "$code" "vulkan with dangling pointers, the same as the program built for this host" "$text"
+    fi
+fi
+text=$(on "ARM32ON64_VULKAN=off $runner --sysroot $sysroot $app_mode $dir/vulkan")
+echo "$text" | grep -q 'library "libvulkan.so" not found' && ! echo "$text" | grep -q "CHECKS PASSED" && code=0 || code=1
+result "$code" "vulkan=off: a program that links libvulkan.so does not start" "$text"
+text=$(on "ARM32ON64_VULKAN=off $runner --sysroot $sysroot $app_mode $dir/absent $dir/linked without-vulkan")
+echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
+result "$code" "vulkan=off: no libvulkan.so to open" "$text"
 
 # The app bridge: four host threads become guest threads and call into a guest library.
 text=$(on "$runner --sysroot $sysroot $app_mode --agent $dir/arm32-agent --call $dir/libplugin.so plugin_add --threads 4 2 3")
@@ -477,6 +523,24 @@ for options in "default:$app_mode" "exact:--fp-flags"; do
         on && run == 1 { native[$1] = $0 }
         on && run == 2 && ($1 in native) { split(native[$1], n); printf "  %-27s", $1; for (i = 2; i <= NF; i++) printf "%16s", $i " / " n[i]; print "" }'
 done
+
+# What a Vulkan call costs through the bridge, against the program built for the host: nanoseconds a call, with an app's
+# speed-ups. Only where the host has Vulkan, and no limits: the times are the machine's, and an emulator's GPU is software.
+if [ -n "$vk_same" ]; then
+    host=$(on "$vk_native --bench")
+    guest=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan --bench")
+    echo "vulkan bench, ns a call (guest / native):"
+    for name in fill barrier properties queue map; do
+        g=$(echo "$guest" | awk -v k=$name '$1 == "bench" && $2 == k { print $3; exit }')
+        n=$(echo "$host" | awk -v k=$name '$1 == "bench" && $2 == k { print $3; exit }')
+        if [ -z "$g" ] || [ -z "$n" ]; then
+            printf '  %-10s missing\n' $name
+            failed=1
+            continue
+        fi
+        awk -v k=$name -v g="$g" -v n="$n" 'BEGIN { printf "  %-10s guest %9.1f  native %9.1f  +%.1f\n", k, g, n, g - n }'
+    done
+fi
 
 echo "$passed passed"
 [ -z "${KEEP_BLOCKS:-}" ] || echo "$taken runs took translations kept by earlier ones"

@@ -64,6 +64,26 @@ inline void settings_parse(const std::string& text, std::map<std::string, std::s
     }
 }
 
+// The facts the packer wrote in comments of the baked file, "# name: value" (internal/pack/settingsfile.go), into `out`:
+// the name trimmed and in lower case, the value trimmed. The settings panel and the tool read them too; the runtime
+// takes one, whether the app needs its Vulkan library (vulkan).
+inline void settings_facts(const std::string& text, std::map<std::string, std::string>& out) {
+    const std::size_t size = text.size() < kSettingsMax ? text.size() : kSettingsMax;
+    std::size_t start = 0;
+    while (start < size) {
+        std::size_t end = text.find_first_of("\r\n", start);
+        if (end == std::string::npos || end > size) end = size;
+        const std::string line = settings_trim(text.substr(start, end - start));
+        start = end + 1;
+        // Only a line that is a comment from its start; a comment after a setting is no fact.
+        if (line.empty() || line[0] != '#') continue;
+        const std::size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        const std::string name = settings_lower(settings_trim(line.substr(1, colon - 1)));
+        if (!name.empty()) out[name] = settings_trim(line.substr(colon + 1));
+    }
+}
+
 // The most a rate (framerate, unityfps) may be: what the settings panel and the tool allow.
 inline constexpr int kMostRate = 1000;
 

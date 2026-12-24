@@ -48,9 +48,9 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   opened under its library's name and its `ANativeActivity_onCreate` called. The guest gets a 32-bit
   `ANativeActivity` of its own, and each of the host's callbacks (start, pause, window, input queue, focus, saved
   state and the rest) calls the guest's with guest handles for the window and the input queue.
-- **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `guest/*.list`): the guest's libEGL, libGLESv1_CM, libGLESv2/3,
-  libandroid, libjnigraphics, libOpenSLES, libaaudio and libmediandk are stubs that trap into the runtime, which calls
-  the phone's own libraries with converted arguments. What else an app may link to is there without a bridge, in a
+- **Bridges** (`src/*_bridge.cpp`, `tools/gen_gl.py`, `tools/gen_vk.py`, `guest/*.list`): the guest's libEGL,
+  libGLESv1_CM, libGLESv2/3, libandroid, libjnigraphics, libOpenSLES, libaaudio, libmediandk and libvulkan are stubs
+  that trap into the runtime, which calls the phone's own libraries with converted arguments. What else an app may link to is there without a bridge, in a
   library of its own (`libarm32absent.so`), and answers as on a phone without the part (`guest/absent/*.list`,
   `tools/gen_absent.py`). Sound callbacks run the app's code on the phone's audio thread. Pixels an app draws with the
   CPU, into a locked window or a Java bitmap, go through a copy in guest memory. JNI goes through `src/jni_bridge.cpp` in
@@ -68,6 +68,12 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
   libraries loaded with it then reach the bridge for them, which answers as an older phone does, a library loaded later
   finds them in `libarm32absent.so`, where they answer the same, and `dlsym` does not find them at all: the guest's own
   dlsym looks a media name asked for in all libraries at once up in libmediandk alone (`guest/compat.c`).
+- **Vulkan** (`src/vk_bridge.cpp`, `tools/gen_vk.py`, `guest/vulkan.c`): generated from Khronos' registry (`vk.xml`,
+  fetched into `build/cache`): a converter for each struct whose 32-bit layout differs, `pNext` chains in both
+  directions, dispatchable handles in a table of the bridge's, and device memory lent to the guest when it is mapped.
+  The guest's libvulkan.so answers `vkGetInstanceProcAddr` itself. It is there for the guest as the `vulkan` setting
+  says (below); with it off the runtime's file lookup has no such file. Debug messages reach the app's callbacks once
+  the call they came in returns ([more](../docs/internals.md#the-runtime)).
 - **Compressed textures** (`src/gl_textures.cpp`, `src/texture_decode.cpp`): a texture in PVRTC 1, ATC or S3TC that the
   phone's GPU does not take (neither in `GL_COMPRESSED_TEXTURE_FORMATS` nor by its extension) is checked as the format's
   extension asks, decoded to 8-bit RGBA, on up to four threads when it is big, and handed to the driver as an ordinary
@@ -146,6 +152,7 @@ the app that loads a 32-bit library, or draws off the screen only, leaves it alo
 | `brightness`, `contrast`, `saturation` | 0 to 200 | `100` | Change the frame's colors, in percent of what the app draws |
 | `hud` | `on`, `off` | `off` | Draw the performance HUD (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
+| `vulkan` | `auto`, `on`, `off` | `auto` | Give the guest its libvulkan.so: `auto` where the packed settings file says the app needs it (`# vulkan: ...`, which packing writes when a library of the app links it, or for Godot 4.0 to 4.3); the command-line runner unless it is `off` |
 | `codecache` | `on`, `off` | `on` | Keep translated blocks in `code_cache/arm32on64/` of the app's data folder for its next start, and take those of earlier starts (arm64 only; [how](../docs/internals.md#translations-kept-for-the-next-start)) |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
@@ -219,7 +226,11 @@ mode, from a source of the app's own, into an image reader's window and into a t
 frames encoded and decoded again, settings of every kind, a file written by the muxer and read again, a ClearKey
 session, the functions the phone lacks not found by name, and 60 codecs made and deleted, after which the runtime's
 threads and buffers are gone and the process keeps no more descriptors than the same test built for the phone keeps,
-from Android 13 on), and the benchmark against the same code built natively, with each line's ratio. The guest
+from Android 13 on), Vulkan (`tests/vulkan.c`, against the device's driver: an instance, a device, properties and chains, mapped memory,
+four threads recording, debug callbacks and a drawing read back, each line that starts with `same ` the same as in the
+program built for the host; with `vulkan=off` no library to open, and a program that links it does not start; on Linux
+with Mesa's software driver in the build's container, also with dangling pointers), the time a Vulkan call takes
+against the program built for the host, and the benchmark against the same code built natively, with each line's ratio. The guest
 programs run with the speed-ups an app has by default, and those about memory, NEON and atomic operations without them
 too; the benchmark runs both with an app's default settings and with `accuracy=exact`. Beside plain loops it times calls
 through pointers, calls of the runtime's own functions, new threads and each string function on 1 to 4096 bytes, and a
@@ -272,7 +283,7 @@ names the first thread whose id is larger.
 | `src/` | the runtime: core (memory, loader, threads, system calls, signals), bridges, pacing, settings, diagnostics |
 | `guest/` | the agent, the newer C library's functions, and the stub lists of the guest's libEGL, libandroid, libjnigraphics, libOpenSLES, libaaudio and libmediandk (those of libGLESv1_CM, libGLESv2 and libGLESv3 are generated, `tools/gen_gl.py`) |
 | `tests/` | guest test programs; `tests/jni` the JNI test, with the clips the codecs decode in `tests/jni/media`; `tests/host` unit tests for this machine |
-| `tools/` | generators of the GL bridge and the stubs, the three that change the guest's libc and linker (`add_needed.py`, `move_errno.py`, `host_strings.py`), the check that an app finds all its NDK lets it link to (`check_symbols.py`), and the bundle's manifest |
+| `tools/` | generators of the GL and Vulkan bridges and the stubs, the three that change the guest's libc and linker (`add_needed.py`, `move_errno.py`, `host_strings.py`), the check that an app finds all its NDK lets it link to (`check_symbols.py`), and the bundle's manifest |
 | `patches/dynarmic/` | changes to Dynarmic, each described in its README |
 
 ## License

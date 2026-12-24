@@ -24,11 +24,13 @@ namespace {
 // The key=value pairs of the app's saved settings and of the baked file; written once by settings_load before any guest
 // thread runs, read-only after.
 std::map<std::string, std::string> g_saved, g_file;
+// The facts of the baked file's comments (packed_fact), written with them.
+std::map<std::string, std::string> g_facts;
 
 // Every key the runtime reads, for the log line of the settings in effect: the settings a user sets (README.md), then the
 // test aids that only measurements and bug hunts turn (README.md, "Test aids").
 constexpr const char* kKeys[] = {"framerate", "pacing", "latency", "unityfps", "scale", "upscale", "sharpness", "antialias", "brightness",
-                                 "contrast", "saturation", "hud", "accuracy", "codecache", "stats", "trace",
+                                 "contrast", "saturation", "hud", "accuracy", "codecache", "vulkan", "stats", "trace",
                                  // test aids
                                  "adpf", "slowframe", "slowgpu", "fastmem", "fastneon", "fastatomics", "glcheck", "ownframe", "texdecode"};
 
@@ -213,6 +215,11 @@ std::string setting(const char* key) {
     return lookup(key, &from);
 }
 
+std::string packed_fact(const char* name) {
+    auto it = g_facts.find(name);
+    return it == g_facts.end() ? std::string() : it->second;
+}
+
 bool setting_on(const char* key, bool fallback) {
     std::string v = setting(key);
     for (char& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -224,7 +231,9 @@ bool setting_on(const char* key, bool fallback) {
 void settings_load(const std::string& lib_dir) {
     // Both files only in an app (a library folder given): the command-line runner reads the environment alone.
     if (!lib_dir.empty()) {
-        parse(read_file(lib_dir + "/libarm32on64-settings.so"), g_file);
+        const std::string baked = read_file(lib_dir + "/libarm32on64-settings.so");
+        parse(baked, g_file);
+        settings_facts(baked, g_facts);
         if (!app_package().empty()) parse(saved_settings_text(), g_saved);
     }
     // The switches that diagnostics read as globals at every call, set from the settings now that the file is known.

@@ -278,6 +278,9 @@ struct Process {
     bool fast_atomics = false;
     // Guest memory accesses without the page table lookup.
     bool fastmem = false;
+    // Whether the guest finds its libvulkan.so (the vulkan setting): without it an app that links the library does not
+    // start, and one that looks for it with dlopen goes on as on a phone without Vulkan.
+    bool vulkan = true;
     // The most CPUs the guest is told of (/proc/cpuinfo, /sys/devices/system/cpu, its affinity); 0 for the host's own.
     // An app sizes its worker threads by them: on a host with many cores, Unity's job system made thirty-one, and the
     // main thread spent most of its time waking them all (on a virtual machine each wake-up is costly).

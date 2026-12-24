@@ -198,6 +198,13 @@ bool start(JavaVM* vm) {
             log("arm32: accuracy: fastmem %s, fast NEON %s, fast atomics %s, FPSCR flags %s", g.proc.fastmem ? "on" : "off",
                 g.proc.fast_neon ? "on" : "off", g.proc.fast_atomics ? "on" : "off", g.proc.fp_flags ? "exact" : "ignored");
         }
+        // Whether the guest finds its libvulkan.so. With vulkan at auto, its default, only an app that cannot start without
+        // it does, as packing found (a library of the app links it, or its engine has no OpenGL ES to fall back to): the
+        // rest draw with OpenGL ES as before, with the runtime's picture settings, its HUD and its pacing.
+        const std::string vulkan = setting("vulkan"), needs = packed_fact("vulkan");
+        g.proc.vulkan = vulkan == "on" || (vulkan != "off" && !needs.empty());
+        if (vulkan == "on" || vulkan == "off") log("arm32: vulkan: %s (vulkan=%s)", g.proc.vulkan ? "offered" : "not offered", vulkan.c_str());
+        else if (g.proc.vulkan) log("arm32: vulkan: offered, as the app needs it: %s", needs.c_str());
         // Translations kept from the earlier starts of this process, before the guest's own start translates the first
         // (codecache=on; check is a test aid).
         const bool check = setting("codecache") == "check";
@@ -218,8 +225,9 @@ bool start(JavaVM* vm) {
         }
         jni_init(vm);
         // The system API bridges behind the guest's libEGL, libGLESv1_CM, libGLESv2/3, libandroid,
-        // libjnigraphics, libOpenSLES, libaaudio and libmediandk.
+        // libjnigraphics, libOpenSLES, libaaudio, libmediandk and libvulkan.
         gl_register();
+        vk_register();
         egl_register();
         android_register();
         android_newer_register();

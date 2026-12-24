@@ -70,7 +70,9 @@ static void system_parts(void) {
     // The windows under their other name.
     void* window = dlopen("libnativewindow.so", RTLD_NOW);
     CHECK("libnativewindow", window && dlsym(window, "ANativeWindow_getWidth") == dlsym(android, "ANativeWindow_getWidth"));
-    CHECK("no Vulkan to open", !dlopen("libvulkan.so", RTLD_NOW));
+    // Vulkan, which the runner offers unless vulkan=off says otherwise (the run with "without-vulkan" below).
+    void* vulkan = dlopen("libvulkan.so", RTLD_NOW);
+    CHECK("Vulkan to open, with its proc address query", vulkan && dlsym(vulkan, "vkGetInstanceProcAddr"));
 }
 
 static void newer_log(void) {
@@ -106,6 +108,13 @@ static void compression(void) {
 
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);  // what was reached shows even if the program ends early
+    // With vulkan=off: the library is not there to open, as on a phone without Vulkan, and nothing else is looked at (the
+    // libraries of the linked folder link it).
+    if (argc > 2 && !strcmp(argv[2], "without-vulkan")) {
+        CHECK("no Vulkan to open", !dlopen("libvulkan.so", RTLD_NOW));
+        printf("%s\n", failures ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
+        return failures ? 1 : 0;
+    }
     linked(argc > 1 ? argv[1] : "linked");
     camera();
     media();

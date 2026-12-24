@@ -11,6 +11,7 @@
 // guest threads while earlier ones already run guest code (creating threads, for one).
 // With --keep-blocks the translations are kept in DIR for the next run of the same program with the same speed-ups, as an
 // app keeps them in its code_cache folder (ARM32ON64_CODECACHE=off or check as for an app).
+#include "gl_bridge.h"
 #include "guest.h"
 #include "own_fds.h"
 #include "settings.h"
@@ -142,6 +143,10 @@ int main(int argc, char** argv) {
     }
 
     register_nothing();
+    // The Vulkan bridge, which the guest tests run against the host's driver; the runner offers the guest's libvulkan.so
+    // unless vulkan=off says otherwise.
+    vk_register();
+    proc.vulkan = setting("vulkan") != "off";
     // Interrupts blocked host system calls of a guest thread that has a signal to handle.
     install_interrupt_handler();
 

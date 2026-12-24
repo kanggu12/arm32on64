@@ -34,6 +34,10 @@ void settings_started();
 // A setting's text by its key, from the first source above that has it; "" when none does (the default then).
 std::string setting(const char* key);
 
+// A fact the packer wrote in the baked file's comments ("# vulkan: libgame.so links libvulkan.so"), by its name; "" where
+// it wrote none, and in the command-line runner, which has no such file.
+std::string packed_fact(const char* name);
+
 // An on/off setting: on, 1, true or yes is on; off, 0, false or no is off; anything else, or nothing, is `fallback`.
 bool setting_on(const char* key, bool fallback);
 

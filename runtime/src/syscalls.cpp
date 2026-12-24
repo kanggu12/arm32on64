@@ -1175,6 +1175,8 @@ std::string Process::host_path(const std::string& given) const {
     const std::string path = single_slashes(given);
     // The time zones from where this host keeps them, before any other mapping: every host has them somewhere else.
     if (path == kGuestTzdata) return tzdata_file(*this);
+    // The Vulkan stand-in where the guest is not to find it: no such file, as on a phone without Vulkan.
+    if (!vulkan && path == "/system/lib/libvulkan.so") return {};
     if (path_hook) return path_hook(path);
     // The guest's own system libraries and linker live in the sysroot, not in the host /system.
     if (path.rfind("/system/lib/", 0) == 0) return sysroot + "/lib/" + path.substr(12);

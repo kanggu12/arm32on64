@@ -139,6 +139,9 @@ run gen "
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang -fsyntax-only \$gen/vk_layout_arm32.c
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang -fsyntax-only \$gen/vk_layout_arm64.c
   rm -rf \$gen/vkinclude && mkdir \$gen/vkinclude && cp -R \$inc/vulkan \$gen/vkinclude/
+  # Its table of names refers to its own stubs, whatever else an app's libraries define under those names.
+  \$cc -shared -nostdlib -fPIC -O2 -Wall -Wextra -Werror -I\$gen -Wl,-soname,libvulkan.so -Wl,-Bsymbolic -Wl,--no-undefined \
+    -o \$lib/libvulkan.so \$gen/vk_stubs.S runtime/guest/vulkan.c
   # With the SysV hash table too, whose size is the number of symbols: the runtime takes some out at the start.
   \$cc -shared -nostdlib -Wl,-soname,libmediandk.so -Wl,--hash-style=both -o \$lib/libmediandk.so \$gen/media.S
   # What an app may link to and has nothing behind it here (guest/absent), in a library that libarm32compat brings along:
@@ -201,7 +204,7 @@ linux*)
       -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ -DCMAKE_EXE_LINKER_FLAGS=-static"
     run "cmake-$abi" "
       cmake -S runtime -B build/runtime/$abi -G Ninja -DCMAKE_BUILD_TYPE=Release -DARM32ON64_VERSION=$version -DDYNARMIC_DIR=/r/build/cache/dynarmic \
-        -DBoost_INCLUDE_DIR=/opt/boost/include $cross >/dev/null
+        -DARM32_GEN_DIR=/r/build/runtime/gen -DBoost_INCLUDE_DIR=/opt/boost/include $cross >/dev/null
       ninja -C build/runtime/$abi arm32run > build/runtime/ninja-$abi.log || { tail -n 40 build/runtime/ninja-$abi.log >&2; exit 1; }"
     ;;
 *)
@@ -258,7 +261,7 @@ run guest "
   for api in 21 24 26 28 29 30; do
     python3 runtime/tools/check_symbols.py /ndk/toolchains/llvm/prebuilt/linux-x86_64 build/runtime/sysroot/lib \$api \$out/linked/all.S
     more=
-    [ \$api -lt 24 ] || more=-lcamera2ndk
+    [ \$api -lt 24 ] || more=\"-lcamera2ndk -lvulkan\"
     [ \$api -lt 26 ] || more=\"\$more -laaudio -lnativewindow -lsync\"
     [ \$api -lt 29 ] || more=\"\$more -lamidi\"
     /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi\$api-clang -shared -nostdlib -Wl,--no-undefined \
@@ -299,10 +302,19 @@ run guest "
   /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi33-clang -O2 -shared -fPIC -Wall -Wextra -o \$out/libcodeclate.so \$t/jni/codec_late.c \
     build/runtime/sysroot/lib/libmediandk.so
   \$cc -O2 -mfpu=neon -o \$out/bench \$t/bench.c
+  # Vulkan through the bridge, built as an app for Android 7 is: linked to the NDK's libvulkan.so, the guest's at run time.
+  /ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang -O2 -Wall -o \$out/vulkan \$t/vulkan.c -lvulkan
   # Vectorizing off: the guest build is not vectorized either (NEON is not assumed), so both run the same loops.
   # Aligned for Android on 16 KB pages, as the runner is.
   $native_cc -O2 -fno-vectorize -fno-slp-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c 2>/dev/null ||
     $native_cc -O2 -fno-tree-vectorize -Wl,-z,max-page-size=16384 -o build/runtime/$abi/bench-native \$t/bench.c
+  # The Vulkan test for the host too, which test.sh compares the guest's run with; a Linux host's links the loader by its
+  # run-time name. The static runner of an arm64 Linux has no loader to open, and no such test.
+  case $abi in
+    linux) gcc -O2 -Wall -Ibuild/runtime/gen/vkinclude -o build/runtime/$abi/vulkan-native \$t/vulkan.c -l:libvulkan.so.1 -lpthread ;;
+    linux-arm64) ;;
+    *) $native_cc -O2 -Wall -Wl,-z,max-page-size=16384 -o build/runtime/$abi/vulkan-native \$t/vulkan.c -lvulkan ;;
+  esac
   [ -z \"$media_cc\" ] || $media_cc -O2 -shared -fPIC -Wall -Wextra -DCODEC_NATIVE -Wl,-z,max-page-size=16384 -o build/runtime/$abi/libcodec-native.so \$t/jni/codec.c \
     -lmediandk -landroid -lEGL -lGLESv2"
 # The Java side of the JNI test, as dex for app_process. Needs an SDK platform and build-tools;

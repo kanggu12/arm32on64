@@ -114,6 +114,7 @@ out="$tmp/notices.md"
 | NVIDIA Image Scaling, the same | 1.0.3 | MIT | https://github.com/NVIDIAGameWorks/NVIDIAImageScaling |
 | SMAA, the same | 2013 | MIT | https://github.com/iryoku/smaa |
 | FXAA, the same | 3.11 | BSD-3-Clause | https://github.com/CesiumGS/cesium |
+| the Vulkan registry, `vk.xml`, which the runtime's Vulkan bridge is generated from | 1.3.204 | Apache-2.0 OR MIT | https://github.com/KhronosGroup/Vulkan-Headers |
 | Boost, headers only | 1.74 | BSL-1.0 | https://www.boost.org |
 | the NDK's libc++, linked into the runtime | r25c | Apache-2.0 WITH LLVM-exception | https://developer.android.com/ndk |
 | Android's 32-bit libm, libdl, libstdc++ and liblog, unchanged, and its linker and libc, changed by `add_needed.py`, `move_errno.py` and `host_strings.py` in `runtime/tools` | 6.0 (API 23, r06) | Apache-2.0, BSD, MIT, ISC | https://android.googlesource.com |
