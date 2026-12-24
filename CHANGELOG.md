@@ -23,6 +23,8 @@ A game controller's button no longer stays pressed on the game's screen after th
 - A stick that was moving as its controller went no longer keeps its finger down until the game is left. The stick's
   last move can come after Android has told that the controller went, and it pressed the place then.
 - The controller page's **Test** no longer keeps a place lit after the controller that held it goes.
+- A stick, d-pad or trigger held on a controller as the game's window loses the focus ends canceled, as a held button
+  does, so a button of the screen's that acts as it is let go does nothing. It went up as a finger lifted.
 - The person's own fingers on the screen, when Android cancels their touch while a controller holds a place, end
   marked canceled, as Android ends them without a controller. They went up as fingers lifted.
 
