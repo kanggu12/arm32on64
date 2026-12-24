@@ -388,21 +388,26 @@ int main(int argc, char** argv) {
         if (submit) submit(instance, VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT, VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT, &data);
         CHECK(seen.utils == 0, "a warning after the messenger went: %d", seen.utils);
         printf("debug utils: messages reached the callbacks\n");
-        /* A callback that calls Vulkan, with a message of that call handed over inside it (on_nested). */
-        mi.pfnUserCallback = on_nested;
-        mi.pUserData = NULL;
-        CHECK(create && create(instance, &mi, NULL, &messenger) == VK_SUCCESS && messenger, "a messenger for a callback that calls Vulkan");
-        memset(nested_text, 'x', sizeof nested_text - 1);
-        memcpy(nested_text, "from the test: inner", 20);
-        nested_submit = submit;
-        nested_instance = instance;
-        VkDebugUtilsMessengerCallbackDataEXT outer = {VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CALLBACK_DATA_EXT, NULL, 0, "outer", 9,
-                                                      "from the test: outer"};
-        if (submit) submit(instance, VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT, VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT, &outer);
-        CHECK(nested.outer == 1 && nested.inner == 1 && nested.kept, "a message inside a callback: outer %d, inner %d, kept %d", nested.outer,
-              nested.inner, nested.kept);
-        if (destroy) destroy(instance, messenger, NULL);
-        printf("debug utils: a callback's own call had its message handed over inside it\n");
+        /* A callback that calls Vulkan, with a message of that call handed over inside it (on_nested). The specification
+         * forbids Vulkan calls in a callback, and neither Android's loader nor the desktop's returns from one made there:
+         * the program built for the host would wait for ever. Only the guest tries it, where the bridge hands messages
+         * over after the driver's call returned, so that an app that does it anyway keeps its messages whole. */
+        if (sizeof(void*) == 4) {
+            mi.pfnUserCallback = on_nested;
+            mi.pUserData = NULL;
+            CHECK(create && create(instance, &mi, NULL, &messenger) == VK_SUCCESS && messenger, "a messenger for a callback that calls Vulkan");
+            memset(nested_text, 'x', sizeof nested_text - 1);
+            memcpy(nested_text, "from the test: inner", 20);
+            nested_submit = submit;
+            nested_instance = instance;
+            VkDebugUtilsMessengerCallbackDataEXT outer = {VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CALLBACK_DATA_EXT, NULL, 0, "outer", 9,
+                                                          "from the test: outer"};
+            if (submit) submit(instance, VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT, VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT, &outer);
+            CHECK(nested.outer == 1 && nested.inner == 1 && nested.kept, "a message inside a callback: outer %d, inner %d, kept %d", nested.outer,
+                  nested.inner, nested.kept);
+            if (destroy) destroy(instance, messenger, NULL);
+            printf("debug utils: a callback's own call had its message handed over inside it\n");
+        }
     }
     if (has_report) {
         PFN_vkCreateDebugReportCallbackEXT create = (PFN_vkCreateDebugReportCallbackEXT)vkGetInstanceProcAddr(instance, "vkCreateDebugReportCallbackEXT");
