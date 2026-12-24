@@ -599,11 +599,13 @@ raw_place() {
         END { exit !(n >= 4 && !bad) }'
 }
 # canceled_at_panel WINDOW: with WINDOW in front, A held while the settings panel opens over it: whether the game
-# heard the touch canceled, as Android cancels one it interrupts, and not let go.
+# heard the touch canceled, as Android cancels one it interrupts, and not let go. A stays down more than five seconds
+# after the panel is asked for: the focus moves only with the panel's first frame, which a software GPU takes two
+# seconds and more to draw on a busy computer.
 canceled_at_panel() {
     wait_until 60 in_front "$1" || return 1
     "$adb" logcat -c
-    pad "a 1" "wait 5000" "a 0" &
+    pad "a 1" "wait 8000" "a 0" &
     sleep 5
     "$adb" shell am start -n "${1%%/*}/arm32on64.Panel" -a arm32on64.SETTINGS >/dev/null 2>&1
     wait
