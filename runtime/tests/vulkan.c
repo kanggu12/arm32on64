@@ -357,10 +357,14 @@ int main(int argc, char** argv) {
     VkDeviceQueueInfo2 queue_info2 = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_INFO_2, NULL, 0, family, 0};
     VkQueue queue3 = VK_NULL_HANDLE;
     /* Vulkan 1.1's, which Android's library exports from Android 9 on: by its address, as an app for older ones takes it. */
+    /* In the guest alone: Android 11's emulator driver dies in its own vkGetDeviceQueue2, which the bridge does not call
+     * for a queue without flags. */
     PFN_vkGetDeviceQueue2 queue2_fn = (PFN_vkGetDeviceQueue2)vkGetDeviceProcAddr(device, "vkGetDeviceQueue2");
-    if (queue2_fn) queue2_fn(device, &queue_info2, &queue3);
-    CHECK(queue3 != VK_NULL_HANDLE, "a queue by vkGetDeviceQueue2");
-    if (sizeof(void*) == 4) CHECK(queue == queue2 && queue == queue3, "one handle for one queue: %p %p %p", (void*)queue, (void*)queue2, (void*)queue3);
+    if (sizeof(void*) == 4) {
+        if (queue2_fn) queue2_fn(device, &queue_info2, &queue3);
+        CHECK(queue3 != VK_NULL_HANDLE, "a queue by vkGetDeviceQueue2");
+        CHECK(queue == queue2 && queue == queue3, "one handle for one queue: %p %p %p", (void*)queue, (void*)queue2, (void*)queue3);
+    }
     CHECK(vkGetDeviceProcAddr(device, "vkCmdFillBuffer") != NULL, "no vkCmdFillBuffer for the device");
     CHECK(vkGetDeviceProcAddr(device, "vkNoSuchCommand") == NULL, "a device command that is not there");
     /* A device extension's command, without the extension: not there. */

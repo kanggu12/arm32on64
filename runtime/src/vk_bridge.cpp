@@ -1182,7 +1182,13 @@ std::uint64_t vk_hand_vkGetDeviceQueue2(Thread& t) {
     const VkDeviceQueueInfo2* info = c.array_in<VkDeviceQueueInfo2>(info_at, 1, kGuestSize_VkDeviceQueueInfo2, &in_VkDeviceQueueInfo2);
     if (!info) return 0;
     VkQueue queue = VK_NULL_HANDLE;
-    dev->table->vkGetDeviceQueue2(static_cast<VkDevice>(dev->get()), info, &queue);
+    if (info->flags == 0 && !info->pNext && dev->table->vkGetDeviceQueue) {
+        // Without flags it is the queue vkGetDeviceQueue gives, as the specification says. Asked that way: Android 11's
+        // emulator driver dies in its own vkGetDeviceQueue2, and the app would with it.
+        dev->table->vkGetDeviceQueue(static_cast<VkDevice>(dev->get()), info->queueFamilyIndex, info->queueIndex, &queue);
+    } else {
+        dev->table->vkGetDeviceQueue2(static_cast<VkDevice>(dev->get()), info, &queue);
+    }
     if (out) wr32(c.at(out), queue_handle(c, queue, info->queueFamilyIndex, info->queueIndex, info->flags));
     return 0;
 }
