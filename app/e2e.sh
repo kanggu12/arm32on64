@@ -12,7 +12,8 @@
 # `app/build.sh --abi x86_64` makes); ARM32ON64 is the command (default dist/arm32on64), and the test apps come from
 # tests/apps/build.sh. On Android 11 and older, which the app is not for, it checks that Android refuses to install it,
 # and ends there. It runs only on an emulator: it uninstalls apps, lays files out as root and taps the screen. Prints a
-# PASS or FAIL line per check; exits 1 when one failed.
+# PASS or FAIL line per check; exits 1 when one failed. E2E_LOGS=DIR keeps the device's whole log in DIR as each check
+# fails, as tests/e2e.sh does, beside its own.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
@@ -40,7 +41,22 @@ check() {
         say "FAIL $name"
         [ -n "$last" ] && printf '%s\n' "$last" | sed 's/^/    /'
         fails=$((fails + 1))
+        # An emulator whose system_server ended just then fails the check too, and this says so.
+        "$repo/tests/device_crashes.sh" | sed 's/^/    /'
+        keep_log "$name"
     fi
+}
+# keep_log NAME: with E2E_LOGS set, writes the device's log as it is now into that folder, under the failure's number and
+# name, as tests/e2e.sh does: the steps after a failure go on, and a log taken at the end no longer holds the moment.
+keep_log() {
+    [ -n "${E2E_LOGS:-}" ] || return 0
+    # The folder may not be there yet; a log that cannot be kept must not fail the run.
+    mkdir -p "$E2E_LOGS" || return 0
+    # The name as a file name, after the app's name: the command's test keeps its logs in the same folder.
+    file="$E2E_LOGS/app-$fails-$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '-' | cut -c1-60).txt"
+    # Every buffer, and the screen as uiautomator read it last; a device that does not answer must not hold the run up.
+    timeout 60 "$adb" logcat -d -b all >"$file" 2>&1 || true
+    sh_ cat /data/local/tmp/app-e2e-ui.xml >"${file%.txt}.xml" 2>/dev/null || true
 }
 has() { printf '%s' "$1" | grep -qF -- "$2"; }
 lacks() { ! has "$1" "$2"; }
