@@ -22,6 +22,7 @@ A game controller's button no longer stays pressed on the game's screen after th
   down. Before, its buttons and stick let go too, and a held button had to be pressed again.
 - A stick that was moving as its controller went no longer keeps its finger down until the game is left. The stick's
   last move can come after Android has told that the controller went, and it pressed the place then.
+- The controller page's **Test** no longer keeps a place lit after the controller that held it goes.
 
 ## [0.5.0] - 2026-12-21
 

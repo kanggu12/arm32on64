@@ -63,6 +63,8 @@ final class ControllerPage extends FrameLayout {
     private String failed;
     /** The controller's state while testing, as the game would see it. */
     private final Controls.Fingers fingers = new Controls.Fingers();
+    /** While testing, the controller whose sticks were read last: the one whose going lets them go. */
+    private int stickDevice = -1;
     /** Whether each stick, the hat and each trigger is out of its rest: a control waits once each time it leaves it. */
     private final boolean[] out = new boolean[5];
     private final Field field;
@@ -170,6 +172,24 @@ final class ControllerPage extends FrameLayout {
         return true;
     }
 
+    /**
+     * A controller went: in a test, the places it held go dark, as they let go in the game, for no event of it says any
+     * more that they were let go: its buttons', and its sticks', d-pad's and triggers' where it was the one read last.
+     */
+    void gone(int id) {
+        if (!testing) {
+            return;
+        }
+        ArrayList<Controls.Touch> none = new ArrayList<Controls.Touch>();
+        long now = SystemClock.uptimeMillis();
+        fingers.unplugged(id, now, none);
+        if (id == stickDevice) {
+            stickDevice = -1;
+            fingers.gone(now, none);
+        }
+        field.invalidate();
+    }
+
     /** A move of the controller's sticks, d-pad or triggers: the same, for the control that left its rest. */
     boolean motion(MotionEvent e) {
         if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) {
@@ -185,7 +205,12 @@ final class ControllerPage extends FrameLayout {
         a.lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
         a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
         if (testing) {
-            fingers.axes(a, e.getDeviceId(), e.getEventTime(), new ArrayList<Controls.Touch>());
+            int from = e.getDeviceId();
+            // Not one that went: its going was told already, and this event of it came after.
+            if (!fingers.went(from)) {
+                stickDevice = from;
+            }
+            fingers.axes(a, from, e.getEventTime(), new ArrayList<Controls.Touch>());
             field.invalidate();
             return true;
         }
@@ -344,6 +369,7 @@ final class ControllerPage extends FrameLayout {
             panel.onBackPressed();
         } else if (what == TEST) {
             testing = !testing;
+            stickDevice = -1;
             armed = -1;
             selected = -1;
             asking = false;
@@ -1355,6 +1381,8 @@ final class ControllerPage extends FrameLayout {
 
         @Override
         public void onInputDeviceRemoved(int id) {
+            // What it held in a test goes dark first.
+            page.gone(id);
             page.update();
         }
 

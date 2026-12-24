@@ -65,7 +65,8 @@ almost away.
 - **A place** can be dragged elsewhere. A tap on it opens its card, by it and clear of the other places where there is
   room: **Remove**, and for a stick **Joystick** or **Four directions**, which turns the joystick into four places
   around its center, or four places into a joystick at their middle, and the joystick's radius.
-- **Test** lights each place up while the controller presses it, a joystick's knob where the stick holds the finger.
+- **Test** lights each place up while the controller presses it, a joystick's knob where the stick holds the finger,
+  and lets it go dark as the game would let it go, also when the controller goes.
   **Clear** removes every place of the layout shown, after it asks.
 - **With a screen reader** each place is an item of its own, named with where it lies, which opens its card as a tap
   does and has actions to move it a step up, down, left or right. What to do next is said as it changes.
