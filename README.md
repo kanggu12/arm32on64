@@ -35,7 +35,7 @@
 ## Quick start
 
 **On the phone alone**, without a computer: install
-[arm32on64-0.4.3-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.4.3/arm32on64-0.4.3-android.apk)
+[arm32on64-0.5.0-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.5.0/arm32on64-0.5.0-android.apk)
 on a phone with Android 12 or later and bring an app in with **Import app**. It packs, signs and installs the app there
 ([On the phone](docs/phone-app.md)). With a computer:
 
