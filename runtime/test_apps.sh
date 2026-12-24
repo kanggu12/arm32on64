@@ -328,20 +328,20 @@ if (cd "$repo" && ARM32ON64_KEY="$out/test-key.pem" go run ./cmd/arm32on64 --run
     --host-abi "$abi" -o "$vkpacked") >"$out/pack-vulkan.log" 2>&1; then
     grep -q "offered the Vulkan library to its 32-bit code, which needs it: libvulkantest.so links libvulkan.so" "$out/pack-vulkan.log" && code=0 || code=1
     result "$code" "vulkan app: packing finds that it needs Vulkan" "$(cat "$out/pack-vulkan.log")"
-    timeout 120 $adb install -r "$vkpacked" >/dev/null 2>&1 || { timeout 60 $adb uninstall $vkpackage >/dev/null 2>&1 || true; timeout 120 $adb install "$vkpacked" >/dev/null; }
+    timeout 120 "$adb" install -r "$vkpacked" >/dev/null 2>&1 || { timeout 60 "$adb" uninstall $vkpackage >/dev/null 2>&1 || true; timeout 120 "$adb" install "$vkpacked" >/dev/null; }
     driver=0
-    timeout 30 $adb shell pm list features | grep -q "android.hardware.vulkan.level" && driver=1
+    timeout 30 "$adb" shell pm list features | grep -q "android.hardware.vulkan.level" && driver=1
     for round in start again; do
         t0=$(now)
         if [ $round = start ]; then
-            timeout 30 $adb shell am force-stop $vkpackage
-            timeout 60 $adb shell am start -W -n $vkpackage/android.app.NativeActivity >/dev/null || true
+            timeout 30 "$adb" shell am force-stop $vkpackage
+            timeout 60 "$adb" shell am start -W -n $vkpackage/android.app.NativeActivity >/dev/null || true
         else
             # The home screen, then the app again: its window goes and comes back.
-            timeout 30 $adb shell input keyevent KEYCODE_HOME
+            timeout 30 "$adb" shell input keyevent KEYCODE_HOME
             sleep 2
             t0=$(now)
-            timeout 60 $adb shell am start -W -n $vkpackage/android.app.NativeActivity >/dev/null || true
+            timeout 60 "$adb" shell am start -W -n $vkpackage/android.app.NativeActivity >/dev/null || true
         fi
         await "$t0" "a32vk.*frames [0-9]+ with" 2 25
         if [ $driver = 1 ]; then
@@ -357,19 +357,19 @@ if (cd "$repo" && ARM32ON64_KEY="$out/test-key.pem" go run ./cmd/arm32on64 --run
                 "$(log_since "$t0" | grep -E "a32vk|vulkan|cannot" | tail -n 8)"
         fi
     done
-    timeout 30 $adb shell "setprop debug.arm32on64.$vkpackage.vulkan off"
-    timeout 30 $adb shell am force-stop $vkpackage
-    gone_vk() { tries=0; while timeout 10 $adb shell pidof $vkpackage >/dev/null 2>&1 && [ $tries -lt 50 ]; do sleep 0.2; tries=$((tries + 1)); done; sleep 1; }
+    timeout 30 "$adb" shell "setprop debug.arm32on64.$vkpackage.vulkan off"
+    timeout 30 "$adb" shell am force-stop $vkpackage
+    gone_vk() { tries=0; while timeout 10 "$adb" shell pidof $vkpackage >/dev/null 2>&1 && [ $tries -lt 50 ]; do sleep 0.2; tries=$((tries + 1)); done; sleep 1; }
     gone_vk
     t0=$(now)
-    timeout 60 $adb shell am start -n $vkpackage/android.app.NativeActivity >/dev/null || true
+    timeout 60 "$adb" shell am start -n $vkpackage/android.app.NativeActivity >/dev/null || true
     await "$t0" 'library "libvulkan.so" not found' 1 15
     sleep 3
     [ "$(count "$t0" 'library "libvulkan.so" not found')" -ge 1 ] && [ "$(count "$t0" "a32vk.*frames")" = 0 ] && code=0 || code=1
     result "$code" "vulkan app, vulkan=off: it does not start, as on a phone without Vulkan" "$(log_since "$t0" | grep -E "a32vk|vulkan|cannot" | tail -n 8)"
-    timeout 30 $adb shell "setprop debug.arm32on64.$vkpackage.vulkan ''"
-    timeout 30 $adb shell am force-stop $vkpackage
-    timeout 60 $adb uninstall $vkpackage >/dev/null 2>&1 || true
+    timeout 30 "$adb" shell "setprop debug.arm32on64.$vkpackage.vulkan ''"
+    timeout 30 "$adb" shell am force-stop $vkpackage
+    timeout 60 "$adb" uninstall $vkpackage >/dev/null 2>&1 || true
 else
     result 1 "vulkan app: packing" "$(cat "$out/pack-vulkan.log")"
 fi
