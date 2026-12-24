@@ -229,8 +229,8 @@ with Mesa's software driver: an instance and a device, properties and pNext chai
 device memory written and read by the 32-bit code itself, four threads recording at once, the app's debug callbacks, and
 a picture read back the same to the byte as the same program built for the 64-bit side draws it; on the emulator also
 frames presented to a window and read back. On Android 8.0 and 9, whose emulators have no Vulkan driver, 32-bit code finds
-an instance without a GPU, as the same code built for the phone does, and an app that links Vulkan starts all the
-same.
+an instance without a GPU, as the same code built for the phone does, and on Android 9 an app that links Vulkan starts
+all the same.
 
 Beside those, 24 open-source 32-bit apps were packed with 0.2.0 and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its

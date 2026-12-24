@@ -151,7 +151,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 
    | In the log | What it means |
    |:---:|:---|
-   | `cannot load the 32-bit libgame.so: library "libvulkan.so" not found` | the app links Vulkan, and its [`vulkan` setting](settings.md#vulkan) is `off`: set it to `auto`; an app packed by an older version gets Vulkan with `refresh` |
+   | `cannot load the 32-bit libgame.so: library "libvulkan.so" not found` | the app links Vulkan, and its [`vulkan` setting](settings.md#vulkan) does not give it: `off`, or `auto` for a library that packing did not see. Set it to `on` (or `auto` where it was `off`); an app packed by an older version gets Vulkan with `refresh` |
    | `arm32: vulkan: the app asked for the device extension ..., which the bridge does not offer` | the app wants a Vulkan extension the runtime does not carry yet: the report in an issue says which |
    | `cannot load the 32-bit libgame.so: cannot locate symbol ...` | it uses a system function that Android never offered to apps, or that came after Android 11 |
    | `the app calls ACameraManager_create, which has nothing behind it here` | it uses a part of Android that is [not covered yet](compatibility.md#not-covered-yet), or, for a media function (`AMedia...`, `AImage...`), one that came after the phone's Android version ([video and sound](compatibility.md#video-and-sound)); the app goes on without it |
