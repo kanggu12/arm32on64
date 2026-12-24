@@ -7,6 +7,28 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+A phone packs and installs 32-bit apps by itself, with arm32on64's own app, which signs with the same key as a computer.
+
+### Added
+
+- `--steps` on `pack`, `install`, `scan`, `backup`, `restore`, `move`, `refresh` and `update` writes each step to
+  standard error as it happens, a line of JSON each, for a program that shows the progress.
+- arm32on64 on the phone: an app for Android 12 and later, `arm32on64-X.Y.Z-android.apk`, that packs an app on the phone
+  itself, without a computer, and installs it there. It takes an `.apk` or a bundle with its expansion files from its
+  file picker, a share or "open with", shows what it is, packs it with the same command a computer runs, signs it with a
+  key it keeps, and installs it through Android's installer with one question. It lists the packed apps on the phone,
+  those a computer installed too, opens them and their own settings panel, makes a report to share, and exports and
+  imports the key in the computer's format, so that the phone and a computer update the same apps; a key an import
+  replaces stays, and goes on updating the apps it signed.
+- A packed app lets whoever holds the key it is signed with, such as the app on the phone, open its settings panel,
+  read its reports and copy its expansion files, once that one has signed a question the app asks with the key. Apps
+  packed before need to be packed again for that.
+
+### Changed
+
+- `key show` and the interface's key page say since when the key is here, not that it was made then: a key that was
+  imported had been made before, and both gave it the time of the import.
+
 ## [0.5.1] - 2026-12-24
 
 A game controller's button no longer stays pressed on the game's screen after the controller goes.
