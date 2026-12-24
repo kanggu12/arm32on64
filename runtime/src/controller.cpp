@@ -368,6 +368,14 @@ unsigned Pad::axes(const Axes& a, int device, std::int64_t time, std::vector<Tou
     return sticks(a, time, out);
 }
 
+unsigned Pad::axes_canceled(const Axes& a, int device, std::int64_t time, std::vector<Touch>& out) {
+    // Its hold ends as with a canceled key of it: its keys' places, and its axes where its motion events were the last
+    // read, in one cancel where they are all the fingers down. Of a controller that went, its going ended them already.
+    if (!went(device)) end(device, time, out);
+    // The game reads what the mapping takes at rest in it all the same.
+    return mask(a);
+}
+
 unsigned Pad::sticks(const Axes& a, std::int64_t time, std::vector<Touch>& out) {
     if (!active()) return 0;
     const Layout& l = layout();

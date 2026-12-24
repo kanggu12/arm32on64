@@ -168,9 +168,11 @@ public final class ControllerTest {
                 pad.handled();
             } else if (w[0].equals("axes") || w[0].equals("unhandled")) {
                 Controls.Axes a = new Controls.Axes();
+                // Android's cancel of the motion, with the values after it.
+                boolean canceled = w.length > 1 && w[1].equals("canceled");
                 // The controller's number after "from", 0 without.
                 int device = 0;
-                for (int i = 1; i < w.length; i++) {
+                for (int i = canceled ? 2 : 1; i < w.length; i++) {
                     if (w[i].equals("from")) {
                         device = Integer.parseInt(w[i + 1]);
                         break;
@@ -198,7 +200,7 @@ public final class ControllerTest {
                 if (w[0].equals("unhandled")) {
                     pad.unhandled(a);
                 } else {
-                    int taken = pad.axes(a, device, time, out);
+                    int taken = canceled ? pad.axesCanceled(a, device, time, out) : pad.axes(a, device, time, out);
                     String[] names = {"lx", "ly", "rx", "ry", "hx", "hy", "lt", "rt"};
                     StringBuilder axes = new StringBuilder();
                     for (int i = 0; i < names.length; i++) {

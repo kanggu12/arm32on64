@@ -175,9 +175,11 @@ void touch_cases() {
             pad.handled();
         } else if (w[0] == "axes" || w[0] == "unhandled") {
             Axes a;
+            // Android's cancel of the motion, with the values after it.
+            const bool canceled = w.size() > 1 && w[1] == "canceled";
             // The controller's number after "from", 0 without.
             int device = 0;
-            for (std::size_t i = 1; i < w.size(); ++i) {
+            for (std::size_t i = canceled ? 2 : 1; i < w.size(); ++i) {
                 if (w[i] == "from") {
                     device = std::stoi(w[i + 1]);
                     break;
@@ -190,7 +192,7 @@ void touch_cases() {
             if (w[0] == "unhandled") {
                 pad.unhandled(a);
             } else {
-                const unsigned taken = pad.axes(a, device, time, out);
+                const unsigned taken = canceled ? pad.axes_canceled(a, device, time, out) : pad.axes(a, device, time, out);
                 std::string names;
                 const char* const axes[] = {"lx", "ly", "rx", "ry", "hx", "hy", "lt", "rt"};
                 for (int i = 0; i < 8; ++i) {

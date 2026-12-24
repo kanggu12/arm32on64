@@ -488,10 +488,11 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         if ((AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_MOVE) {
             taken = g_pad.axes(a, device, AMotionEvent_getEventTime(e), touches);
         } else {
-            // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest, and the
-            // guest reads the taken axes at rest in it too.
-            g_pad.axes(pad::Axes{}, device, AMotionEvent_getEventTime(e), touches);
-            taken = g_pad.mask(a);
+            // Not a move: Android's cancel, the only other action of a controller's motion, with the last values. It
+            // comes as the controller goes (before or after the notice of its going, controller_gone) or as the focus
+            // leaves the window: what the controller holds ends as an interrupted gesture, the same in either order, and
+            // the guest reads the taken axes at rest in it.
+            taken = g_pad.axes_canceled(a, device, AMotionEvent_getEventTime(e), touches);
         }
         if (!taken && touches.empty()) return true;
         // The touches first, then the event itself with those axes at rest, for a game that reads the rest.

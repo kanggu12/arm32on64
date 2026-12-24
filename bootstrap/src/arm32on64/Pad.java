@@ -257,10 +257,11 @@ final class Pad {
                     if (move) {
                         taken = fingers.axes(a, from, e.getEventTime(), out);
                     } else {
-                        // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at
-                        // rest, and the app reads the taken parts at rest in it too.
-                        fingers.axes(new Controls.Axes(), from, e.getEventTime(), out);
-                        taken = fingers.mask(a);
+                        // Not a move: Android's cancel, the only other action of a controller's motion, with the last
+                        // values. It comes as the controller goes (before or after Android tells of its going, gone) or
+                        // as the focus leaves the window: what the controller holds ends as an interrupted gesture, the
+                        // same in either order, and the app reads the taken parts at rest in it.
+                        taken = fingers.axesCanceled(a, from, e.getEventTime(), out);
                     }
                 }
                 send(out);

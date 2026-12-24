@@ -7,10 +7,11 @@
 #   key NAME down|up|canceled [from N]
 #                             a key of the controller, by the name of its control, an up canceled by Android among them,
 #                             and the controller's number (0 without): -> taken, or game for one the game gets
-#   axes lx= ly= rx= ry= hx= hy= lt= rt= [from N]
-#                             the sticks, the d-pad as a hat and the triggers (those not named at rest), and the
-#                             controller's number (0 without): -> takes and the axes the mapping takes (lx, ly, rx, ry, hx,
-#                             hy, lt, rt), or takes nothing
+#   axes [canceled] lx= ly= rx= ry= hx= hy= lt= rt= [from N]
+#                             the sticks, the d-pad as a hat and the triggers (those not named at rest), with canceled
+#                             Android's cancel of the motion with its last values (as the controller goes, or the focus
+#                             leaves the window), and the controller's number (0 without): -> takes and the axes the
+#                             mapping takes (lx, ly, rx, ry, hx, hy, lt, rt), or takes nothing
 #   unhandled lx= ly= hx= hy= the game did not take a controller's motion event: Android makes d-pad keys of it
 #   handled                   the game took one, or one that is not a move came: Android lets go of those keys
 #   fallback DIRECTION down|repeat|up
@@ -424,7 +425,7 @@ window 1000 500
 key l2 down -> taken ; down 0: 0@100,450
 axes lt=1 -> takes lt
 key l2 canceled -> taken ; cancel 0: 0@100,450
-axes -> takes lt
+axes canceled lt=1 -> takes lt
 
 case a controller that goes holding a button and moving its stick
 map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
@@ -544,7 +545,7 @@ key a down from 3 -> taken ; down 0: 0@500,250
 key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
 key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@100,50
 unplugged 3
-axes from 3 -> takes nothing
+axes canceled from 3 -> takes nothing
 key b up from 4 -> taken ; up 0: 1@100,50
 
 case the focus goes, then the controller goes before Android's cancel of its key comes
@@ -777,3 +778,72 @@ unplugged 3
 key x down from 4 -> game
 key x up from 4 -> game
 key x up from 3 -> game
+
+case a stick held as its controller goes, Android's cancel of its motion before the notice of its going (Android 11)
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+axes canceled lx=1 from 3 -> takes lx,ly ; cancel 0: 0@300,300
+unplugged 3
+gone
+
+case a stick held as its controller goes, Android's cancel of its motion after the notice of its going
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+unplugged 3 -> cancel 0: 0@300,300
+gone
+axes canceled lx=1 from 3 -> takes lx,ly
+
+case a stick held as its controller goes beside another's button, Android's cancel of its motion first
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 4 -> taken ; down 0: 0@500,250
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+axes canceled lx=1 from 3 -> takes lx,ly ; pointer_up 1 canceled: 0@500,250 1@300,300
+unplugged 3
+gone
+key a up from 4 -> taken ; up 0: 0@500,250
+
+case a controller that goes holding a button and its stick, Android's cancel of its motion before its key's
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+axes canceled lx=1 from 3 -> takes lx,ly ; cancel 0: 0@500,250 1@300,300
+key a canceled from 3 -> taken
+unplugged 3
+gone
+key a down from 4 -> taken ; down 0: 0@500,250
+
+case a controller that held no key goes holding the d-pad as a hat, Android's cancel of its motion first
+map landscape|up 0.5 0.1
+window 1000 500
+axes hy=-1 from 3 -> takes hy ; down 0: 0@500,50
+axes canceled hy=-1 from 3 -> takes hy ; cancel 0: 0@500,50
+unplugged 3
+gone
+
+case the focus goes while a stick is held, Android's cancel of its motion first: the stick presses again after
+map landscape|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+axes canceled lx=1 from 3 -> takes lx,ly ; cancel 0: 0@300,300
+release
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+
+case the focus goes while a stick is held, the focus first: Android's cancel of its motion after changes nothing
+map landscape|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+release -> cancel 0: 0@300,300
+axes canceled lx=1 from 3 -> takes lx,ly
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+
+case Android's cancel of the motion of a controller whose stick another took over leaves the stick down
+map landscape|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+axes lx=1 from 4 -> takes lx,ly
+axes canceled lx=1 from 3 -> takes lx,ly
+axes from 4 -> takes lx,ly ; up 0: 0@300,300

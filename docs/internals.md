@@ -335,8 +335,10 @@ and each place has the same code for it, written twice, in Java and in C++, and 
   half way, in its order, let go of after an event the game took, and keep from the game those made of what the mapping
   takes, which must not press a place a second time.
 - **What ends a gesture**: the window losing the focus, a new mapping or size, and for one controller alone, an up of
-  one of its keys that Android canceled as it does: what its keys hold ends, and with it what its sticks, d-pad and
-  triggers hold where its motion events were the last read. Those fingers then go with `ACTION_CANCEL` where they are
+  one of its keys that Android canceled, or Android's cancel of its motion, which comes with the last values where a
+  stick, the d-pad or a trigger is off rest as the controller goes or the focus leaves (before or after the notice of
+  its going, and the same either way): what its keys hold ends, and with it what its sticks, d-pad and triggers hold
+  where its motion events were the last read. Those fingers then go with `ACTION_CANCEL` where they are
   all the fingers down, or each with `FLAG_CANCELED` where others stay, the screen's or another controller's; so do the
   screen's own fingers where Android cancels their gesture while the controller's stay down. A
   controller that goes sends nothing more: the bootstrap hears of it (`InputManager.InputDeviceListener`) and lifts what

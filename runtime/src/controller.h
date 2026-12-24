@@ -140,6 +140,13 @@ public:
     // (mask), which the game reads at rest. One of a controller that went, come after Android told of its going (the two
     // come different ways), presses and lifts nothing.
     unsigned axes(const Axes& a, int device, std::int64_t time, std::vector<Touch>& out);
+    // Android's cancel of a controller's motion (ACTION_CANCEL, with the last values), which it sends where a stick, the
+    // d-pad or a trigger is off rest as the controller goes, and as the focus leaves the window: what that controller
+    // holds goes as an interrupted gesture's does (end), as with Android's cancel of one of its keys. The notice of its
+    // going comes another way and may be first or after: the hold ends once, the same either way. The controller does
+    // not count as gone, as the focus may be all that went. Returns the axes the mapping takes in it (mask), which the
+    // game reads at rest.
+    unsigned axes_canceled(const Axes& a, int device, std::int64_t time, std::vector<Touch>& out);
     // The axes the mapping takes in an event with these values (AxisBit).
     unsigned mask(const Axes& a) const;
     // The controller went (unplugged, out of battery): what its sticks, d-pad and triggers held lifts, as no event of it

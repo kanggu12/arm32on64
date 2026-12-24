@@ -724,6 +724,25 @@ final class Controls {
             return sticks(a, time, out);
         }
 
+        /**
+         * Android's cancel of a controller's motion (ACTION_CANCEL, with the last values), which it sends where a stick,
+         * the d-pad or a trigger is off rest as the controller goes, and as the focus leaves the window: what the
+         * controller `from` holds goes as an interrupted gesture's does (end), as with Android's cancel of one of its
+         * keys. The notice of its going comes another way and may be first or after: the hold ends once, the same either
+         * way. The controller does not count as gone, as the focus may be all that went. Returns the axes the mapping
+         * takes in it (mask), read at rest.
+         */
+        int axesCanceled(Axes a, int from, long time, ArrayList<Touch> out) {
+            // Its hold ends as with a canceled key of it: its keys' places, and its axes where its motion events were the
+            // last read, in one cancel where they are all the fingers down. Of a controller that went, its going ended
+            // them already.
+            if (!gone.contains(from)) {
+                end(from, time, out);
+            }
+            // The app reads what the mapping takes at rest in it all the same.
+            return mask(a);
+        }
+
         /** Whether a controller is one that went (unplugged): what comes of it changes nothing. */
         boolean went(int from) {
             return gone.contains(from);
