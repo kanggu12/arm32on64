@@ -89,6 +89,8 @@ HAND = {
     "vkAllocateMemory", "vkFreeMemory", "vkMapMemory", "vkUnmapMemory",
     # Command buffers belong to their pool, and their handles go with it.
     "vkAllocateCommandBuffers", "vkDestroyCommandPool",
+    # One handle for each queue, whatever the driver gives.
+    "vkGetDeviceQueue", "vkGetDeviceQueue2",
     # The window behind the app's handle.
     "vkCreateAndroidSurfaceKHR",
     # Callbacks into the app's code.

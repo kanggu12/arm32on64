@@ -339,8 +339,14 @@ int main(int argc, char** argv) {
     VkQueue queue = VK_NULL_HANDLE, queue2 = VK_NULL_HANDLE;
     vkGetDeviceQueue(device, family, 0, &queue);
     vkGetDeviceQueue(device, family, 0, &queue2);
-    /* Some drivers give a new handle of the same queue each time (the emulator's does): both must be there. */
+    /* Some drivers give a new handle of the same queue each time (the emulator's does): both must be there, and through
+     * the bridge (in the guest) they are one, also by vkGetDeviceQueue2. */
     CHECK(queue && queue2, "queues %p %p", (void*)queue, (void*)queue2);
+    VkDeviceQueueInfo2 queue_info2 = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_INFO_2, NULL, 0, family, 0};
+    VkQueue queue3 = VK_NULL_HANDLE;
+    vkGetDeviceQueue2(device, &queue_info2, &queue3);
+    CHECK(queue3 != VK_NULL_HANDLE, "a queue by vkGetDeviceQueue2");
+    if (sizeof(void*) == 4) CHECK(queue == queue2 && queue == queue3, "one handle for one queue: %p %p %p", (void*)queue, (void*)queue2, (void*)queue3);
     CHECK(vkGetDeviceProcAddr(device, "vkCmdFillBuffer") != NULL, "no vkCmdFillBuffer for the device");
     CHECK(vkGetDeviceProcAddr(device, "vkNoSuchCommand") == NULL, "a device command that is not there");
     /* A device extension's command, without the extension: not there. */
@@ -737,6 +743,8 @@ int main(int argc, char** argv) {
         double t3 = now();
         for (int i = 0; i < calls; ++i) vkGetDeviceQueue(device, family, 0, &queue2);
         double t4 = now();
+        /* As many times as an app asks for its queue in a long game, and still the one handle in the guest. */
+        if (sizeof(void*) == 4) CHECK(queue2 == queue, "the queue after %d calls: %p, at first %p", calls, (void*)queue2, (void*)queue);
         for (int i = 0; i < calls / 10; ++i) {
             vkMapMemory(device, ma, 0, VK_WHOLE_SIZE, 0, &pa);
             vkUnmapMemory(device, ma);

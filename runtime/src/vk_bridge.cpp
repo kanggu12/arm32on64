@@ -17,6 +17,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -38,6 +39,10 @@ std::vector<std::uint32_t> g_free_objects;
 std::unordered_map<const void*, std::uint32_t> g_object_of;
 
 std::uint32_t index_of(const VkObject* o) { return static_cast<std::uint32_t>(o - g_objects); }
+
+// The entry of each queue by what names it, its device's entry, family, index and flags: one handle for it, however many
+// handles the driver gives for it (the emulator's gives a new one at each vkGetDeviceQueue).
+std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>, std::uint32_t> g_queues;
 
 // Whether an object type (VkObjectType or VkDebugReportObjectTypeEXT) is of a dispatchable object.
 bool dispatchable_type(std::uint32_t type) {
@@ -896,6 +901,11 @@ std::uint64_t vk_hand_vkDestroyDevice(Thread& t) {
         }
     }
     o->table->vkDestroyDevice(device, nullptr);
+    {
+        // Its queues go with it.
+        std::lock_guard<std::mutex> l(g_objects_lock);
+        std::erase_if(g_queues, [&](const auto& q) { return std::get<0>(q.first) == index_of(o); });
+    }
     forget_children(index_of(o), [](const VkObject&) { return true; });
     c.forget(o);
     return 0;
@@ -1105,6 +1115,63 @@ std::uint64_t vk_hand_vkUnmapMemory(Thread& t) {
     // The app may not use the pointer after this: what it was lent goes back, and the driver unmaps.
     take_back(c.mem, it->second);
     dev->table->vkUnmapMemory(static_cast<VkDevice>(dev->get()), reinterpret_cast<VkDeviceMemory>(memory));
+    return 0;
+}
+
+// The guest handle of the queue a call of the device c.parent found: the one it had, where that queue has one, with the
+// driver's handle of now.
+std::uint32_t queue_handle(VkCtx& c, VkQueue host, std::uint32_t family, std::uint32_t index, std::uint32_t flags) {
+    if (!host) return 0;
+    const auto key = std::make_tuple(index_of(c.parent), family, index, flags);
+    {
+        std::lock_guard<std::mutex> l(g_objects_lock);
+        if (auto it = g_queues.find(key); it != g_queues.end()) {
+            VkObject& o = g_objects[it->second];
+            // A new handle of the driver's for it: calls take that one now, and a message that names it finds the entry.
+            if (o.get() != host) {
+                g_object_of.erase(o.get());
+                g_object_of[host] = it->second;
+                o.host.store(host, std::memory_order_release);
+            }
+            return kMark | it->second;
+        }
+    }
+    const std::uint32_t h = c.wrap(host, VkKind::kQueue);
+    if (!h) return 0;
+    std::lock_guard<std::mutex> l(g_objects_lock);
+    // Another thread that asked at the same time has one already: the same for both, and this entry goes with the device.
+    return kMark | g_queues.emplace(key, h & ~kMarkBits).first->second;
+}
+
+// vkGetDeviceQueue(VkDevice, uint32_t queueFamilyIndex, uint32_t queueIndex, VkQueue*): a queue made without flags.
+std::uint64_t vk_hand_vkGetDeviceQueue(Thread& t) {
+    VkCtx c{t};
+    Words w{t};
+    const VkObject* dev = c.object(w.u32());
+    const std::uint32_t family = w.u32(), index = w.u32(), out = w.u32();
+    if (!dev) return c.bad_handle("vkGetDeviceQueue");
+    if (!dev->table->vkGetDeviceQueue) return c.missing("vkGetDeviceQueue");
+    c.parent = dev;
+    VkQueue queue = VK_NULL_HANDLE;
+    dev->table->vkGetDeviceQueue(static_cast<VkDevice>(dev->get()), family, index, &queue);
+    if (out) wr32(c.at(out), queue_handle(c, queue, family, index, 0));
+    return 0;
+}
+
+// vkGetDeviceQueue2(VkDevice, const VkDeviceQueueInfo2*, VkQueue*): a queue by its flags too.
+std::uint64_t vk_hand_vkGetDeviceQueue2(Thread& t) {
+    VkCtx c{t};
+    Words w{t};
+    const VkObject* dev = c.object(w.u32());
+    const std::uint32_t info_at = w.u32(), out = w.u32();
+    if (!dev) return c.bad_handle("vkGetDeviceQueue2");
+    if (!dev->table->vkGetDeviceQueue2) return c.missing("vkGetDeviceQueue2");
+    c.parent = dev;
+    const VkDeviceQueueInfo2* info = c.array_in<VkDeviceQueueInfo2>(info_at, 1, kGuestSize_VkDeviceQueueInfo2, &in_VkDeviceQueueInfo2);
+    if (!info) return 0;
+    VkQueue queue = VK_NULL_HANDLE;
+    dev->table->vkGetDeviceQueue2(static_cast<VkDevice>(dev->get()), info, &queue);
+    if (out) wr32(c.at(out), queue_handle(c, queue, info->queueFamilyIndex, info->queueIndex, info->flags));
     return 0;
 }
 

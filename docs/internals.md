@@ -319,9 +319,10 @@ that the struct there points at, as a stale pointer can point at memory the app 
 gets null otherwise, as some drivers read such pointers all the same. Non-dispatchable handles are 64
 bits on both sides and pass as they are. Dispatchable ones (instances, physical devices, devices, queues, command
 buffers) are numbers in a table of the bridge's, read without a lock, each with the dispatch table of its instance or
-device; a queue or a command buffer goes with its device, a command buffer with its pool. 318 commands are generated;
-the 22 written by hand in `vk_bridge.cpp` check the extensions and layers an app asks for, cap the versions at 1.3 and
-the memory heaps at 2 GB, lend device memory to the guest, and make the window surface from the app's window handle.
+device; a queue or a command buffer goes with its device, a command buffer with its pool, and a queue has one handle
+however many the driver gives for it. 316 commands are generated; the 24 written by hand in `vk_bridge.cpp` check the
+extensions and layers an app asks for, cap the versions at 1.3 and the memory heaps at 2 GB, lend device memory to the
+guest, keep one handle for each queue, and make the window surface from the app's window handle.
 Calls that can wait for the GPU, or compile pipelines, are reentrant, as OpenGL ES's are.
 
 `vkMapMemory` lends the driver's mapping to the guest (`Memory::lend`): the app reads and writes the driver's memory
