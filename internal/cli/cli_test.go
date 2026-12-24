@@ -174,6 +174,26 @@ func TestListAsksForARefresh(t *testing.T) {
 	}
 }
 
+// TestInspectSaysWhetherItNeedsVulkan prints whether an app of 32-bit ARM code needs Vulkan, and why, and nothing of it
+// for an app of no such code.
+func TestInspectSaysWhetherItNeedsVulkan(t *testing.T) {
+	for _, c := range []struct {
+		info core.ApkInfo
+		want string
+	}{
+		{core.ApkInfo{ABIs: []string{"armeabi-v7a"}, Vulkan: "libgame.so links libvulkan.so"},
+			"  vulkan         needed, as libgame.so links libvulkan.so: it gets Vulkan with vulkan at auto\n"},
+		{core.ApkInfo{ABIs: []string{"armeabi"}}, "  vulkan         not needed: it gets Vulkan with vulkan=on\n"},
+		{core.ApkInfo{ABIs: []string{"arm64-v8a"}}, ""},
+	} {
+		var b strings.Builder
+		printInfo(&b, c.info)
+		if out := b.String(); (c.want == "") == strings.Contains(out, "vulkan") || !strings.Contains(out, c.want) {
+			t.Errorf("%v:\n%s", c.info.ABIs, out)
+		}
+	}
+}
+
 // TestPackDryRun prints the plan in the packer's words, and refuses what pack refuses.
 func TestPackDryRun(t *testing.T) {
 	code, out, errOut := run(t, "pack", "marble-run.apk", "--dry-run", "--host-abi", "x86_64")

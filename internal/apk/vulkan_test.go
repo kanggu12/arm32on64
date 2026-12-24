@@ -99,3 +99,22 @@ func TestVulkan(t *testing.T) {
 		})
 	}
 }
+
+// TestInspectSaysWhetherItNeedsVulkan holds Inspect to the rule of packing: the app of a library that links libvulkan.so
+// needs it, and says why; one without says nothing.
+func TestInspectSaysWhetherItNeedsVulkan(t *testing.T) {
+	for _, c := range []struct {
+		libs []string
+		want string
+	}{
+		{[]string{"libc.so", "libvulkan.so"}, "libgame.so links libvulkan.so"},
+		{[]string{"libc.so", "libGLESv2.so"}, ""},
+	} {
+		path := filepath.Join(t.TempDir(), "app.apk")
+		writeZip(t, path, append(baseEntries(t), entry{"lib/armeabi-v7a/libgame.so", sharedLib(c.libs, nil), zipx.Store}))
+		info, err := Inspect(path)
+		if err != nil || info.Vulkan != c.want {
+			t.Errorf("%v: Vulkan %q, %v; want %q", c.libs, info.Vulkan, err, c.want)
+		}
+	}
+}

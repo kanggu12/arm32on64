@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"text/tabwriter"
@@ -26,8 +27,8 @@ func cmdInspect(g *globals) *cobra.Command {
 		Short: "Say what an app file is and whether it needs packing",
 		Long: `inspect reads an app file, a plain .apk or a bundle of split APKs (.apks, .xapk,
 .apkm), without changing it: its name and version, the Android versions it asks
-for, its native code and the engine it was made with, and whether it was packed
-already.`,
+for, its native code and the engine it was made with, whether its 32-bit code
+needs Vulkan, and whether it was packed already.`,
 		Args: exactArgs(1, "one app file"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Reading only: inspect never changes the file it is given.
@@ -97,6 +98,14 @@ func printInfo(w io.Writer, info core.ApkInfo) {
 	fmt.Fprintf(tw, "  android\tminimum SDK %d, target SDK %d\n", info.MinSDK, info.TargetSDK)
 	fmt.Fprintf(tw, "  native code\t%s\n", orDash(strings.Join(info.ABIs, ", ")))
 	fmt.Fprintf(tw, "  engine\t%s\n", orDash(info.Engine))
+	// For 32-bit ARM code alone, which the runtime runs: whether it gets Vulkan with the setting at its default.
+	if slices.ContainsFunc(info.ABIs, func(abi string) bool { return abi == "armeabi-v7a" || abi == "armeabi" }) {
+		vulkan := "not needed: it gets Vulkan with vulkan=on"
+		if info.Vulkan != "" {
+			vulkan = "needed, as " + info.Vulkan + ": it gets Vulkan with vulkan at auto"
+		}
+		fmt.Fprintf(tw, "  vulkan\t%s\n", vulkan)
+	}
 	// The service's own verdict, so that the command and the interface say the same.
 	needs := "no: "
 	verdict, why := info.Verdict()

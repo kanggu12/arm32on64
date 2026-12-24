@@ -102,6 +102,10 @@ type ApkInfo struct {
 	IconPNG    []byte   `json:"-"`          // the launcher icon, when one can be read as PNG
 	// Backup is what the file says of itself when it is a backup (Service.Backup) rather than an app file.
 	Backup *Saved `json:"backup,omitempty"`
+	// Vulkan says why the app's 32-bit code cannot start without Vulkan, by the rule packing goes by: a library of it links
+	// libvulkan.so, or its engine is Godot 4.0 to 4.3. "" when it can, and from anything but Inspect, which reads every
+	// 32-bit library for it.
+	Vulkan string `json:"vulkan,omitempty"`
 }
 
 // LeftOut names the files that are not carried in one line, and "" when there are none. It is a line of a pack's and an

@@ -22,8 +22,10 @@ code. A device that is not ready is listed with its state and what gets it ready
 
 **`arm32on64 inspect FILE`** says what an app file is, without changing it: its name, package and version, the Android
 versions it asks for, its native code, the [engine](compatibility.md#engines) it was made with, its split APKs and
-expansion files, and whether it needs packing. `--icon icon.png` also saves the app's launcher icon, up to 192 pixels
-wide; an app that has only a vector icon has none to save.
+expansion files, and whether it needs packing. For 32-bit ARM code it also says whether the app needs Vulkan, by the
+rule [`vulkan=auto`](settings.md#vulkan) goes by: a library of it links `libvulkan.so`, or it was made with Godot 4.0 to
+4.3 (in JSON `vulkan` says why, and is not there for an app that does not need it). `--icon icon.png` also saves the
+app's launcher icon, up to 192 pixels wide; an app that has only a vector icon has none to save.
 
 **`arm32on64 scan`** looks through the apps on a phone for the ones that a 64-bit-only phone cannot run without
 packing, and the packed ones: the apps that [`move`](#to-another-phone) takes. `DATA` says how much of an app's data

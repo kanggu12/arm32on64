@@ -208,5 +208,11 @@ func Inspect(file string) (core.ApkInfo, error) {
 	}
 	// The file stays open while Info reads entries from it, and no longer.
 	defer in.Close()
-	return in.Info(), nil
+	info := in.Info()
+	// Whether its 32-bit code needs Vulkan, as packing will find it: every 32-bit library is read for it, which only this
+	// asks for.
+	if info.Vulkan, err = in.Vulkan(); err != nil {
+		return core.ApkInfo{}, Damaged(file, err)
+	}
+	return info, nil
 }

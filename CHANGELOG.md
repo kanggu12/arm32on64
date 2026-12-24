@@ -18,7 +18,8 @@ notes then say. Each release's section here is its release notes.
   with `arm32on64 set`, in the interface and in the settings panel on the phone; every other app draws with OpenGL ES as
   before. On Vulkan the frame rate and pacing, the picture settings and the HUD do nothing, which the interface and the
   panel say ([Vulkan](docs/settings.md#vulkan)). An app packed before 0.7.0 has no Vulkan in its runtime: `list` shows
-  a value set for it as waiting for a refresh, and `set` and the interface ask for one.
+  a value set for it as waiting for a refresh, and `set` and the interface ask for one. `inspect` says whether an app
+  needs Vulkan, and why.
 
 ## [0.6.0] - 2026-12-24
 
