@@ -946,6 +946,26 @@ public final class Home extends Activity implements Job.Listener {
         }
     }
 
+    /** Takes the keyboard's own key on a sheet's last field for the sheet's button: Export, or Import. */
+    private static final class Go implements TextView.OnEditorActionListener {
+        private final Home home;
+        private final Ask ask;
+
+        Go(Home home, Ask ask) {
+            this.home = home;
+            this.ask = ask;
+        }
+
+        @Override
+        public boolean onEditorAction(TextView v, int action, android.view.KeyEvent e) {
+            if (action != EditorInfo.IME_ACTION_DONE) {
+                return false;
+            }
+            home.key(ask);
+            return true;
+        }
+    }
+
     /**
      * Keeps the sheet's foot clear of the navigation bar and the keyboard. Where the keyboard leaves too little room for a
      * sheet's fields, as on a small screen with large words, what is around them gives way, a step at a time, for as long
@@ -1506,6 +1526,13 @@ public final class Home extends Activity implements Job.Listener {
                 }
                 body.addView(c, Parts.wide());
                 foot = actions(p.pill(Say.t(export ? "export" : "import_key"), look.brand, new Tap(this, Tap.KEY_GO, a)));
+                // The keyboard's own key goes on to the second field, and on the last one does what the button does.
+                EditText last = second != null ? second : first;
+                if (second != null) {
+                    first.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_NEXT);
+                }
+                last.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
+                last.setOnEditorActionListener(new Go(this, a));
                 first.requestFocus();
                 break;
             }
