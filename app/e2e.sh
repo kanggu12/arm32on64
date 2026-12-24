@@ -161,6 +161,8 @@ seek() {
     seek_n=0
     until ui_find "$seek_a" "$seek_v"; do
         seek_miss=$last
+        # What Android lays over the app on its own goes first, as a person would answer it.
+        notes
         # The rows that scroll: the sheet's, which hides the page under it from what reads the screen, or the page's.
         seek_box=$(printf '%s\n' "$screen" | grep 'scrollable="true"' | tail -n 1 |
             sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
