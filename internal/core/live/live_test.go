@@ -118,7 +118,10 @@ func TestList(t *testing.T) {
 		{Package: "org.example.app", Label: "Example App", VersionName: "2.1", RuntimeVersion: "0.1.0", Engine: "unity-il2cpp",
 			Settings: core.Settings{core.KeyHUD: "on", core.KeyStats: "on", core.KeyAccuracy: "exact", core.KeyFrameRate: "30"},
 			Sources: map[string]string{core.KeyHUD: core.SourcePacked, core.KeyStats: core.SourceDevice,
-				core.KeyAccuracy: core.SourceProperty, core.KeyFrameRate: core.SourceProperty}},
+				core.KeyAccuracy: core.SourceProperty, core.KeyFrameRate: core.SourceProperty},
+			// The runtime of 0.1.0 reads neither the picture's settings nor the code cache nor vulkan.
+			Unread: []string{core.KeyLatency, core.KeyScale, core.KeyUpscale, core.KeySharpness, core.KeyAntialias, core.KeyBrightness,
+				core.KeyContrast, core.KeySaturation, core.KeyCodeCache, core.KeyVulkan}},
 		// Packed before the engine was kept: none to say.
 		// The device runs it without the runtime, so none of its settings is in effect.
 		{Package: "org.example.native", Label: "Native Example", VersionName: "1.0", RuntimeVersion: "0.1.0", Native: true,

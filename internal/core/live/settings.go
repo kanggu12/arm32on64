@@ -87,6 +87,10 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 // its way to one of them reads them as it does.
 const picturedFrom, anyCaseFrom, plainRatesFrom = "0.3.0-0", "0.4.0-0", "0.4.1-0"
 
+// vulkanFrom is the version from which the runtime reads vulkan: an app of an older one has no Vulkan library to give,
+// and a refresh gives it a runtime that has.
+const vulkanFrom = "0.7.0-0"
+
 // runsBy is how the runtime of an app takes a setting's value, by the versions that packed the app and of its runtime,
 // the newer of the two: the value it runs with, its default for one it does not take, and "" for none, as a blank value
 // is to it, or a setting it does not read.
@@ -96,13 +100,51 @@ func runsBy(packer, runtime string) func(key, value string) string {
 		newest = runtime
 	}
 	from := func(v string) bool { return newest == "" || !version.Newer(v, newest) }
+	var runs func(key, value string) string
 	switch {
 	case from(plainRatesFrom):
-		return core.RunsWith
+		runs = core.RunsWith
 	case from(anyCaseFrom):
-		return func(key, value string) string { return runsBefore(key, value, true, true, true) }
+		runs = func(key, value string) string { return runsBefore(key, value, true, true, true) }
+	default:
+		runs = func(key, value string) string { return runsBefore(key, value, false, from(picturedFrom), false) }
 	}
-	return func(key, value string) string { return runsBefore(key, value, false, from(picturedFrom), false) }
+	if from(vulkanFrom) {
+		return runs
+	}
+	// Before 0.7.0 no runtime read vulkan.
+	return func(key, value string) string {
+		if key == core.KeyVulkan {
+			return ""
+		}
+		return runs(key, value)
+	}
+}
+
+// unread are the settings of this version that the app's runtime does not read, in the order settings lists them: a
+// refresh gives it a runtime that does. waiting are those of them that have a value, packed, set on the device or by a
+// property, as it was given: they wait for that refresh.
+func (st appState) unread() (unread []string, waiting map[string]string) {
+	runs := runsBy(cmp.Or(st.facts.Packer, st.facts.Runtime), st.facts.Runtime)
+	for _, k := range core.SettingKeys {
+		info, _ := core.Setting(k)
+		// A setting the runtime reads runs with something for its default at least.
+		if info.Packing || runs(k, info.Default) != "" {
+			continue
+		}
+		unread = append(unread, k)
+		// The value that would win, were it read: a property over the device's over the packed one.
+		for _, layer := range []map[string]string{st.props, st.global, st.device, st.packed} {
+			if v := core.TrimBlank(layer[k]); v != "" {
+				if waiting == nil {
+					waiting = map[string]string{}
+				}
+				waiting[k] = core.TakenValue(k, v)
+				break
+			}
+		}
+	}
+	return unread, waiting
 }
 
 // runsBefore is a value as a runtime before 0.4.1 takes it (runtime/src of those versions): without the white space at its
@@ -430,6 +472,13 @@ func (s *Service) Set(ctx context.Context, serial, pkg string, settings core.Set
 		}
 	}
 	out := core.SetResult{Package: pkg, Serial: serial, Settings: settings}
+	// What its runtime does not read waits for a refresh, which the result asks for.
+	unread, _ := st.unread()
+	for _, k := range keys {
+		if settings[k] != "" && slices.Contains(unread, k) {
+			out.Unread = append(out.Unread, k)
+		}
+	}
 	// A property for a key just set would hide it, whether it is for this app or for every one. It is left from a try
 	// over adb, and gone at the device's next restart anyway: set is the newer choice, and the result names what went.
 	for _, k := range keys {

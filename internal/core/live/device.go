@@ -121,6 +121,10 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
 			RuntimeVersion: st.facts.Packer, Outdated: version.Newer(s.opts.Version, st.facts.Packer), Engine: st.facts.Engine, Vulkan: st.facts.Vulkan, Native: st.native(), Problem: problem, Settings: settings, Sources: sources,
 			Controls: st.controls}
+		// What its runtime does not read, and the values given to it, where it is the runtime that runs the app.
+		if !st.native() && problem == "" {
+			app.Unread, app.Waiting = st.unread()
+		}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
 			app.Label = st.facts.App

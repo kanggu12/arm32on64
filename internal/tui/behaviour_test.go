@@ -2402,3 +2402,32 @@ func TestOpenGLSettingsSayWhenTheAppIsGivenVulkan(t *testing.T) {
 		t.Errorf("the statistics' words say it:\n%s", ansi.Strip(m.render()))
 	}
 }
+
+// TestASettingItsRuntimeDoesNotReadAsksForARefresh holds the words under a
+// setting the app's runtime does not read, vulkan in an app packed before
+// 0.7.0: they say that a refresh gives it one that does. Not under the others,
+// and not for an app whose runtime reads it.
+func TestASettingItsRuntimeDoesNotReadAsksForARefresh(t *testing.T) {
+	settingsColumn := func(m model) string {
+		var words []string
+		for _, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+			left, _, _ := strings.Cut(l, "│")
+			words = append(words, strings.Fields(left)...)
+		}
+		return strings.Join(words, " ")
+	}
+	s := newTestService()
+	m := press(start(s, 120, 40), "tab", "enter")
+	m = moveTo(m, core.KeyVulkan)
+	if strings.Contains(settingsColumn(m), unreadWords) {
+		t.Errorf("the words for an app whose runtime reads it:\n%s", ansi.Strip(m.render()))
+	}
+	m.ap.app.Unread = []string{core.KeyVulkan}
+	if !strings.Contains(settingsColumn(m), unreadWords) {
+		t.Errorf("no refresh asked for under Vulkan:\n%s", ansi.Strip(m.render()))
+	}
+	m = moveTo(m, core.KeyHUD)
+	if strings.Contains(settingsColumn(m), unreadWords) {
+		t.Errorf("the refresh asked for under the HUD:\n%s", ansi.Strip(m.render()))
+	}
+}

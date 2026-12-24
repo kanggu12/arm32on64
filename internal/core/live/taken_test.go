@@ -105,3 +105,50 @@ func TestEffectiveIsWhatTheRuntimeRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestVulkanFromItsRuntime checks that vulkan runs only in an app whose runtime reads it, from 0.7.0 and its builds on the
+// way there: an older app has it among the settings a refresh gives it, with the value given to it waiting for that.
+func TestVulkanFromItsRuntime(t *testing.T) {
+	st := appState{
+		packed: core.Settings{"hud": "on"},
+		device: core.Settings{"vulkan": "ON"},
+		global: map[string]string{},
+		props:  map[string]string{},
+	}
+	for _, c := range []struct {
+		runtime string
+		reads   bool
+		unread  []string
+	}{
+		{"0.6.2", false, []string{"vulkan"}},
+		{"0.7.0-dev+abc", true, nil},
+		{"0.7.0", true, nil},
+		{"0.8.1", true, nil},
+		// Before 0.4.0 the code cache was not read either.
+		{"0.3.0", false, []string{"codecache", "vulkan"}},
+	} {
+		st.facts = pack.Facts{Packer: c.runtime, Runtime: c.runtime}
+		got, _ := st.withSources()
+		if (got["vulkan"] == "on") != c.reads || got["hud"] != "on" {
+			t.Errorf("%s: runs with %v", c.runtime, got)
+		}
+		unread, waiting := st.unread()
+		if len(unread) != len(c.unread) || (len(unread) > 0 && unread[len(unread)-1] != "vulkan") {
+			t.Errorf("%s: unread %v, want %v", c.runtime, unread, c.unread)
+		}
+		if c.reads != (waiting == nil) || (!c.reads && waiting["vulkan"] != "on") {
+			t.Errorf("%s: waiting %v", c.runtime, waiting)
+		}
+	}
+	// A property goes over the value on the device in what waits too.
+	st.facts = pack.Facts{Packer: "0.6.0", Runtime: "0.6.0"}
+	st.props["vulkan"] = "off"
+	if _, waiting := st.unread(); waiting["vulkan"] != "off" {
+		t.Errorf("waiting with a property: %v", waiting)
+	}
+	// An app that does not say what packed it is taken to read everything, as runsBy takes it.
+	st.facts = pack.Facts{}
+	if unread, _ := st.unread(); len(unread) != 0 {
+		t.Errorf("no facts: unread %v", unread)
+	}
+}

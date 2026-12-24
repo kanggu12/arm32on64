@@ -115,3 +115,15 @@ func TestRunsWith(t *testing.T) {
 		}
 	}
 }
+
+// TestSetNotesAskForARefresh checks the note of a setting the app's runtime does not read.
+func TestSetNotesAskForARefresh(t *testing.T) {
+	r := SetResult{Package: "com.example.game", Unread: []string{KeyVulkan}}
+	notes := r.Notes()
+	if len(notes) != 1 || notes[0] != "its runtime does not read vulkan: a refresh gives it one that does, and keeps the setting" {
+		t.Errorf("notes: %q", notes)
+	}
+	if len(SetResult{}.Notes()) != 0 {
+		t.Errorf("notes of nothing unread")
+	}
+}

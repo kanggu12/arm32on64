@@ -73,6 +73,10 @@ func packedBy(a core.InstalledApp) string {
 // olderWords say that an app's runtime is an older version's, and what to do.
 const olderWords = "An older runtime: f refreshes it"
 
+// unreadWords say under a setting that the app's runtime does not read, such as vulkan before 0.7.0, what gives it one
+// that does.
+const unreadWords = "Its runtime does not read this yet: f refreshes it."
+
 // openApp opens the selected app's page.
 func (m model) openApp() (tea.Model, tea.Cmd) {
 	d, _ := m.device()
@@ -395,6 +399,10 @@ func (m model) appSettingsPart() ([]string, []hit) {
 	// Where the app is given Vulkan, what works on OpenGL ES alone says so.
 	if vulkanGiven(p.settings, p.app.Vulkan) && c.onlyOpenGL() {
 		about += " " + openGLWords
+	}
+	// A setting its runtime does not read asks for a refresh, which gives it one that does.
+	if slices.ContainsFunc(c.each(), func(s setting) bool { return slices.Contains(p.app.Unread, s.key) }) {
+		about += " " + unreadWords
 	}
 	for _, l := range wrap(about, w) {
 		lines = append(lines, fg(t.muted).Render(l))

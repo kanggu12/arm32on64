@@ -151,6 +151,29 @@ func TestListSilentApp(t *testing.T) {
 	}
 }
 
+// olderAppService is the made-up service with one app packed before its runtime read vulkan, which was set all the same.
+type olderAppService struct{ *fake.Service }
+
+// List lists that app alone.
+func (olderAppService) List(context.Context, string) ([]core.InstalledApp, error) {
+	return []core.InstalledApp{{Package: "org.example.app", Label: "Example", VersionName: "2.1", RuntimeVersion: "0.6.0", Outdated: true,
+		Settings: core.Settings{core.KeyHUD: "on"}, Unread: []string{core.KeyVulkan}, Waiting: core.Settings{core.KeyVulkan: "on"}}}, nil
+}
+
+// TestListAsksForARefresh lists a value its app's runtime does not read as one that waits for a refresh, and says what
+// gives it one.
+func TestListAsksForARefresh(t *testing.T) {
+	code, out, _ := runWith(t, olderAppService{fake.New()}, "list", "-s", "R5CX10ABCDE")
+	if code != 0 || !strings.Contains(out, "hud=on vulkan=on after a refresh\n") ||
+		!strings.HasSuffix(out, "\n`arm32on64 refresh org.example.app` gives it a runtime that reads what waits for it\n") {
+		t.Fatalf("list: %d\n%s", code, out)
+	}
+	code, out, _ = runWith(t, olderAppService{fake.New()}, "list", "-s", "R5CX10ABCDE", "--json")
+	if code != 0 || !strings.Contains(out, `"unread": [`) || !strings.Contains(out, `"waiting": {`) {
+		t.Fatalf("list --json: %d\n%s", code, out)
+	}
+}
+
 // TestPackDryRun prints the plan in the packer's words, and refuses what pack refuses.
 func TestPackDryRun(t *testing.T) {
 	code, out, errOut := run(t, "pack", "marble-run.apk", "--dry-run", "--host-abi", "x86_64")

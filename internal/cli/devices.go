@@ -267,9 +267,16 @@ with adb shell setprop.`,
 			// One line per app; the settings last, as they are the widest column.
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "PACKAGE\tNAME\tVERSION\tPACKED BY\tSETTINGS")
-			trouble := ""
+			trouble, older := "", ""
 			for _, a := range apps {
 				set := settingsWords(a.Settings)
+				// A value its runtime does not read, which waits for a refresh.
+				if w := waitingWords(a.Waiting); w != "" {
+					if set == "defaults" {
+						set = ""
+					}
+					set, older = strings.TrimSpace(set+" "+w), a.Package
+				}
 				// The device runs the app's own code: settings are the runtime's.
 				if a.Native {
 					set = "none apply: the device runs its 32-bit code itself"
@@ -286,6 +293,9 @@ with adb shell setprop.`,
 			// What to do about it, once and for a package there is.
 			if trouble != "" {
 				fmt.Fprintf(cmd.OutOrStdout(), "\n`arm32on64 report %s` collects what the app's log says\n", trouble)
+			}
+			if older != "" {
+				fmt.Fprintf(cmd.OutOrStdout(), "\n`arm32on64 refresh %s` gives it a runtime that reads what waits for it\n", older)
 			}
 			return nil
 		},
@@ -309,6 +319,21 @@ func settingsWords(s core.Settings) string {
 		return "defaults"
 	}
 	return strings.Join(parts, " ")
+}
+
+// waitingWords writes the values given to settings the app's runtime does not read as "key=value after a refresh", in the
+// order settings lists them; "" for none.
+func waitingWords(w core.Settings) string {
+	var parts []string
+	for _, k := range core.SettingKeys {
+		if w[k] != "" {
+			parts = append(parts, k+"="+w[k])
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, " ") + " after a refresh"
 }
 
 // cmdSet changes settings on a device.

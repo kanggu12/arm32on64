@@ -39,7 +39,9 @@ comes along:
 **`arm32on64 list`** finds the packed apps on a device, with the version that packed each and the settings each runs
 with that are not the default. On a device that runs 32-bit code itself no setting applies, and the column says so
 (`"native": true` in JSON). An app that stops when it starts cannot say its settings: it is listed as `not read`, with
-the reason (`"problem"` in JSON), and `report` collects what its log says.
+the reason (`"problem"` in JSON), and `report` collects what its log says. A value given to a setting that the app's
+runtime does not read yet, such as [`vulkan`](settings.md#vulkan) in an app packed before 0.7.0, is listed `after a
+refresh`, and [`refresh`](#packing-and-installing) gives the app a runtime that reads it.
 
 **`arm32on64 settings`** lists every [setting](settings.md), its default and the values it takes.
 
@@ -182,8 +184,9 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 
 **`arm32on64 set PACKAGE KEY=VALUE...`** changes settings of an installed app. They apply from its next start, last
 through restarts of the phone and updates of the app, and go when it is uninstalled. `KEY=` goes back to the value the
-app was packed with. A [property](settings.md#which-value-wins) that would go over a value is removed, and named. On a
-device that runs the app's 32-bit code itself, `set` says so and changes nothing. The app's own
+app was packed with. A [property](settings.md#which-value-wins) that would go over a value is removed, and named. A
+setting the app's runtime does not read yet is saved, and `set` says that a refresh gives the app a runtime that does,
+which keeps it. On a device that runs the app's 32-bit code itself, `set` says so and changes nothing. The app's own
 [settings panel](settings.md#on-the-phone), from a long press on its icon, saves its choices in the same place.
 
 ```sh
@@ -333,7 +336,7 @@ The others give:
 | Command | With `--json` |
 |:---:|:---|
 | `devices` | a list: the `serial`, `state`, `model`, Android version (`android`, `sdk`) and native code (`abis`) of each, whether it runs 32-bit code (`supports32`) and what `install` packs for there (`pack_abi`) |
-| `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), and why the settings could not be read (`problem`) |
+| `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), why the settings could not be read (`problem`), why the app needs Vulkan (`vulkan`), the settings its runtime does not read yet (`unread`) and the values given to them (`waiting`) |
 | `settings` | a list: the `key`, its `default`, the `values` it takes, whether a `rate` or a percentage from `min` to `max` is one too, whether only packing reads it (`packing_only`), and its `help` |
 | `key show` | whether the key `exists`, its `fingerprint` and `algorithm`, when it was made or imported here (`created`) and its `path` |
 | `pack` | the packed file (`output`) and the APKs in it (`files`), the packed app as `inspect` gives it (`info`), the `changes`, the key's file when this pack made the key (`new_key`), and whether it wrote over a file packed before (`replaced`) |
@@ -345,7 +348,7 @@ The others give:
 | `restore` | the device, what is in the backup (`saved`, as `backup` gives it), the `install`, whether data was put in place (`data`) and its `files` and `bytes`, the `folders` put in place and the files and bytes in them (`folder_files`, `folder_bytes`), counted as `backup` counts them, whether the app was given the shared storage for the folders (`storage`), and `notes` |
 | `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
 | `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version` and the `page` of its notes, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
-| `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) |
+| `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) and the settings given that the app's runtime does not read yet (`unread`) |
 | `start` | `package` and `serial` |
 | `report`, `key export` | the `path` written |
 | `key import` | the `fingerprint`, and the file the replaced key is kept in (`replaced`, empty when there was none) |

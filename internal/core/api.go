@@ -289,6 +289,11 @@ type InstalledApp struct {
 	// Vulkan says why the app's 32-bit code cannot start without Vulkan, as packing found it, and "" when it can or packing
 	// did not say: with the vulkan setting at auto the runtime gives it Vulkan then.
 	Vulkan string `json:"vulkan,omitempty"`
+	// Unread are the settings of this version that the app's runtime does not read, such as vulkan in an app packed
+	// before 0.7.0: Refresh gives it a runtime that does. Waiting are those of them given a value, packed, set or by a
+	// property, which apply once it is refreshed.
+	Unread  []string `json:"unread,omitempty"`
+	Waiting Settings `json:"waiting,omitempty"`
 }
 
 // Refreshable reports whether the app has something to gain from this version's runtime: an older version packed it, or it
@@ -331,6 +336,8 @@ type SetResult struct {
 	Settings Settings `json:"settings"` // as they were saved; "" put a setting back to the packed value
 	// Removed are the Android properties that went over these settings, taken away so that the settings apply.
 	Removed []Property `json:"removed_properties,omitempty"`
+	// Unread are the settings given that the app's runtime does not read: they apply once Refresh gave it a newer one.
+	Unread []string `json:"unread,omitempty"`
 }
 
 // Property is an Android property that sets the runtime's behaviour (debug.arm32on64.*).
@@ -350,6 +357,10 @@ func (r SetResult) Notes() []string {
 			note += " in every packed app"
 		}
 		out = append(out, note)
+	}
+	// Saved all the same: a refresh keeps the app's data, the setting among it.
+	if len(r.Unread) > 0 {
+		out = append(out, "its runtime does not read "+strings.Join(r.Unread, " or ")+": a refresh gives it one that does, and keeps the setting")
 	}
 	return out
 }
