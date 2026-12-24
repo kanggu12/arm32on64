@@ -10,8 +10,9 @@
  * and read by the guest's own code, at an offset, again after an unmap), command buffers recorded on four threads at
  * once, a barrier, a submit and a fence, a drawing (a pipeline with a specialization constant, a render pass, a
  * descriptor set, a push constant) read back, the debug messengers of both debug extensions where the host has them, and,
- * with --dangling, pointers the specification lets an app leave dangling where they are not used (a driver that reads
- * them all the same, as the emulator's does, ends there natively too). With --bench it also times calls. */
+ * with --dangling, pointers the specification lets an app leave dangling where they are not used, never mapped or stale
+ * (memory the app has, with garbage there), and a pipeline that rasterizes nothing with its unused states stale (a driver
+ * that reads them all the same, as the emulator's does, ends there natively too). With --bench it also times calls. */
 #include <vulkan/vulkan.h>
 
 #include <pthread.h>
@@ -134,6 +135,12 @@ int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     /* A pointer never mapped, where the specification lets one dangle; null without --dangling. */
     const void* dangling = dangling_ok ? (const void*)(uintptr_t)0x1000 : NULL;
+    /* A stale one: memory the app has, as old stack contents are, with garbage there and a pNext that points at nothing,
+     * which no struct that is not used may be followed to; null without --dangling. */
+    static uint64_t stale_bytes[32];
+    memset(stale_bytes, 0x11, sizeof stale_bytes);
+    ((VkBaseInStructure*)stale_bytes)->pNext = (const VkBaseInStructure*)(uintptr_t)0x1000;
+    const void* stale = dangling_ok ? (const void*)stale_bytes : NULL;
     printf("pointer size %u\n", (unsigned)sizeof(void*));
 
     /* The loader. */
@@ -398,7 +405,8 @@ int main(int argc, char** argv) {
     VkCommandBufferAllocateInfo cb_info = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 2};
     VkCommandBuffer cbs[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     CHECK(vkAllocateCommandBuffers(device, &cb_info, cbs) == VK_SUCCESS && cbs[0] && cbs[1] && cbs[0] != cbs[1], "command buffers");
-    VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, dangling};
+    /* A primary command buffer's inheritance is not used: stale with --dangling. */
+    VkCommandBufferBeginInfo begin = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, stale};
     CHECK(vkBeginCommandBuffer(cbs[0], &begin) == VK_SUCCESS, "begin");
     vkCmdFillBuffer(cbs[0], b, 0, 4096, 0x5a5a5a5au);
     VkBufferCopy region = {4096, 4096, size - 4096};
@@ -455,9 +463,9 @@ int main(int argc, char** argv) {
     }
 
     /* Drawing: a specialization constant (VkSpecializationMapEntry has a size_t), a uniform buffer, a push constant, and,
-     * with --dangling, pointers the specification lets an app leave dangling (tessellation, viewports that are dynamic,
-     * the image infos of a uniform buffer's descriptor, the immutable samplers of one). The triangle covers the upper left
-     * half of a 64 x 64 image; the rest keeps the clear color. */
+     * with --dangling, pointers the specification lets an app leave dangling (tessellation, stale, viewports that are
+     * dynamic, the image infos of a uniform buffer's descriptor, the immutable samplers of one). The triangle covers the
+     * upper left half of a 64 x 64 image; the rest keeps the clear color. */
     {
         const uint32_t side = 64;
         VkImageCreateInfo image_info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D, VK_FORMAT_R8G8B8A8_UNORM,
@@ -523,10 +531,27 @@ int main(int argc, char** argv) {
         VkDynamicState dynamic_states[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
         VkPipelineDynamicStateCreateInfo dynamic = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, NULL, 0, 2, dynamic_states};
         VkGraphicsPipelineCreateInfo pipe_info = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, NULL, 0, 2, stages, &vertex, &assembly,
-                                                  dangling, &viewport, &raster, &multisample, NULL, &blend, &dynamic, layout, pass, 0,
+                                                  stale, &viewport, &raster, &multisample, NULL, &blend, &dynamic, layout, pass, 0,
                                                   VK_NULL_HANDLE, -1};
         VkPipeline pipeline = VK_NULL_HANDLE;
         CHECK(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipe_info, NULL, &pipeline) == VK_SUCCESS, "pipeline");
+        /* With --dangling, one that rasterizes nothing: the vertex shader alone, and its viewport, multisample, depth and
+         * stencil, and color blend states stale, as they are not used. */
+        if (dangling_ok) {
+            VkPipelineRasterizationStateCreateInfo discard = raster;
+            discard.rasterizerDiscardEnable = VK_TRUE;
+            VkGraphicsPipelineCreateInfo nothing_info = pipe_info;
+            nothing_info.stageCount = 1;
+            nothing_info.pViewportState = stale;
+            nothing_info.pRasterizationState = &discard;
+            nothing_info.pMultisampleState = stale;
+            nothing_info.pDepthStencilState = stale;
+            nothing_info.pColorBlendState = stale;
+            nothing_info.pDynamicState = NULL;
+            VkPipeline nothing = VK_NULL_HANDLE;
+            CHECK(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &nothing_info, NULL, &nothing) == VK_SUCCESS, "pipeline that rasterizes nothing");
+            vkDestroyPipeline(device, nothing, NULL);
+        }
 
         /* The uniform buffer: green 0.5, written through a mapping. */
         VkBufferCreateInfo ubo_info = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, NULL, 0, 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,

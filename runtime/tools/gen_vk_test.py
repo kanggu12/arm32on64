@@ -29,8 +29,9 @@ def check(ok, what):
 
 
 # A registry with one of each thing the generator meets: dispatchable and other handles, a size_t, a pointer to an array
-# of plain structs counted by a member, a struct that differs without a pointer, an answer with a pNext chain, an object
-# named by type and handle, a float argument, a 64-bit answer, a command that waits, and an extension's command.
+# of plain structs counted by a member, a pointer to a struct that is read only where it is used, a struct that differs
+# without a pointer, an answer with a pNext chain, an object named by type and handle, a float argument, a 64-bit answer,
+# a command that waits, and an extension's command.
 REGISTRY = """<?xml version="1.0" encoding="UTF-8"?>
 <registry>
   <types>
@@ -61,6 +62,7 @@ REGISTRY = """<?xml version="1.0" encoding="UTF-8"?>
       <member optional="true"><type>uint32_t</type> <name>count</name></member>
       <member len="count">const <type>VkPart</type>* <name>pParts</name></member>
       <member noautovalidity="true" len="count">const <type>uint32_t</type>* <name>pIgnored</name></member>
+      <member noautovalidity="true">const <type>VkObjName</type>* <name>pName</name></member>
     </type>
     <type category="struct" name="VkLimits" returnedonly="true">
       <member><type>uint32_t</type> <name>x</name></member>
@@ -161,8 +163,8 @@ def main():
         # ---- the registry and the layouts
         m = reg.structs["VkThingInfo"]["members"]
         check(m[1].ptr == 1 and m[1].const and m[4].len == "count" and m[5].noautovalidity, "members read with their pointers and lengths")
-        check(reg.struct_layout("VkThingInfo", "arm32") == (24, 4, [0, 4, 8, 12, 16, 20]), "VkThingInfo in the guest: " + str(reg.struct_layout("VkThingInfo", "arm32")))
-        check(reg.struct_layout("VkThingInfo", "arm64") == (48, 8, [0, 8, 16, 24, 32, 40]), "VkThingInfo on the host: " + str(reg.struct_layout("VkThingInfo", "arm64")))
+        check(reg.struct_layout("VkThingInfo", "arm32") == (28, 4, [0, 4, 8, 12, 16, 20, 24]), "VkThingInfo in the guest: " + str(reg.struct_layout("VkThingInfo", "arm32")))
+        check(reg.struct_layout("VkThingInfo", "arm64") == (56, 8, [0, 8, 16, 24, 32, 40, 48]), "VkThingInfo on the host: " + str(reg.struct_layout("VkThingInfo", "arm64")))
         check(reg.struct_layout("VkLimits", "arm32") == (16, 8, [0, 4, 8]), "a size_t moves what is after it in the guest")
         check(reg.struct_layout("VkLimits", "arm64") == (24, 8, [0, 8, 16]), "and on the host")
         check(reg.struct_layout("VkPart", "arm32") == reg.struct_layout("VkPart", "arm64") == (16, 8, [0, 8]),
@@ -176,6 +178,7 @@ def main():
         gen_vk.AFTER = {"vkCmdFill": "vk_after_fill"}
         gen_vk.FIXUPS, gen_vk.POST_IN, gen_vk.OFFSETS = {"VkProps"}, {"VkObjName"}, {"VkProps"}
         gen_vk.WAITS = {"vkQueueWaitIdle"}
+        gen_vk.WHEN = {("VkThingInfo", "pName")}
         out = os.path.join(tmp, "out")
         report = gen_vk.generate(xml, os.path.join(tmp, "include"), out)
         thunks = open(os.path.join(out, "vk_thunks.cpp")).read()
@@ -185,7 +188,17 @@ def main():
         layout32 = open(os.path.join(out, "vk_layout_arm32.c")).read()
         check(report[0].startswith("scope: 8 commands") and "1 extensions" in report[0], "the scope: " + report[0])
         check("h->size = rd32(p + 8);" in thunks, "a size_t member read as 32 bits")
-        check("h->pParts = static_cast<decltype(h->pParts)>(c.ptr(rd32(p + 16)));" in thunks, "an array of plain structs used in place")
+        check("h->pParts = static_cast<decltype(h->pParts)>(c.ptr_in(rd32(p + 16), std::uint64_t{rd32(p + 12)} * sizeof *h->pParts));" in thunks,
+              "an array of plain structs used in place, with its size for a struct that a dangling pointer led to")
+        when = "    h->pName = used_VkThingInfo_pName(c, h) ? c.array_in_checked<VkObjName>(rd32(p + 24), 1, 24, &in_VkObjName) : nullptr;"
+        check(when in thunks and thunks.find(when) > thunks.find("h->pIgnored = "), "a member read only where it is used, after the others")
+        check("bool used_VkThingInfo_pName(VkCtx& c, const VkThingInfo* h);" in header, "and what says so, written by hand")
+        check('    if (!c.in_memory(g, 8, "a struct of a pNext chain")) return nullptr;' in thunks
+              and '    case VK_STRUCTURE_TYPE_PROPS_MORE: { if (!c.in_memory(g, 16, "a struct of a pNext chain")) return nullptr; '
+                  "auto* x = c.alloc<VkPropsMore>(1); in_VkPropsMore(c, g, x); return x; }" in thunks,
+              "a struct of a chain read only where the guest has it")
+        check(thunks.count("    const VkChainLevel level{c};\n    if (level.too_deep()) return nullptr;") == 2,
+              "chains read no deeper than VkChainLevel lets them")
         check("h->pIgnored = static_cast<decltype(h->pIgnored)>(c.ptr_checked(rd32(p + 20), std::uint64_t{rd32(p + 12)} * sizeof *h->pIgnored));" in thunks,
               "a pointer the app may leave dangling read only where it has memory, as many bytes as its count says")
         check("h->pNext = reinterpret_cast<decltype(h->pNext)>(const_cast<void*>(chain_in(c, rd32(p + 4))));" in thunks, "a chain in")
@@ -213,6 +226,14 @@ def main():
         check('{"VK_TEST_ext", true, 3, true},' in thunks, "the extension, with its kind and revision")
         check("constexpr std::uint32_t kGuestOffset_VkProps_limits = 8;" in header, "a guest offset for the hand-written part")
         check('_Static_assert(offsetof(VkThingInfo, pParts) == 16, "VkThingInfo.pParts");' in layout32, "the layout checks for the compiler")
+        # A member named to be read where it is used that the scope does not have stops the generator.
+        gen_vk.WHEN = {("VkThingInfo", "pNone")}
+        try:
+            gen_vk.generate(xml, os.path.join(tmp, "include"), os.path.join(tmp, "again"))
+            stopped = False
+        except SystemExit as e:
+            stopped = "VkThingInfo" in str(e)
+        check(stopped, "a member of WHEN that is not there")
     # ---- the real registry, when it is given
     xml, include = os.environ.get("VK_XML"), os.environ.get("VK_INCLUDE")
     if xml and include:

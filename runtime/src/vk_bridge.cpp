@@ -490,6 +490,13 @@ bool VkCtx::readable(std::uint32_t g, std::uint64_t bytes) const {
     return mem.readable(g, static_cast<std::uint32_t>(std::max<std::uint64_t>(bytes, 1)));
 }
 
+bool VkCtx::in_memory(std::uint32_t g, std::uint64_t bytes, const char* what) const {
+    if (readable(g, bytes)) return true;
+    // Where a pointer the app may leave dangling led, memory that is not there is no mistake of the app's.
+    if (!careful_ && first_time(std::string("outside ") + what)) log("arm32: vulkan: %s outside the app's memory is left out", what);
+    return false;
+}
+
 void* VkCtx::alloc_bytes(std::size_t n) {
     Scratch& s = static_cast<ThreadState*>(thread_)->scratch;
     n = (n + 15) & ~std::size_t{15};
@@ -546,6 +553,7 @@ std::uint32_t VkCtx::wrap_with(const void* host, VkKind kind, const VkTable* tab
     o.owns_table = owns_table;
     o.kind = kind;
     o.pool = 0;
+    o.secondary = false;
     o.owner = parent ? index_of(parent) : 0;
     o.host.store(const_cast<void*>(host), std::memory_order_release);
     // Published after its entry is whole.
@@ -585,9 +593,11 @@ void VkCtx::unknown_in_chain(VkStructureType type) const {
 }
 
 const char* const* VkCtx::strings_in(std::uint32_t g, std::uint32_t n) {
-    if (!g) return nullptr;
+    // No more names than the guest has memory for (handles_in).
+    if (!g || (n && !in_memory(g, std::uint64_t{n} * 4, "an array of names"))) return nullptr;
     auto** h = alloc<const char*>(n);
-    for (std::uint32_t k = 0; k < n; ++k) h[k] = static_cast<const char*>(ptr(rd32(at(g) + 4 * k)));
+    // Each name's first byte at least, where a dangling pointer led here.
+    for (std::uint32_t k = 0; k < n; ++k) h[k] = static_cast<const char*>(ptr_in(rd32(at(g) + 4 * k), 1));
     return h;
 }
 
@@ -625,6 +635,44 @@ void post_in_VkDebugReportCallbackCreateInfoEXT(VkCtx& c, std::uint32_t g, VkDeb
     t_new_callbacks.push_back(cb);
     h->pUserData = cb;
 }
+
+// ---- members read only where the specification says that they are used (WHEN in tools/gen_vk.py): an app may leave a
+// stale pointer in the others, which can point at memory it has and at garbage there.
+
+// The inheritance of a secondary command buffer, not a primary one's. The struct of vkBeginCommandBuffer, whose command
+// buffer is the call's first argument; read, with care, for any other.
+bool used_VkCommandBufferBeginInfo_pInheritanceInfo(VkCtx& c, const VkCommandBufferBeginInfo*) {
+    return !c.parent || c.parent->kind != VkKind::kCommandBuffer || c.parent->secondary;
+}
+
+// The tessellation state of a pipeline with both tessellation shaders.
+bool used_VkGraphicsPipelineCreateInfo_pTessellationState(VkCtx&, const VkGraphicsPipelineCreateInfo* h) {
+    constexpr VkShaderStageFlags both = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
+    VkShaderStageFlags stages = 0;
+    // The stages are there already: the members of WHEN are read after the others.
+    for (std::uint32_t k = 0; h->pStages && k < h->stageCount; ++k) stages |= h->pStages[k].stage;
+    return (stages & both) == both;
+}
+
+namespace {
+// Whether a pipeline rasterizes: its state does not discard everything, or whether it does is set when it draws.
+bool rasterizes(const VkGraphicsPipelineCreateInfo* h) {
+    if (!h->pRasterizationState || !h->pRasterizationState->rasterizerDiscardEnable) return true;
+    const VkPipelineDynamicStateCreateInfo* d = h->pDynamicState;
+    for (std::uint32_t k = 0; d && d->pDynamicStates && k < d->dynamicStateCount; ++k) {
+        if (d->pDynamicStates[k] == VK_DYNAMIC_STATE_RASTERIZER_DISCARD_ENABLE) return true;
+    }
+    return false;
+}
+}  // namespace
+
+// The states that only a pipeline that rasterizes uses. The depth and stencil state and the color blending are not used
+// either where the subpass has no such attachments, which the bridge does not keep: they are read where the pipeline
+// rasterizes, and what they point at only where the guest has the memory (VkCtx::array_in_checked).
+bool used_VkGraphicsPipelineCreateInfo_pViewportState(VkCtx&, const VkGraphicsPipelineCreateInfo* h) { return rasterizes(h); }
+bool used_VkGraphicsPipelineCreateInfo_pMultisampleState(VkCtx&, const VkGraphicsPipelineCreateInfo* h) { return rasterizes(h); }
+bool used_VkGraphicsPipelineCreateInfo_pDepthStencilState(VkCtx&, const VkGraphicsPipelineCreateInfo* h) { return rasterizes(h); }
+bool used_VkGraphicsPipelineCreateInfo_pColorBlendState(VkCtx&, const VkGraphicsPipelineCreateInfo* h) { return rasterizes(h); }
 
 // ---- what the app is told of the device, changed in its own copy once the driver answered.
 
@@ -1047,9 +1095,12 @@ std::uint64_t vk_hand_vkAllocateCommandBuffers(Thread& t) {
         std::uint32_t h = 0;
         if (r == VK_SUCCESS) {
             h = c.wrap(buffers[k], VkKind::kCommandBuffer);
-            // Its pool, whose destruction frees it.
+            // Its pool, whose destruction frees it, and its level, by which vkBeginCommandBuffer reads its inheritance.
             std::lock_guard<std::mutex> l(g_objects_lock);
-            if (h) g_objects[h & ~kMarkBits].pool = reinterpret_cast<std::uint64_t>(info->commandPool);
+            if (h) {
+                g_objects[h & ~kMarkBits].pool = reinterpret_cast<std::uint64_t>(info->commandPool);
+                g_objects[h & ~kMarkBits].secondary = info->level == VK_COMMAND_BUFFER_LEVEL_SECONDARY;
+            }
         }
         wr32(c.at(out) + 4 * k, h);
     }

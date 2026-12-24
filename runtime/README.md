@@ -234,7 +234,7 @@ threads and buffers are gone and the process keeps no more descriptors than the 
 from Android 13 on), Vulkan (`tests/vulkan.c`, against the device's driver: an instance, a device, properties and chains, mapped memory,
 four threads recording, debug callbacks and a drawing read back, each line that starts with `same ` the same as in the
 program built for the host; with `vulkan=off` no library to open, and a program that links it does not start; on Linux
-with Mesa's software driver in the build's container, also with dangling pointers; `tests/jni/vulkan.c`: frames
+with Mesa's software driver in the build's container, also with dangling and stale pointers; `tests/jni/vulkan.c`: frames
 presented to an ImageReader's window and read back), the time a Vulkan call takes against the program built for the
 host, and the benchmark against the same code built natively, with each line's ratio. The guest
 programs run with the speed-ups an app has by default, and those about memory, NEON and atomic operations without them

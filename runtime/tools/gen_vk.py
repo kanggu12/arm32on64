@@ -104,6 +104,13 @@ FIXUPS = {"VkPhysicalDeviceProperties", "VkPhysicalDeviceMemoryProperties", "VkP
 # Structs the hand-written part finishes after their converter (post_in_<name>): the app's callback and its user data
 # go together.
 POST_IN = {"VkDebugUtilsMessengerCreateInfoEXT", "VkDebugReportCallbackCreateInfoEXT"}
+# Pointers that the specification has an app set only where something else says that they are used, and lets it leave
+# dangling otherwise: read after the struct's other members, and only where the hand-written used_<struct>_<member> says
+# that they are used; null to the driver otherwise. A primary command buffer's inheritance, the tessellation state of a
+# pipeline without tessellation shaders, the states of a pipeline that rasterizes nothing.
+WHEN = {("VkCommandBufferBeginInfo", "pInheritanceInfo"), ("VkGraphicsPipelineCreateInfo", "pTessellationState"),
+        ("VkGraphicsPipelineCreateInfo", "pViewportState"), ("VkGraphicsPipelineCreateInfo", "pMultisampleState"),
+        ("VkGraphicsPipelineCreateInfo", "pDepthStencilState"), ("VkGraphicsPipelineCreateInfo", "pColorBlendState")}
 # Structs whose members the hand-written part reads or writes in the guest's memory itself: their guest offsets
 # (kGuestOffset_<struct>_<member>).
 OFFSETS = FIXUPS | POST_IN | {"VkDebugUtilsMessengerCallbackDataEXT", "VkDebugUtilsLabelEXT", "VkDebugUtilsObjectNameInfoEXT",
@@ -200,6 +207,7 @@ class Gen:
         self.unsupported_out = {}  # struct -> why it cannot be converted as an output (prep_ and out_)
         self.hooks = set()         # (hook, struct, member) of the hand-written member hooks
         self.fixups_used = set()   # the FIXUPS met, so that a name that is none is noticed
+        self.when_used = set()     # the WHEN met, the same way
 
     def in_header(self, name):
         return re.search(r"\btypedef\s+(struct|union)\s+%s\b" % re.escape(name), self.header_text) is not None
@@ -311,12 +319,14 @@ class Gen:
             return [f"    {h} = c.handles_in{guard}<std::remove_cv_t<std::remove_pointer_t<decltype({h})>>>(rd32({at}), {count});"]
         if t in ("void", "char") or not self.is_struct(t) or self.plain(t):
             # Bytes, strings, scalars and arrays of them, structs with nothing to translate: the guest's memory as it is.
+            # As many bytes as the elements take where the count is known, else the first.
+            size = "1" if t in ("void", "char") else f"sizeof *{h}"
+            n = f"std::uint64_t{{{count}}} * {size}" if count else size
             if guard:
-                # As many bytes as the elements take where the count is known, else the first.
-                size = "1" if t in ("void", "char") else f"sizeof *{h}"
-                n = f"std::uint64_t{{{count}}} * {size}" if count else size
                 return [f"    {h} = static_cast<decltype({h})>(c.ptr_checked(rd32({at}), {n}));"]
-            return [f"    {h} = static_cast<decltype({h})>(c.ptr(rd32({at})));"]
+            # Checked all the same in a struct that such a pointer led to (VkCtx::ptr_in), whose own pointers are garbage
+            # where it is.
+            return [f"    {h} = static_cast<decltype({h})>(c.ptr_in(rd32({at}), {n}));"]
         rt = reg.real_struct_name(t)
         if count is None:
             if m.len:
@@ -372,14 +382,20 @@ class Gen:
                 lines = [f"// {s}: {size} bytes in the guest",
                          f"void {mode}_{s}(VkCtx& c, std::uint32_t g, {const}{s}* h) {{",
                          "    std::uint8_t* p = c.at(g);", "    (void)p;"]
+                # The members read only where they are used, once the others are there to say so.
+                later = []
                 for m, o in zip(st["members"], offs):
                     if m.bits:
                         self.unsupported[s] = "bit-fields"
                         continue
-                    if mode == "out":
+                    if mode == "in" and (s, m.name) in WHEN:
+                        later.append((m, o))
+                    elif mode == "out":
                         lines += self.member_out(s, m, o)
                     else:
                         lines += self.member_in(s, m, o, offsets, members, out_mode=(mode == "prep"))
+                for m, o in later:
+                    lines += self.member_when(s, m, o, offsets, members)
                 if mode == "in" and s in POST_IN:
                     lines.append(f"    post_in_{s}(c, g, h);")
                 if mode == "out":
@@ -388,21 +404,38 @@ class Gen:
                 out += lines
         return out
 
+    def member_when(self, s, m, off, offsets, members):
+        """A member of WHEN: converted as any other where used_<struct>_<member> says that it is used, null otherwise."""
+        conv = self.member_in(s, m, off, offsets, members)
+        start = f"    h->{m.name} = "
+        # One assignment is all that a pointer to structs is given (member_in): its value becomes the condition's.
+        if len(conv) != 1 or not conv[0].startswith(start) or not conv[0].endswith(";"):
+            sys.exit(f"gen_vk: {s}.{m.name} is no member that WHEN can read only where it is used")
+        self.when_used.add((s, m.name))
+        return [f"{start}used_{s}_{m.name}(c, h) ? {conv[0][len(start):-1]} : nullptr;"]
+
     def chain_functions(self):
         """chain_in, chain_prep: the host struct for the guest's first struct of a chain that the bridge knows, whose own
         converter goes on with the rest (its pNext member); unknown ones are left out. chain_out: the same back."""
         out = []
         for mode in ("in", "prep"):
             out += [f"const void* chain_{mode}(VkCtx& c, std::uint32_t g) {{",
-                    # A chain that loops is cut after 64 structs.
+                    # Each struct the bridge knows reads the rest of the chain through its own pNext, with this function
+                    # again: a chain that loops ends after 64 of them (VkChainLevel), or after 64 in a row that it skips.
+                    "    const VkChainLevel level{c};",
+                    "    if (level.too_deep()) return nullptr;",
                     "    for (int n = 0; g && n < 64; ++n) {",
+                    # A struct is read only where the guest has its type and pNext, and converted only where it has all
+                    # of it: the chain ends at one that is not there.
+                    '        if (!c.in_memory(g, 8, "a struct of a pNext chain")) return nullptr;',
                     "        const std::uint8_t* p = c.at(g);",
                     "        const auto type = static_cast<VkStructureType>(rd32(p));",
                     "        switch (type) {"]
             for s in self.extending:
                 if s in self.unsupported or s in self.hidden or (mode == "prep" and (s in self.unsupported_out or s not in self.outputs)):
                     continue
-                out.append(f"        case {self.stype_of(s)}: {{ auto* x = c.alloc<{s}>(1); {mode}_{s}(c, g, x); return x; }}")
+                out.append(f'        case {self.stype_of(s)}: {{ if (!c.in_memory(g, {self.guest_size(s)}, "a struct of a pNext chain")) return nullptr; '
+                           f"auto* x = c.alloc<{s}>(1); {mode}_{s}(c, g, x); return x; }}")
             out += ["        default: c.unknown_in_chain(type); break;", "        }",
                     "        g = rd32(p + 4);", "    }", "    return nullptr;", "}"]
         out += ["void chain_out(VkCtx& c, const void* host, std::uint32_t g) {",
@@ -683,6 +716,8 @@ def generate(xml, include, out):
     unknown_fixups = (FIXUPS | POST_IN) - set(g.structs)
     if unknown_fixups:
         sys.exit(f"gen_vk: no such structs in the scope: {sorted(unknown_fixups)}")
+    if WHEN - g.when_used:
+        sys.exit(f"gen_vk: no such members in the scope: {sorted(WHEN - g.when_used)}")
     # The guest side.
     stubs.append(f"    vktrap arm32_vk_present, {PRESENT:#x}, hidden")
     stubs.append(f"    vktrap arm32_vk_loaded, {LOADED:#x}, hidden")
@@ -727,6 +762,8 @@ def generate(xml, include, out):
         hdr.append(f"void fix_{s}(VkCtx& c, std::uint32_t g);")
     for s in sorted(POST_IN):
         hdr.append(f"void post_in_{s}(VkCtx& c, std::uint32_t g, {s}* h);")
+    for s, m in sorted(g.when_used):
+        hdr.append(f"bool used_{s}_{m}(VkCtx& c, const {s}* h);")
     for n in sorted(set(AFTER.values())):
         hdr.append(f"void {n}(VkCtx& c, VkResult result);")
     for n in hand:

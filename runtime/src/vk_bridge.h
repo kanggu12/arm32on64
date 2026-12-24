@@ -50,6 +50,8 @@ struct VkObject {
     VkKind kind = VkKind::kInstance;
     // The table is this object's own, made at its creation (an instance's or a device's), and goes with it.
     bool owns_table = false;
+    // A secondary command buffer, the one kind whose vkBeginCommandBuffer reads its inheritance.
+    bool secondary = false;
     void* get() const { return host.load(std::memory_order_relaxed); }
 };
 
@@ -71,7 +73,13 @@ struct VkCtx {
     // A pointer the specification lets an app leave dangling where it is not used (noautovalidity): the host's only
     // where the guest has every page of `bytes` from g, and null otherwise, which no driver reads.
     void* ptr_checked(std::uint32_t g, std::uint64_t bytes) const { return readable(g, bytes) ? ptr(g) : nullptr; }
+    // A pointer in a struct that goes to the driver as it is: checked as above in a struct that such a dangling pointer
+    // led to, whose own pointers are garbage where it is stale; as it is otherwise.
+    void* ptr_in(std::uint32_t g, std::uint64_t bytes) const { return careful_ ? ptr_checked(g, bytes) : ptr(g); }
     bool readable(std::uint32_t g, std::uint64_t bytes) const;
+    // readable, and once in the log where it is not and no dangling pointer led there: the app then gave a pointer to
+    // memory that is not there, and `what` is left out.
+    bool in_memory(std::uint32_t g, std::uint64_t bytes, const char* what) const;
 
     void* alloc_bytes(std::size_t n);
     // n zeroed values of T in the call's scratch memory (one at least).
@@ -89,34 +97,48 @@ struct VkCtx {
         const VkObject* o = object(h);
         return o ? static_cast<T>(o->get()) : VK_NULL_HANDLE;
     }
-    // An array of guest handles as the host's.
+    // An array of guest handles as the host's; null where the guest has no memory for all of it, so that a count that is
+    // garbage costs nothing here.
     template <class T>
     const T* handles_in(std::uint32_t g, std::uint32_t n) {
-        if (!g) return nullptr;
+        if (!g || (n && !in_memory(g, std::uint64_t{n} * 4, "an array of handles"))) return nullptr;
         T* h = alloc<T>(n);
         for (std::uint32_t k = 0; k < n; ++k) h[k] = handle<T>(rd32(at(g) + 4 * k));
         return h;
     }
+    // The same where the pointer may be left dangling (noautovalidity): null without a word where it is not there.
     template <class T>
     const T* handles_in_checked(std::uint32_t g, std::uint32_t n) {
-        return readable(g, std::uint64_t{n} * 4) ? handles_in<T>(g, n) : nullptr;
+        ++careful_;
+        const T* h = handles_in<T>(g, n);
+        --careful_;
+        return h;
     }
-    // An array of guest structs as the host's, each through its converter.
+    // An array of guest structs as the host's, each through its converter; null where the guest has no memory for all of
+    // it, as above.
     template <class T>
     T* array_in(std::uint32_t g, std::uint32_t n, std::uint32_t guest_size, void (*in)(VkCtx&, std::uint32_t, T*)) {
-        if (!g) return nullptr;
+        if (!g || (n && !in_memory(g, std::uint64_t{n} * guest_size, "an array of structs"))) return nullptr;
         T* h = alloc<T>(n);
         for (std::uint32_t k = 0; k < n; ++k) in(*this, g + k * guest_size, &h[k]);
         return h;
     }
+    // The same where the pointer may be left dangling: a stale one can point at memory the guest has, so what these
+    // structs point at in turn is checked too (careful_), and none of it is followed where it is not there.
     template <class T>
     T* array_in_checked(std::uint32_t g, std::uint32_t n, std::uint32_t guest_size, void (*in)(VkCtx&, std::uint32_t, T*)) {
-        return readable(g, std::uint64_t{n} * guest_size) ? array_in<T>(g, n, guest_size, in) : nullptr;
+        ++careful_;
+        T* h = array_in<T>(g, n, guest_size, in);
+        --careful_;
+        return h;
     }
-    // An array of guest strings (layer and extension names) as the host's.
+    // An array of guest strings (layer and extension names) as the host's, null as above.
     const char* const* strings_in(std::uint32_t g, std::uint32_t n);
     const char* const* strings_in_checked(std::uint32_t g, std::uint32_t n) {
-        return readable(g, std::uint64_t{n} * 4) ? strings_in(g, n) : nullptr;
+        ++careful_;
+        const char* const* h = strings_in(g, n);
+        --careful_;
+        return h;
     }
 
     // An object an app names by its type and a 64-bit handle (VkObjectType, or VkDebugReportObjectTypeEXT, whose numbers
@@ -140,9 +162,29 @@ struct VkCtx {
     void unknown_in_chain(VkStructureType type) const;
 
 private:
+    friend class VkChainLevel;
     // The calling thread's own state (vk_bridge.cpp), found once a call; where its scratch memory stood when it began.
     void* thread_;
     std::size_t mark_ = 0, big_mark_ = 0;
+    // Above 0 while structs that a pointer the app may leave dangling led to are read: their own pointers are then
+    // followed, and given to the driver, only where the guest has the memory.
+    int careful_ = 0;
+    // How deep in pNext chains the reading is (VkChainLevel).
+    int chain_depth_ = 0;
+};
+
+// One struct of a pNext chain that the bridge knows, whose converter reads the rest of the chain through its own pNext:
+// no deeper than 64 such structs, so that a chain that loops ends.
+class VkChainLevel {
+public:
+    explicit VkChainLevel(VkCtx& c) : c_(c) { ++c_.chain_depth_; }
+    ~VkChainLevel() { --c_.chain_depth_; }
+    VkChainLevel(const VkChainLevel&) = delete;
+    VkChainLevel& operator=(const VkChainLevel&) = delete;
+    bool too_deep() const { return c_.chain_depth_ > 64; }
+
+private:
+    VkCtx& c_;
 };
 
 // A command the bridge has nothing behind: logged once, and the app is told that the feature is not there.

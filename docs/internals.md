@@ -310,8 +310,13 @@ each struct out for both, and writes 2,840 static assertions of every offset, si
 compiles with the NDK's compilers for 32-bit ARM and arm64: a wrong offset stops the build. For each of 288 structs it
 writes a converter in (the guest's struct into the host's, deep, into scratch memory of the call), and for the 105 that
 can be answers a preparing one and one back; a `pNext` chain goes through a switch on `sType` in each direction, which
-leaves out a struct it does not know, and logs it once. A pointer the specification lets an app leave dangling where it
-is not used is read only where the guest has memory; some drivers read them all the same. Non-dispatchable handles are 64
+leaves out a struct it does not know, and logs it once, and ends at one that is not in the guest's memory or 64 structs
+deep. Arrays are read only where the guest has all of their memory, so a count of garbage costs nothing. A pointer the
+specification lets an app leave dangling where it is not used is read only where it is used, where that is known: a
+secondary command buffer's inheritance, a pipeline's tessellation state with tessellation shaders, the states that only
+rasterization uses where the pipeline rasterizes. Elsewhere it is read only where the guest has memory, and so is all
+that the struct there points at, as a stale pointer can point at memory the app has and at garbage there; the driver
+gets null otherwise, as some drivers read such pointers all the same. Non-dispatchable handles are 64
 bits on both sides and pass as they are. Dispatchable ones (instances, physical devices, devices, queues, command
 buffers) are numbers in a table of the bridge's, read without a lock, each with the dispatch table of its instance or
 device; a queue or a command buffer goes with its device, a command buffer with its pool. 318 commands are generated;
