@@ -36,6 +36,7 @@ var allowed = []skip{
 	{"windows", "live.TestBundleUnpackedOnce", "only Linux counts what a process writes"},
 	{"windows", "pack.TestPacksOfOneBundleAtOnce", "Windows replaces no file that another pack is reading back"},
 	{"darwin", "pack.TestNativeStarts", "takes the test's own program for a library, and only Linux's is of the same format (ELF)"},
+	{"darwin", "release.TestAppKeyCheck", "checks the script with which a release's first job, on Linux, opens the phone app's key"},
 	{"windows", "pack.TestNativeStarts", "takes the test's own program for a library, and only Linux's is of the same format (ELF)"},
 	{"windows", "release.*", "the scripts that make a release, and make, run on Linux and macOS; CI installs with install.ps1 in jobs of its own"},
 	{"windows", "cli.TestClosedPipeStops", "Windows has no signal for a closed pipe"},
