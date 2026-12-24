@@ -188,10 +188,15 @@ struct Allocation {
     // The guest address of the mapping's first byte, and the offset in the allocation it has.
     std::uint32_t mapped = 0;
     VkDeviceSize offset = 0;
-    // The whole allocation is mapped and lent, and stays so until it is freed: a map again is the same range, and an
-    // unmap does nothing, as engines that map every frame would otherwise pay for both each time.
+    // The whole allocation is mapped and lent, and stays so until it is freed, where it is no larger than kKeptMapping: a
+    // map again is the same range, and an unmap does nothing, as engines that map every frame would otherwise pay for both
+    // each time.
     bool whole = false;
 };
+// The largest whole mapping that stays lent once the app unmaps it: a larger one gives its room in the guest's 4 GB back
+// at the unmap, as a 32-bit driver gives back its address space, so that an app that maps large blocks one after another
+// for an upload keeps none of them.
+constexpr VkDeviceSize kKeptMapping = VkDeviceSize{16} << 20;
 std::mutex g_memory_lock;
 std::map<std::uint64_t, Allocation> g_memory;
 
@@ -1081,7 +1086,7 @@ std::uint64_t vk_hand_vkMapMemory(Thread& t) {
     return VK_SUCCESS;
 }
 
-// vkUnmapMemory(VkDevice, VkDeviceMemory): nothing for a whole allocation, which stays mapped until it is freed.
+// vkUnmapMemory(VkDevice, VkDeviceMemory): nothing for a small whole allocation, which stays mapped until it is freed.
 std::uint64_t vk_hand_vkUnmapMemory(Thread& t) {
     VkCtx c{t};
     Words w{t};
@@ -1090,7 +1095,8 @@ std::uint64_t vk_hand_vkUnmapMemory(Thread& t) {
     if (!dev) return c.bad_handle("vkUnmapMemory");
     std::lock_guard<std::mutex> l(g_memory_lock);
     auto it = g_memory.find(memory);
-    if (it == g_memory.end() || it->second.whole || !it->second.mapped) return 0;
+    if (it == g_memory.end() || !it->second.mapped || (it->second.whole && it->second.size <= kKeptMapping)) return 0;
+    // The app may not use the pointer after this: what it was lent goes back, and the driver unmaps.
     take_back(c.mem, it->second);
     dev->table->vkUnmapMemory(static_cast<VkDevice>(dev->get()), reinterpret_cast<VkDeviceMemory>(memory));
     return 0;

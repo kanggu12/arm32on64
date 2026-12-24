@@ -65,6 +65,19 @@ static uint32_t memory_type(const VkPhysicalDeviceMemoryProperties* mp, uint32_t
     return UINT32_MAX;
 }
 
+/* The bytes of the guest's address space lent to Vulkan mappings: the runtime names them so in the guest's
+ * /proc/self/maps; built for the host, there is no such line, and none are counted. */
+static unsigned long long lent_bytes(void) {
+    FILE* f = fopen("/proc/self/maps", "r");
+    unsigned long long total = 0, from, to;
+    char line[512];
+    while (f && fgets(line, sizeof line, f)) {
+        if (strstr(line, "[vulkan memory]") && sscanf(line, "%llx-%llx", &from, &to) == 2) total += to - from;
+    }
+    if (f) fclose(f);
+    return total;
+}
+
 /* What a debug callback saw, and on which thread. */
 static struct {
     int utils, report;
@@ -436,6 +449,23 @@ int main(int argc, char** argv) {
     CHECK(vkMapMemory(device, ma, 65536 + 256, 1024, 0, &at) == VK_SUCCESS && at, "map at an offset");
     if (at) CHECK(*(uint32_t*)at == ((65536 + 256) / 4) * 2654435761u, "the word at the offset: %#x", *(uint32_t*)at);
     vkUnmapMemory(device, ma);
+    /* A large allocation gives its room in the guest's address space back at its unmap, as a 32-bit driver does, where a
+     * small one like a stays lent from one map to the next (lent_bytes: none built for the host). */
+    {
+        const VkDeviceSize big_size = (VkDeviceSize)32 << 20;
+        VkMemoryAllocateInfo big_alloc = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, NULL, big_size, type};
+        VkDeviceMemory big = VK_NULL_HANDLE;
+        void* pbig = NULL;
+        CHECK(vkAllocateMemory(device, &big_alloc, NULL, &big) == VK_SUCCESS && big, "32 MB of memory");
+        CHECK(big && vkMapMemory(device, big, 0, VK_WHOLE_SIZE, 0, &pbig) == VK_SUCCESS && pbig, "map 32 MB");
+        if (pbig) ((volatile uint8_t*)pbig)[big_size - 1] = 1;
+        const unsigned long long mapped = lent_bytes();
+        if (pbig) vkUnmapMemory(device, big);
+        const unsigned long long unmapped = lent_bytes();
+        if (sizeof(void*) == 4) CHECK(mapped >= unmapped + big_size && unmapped >= size, "lent with 32 MB mapped %llu, after its unmap %llu", mapped, unmapped);
+        if (big) vkFreeMemory(device, big, NULL);
+        printf("a large mapping went back at its unmap\n");
+    }
 
     /* Commands: fill the first 4 KB of b, copy the rest from a, a barrier before the host reads. The inheritance info is
      * ignored for a primary command buffer. */

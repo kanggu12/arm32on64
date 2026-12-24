@@ -326,8 +326,9 @@ Calls that can wait for the GPU, or compile pipelines, are reentrant, as OpenGL 
 
 `vkMapMemory` lends the driver's mapping to the guest (`Memory::lend`): the app reads and writes the driver's memory
 itself, with no copies, as a coherent mapping needs, since the GPU reads it at a submit with no unmap in between. The
-whole allocation is mapped at the first map and stays so until it is freed, so a map again is the same range, and
-mapping costs nothing after the first; where the guest's 4 GB have no room for all of it, only the part asked for is.
+whole allocation is mapped at the first map and, up to 16 MB, stays so until it is freed, so a map again is the same
+range, and mapping costs nothing after the first; a larger one gives its room back at the unmap, as a 32-bit driver
+does. Where the guest's 4 GB have no room for all of it, only the part asked for is mapped.
 The guest's `libvulkan.so` holds the stubs, exports what Android's does, and answers `vkGetInstanceProcAddr` and
 `vkGetDeviceProcAddr` itself from a sorted table of names, once the host says it has that command for that instance or
 device: an app gets null for a command that is not there, as on a phone. A debug messenger's callback is the app's code,
