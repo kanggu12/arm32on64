@@ -160,7 +160,7 @@ public:
     // as let go.
     void release(std::int64_t time, std::vector<Touch>& out);
     // Whether a control is held down now, for a test of the mapping.
-    bool held(Control c) const { return keys_[c] || moved_[c]; }
+    bool held(Control c) const { return !holders_[c].empty() || moved_[c]; }
 
 private:
     // A finger down: its id in the stream to the game, where it is, and whose it is: a control's (control >= 0), or the
@@ -200,17 +200,18 @@ private:
     Mapping mapping_;
     Shape shape_ = kLandscape;
     float width_ = 0, height_ = 0;
-    // What holds each control down: a key, or an axis past its threshold.
-    bool keys_[kControls] = {};
+    // What holds each control down: the keys of controllers, by their numbers (the place stays down while any of them
+    // does), or an axis past its threshold.
+    std::vector<int> holders_[kControls];
     bool moved_[kControls] = {};
     // Whether each stick's joystick finger is down.
     bool engaged_[2] = {};
-    // Keys whose down the mapping took and which counted as let go since (release): their ups change nothing. Keys
-    // whose down went to the game: their ups go there too.
-    bool let_go_[kControls] = {};
+    // Keys whose down the mapping took and which counted as let go since (release), by their controllers: their repeats
+    // and ups change nothing. Keys whose down went to the game, and whose: their ups go there too.
+    std::vector<int> let_go_[kControls];
     bool game_[kControls] = {};
-    // The controller whose key last went down for each control, and the controllers that went, the last few of them.
-    int device_[kControls] = {};
+    int game_from_[kControls] = {};
+    // The controllers that went, the last few of them.
     std::vector<int> gone_;
     // Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the stick,
     // x and y of the hat: -1, 0 or 1), the downs it made and the game has not had yet, in order (direction: up, down,

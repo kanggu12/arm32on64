@@ -369,3 +369,16 @@ key a down from 3 -> taken
 unplugged 3 -> cancel 0: 0@500,250
 key a down from 3 -> taken
 key a down from 4 -> taken ; down 0: 0@500,250
+
+case two controllers that hold one button: its place lifts when the last of them lets go
+map landscape|a 0.5 0.5
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key a down from 4 -> taken
+key a up from 3 -> taken
+key a up from 4 -> taken ; up 0: 0@500,250
+key a down from 3 -> taken ; down 0: 0@500,250
+key a down from 4 -> taken
+unplugged 4 -> cancel 0: 0@500,250
+key a up from 3 -> taken
+key a down from 3 -> taken ; down 0: 0@500,250

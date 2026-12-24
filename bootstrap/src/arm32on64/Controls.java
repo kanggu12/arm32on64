@@ -405,22 +405,66 @@ final class Controls {
             }
         }
 
+        /** Controllers' numbers, a few at a time: whether one is there, and it put in once or taken out. */
+        private static final class Ids {
+            private final ArrayList<Integer> ids = new ArrayList<Integer>();
+
+            /** A list for each of n controls. */
+            static Ids[] each(int n) {
+                Ids[] all = new Ids[n];
+                for (int i = 0; i < n; i++) {
+                    all[i] = new Ids();
+                }
+                return all;
+            }
+
+            boolean has(int id) {
+                return ids.contains(id);
+            }
+
+            void add(int id) {
+                if (!ids.contains(id)) {
+                    ids.add(id);
+                }
+            }
+
+            void drop(int id) {
+                ids.remove(Integer.valueOf(id));
+            }
+
+            boolean empty() {
+                return ids.isEmpty();
+            }
+
+            /** The numbers as they are now, for a loop that changes the list. */
+            ArrayList<Integer> all() {
+                return new ArrayList<Integer>(ids);
+            }
+
+            void clear() {
+                ids.clear();
+            }
+        }
+
         private Controls mapping = new Controls();
         private int shape = LANDSCAPE;
         private float width, height;
-        /** What holds each control down: a key, or an axis past its threshold. */
-        private final boolean[] keys = new boolean[NAMES.length];
+        /**
+         * What holds each control down: the keys of controllers, by their numbers (the place stays down while any of them
+         * does), or an axis past its threshold.
+         */
+        private final Ids[] holders = Ids.each(NAMES.length);
         private final boolean[] moved = new boolean[NAMES.length];
         /** Whether each stick's joystick finger is down. */
         private final boolean[] engaged = new boolean[2];
         /**
-         * Keys whose down the mapping took and which counted as let go since (release): their ups change nothing. Keys
-         * whose down went to the game: their ups go there too.
+         * Keys whose down the mapping took and which counted as let go since (release), by their controllers: their
+         * repeats and ups change nothing. Keys whose down went to the game, and whose: their ups go there too.
          */
-        private final boolean[] letGo = new boolean[NAMES.length];
+        private final Ids[] letGo = Ids.each(NAMES.length);
         private final boolean[] game = new boolean[NAMES.length];
-        /** The controller whose key last went down for each control, and the controllers that went, the last few of them. */
-        private final int[] device = new int[NAMES.length];
+        private final int[] gameFrom = new int[NAMES.length];
+        /** The controllers that went, the last few of them. */
         private final ArrayList<Integer> gone = new ArrayList<Integer>();
         /**
          * Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the
@@ -468,7 +512,7 @@ final class Controls {
 
         /** Whether a control is held down now, for a test of the mapping. */
         boolean held(int c) {
-            return keys[c] || moved[c];
+            return !holders[c].empty() || moved[c];
         }
 
         /** Where a stick's finger is now, in pixels, or null while it is not down. */
@@ -495,7 +539,7 @@ final class Controls {
             // read late, a repeat on the way, Android's cancel of a key it still counts down as the focus goes) changes
             // nothing, but where the key's down went to the game, which gets the rest as it would. Android numbers each
             // controller that comes anew, so one that went never comes back under its number.
-            if (gone.contains(from) && !(game[c] && device[c] == from)) {
+            if (gone.contains(from) && !(game[c] && gameFrom[c] == from)) {
                 return true;
             }
             // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
@@ -505,35 +549,44 @@ final class Controls {
                 }
                 return false;
             }
-            // A key the mapping took and let go since (the focus went, or the mapping or the window changed): its
-            // repeats and its up change nothing.
-            if (letGo[c]) {
+            // A key of this controller's that the mapping took and let go since (the focus went, or the mapping or the
+            // window changed): its repeats and its up change nothing.
+            if (letGo[c].has(from)) {
                 if (!down) {
-                    letGo[c] = false;
+                    letGo[c].drop(from);
                 }
                 return true;
             }
-            // Whose key went down last, for the controller's going.
-            if (down) {
-                device[c] = from;
-            }
-            // A key the layout has no place for goes to the game.
+            // A key the layout has no place for goes to the game, and its up after it.
             if (!active() || mapping.at[shape][c] == null) {
                 if (down) {
                     game[c] = true;
+                    gameFrom[c] = from;
                 }
                 return false;
             }
-            if (down || keys[c]) {
-                keys[c] = down;
+            if (down) {
+                // The place goes down with the first controller that holds it; a repeat, or another controller's key,
+                // changes nothing.
+                holders[c].add(from);
                 update(c, time, out);
+                return true;
+            }
+            if (holders[c].has(from)) {
+                // The place lifts when the last controller that held it lets go.
+                holders[c].drop(from);
+                update(c, time, out);
+                return true;
+            }
+            // Held by another controller: its own up lifts the place.
+            if (!holders[c].empty()) {
                 return true;
             }
             // An up without its down: Android took the down before the app saw it (the first d-pad press after a touch,
             // which moves the focus to a widget). The place is tapped, so that the press is not lost.
-            keys[c] = true;
+            holders[c].add(from);
             update(c, time, out);
-            keys[c] = false;
+            holders[c].drop(from);
             update(c, time, out);
             return true;
         }
@@ -545,13 +598,14 @@ final class Controls {
          */
         boolean cancel(int keycode, int from, long time, ArrayList<Touch> out) {
             int c = ofKey(keycode);
-            // A key the mapping did not press a place for, or one of a controller that went, goes as any up does.
-            if (c < 0 || !keys[c] || gone.contains(from)) {
+            // A key the mapping did not press a place for with this controller, or one of a controller that went, goes as
+            // any up does.
+            if (c < 0 || !holders[c].has(from) || gone.contains(from)) {
                 return key(keycode, false, from, time, out);
             }
             release(time, out);
             // Its up is this one; the other keys still down find nothing to lift when theirs come.
-            letGo[c] = false;
+            letGo[c].drop(from);
             return true;
         }
 
@@ -575,21 +629,19 @@ final class Controls {
             // gesture's does.
             boolean held = false;
             for (int c = 0; c < NAMES.length; c++) {
-                held |= keys[c] && device[c] == from;
+                held |= holders[c].has(from);
             }
             if (held) {
                 release(time, out);
             }
             // Its keys counted as let go wait for an up that changes nothing now (key), whether it comes or not.
             for (int c = 0; c < NAMES.length; c++) {
-                if (letGo[c] && device[c] == from) {
-                    letGo[c] = false;
-                }
+                letGo[c].drop(from);
             }
         }
 
         private void update(int c, long time, ArrayList<Touch> out) {
-            boolean want = keys[c] || moved[c];
+            boolean want = !holders[c].empty() || moved[c];
             boolean has = controlSlot(c) != null;
             if (want && !has && mapping.at[shape][c] != null) {
                 float[] p = place(c);
@@ -829,10 +881,10 @@ final class Controls {
             }
             for (int c = 0; c < NAMES.length; c++) {
                 // A key still down: its up, when it comes, finds nothing to lift.
-                if (keys[c]) {
-                    letGo[c] = true;
+                for (int d : holders[c].all()) {
+                    letGo[c].add(d);
                 }
-                keys[c] = false;
+                holders[c].clear();
                 moved[c] = false;
             }
             engaged[0] = false;

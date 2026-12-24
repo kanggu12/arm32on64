@@ -28,6 +28,13 @@ namespace {
 
 // The joysticks and the first of their four directions: a stick is one or the other in a layout.
 bool is_joystick(int c) { return c == kLStick || c == kRStick; }
+
+// Controllers' numbers, a few at a time: whether one is there, and it put in once or taken out.
+bool has(const std::vector<int>& ids, int id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); }
+void add(std::vector<int>& ids, int id) {
+    if (!has(ids, id)) ids.push_back(id);
+}
+void drop(std::vector<int>& ids, int id) { ids.erase(std::remove(ids.begin(), ids.end(), id), ids.end()); }
 // The joystick a direction belongs to, or -1 for a control that is no stick's direction.
 int stick_of(int c) {
     if (c > kLStick && c <= kLStickRight) return kLStick;
@@ -232,46 +239,58 @@ bool Pad::key(int keycode, bool down, int device, std::int64_t time, std::vector
     // late, a repeat on the way, Android's cancel of a key it still counts down as the focus goes) changes nothing, but
     // where the key's down went to the game, which gets the rest as it would. Android numbers each controller that comes
     // anew, so one that went never comes back under its number.
-    if (went(device) && !(game_[c] && device_[c] == device)) return true;
+    if (went(device) && !(game_[c] && game_from_[c] == device)) return true;
     // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
     if (game_[c]) {
         if (!down) game_[c] = false;
         return false;
     }
-    // A key the mapping took and let go since (the focus went, or the mapping or the window changed): its repeats and
-    // its up change nothing.
-    if (let_go_[c]) {
-        if (!down) let_go_[c] = false;
+    // A key of this controller's that the mapping took and let go since (the focus went, or the mapping or the window
+    // changed): its repeats and its up change nothing.
+    if (has(let_go_[c], device)) {
+        if (!down) drop(let_go_[c], device);
         return true;
     }
-    // Whose key went down last, for the controller's going.
-    if (down) device_[c] = device;
-    // A key the layout has no place for goes to the game.
+    // A key the layout has no place for goes to the game, and its up after it.
     if (!active() || !layout().at[c].set) {
-        if (down) game_[c] = true;
+        if (down) {
+            game_[c] = true;
+            game_from_[c] = device;
+        }
         return false;
     }
-    if (down || keys_[c]) {
-        keys_[c] = down;
+    if (down) {
+        // The place goes down with the first controller that holds it; a repeat, or another controller's key, changes
+        // nothing.
+        add(holders_[c], device);
         update(static_cast<Control>(c), time, out);
         return true;
     }
+    if (has(holders_[c], device)) {
+        // The place lifts when the last controller that held it lets go.
+        drop(holders_[c], device);
+        update(static_cast<Control>(c), time, out);
+        return true;
+    }
+    // Held by another controller: its own up lifts the place.
+    if (!holders_[c].empty()) return true;
     // An up without its down: Android took the down before the app saw it (in an app of Java views, the first d-pad
     // press after a touch, which moves the focus to a widget). The place is tapped, so that the press is not lost.
-    keys_[c] = true;
+    add(holders_[c], device);
     update(static_cast<Control>(c), time, out);
-    keys_[c] = false;
+    drop(holders_[c], device);
     update(static_cast<Control>(c), time, out);
     return true;
 }
 
 bool Pad::cancel(int keycode, int device, std::int64_t time, std::vector<Touch>& out) {
     const int c = control_of_key(keycode);
-    // A key the mapping did not press a place for, or one of a controller that went, goes as any up does.
-    if (c < 0 || !keys_[c] || went(device)) return key(keycode, false, device, time, out);
+    // A key the mapping did not press a place for with this controller, or one of a controller that went, goes as any up
+    // does.
+    if (c < 0 || !has(holders_[c], device) || went(device)) return key(keycode, false, device, time, out);
     release(time, out);
     // Its up is this one; the other keys still down find nothing to lift when theirs come.
-    let_go_[c] = false;
+    drop(let_go_[c], device);
     return true;
 }
 void Pad::unplugged(int device, std::int64_t time, std::vector<Touch>& out) {
@@ -282,16 +301,14 @@ void Pad::unplugged(int device, std::int64_t time, std::vector<Touch>& out) {
     // A key of it still down: as Android's cancel of it would, what the controller holds goes as an interrupted gesture's
     // does.
     bool held = false;
-    for (int c = 0; c < kControls; ++c) held = held || (keys_[c] && device_[c] == device);
+    for (int c = 0; c < kControls; ++c) held = held || has(holders_[c], device);
     if (held) release(time, out);
     // Its keys counted as let go wait for an up that changes nothing now (key), whether it comes or not.
-    for (int c = 0; c < kControls; ++c) {
-        if (let_go_[c] && device_[c] == device) let_go_[c] = false;
-    }
+    for (int c = 0; c < kControls; ++c) drop(let_go_[c], device);
 }
 
 void Pad::update(Control c, std::int64_t time, std::vector<Touch>& out) {
-    const bool want = keys_[c] || moved_[c];
+    const bool want = !holders_[c].empty() || moved_[c];
     const bool has = control_slot(c) != nullptr;
     if (want && !has && layout().at[c].set) {
         float x = 0, y = 0;
@@ -466,8 +483,9 @@ void Pad::release(std::int64_t time, std::vector<Touch>& out) {
     }
     for (int c = 0; c < kControls; ++c) {
         // A key still down: its up, when it comes, finds nothing to lift.
-        if (keys_[c]) let_go_[c] = true;
-        keys_[c] = moved_[c] = false;
+        for (const int d : holders_[c]) add(let_go_[c], d);
+        holders_[c].clear();
+        moved_[c] = false;
     }
     engaged_[0] = engaged_[1] = false;
 }

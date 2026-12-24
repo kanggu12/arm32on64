@@ -16,6 +16,8 @@ A game controller's button no longer stays pressed on the game's screen after th
   can go with the controller, and Android then says nothing more of it: the game kept the finger down, and the next
   controller's press of the same button did nothing. Now the place lets go as the controller goes, in apps of Java
   views and in `NativeActivity` games alike.
+- Two controllers that hold the same button no longer tap its place once more as the second lets go: the place lifts
+  when the last of them lets go.
 
 ## [0.5.0] - 2026-12-21
 
