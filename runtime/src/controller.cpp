@@ -311,8 +311,10 @@ void Pad::end(int device, std::int64_t time, std::vector<Touch>& out) {
         add(let_go_[c], device);
         had = true;
     }
-    // None of its keys held anything: a stick of it lifts when it comes back to rest, or as the controller goes (gone).
-    if (!had) return;
+    // None of its keys held anything, and its motion events were not the last read: a stick of it lifts when it comes back
+    // to rest, or as the controller goes (gone). Where they were, its d-pad as a hat and its triggers as axes end as its
+    // keys would, in one cancel, as on a controller that reports them as keys.
+    if (!had && device != sticks_from_) return;
     // Its axes, where its motion events were the last read: they go with its keys, so that its whole hold ends at once.
     const bool axes = device == sticks_from_;
     // The places no other controller holds now: those fingers go. One an axis holds stays, unless the axes go too.

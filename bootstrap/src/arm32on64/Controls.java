@@ -653,9 +653,10 @@ final class Controls {
                 letGo[c].add(from);
                 had = true;
             }
-            // None of its keys held anything: a stick of it lifts when it comes back to rest, or as the controller goes
-            // (gone).
-            if (!had) {
+            // None of its keys held anything, and its motion events were not the last read: a stick of it lifts when it
+            // comes back to rest, or as the controller goes (gone). Where they were, its d-pad as a hat and its triggers as
+            // axes end as its keys would, in one cancel, as on a controller that reports them as keys.
+            if (!had && from != sticksFrom) {
                 return;
             }
             // Its axes, where its motion events were the last read: they go with its keys, so that its whole hold ends at

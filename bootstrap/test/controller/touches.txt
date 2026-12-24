@@ -610,3 +610,170 @@ window 1000 500
 key a down from 4 -> taken ; down 0: 0@500,250
 key a up from 3 -> game
 key a up from 4 -> taken ; up 0: 0@500,250
+
+case a stick handed from one controller to another mid-hold stays when the first goes with its button
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+axes lx=-1 from 4 -> takes lx,ly ; move 0: 0@500,250 1@100,300
+unplugged 3 -> pointer_up 0 canceled: 0@500,250 1@100,300
+axes from 4 -> takes lx,ly ; up 0: 1@100,300
+
+case a stick handed to another controller ends with that one's button as it goes
+map landscape|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key b down from 4 -> taken ; down 0: 0@100,50
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@100,50 1@200,300 ; move 0: 0@100,50 1@300,300
+axes lx=-1 from 4 -> takes lx,ly ; move 0: 0@100,50 1@100,300
+unplugged 4 -> cancel 0: 0@100,50 1@100,300
+gone
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+
+case a stick handed back to the first controller stays when the second goes with its button
+map landscape|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key b down from 4 -> taken ; down 0: 0@100,50
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@100,50 1@200,300 ; move 0: 0@100,50 1@300,300
+axes lx=-1 from 4 -> takes lx,ly ; move 0: 0@100,50 1@100,300
+axes lx=1 from 3 -> takes lx,ly ; move 0: 0@100,50 1@300,300
+unplugged 4 -> pointer_up 0 canceled: 0@100,50 1@300,300
+axes from 3 -> takes lx,ly ; up 0: 1@300,300
+
+case both controllers' sticks held, the one read last goes with its button
+map landscape|a 0.5 0.5|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 2: 0@500,250 1@100,50 2@200,300 ; move 0: 0@500,250 1@100,50 2@300,300
+axes lx=-1 from 4 -> takes lx,ly ; move 0: 0@500,250 1@100,50 2@100,300
+unplugged 4 -> pointer_up 1 canceled: 0@500,250 1@100,50 2@100,300 ; pointer_up 1 canceled: 0@500,250 2@100,300
+gone
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+key a up from 3 -> taken ; pointer_up 0: 0@500,250 1@300,300
+
+case a controller that held no button goes while its stick is held
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+unplugged 3 -> cancel 0: 0@300,300
+gone
+
+case a controller that held no button goes while its stick is held beside another's button
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 4 -> taken ; down 0: 0@500,250
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+unplugged 3 -> pointer_up 1 canceled: 0@500,250 1@300,300
+gone
+key a up from 4 -> taken ; up 0: 0@500,250
+
+case a controller that held no key goes holding the d-pad as a hat
+map landscape|up 0.5 0.1
+window 1000 500
+axes hy=-1 from 3 -> takes hy ; down 0: 0@500,50
+unplugged 3 -> cancel 0: 0@500,50
+gone
+
+case a controller that held no key goes holding a trigger it reports as an axis only
+map landscape|l2 0.1 0.9
+window 1000 500
+axes lt=1 from 3 -> takes lt ; down 0: 0@100,450
+unplugged 3 -> cancel 0: 0@100,450
+gone
+
+case the focus goes with two controllers, one holding a button and its stick, Android's cancels first
+map landscape|a 0.5 0.5|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 2: 0@500,250 1@100,50 2@200,300 ; move 0: 0@500,250 1@100,50 2@300,300
+key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@100,50 2@300,300 ; pointer_up 1 canceled: 1@100,50 2@300,300
+key b canceled from 4 -> taken ; cancel 0: 1@100,50
+release
+key a down from 3 -> taken ; down 0: 0@500,250
+
+case the focus goes with two controllers, one holding a button and its stick, the focus first
+map landscape|a 0.5 0.5|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 2: 0@500,250 1@100,50 2@200,300 ; move 0: 0@500,250 1@100,50 2@300,300
+release -> cancel 0: 0@500,250 1@100,50 2@300,300
+key a canceled from 3 -> taken
+key b canceled from 4 -> taken
+axes lx=1 from 3 -> takes lx,ly ; down 0: 0@200,300 ; move 0: 0@300,300
+
+case the focus goes with two controllers, the second holding a button and the stick, Android's cancels first
+map landscape|a 0.5 0.5|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+axes lx=1 from 4 -> takes lx,ly ; pointer_down 2: 0@500,250 1@100,50 2@200,300 ; move 0: 0@500,250 1@100,50 2@300,300
+key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@100,50 2@300,300
+key b canceled from 4 -> taken ; cancel 0: 1@100,50 2@300,300
+release
+
+case the focus goes with one controller's button and the other's stick alone, Android's cancel first
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+axes lx=1 from 4 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 0@500,250 1@300,300
+key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@300,300
+release -> cancel 0: 1@300,300
+
+case the late motion of a controller that went does not take the stick from the one that holds it
+map landscape|b 0.1 0.1|lstick 0.2 0.6 0.2
+window 1000 500
+key b down from 4 -> taken ; down 0: 0@100,50
+axes lx=1 from 4 -> takes lx,ly ; pointer_down 1: 0@100,50 1@200,300 ; move 0: 0@100,50 1@300,300
+unplugged 3
+axes lx=-1 from 3 -> takes lx,ly
+unplugged 4 -> cancel 0: 0@100,50 1@300,300
+gone
+
+case a d-pad place held by the going controller's hat and another's key stays with the key
+map landscape|a 0.5 0.5|up 0.5 0.1
+window 1000 500
+key a down from 3 -> taken ; down 0: 0@500,250
+axes hy=-1 from 3 -> takes hy ; pointer_down 1: 0@500,250 1@500,50
+key up down from 4 -> taken
+unplugged 3 -> pointer_up 0 canceled: 0@500,250 1@500,50
+gone
+key up up from 4 -> taken ; up 0: 1@500,50
+
+case Android's cancel of a key of the controller read last, beside the screen's finger
+map landscape|a 0.5 0.5|lstick 0.2 0.6 0.2
+window 1000 500
+touch down 0: 0@10,10 -> game
+key a down from 3 -> taken ; pointer_down 1: 0@10,10 1@500,250
+axes lx=1 from 3 -> takes lx,ly ; pointer_down 2: 0@10,10 1@500,250 2@200,300 ; move 0: 0@10,10 1@500,250 2@300,300
+key a canceled from 3 -> taken ; pointer_up 1 canceled: 0@10,10 1@500,250 2@300,300 ; pointer_up 1 canceled: 0@10,10 2@300,300
+touch up 0: 0@10,10 -> game
+
+case a cancel of the screen's two fingers beside a controller's
+map landscape|a 0.5 0.5
+window 1000 500
+touch down 0: 0@10,10 -> game
+touch pointer_down 1: 0@10,10 1@20,20 -> game
+key a down from 3 -> taken ; pointer_down 2: 0@10,10 1@20,20 2@500,250
+touch cancel 0: 0@10,10 1@20,20 -> taken ; pointer_up 1 canceled: 0@10,10 1@20,20 2@500,250 ; pointer_up 0 canceled: 0@10,10 2@500,250
+key a up from 3 -> taken ; up 0: 2@500,250
+
+case a button's down that went to the game while the layout had no place: its up goes there after the window turns
+map landscape|a 0.5 0.5
+window 500 1000
+key a down from 3 -> game
+window 1000 500
+key a up from 3 -> game
+key a down from 3 -> taken ; down 0: 0@500,250
+key a up from 3 -> taken ; up 0: 0@500,250
+
+case an unmapped key of a controller that went with its up unread, then another's
+map landscape|a 0.5 0.5
+window 1000 500
+key x down from 3 -> game
+unplugged 3
+key x down from 4 -> game
+key x up from 4 -> game
+key x up from 3 -> game
