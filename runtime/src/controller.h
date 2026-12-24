@@ -136,9 +136,10 @@ public:
     // controller after, its up read late or Android's cancel of a key it still counts down as the focus goes, changes
     // nothing, but where the key's down went to the game.
     void unplugged(int device, std::int64_t time, std::vector<Touch>& out);
-    // The axes of a controller's motion event. Returns the axes the mapping takes in it (mask), which the game reads at
-    // rest.
-    unsigned axes(const Axes& a, std::int64_t time, std::vector<Touch>& out);
+    // The axes of a controller's motion event, from the controller `device`. Returns the axes the mapping takes in it
+    // (mask), which the game reads at rest. One of a controller that went, come after Android told of its going (the two
+    // come different ways), presses and lifts nothing.
+    unsigned axes(const Axes& a, int device, std::int64_t time, std::vector<Touch>& out);
     // The axes the mapping takes in an event with these values (AxisBit).
     unsigned mask(const Axes& a) const;
     // The controller went (unplugged, out of battery): what its sticks, d-pad and triggers held lifts, as no event of it
@@ -160,6 +161,8 @@ public:
     // gesture's do (a cancel, where the screen has no finger down, else each one up as canceled), and every control counts
     // as let go.
     void release(std::int64_t time, std::vector<Touch>& out);
+    // Whether a controller is one that went (unplugged): what comes of it changes nothing.
+    bool went(int device) const;
     // Whether a control is held down now, for a test of the mapping.
     bool held(Control c) const { return !holders_[c].empty() || moved_[c]; }
 
@@ -182,6 +185,8 @@ private:
     // holds too go, with a cancel where they are all the fingers down, else each up as canceled; its keys count as let
     // go.
     void end(int device, std::int64_t time, std::vector<Touch>& out);
+    // The sticks, the hat and the triggers as they read now (axes).
+    unsigned sticks(const Axes& a, std::int64_t time, std::vector<Touch>& out);
     // A stick's joystick from its two axes.
     void stick(Control c, float x, float y, std::int64_t time, std::vector<Touch>& out, bool& moved);
     // A stick's four directions, or a d-pad's, from its two axes, with a threshold to press and a lower one to let go.
@@ -199,8 +204,6 @@ private:
     Slot* real_slot(int real);
     // Whether the screen's events are rewritten: a finger of the controller is down, or one of the screen's has another id.
     bool merging() const;
-    // Whether a controller is one that went (unplugged).
-    bool went(int device) const;
 
     Mapping mapping_;
     Shape shape_ = kLandscape;

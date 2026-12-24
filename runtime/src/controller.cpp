@@ -344,7 +344,14 @@ void Pad::update(Control c, std::int64_t time, std::vector<Touch>& out) {
     }
 }
 
-unsigned Pad::axes(const Axes& a, std::int64_t time, std::vector<Touch>& out) {
+unsigned Pad::axes(const Axes& a, int device, std::int64_t time, std::vector<Touch>& out) {
+    // Of a controller that went: its going was told already, and nothing would lift what this pressed. The game reads
+    // what the mapping takes at rest all the same.
+    if (went(device)) return mask(a);
+    return sticks(a, time, out);
+}
+
+unsigned Pad::sticks(const Axes& a, std::int64_t time, std::vector<Touch>& out) {
     if (!active()) return 0;
     const Layout& l = layout();
     // Whether a joystick's finger moved: one move event for all of them.
@@ -391,7 +398,7 @@ unsigned Pad::mask(const Axes& a) const {
 
 void Pad::gone(std::int64_t time, std::vector<Touch>& out) {
     // As if every stick, the hat and the triggers came back to rest.
-    axes(Axes{}, time, out);
+    sticks(Axes{}, time, out);
 }
 
 void Pad::unhandled(const Axes& a) {

@@ -685,8 +685,27 @@ final class Controls {
             }
         }
 
-        /** The axes of a controller's motion event; returns the axes the mapping takes in it (mask), read at rest. */
-        int axes(Axes a, long time, ArrayList<Touch> out) {
+        /**
+         * The axes of a controller's motion event, from the controller `from`; returns the axes the mapping takes in it
+         * (mask), read at rest. One of a controller that went, come after Android told of its going (the two come
+         * different ways), presses and lifts nothing.
+         */
+        int axes(Axes a, int from, long time, ArrayList<Touch> out) {
+            // Of a controller that went: its going was told already, and nothing would lift what this pressed. The app
+            // reads what the mapping takes at rest all the same.
+            if (gone.contains(from)) {
+                return mask(a);
+            }
+            return sticks(a, time, out);
+        }
+
+        /** Whether a controller is one that went (unplugged): what comes of it changes nothing. */
+        boolean went(int from) {
+            return gone.contains(from);
+        }
+
+        /** The sticks, the hat and the triggers as they read now (axes). */
+        private int sticks(Axes a, long time, ArrayList<Touch> out) {
             if (!active()) {
                 return 0;
             }
@@ -756,7 +775,7 @@ final class Controls {
          * it comes any more to say they came back to rest.
          */
         void gone(long time, ArrayList<Touch> out) {
-            axes(new Axes(), time, out);
+            sticks(new Axes(), time, out);
         }
 
         /**

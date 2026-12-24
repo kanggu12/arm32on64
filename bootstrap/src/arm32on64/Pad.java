@@ -237,7 +237,12 @@ final class Pad {
             int taken = 0;
             boolean move = e.getAction() == MotionEvent.ACTION_MOVE;
             try {
-                stickDevice = e.getDeviceId();
+                int from = e.getDeviceId();
+                // The controller whose sticks were read last, but not one that went: its going was told already, and
+                // this event of it came after (gone).
+                if (!fingers.went(from)) {
+                    stickDevice = from;
+                }
                 ArrayList<Controls.Touch> out = new ArrayList<Controls.Touch>();
                 a = new Controls.Axes();
                 a.lx = e.getAxisValue(MotionEvent.AXIS_X);
@@ -250,11 +255,11 @@ final class Pad {
                 a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
                 if (ready(e.getEventTime(), out)) {
                     if (move) {
-                        taken = fingers.axes(a, e.getEventTime(), out);
+                        taken = fingers.axes(a, from, e.getEventTime(), out);
                     } else {
                         // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at
                         // rest, and the app reads the taken parts at rest in it too.
-                        fingers.axes(new Controls.Axes(), e.getEventTime(), out);
+                        fingers.axes(new Controls.Axes(), from, e.getEventTime(), out);
                         taken = fingers.mask(a);
                     }
                 }

@@ -168,7 +168,13 @@ public final class ControllerTest {
                 pad.handled();
             } else if (w[0].equals("axes") || w[0].equals("unhandled")) {
                 Controls.Axes a = new Controls.Axes();
+                // The controller's number after "from", 0 without.
+                int device = 0;
                 for (int i = 1; i < w.length; i++) {
+                    if (w[i].equals("from")) {
+                        device = Integer.parseInt(w[i + 1]);
+                        break;
+                    }
                     String k = w[i].substring(0, 2);
                     float v = Float.parseFloat(w[i].substring(3));
                     if (k.equals("lx")) {
@@ -192,7 +198,7 @@ public final class ControllerTest {
                 if (w[0].equals("unhandled")) {
                     pad.unhandled(a);
                 } else {
-                    int taken = pad.axes(a, time, out);
+                    int taken = pad.axes(a, device, time, out);
                     String[] names = {"lx", "ly", "rx", "ry", "hx", "hy", "lt", "rt"};
                     StringBuilder axes = new StringBuilder();
                     for (int i = 0; i < names.length; i++) {

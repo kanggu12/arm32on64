@@ -185,7 +185,7 @@ final class ControllerPage extends FrameLayout {
         a.lt = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
         a.rt = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
         if (testing) {
-            fingers.axes(a, e.getEventTime(), new ArrayList<Controls.Touch>());
+            fingers.axes(a, e.getDeviceId(), e.getEventTime(), new ArrayList<Controls.Touch>());
             field.invalidate();
             return true;
         }

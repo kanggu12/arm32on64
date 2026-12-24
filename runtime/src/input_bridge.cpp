@@ -479,15 +479,18 @@ bool take(AInputQueue* queue, AInputEvent* e) {
         return false;
     }
     if (type == AINPUT_EVENT_TYPE_MOTION && (source & AINPUT_SOURCE_CLASS_JOYSTICK)) {
-        g_stick_device = AInputEvent_getDeviceId(e);
+        const std::int32_t device = AInputEvent_getDeviceId(e);
+        // The controller whose sticks were read last, but not one that went: its going was told already, and this event
+        // of it came after (controller_gone).
+        if (!g_pad.went(device)) g_stick_device = device;
         const pad::Axes a = axes_of(e);
         unsigned taken;
         if ((AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_MOVE) {
-            taken = g_pad.axes(a, AMotionEvent_getEventTime(e), touches);
+            taken = g_pad.axes(a, device, AMotionEvent_getEventTime(e), touches);
         } else {
             // Not a move (Android 11 sends a cancel with the last values as the controller goes): all at rest, and the
             // guest reads the taken axes at rest in it too.
-            g_pad.axes(pad::Axes{}, AMotionEvent_getEventTime(e), touches);
+            g_pad.axes(pad::Axes{}, device, AMotionEvent_getEventTime(e), touches);
             taken = g_pad.mask(a);
         }
         if (!taken && touches.empty()) return true;

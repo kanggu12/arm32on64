@@ -175,7 +175,13 @@ void touch_cases() {
             pad.handled();
         } else if (w[0] == "axes" || w[0] == "unhandled") {
             Axes a;
+            // The controller's number after "from", 0 without.
+            int device = 0;
             for (std::size_t i = 1; i < w.size(); ++i) {
+                if (w[i] == "from") {
+                    device = std::stoi(w[i + 1]);
+                    break;
+                }
                 const std::string k = w[i].substr(0, 2);
                 const float v = std::stof(w[i].substr(3));
                 float* to = k == "lx" ? &a.lx : k == "ly" ? &a.ly : k == "rx" ? &a.rx : k == "ry" ? &a.ry : k == "hx" ? &a.hx : k == "hy" ? &a.hy : k == "lt" ? &a.lt : &a.rt;
@@ -184,7 +190,7 @@ void touch_cases() {
             if (w[0] == "unhandled") {
                 pad.unhandled(a);
             } else {
-                const unsigned taken = pad.axes(a, time, out);
+                const unsigned taken = pad.axes(a, device, time, out);
                 std::string names;
                 const char* const axes[] = {"lx", "ly", "rx", "ry", "hx", "hy", "lt", "rt"};
                 for (int i = 0; i < 8; ++i) {

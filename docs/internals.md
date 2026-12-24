@@ -344,7 +344,8 @@ and each place has the same code for it, written twice, in Java and in C++, and 
   that is still down ends there as that cancel would end it. Both places keep, for each control, the numbers of the
   controllers whose keys hold it, so a place stays down while any of them does, and what comes of a controller that went
   (its up read late, the cancel Android sends of a key it still counts down as the focus goes) changes nothing, but
-  where the key's down went to the game.
+  where the key's down went to the game. Nor does a motion event of one: the notice of its going comes another way than
+  its input, and can be first.
 - **The window's size** turns fractions into pixels and picks the layout. The bootstrap reads the screen's decor view;
   the runtime asks the `NativeActivity` for it over JNI, on the app's main thread, as the window is laid out, changes
   size and gets the focus. The size of the window's buffers says nothing: an app may set its own.
