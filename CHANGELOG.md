@@ -18,6 +18,8 @@ A game controller's button no longer stays pressed on the game's screen after th
   views and in `NativeActivity` games alike.
 - Two controllers that hold the same button no longer tap its place once more as the second lets go: the place lifts
   when the last of them lets go.
+- When one of two controllers goes, or Android cancels one controller's button, what the other controller holds stays
+  down. Before, its buttons and stick let go too, and a held button had to be pressed again.
 
 ## [0.5.0] - 2026-12-21
 

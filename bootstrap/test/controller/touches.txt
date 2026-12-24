@@ -336,14 +336,13 @@ unplugged 3 -> cancel 0: 0@500,250 1@100,50
 key b down from 4 -> taken ; down 0: 0@100,50
 key b up from 4 -> taken ; up 0: 0@100,50
 
-case a controller that goes ends another's keys as its cancel would
+case a controller that goes leaves another's keys down
 map landscape|a 0.5 0.5|b 0.1 0.1
 window 1000 500
 key a down from 3 -> taken ; down 0: 0@500,250
 key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
-unplugged 3 -> cancel 0: 0@500,250 1@100,50
-key b up from 4 -> taken
-key b down from 4 -> taken ; down 0: 0@100,50
+unplugged 3 -> pointer_up 0 canceled: 0@500,250 1@100,50
+key b up from 4 -> taken ; up 0: 1@100,50
 
 case a controller that goes beside the screen's finger ends only its own
 map landscape|a 0.5 0.5
@@ -379,6 +378,15 @@ key a up from 3 -> taken
 key a up from 4 -> taken ; up 0: 0@500,250
 key a down from 3 -> taken ; down 0: 0@500,250
 key a down from 4 -> taken
-unplugged 4 -> cancel 0: 0@500,250
-key a up from 3 -> taken
+unplugged 4
+key a up from 3 -> taken ; up 0: 0@500,250
+
+case Android's cancel of one controller's key leaves another's keys down
+map landscape|a 0.5 0.5|b 0.1 0.1|x 0.9 0.9
+window 1000 500
 key a down from 3 -> taken ; down 0: 0@500,250
+key b down from 4 -> taken ; pointer_down 1: 0@500,250 1@100,50
+key x down from 3 -> taken ; pointer_down 2: 0@500,250 1@100,50 2@900,450
+key a canceled from 3 -> taken ; pointer_up 0 canceled: 0@500,250 1@100,50 2@900,450 ; pointer_up 1 canceled: 1@100,50 2@900,450
+key x canceled from 3 -> taken
+key b up from 4 -> taken ; up 0: 1@100,50

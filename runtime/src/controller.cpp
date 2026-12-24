@@ -288,8 +288,8 @@ bool Pad::cancel(int keycode, int device, std::int64_t time, std::vector<Touch>&
     // A key the mapping did not press a place for with this controller, or one of a controller that went, goes as any up
     // does.
     if (c < 0 || !has(holders_[c], device) || went(device)) return key(keycode, false, device, time, out);
-    release(time, out);
-    // Its up is this one; the other keys still down find nothing to lift when theirs come.
+    end(device, time, out);
+    // Its up is this one; the controller's other keys still down find nothing to lift when theirs come.
     drop(let_go_[c], device);
     return true;
 }
@@ -298,13 +298,38 @@ void Pad::unplugged(int device, std::int64_t time, std::vector<Touch>& out) {
     gone_.push_back(device);
     // The last few are enough, as each controller that comes has a number of its own.
     if (gone_.size() > 8) gone_.erase(gone_.begin());
-    // A key of it still down: as Android's cancel of it would, what the controller holds goes as an interrupted gesture's
-    // does.
-    bool held = false;
-    for (int c = 0; c < kControls; ++c) held = held || has(holders_[c], device);
-    if (held) release(time, out);
+    // Its keys still down: as Android's cancel of one would, what they hold goes as an interrupted gesture's does, and
+    // what other controllers hold stays.
+    end(device, time, out);
     // Its keys counted as let go wait for an up that changes nothing now (key), whether it comes or not.
     for (int c = 0; c < kControls; ++c) drop(let_go_[c], device);
+}
+void Pad::end(int device, std::int64_t time, std::vector<Touch>& out) {
+    // The places this controller's keys held and no other controller's do: those fingers go. Its keys count as let go.
+    std::vector<int> going;
+    for (int c = 0; c < kControls; ++c) {
+        if (!has(holders_[c], device)) continue;
+        drop(holders_[c], device);
+        add(let_go_[c], device);
+        // A place an axis holds too stays down.
+        if (holders_[c].empty() && !moved_[c] && control_slot(c)) going.push_back(c);
+    }
+    if (going.empty()) return;
+    if (going.size() == slots_.size()) {
+        // They are all the fingers down: the gesture ends as Android ends one it interrupts, so that a game acting on a
+        // lift (a button that fires as it is let go) does nothing.
+        out.push_back(now(android::kCancel, 0, time));
+        slots_.clear();
+        return;
+    }
+    // Other fingers stay, the screen's or another controller's: each of these goes up, marked as canceled.
+    for (const int c : going) {
+        Slot* s = control_slot(c);
+        Touch t = now(android::kPointerUp, index_of(s), time);
+        t.flags = android::kFlagCanceled;
+        out.push_back(std::move(t));
+        slots_.erase(slots_.begin() + index_of(s));
+    }
 }
 
 void Pad::update(Control c, std::int64_t time, std::vector<Touch>& out) {

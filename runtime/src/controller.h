@@ -127,13 +127,14 @@ public:
     // mapping takes the key: the game does not get it.
     bool key(int keycode, bool down, int device, std::int64_t time, std::vector<Touch>& out);
     // A key's up that Android canceled (FLAG_CANCELED), as it does for a key down when the window loses the focus or the
-    // controller goes: what the controller holds goes as an interrupted gesture's does (release). Returns true when the
-    // mapping takes the key.
+    // controller goes: what that controller's keys hold goes as an interrupted gesture's does (end). Returns true when
+    // the mapping takes the key.
     bool cancel(int keycode, int device, std::int64_t time, std::vector<Touch>& out);
     // The controller `device` went (unplugged, out of battery). The up of a key it held can go with it, unread, and
     // Android 17 then sends none, not even a cancel: a key of it whose down the mapping took and that is still down ends
-    // as Android's cancel of it would end it (cancel). What comes of the controller after, its up read late or Android's
-    // cancel of a key it still counts down as the focus goes, changes nothing, but where the key's down went to the game.
+    // as Android's cancel of it would end it (cancel), and what other controllers hold stays down. What comes of the
+    // controller after, its up read late or Android's cancel of a key it still counts down as the focus goes, changes
+    // nothing, but where the key's down went to the game.
     void unplugged(int device, std::int64_t time, std::vector<Touch>& out);
     // The axes of a controller's motion event. Returns the axes the mapping takes in it (mask), which the game reads at
     // rest.
@@ -177,6 +178,10 @@ private:
     void place(Control c, float& x, float& y) const;
     // Whether a control's state changed, pressing or lifting its finger.
     void update(Control c, std::int64_t time, std::vector<Touch>& out);
+    // What one controller's keys hold goes as an interrupted gesture's does: the fingers of places no other controller
+    // holds too go, with a cancel where they are all the fingers down, else each up as canceled; its keys count as let
+    // go.
+    void end(int device, std::int64_t time, std::vector<Touch>& out);
     // A stick's joystick from its two axes.
     void stick(Control c, float x, float y, std::int64_t time, std::vector<Touch>& out, bool& moved);
     // A stick's four directions, or a d-pad's, from its two axes, with a threshold to press and a lower one to let go.

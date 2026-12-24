@@ -23,8 +23,9 @@ game's window, as a finger would.
   the controller holds lets go the way Android lets go of a touch it interrupts: the game hears the touch canceled, and
   a button of the screen's that acts as it is let go does nothing.
 - **A controller that goes**, unplugged or out of battery, lets go of everything it held, sticks and triggers too. A
-  button it held, or let go just as it went, lets go the way the focus going does, also where Android never tells of
-  the release, as Android 17 does not when the release goes with the controller.
+  button it held, or let go just as it went, lets go as a touch that is interrupted: the game hears it canceled, also
+  where Android never tells of the release, as Android 17 does not when the release goes with the controller. What
+  another controller holds stays down, and a place that two controllers hold lifts when the last of them lets go.
 - **A control with no place** goes to the game as it did before. A game with its own support for controllers keeps it
   whole while it has no mapping, and arm32on64 brings none for any app: nothing changes until someone makes one.
 

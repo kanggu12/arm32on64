@@ -593,7 +593,7 @@ final class Controls {
 
         /**
          * A key's up that Android canceled (FLAG_CANCELED), as it does for a key down when the window loses the focus or
-         * the controller goes: what the controller holds goes as an interrupted gesture's does (release). True when the
+         * the controller goes: what that controller's keys hold goes as an interrupted gesture's does (end). True when the
          * mapping takes the key.
          */
         boolean cancel(int keycode, int from, long time, ArrayList<Touch> out) {
@@ -603,8 +603,8 @@ final class Controls {
             if (c < 0 || !holders[c].has(from) || gone.contains(from)) {
                 return key(keycode, false, from, time, out);
             }
-            release(time, out);
-            // Its up is this one; the other keys still down find nothing to lift when theirs come.
+            end(from, time, out);
+            // Its up is this one; the controller's other keys still down find nothing to lift when theirs come.
             letGo[c].drop(from);
             return true;
         }
@@ -612,9 +612,9 @@ final class Controls {
         /**
          * The controller `from` went (unplugged, out of battery). The up of a key it held can go with it, unread, and
          * Android 17 then sends none, not even a cancel: a key of it whose down the mapping took and that is still down
-         * ends as Android's cancel of it would end it (cancel). What comes of the controller after, its up read late or
-         * Android's cancel of a key it still counts down as the focus goes, changes nothing, but where the key's down went
-         * to the game.
+         * ends as Android's cancel of it would end it (cancel), and what other controllers hold stays down. What comes of
+         * the controller after, its up read late or Android's cancel of a key it still counts down as the focus goes,
+         * changes nothing, but where the key's down went to the game.
          */
         void unplugged(int from, long time, ArrayList<Touch> out) {
             if (gone.contains(from)) {
@@ -625,18 +625,52 @@ final class Controls {
             if (gone.size() > 8) {
                 gone.remove(0);
             }
-            // A key of it still down: as Android's cancel of it would, what the controller holds goes as an interrupted
-            // gesture's does.
-            boolean held = false;
-            for (int c = 0; c < NAMES.length; c++) {
-                held |= holders[c].has(from);
-            }
-            if (held) {
-                release(time, out);
-            }
+            // Its keys still down: as Android's cancel of one would, what they hold goes as an interrupted gesture's does,
+            // and what other controllers hold stays.
+            end(from, time, out);
             // Its keys counted as let go wait for an up that changes nothing now (key), whether it comes or not.
             for (int c = 0; c < NAMES.length; c++) {
                 letGo[c].drop(from);
+            }
+        }
+
+        /**
+         * What one controller's keys hold goes as an interrupted gesture's does: the fingers of places no other
+         * controller holds too go, with a cancel where they are all the fingers down, else each up as canceled; its keys
+         * count as let go.
+         */
+        private void end(int from, long time, ArrayList<Touch> out) {
+            // The places this controller's keys held and no other controller's do: those fingers go. Its keys count as
+            // let go.
+            ArrayList<Integer> going = new ArrayList<Integer>();
+            for (int c = 0; c < NAMES.length; c++) {
+                if (!holders[c].has(from)) {
+                    continue;
+                }
+                holders[c].drop(from);
+                letGo[c].add(from);
+                // A place an axis holds too stays down.
+                if (holders[c].empty() && !moved[c] && controlSlot(c) != null) {
+                    going.add(c);
+                }
+            }
+            if (going.isEmpty()) {
+                return;
+            }
+            if (going.size() == slots.size()) {
+                // They are all the fingers down: the gesture ends as Android ends one it interrupts, so that a game acting
+                // on a lift (a button that fires as it is let go) does nothing.
+                out.add(now(CANCEL, 0, time));
+                slots.clear();
+                return;
+            }
+            // Other fingers stay, the screen's or another controller's: each of these goes up, marked as canceled.
+            for (int c : going) {
+                Slot s = controlSlot(c);
+                Touch t = now(POINTER_UP, slots.indexOf(s), time);
+                t.flags = FLAG_CANCELED;
+                out.add(t);
+                slots.remove(s);
             }
         }
 
