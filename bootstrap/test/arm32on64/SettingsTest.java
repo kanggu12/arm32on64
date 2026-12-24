@@ -367,7 +367,7 @@ public final class SettingsTest {
             names.add(t.name(false) + "(" + t.parts.size() + ")");
         }
         same(names, Arrays.asList("Frame rate(1)", "Frame pacing(2)", "Picture(7)", "CPU accuracy(2)", "Performance HUD(1)",
-                "Statistics(1)", "Trace log(1)"), "the tiles of an app of no known engine");
+                "Statistics(1)", "Trace log(1)", "Vulkan(1)"), "the tiles of an app of no known engine");
         Model unity = new Model();
         unity.engine = "unity 2021.3";
         same(unity.tiles().get(2).name(false), "Unity frame rate", "the third tile of a Unity game");
@@ -396,6 +396,28 @@ public final class SettingsTest {
         for (String[] s : Store.SETTINGS) {
             expect(keys.contains(s[0]), s[0] + " is stored but not offered");
         }
+    }
+
+    /**
+     * Whether the app is given Vulkan, as the runtime decides it (runtime/src/app.cpp): with vulkan on, or at auto where
+     * packing wrote why the app needs it; and which settings say that they work on OpenGL ES alone then.
+     */
+    private static void testVulkan() {
+        List<String[]> rows = new ArrayList<String[]>();
+        rows.add(new String[] {"label", "Test App", "about"});
+        Model plain = Model.of(rows, new java.util.HashMap<String, String>());
+        expect(!plain.vulkanOffered(), "no Vulkan for an app that does not need it, at auto");
+        rows.add(new String[] {"vulkan", "libgame.so links libvulkan.so", "about"});
+        Model needs = Model.of(rows, new java.util.HashMap<String, String>());
+        same(needs.vulkan, "libgame.so links libvulkan.so", "why it needs Vulkan, from packing");
+        expect(needs.vulkanOffered(), "Vulkan for an app that needs it, at auto");
+        needs.device.put("vulkan", "off");
+        expect(!needs.vulkanOffered(), "none with vulkan off, even where it needs it");
+        plain.packed.put("vulkan", "ON");
+        expect(plain.vulkanOffered(), "Vulkan for every app with vulkan on, in any case");
+        expect(Model.openGLOnly("hud") && Model.openGLOnly("scale") && Model.openGLOnly("picture") && Model.openGLOnly("pacing"),
+                "the HUD, the picture and pacing work on OpenGL ES alone");
+        expect(!Model.openGLOnly("unityfps") && !Model.openGLOnly("vulkan") && !Model.openGLOnly("cpu"), "and not the others");
     }
 
     /** Values as the interface says them, and where they come from. */
@@ -559,6 +581,7 @@ public final class SettingsTest {
         testStarted();
         testNotTaken();
         testTiles();
+        testVulkan();
         testWords();
         testLanguage();
         testShortcut();

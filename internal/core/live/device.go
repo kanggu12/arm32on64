@@ -119,7 +119,7 @@ func (s *Service) List(ctx context.Context, serial string) ([]core.InstalledApp,
 			settings, sources = core.Settings{}, map[string]string{}
 		}
 		app := core.InstalledApp{Package: pkg, Label: st.label, VersionName: st.versionName,
-			RuntimeVersion: st.facts.Packer, Outdated: version.Newer(s.opts.Version, st.facts.Packer), Engine: st.facts.Engine, Native: st.native(), Problem: problem, Settings: settings, Sources: sources,
+			RuntimeVersion: st.facts.Packer, Outdated: version.Newer(s.opts.Version, st.facts.Packer), Engine: st.facts.Engine, Vulkan: st.facts.Vulkan, Native: st.native(), Problem: problem, Settings: settings, Sources: sources,
 			Controls: st.controls}
 		// The name the packed file keeps, or the package, when the app had no name to give.
 		if app.Label == "" {
@@ -380,6 +380,10 @@ func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, 
 	fmt.Fprintf(&sum, "made: %s by arm32on64 %s\n", made.Format(time.RFC3339), s.opts.Version)
 	fmt.Fprintf(&sum, "app: %s %s, packed by %s, runtime %s\n", pkg, st.versionName, orNone(facts.Packer), orNone(facts.Runtime))
 	fmt.Fprintf(&sum, "engine: %s\n", orNone(facts.Engine))
+	// Whether the runtime gives the app Vulkan by itself, and why.
+	if facts.Vulkan != "" {
+		fmt.Fprintf(&sum, "needs Vulkan: %s\n", facts.Vulkan)
+	}
 	how := ""
 	if st.native() {
 		how = ", by the device itself, without the runtime"

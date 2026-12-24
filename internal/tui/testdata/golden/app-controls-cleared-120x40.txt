@@ -14,10 +14,10 @@
     Statistics                     Trace log                   │  Serial   R5CX10ABCDE                                  
     Off                            Off                         │                                                        
                                                                │  Controller                                            
-  How often the app may draw a frame.                          │  None                                                  
-                                                               │                                                        
+    Vulkan                                                     │  None                                                  
+    Automatic                                                  │                                                        
                                                                │  Report                                                
-                                                               │  None saved yet                                        
+  How often the app may draw a frame.                          │  None saved yet                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

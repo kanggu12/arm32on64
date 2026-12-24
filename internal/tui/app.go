@@ -391,7 +391,12 @@ func (m model) appSettingsPart() ([]string, []hit) {
 	}
 	lines = append(append(lines, t.tiles(g, list, p.settings, p.app.Settings, p.tile, surface{t: t})...), "")
 	c := list[min(p.tile, len(list)-1)]
-	for _, l := range wrap(c.about, w) {
+	about := c.about
+	// Where the app is given Vulkan, what works on OpenGL ES alone says so.
+	if vulkanGiven(p.settings, p.app.Vulkan) && c.onlyOpenGL() {
+		about += " " + openGLWords
+	}
+	for _, l := range wrap(about, w) {
 		lines = append(lines, fg(t.muted).Render(l))
 	}
 	// Of a tile that stands for several, its list says which of them are not

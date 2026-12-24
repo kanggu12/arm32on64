@@ -10,15 +10,15 @@
     Picture                   CPU accuracy              Performance HUD         
     As the app draws          Fast                      Off                     
                                                                                 
-    Statistics                Trace log                 Target SDK              
-    Off                       Off                       At least 24             
+    Statistics                Trace log                 Vulkan                  
+    Off                       Off                       Automatic               
+                                                                                
+    Target SDK                                                                  
+    At least 24                                                                 
                                                                                 
   Marble Run for Example Phone X9                                               
                                                                                 
   ▌ Pack and install                                                            
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
   ⏎  Pack and install   ←→↑↓  Settings   ⌫  Back   esc  Close                   

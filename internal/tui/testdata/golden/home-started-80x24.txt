@@ -17,7 +17,7 @@
   Picture           As the app draws                                            
   Performance HUD   Off                                                         
   Statistics        Off                                                         
-  ↓ 6 more lines  pgdn                                                          
+  ↓ 7 more lines  pgdn                                                          
                                                                                 
  ✓ Started Field Notes                                                          
                                                                                 

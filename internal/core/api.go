@@ -190,6 +190,7 @@ const (
 	KeyHUD         = "hud"         // "on" or "off": draw frame rate and frame times on the app's screen
 	KeyAccuracy    = "accuracy"    // "fast" (default) or "exact": exact turns the CPU shortcuts off
 	KeyCodeCache   = "codecache"   // "on" (default) or "off": keep translated code for the app's next start
+	KeyVulkan      = "vulkan"      // "auto" (default), "on" or "off": give the app's 32-bit code the Vulkan library
 	KeyStats       = "stats"       // "on" or "off": log performance every five seconds
 	KeyTrace       = "trace"       // "on" or "off": log signals, library loads, calls to the phone and hang dumps
 	KeyRaiseTarget = "raisetarget" // packing only: "on" (default) raises a target SDK too low to install
@@ -285,6 +286,9 @@ type InstalledApp struct {
 	Sources map[string]string `json:"sources"`
 	// Controls is how many places its game controller's mapping has (Controller); 0 for none.
 	Controls int `json:"controls,omitempty"`
+	// Vulkan says why the app's 32-bit code cannot start without Vulkan, as packing found it, and "" when it can or packing
+	// did not say: with the vulkan setting at auto the runtime gives it Vulkan then.
+	Vulkan string `json:"vulkan,omitempty"`
 }
 
 // Refreshable reports whether the app has something to gain from this version's runtime: an older version packed it, or it

@@ -11,8 +11,8 @@
     Performance HUD                  Statistics                    │  Device      ○ 30 fps                              
     Off                              Off                           │  Model       ○ 60 fps                              
                                                                    │  Android   ▌ ● 75 fps                              
-    Trace log                                                      │  Serial      ○ 90 fps                              
-    Off                                                            │              ○ 120 fps                             
+    Trace log                        Vulkan                        │  Serial      ○ 90 fps                              
+    Off                              Automatic                     │              ○ 120 fps                             
                                                                    │              ○ As the app sets                     
   How often the app may draw a frame.                              │  None                                              
                                                                    │                                                    

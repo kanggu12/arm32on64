@@ -10,8 +10,8 @@
     CPU accuracy              Performance HUD      ○ Automatic                  
     Exact •                   Off                  ○ 50 %                       
                                                    ○ 67 %                       
-    Trace log                                      ○ 75 %                       
-    Off                                            ○ 85 %                       
+    Trace log                 Vulkan               ○ 75 %                       
+    Off                       Automatic            ○ 85 %                       
                                                  ▌ ● 100 %                      
   Its size, sharpness, edges and colors.           ○ 150 %                      
                                                    ○ 200 %                      

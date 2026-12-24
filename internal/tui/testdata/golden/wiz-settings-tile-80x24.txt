@@ -10,15 +10,15 @@
     Picture                   CPU accuracy              Performance HUD         
     As the app draws          Fast                      Off                     
                                                                                 
-  ▌ Statistics                Trace log                 Target SDK              
-  ▌ Off                       Off                       At least 24             
+    Statistics                Trace log                 Vulkan                  
+    Off                       Off                       Automatic               
                                                                                 
-  Logs performance every five seconds, kept for a report.                       
+  ▌ Target SDK                                                                  
+  ▌ At least 24                                                                 
+                                                                                
+  Raises a target below 24, which newer Android refuses.                        
                                                                                 
     Pack and install                                                            
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
   ⏎  Change   p  Pack and install   ←→↑↓  Choose   ⌫  Back   esc  Close         

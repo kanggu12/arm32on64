@@ -152,10 +152,10 @@ the app that loads a 32-bit library, or draws off the screen only, leaves it alo
 | `brightness`, `contrast`, `saturation` | 0 to 200 | `100` | Change the frame's colors, in percent of what the app draws |
 | `hud` | `on`, `off` | `off` | Draw the performance HUD (frame rate, frame times, CPU use) in the app's frames; with `stats`, log its own cost every 600 frames |
 | `accuracy` | `fast`, `exact` | `fast` | `exact` turns off fast memory access, fast NEON (the ignored standard FPCR), exclusives without the monitor's lock and the ignored FPSCR flags |
-| `vulkan` | `auto`, `on`, `off` | `auto` | Give the guest its libvulkan.so: `auto` where the packed settings file says the app needs it (`# vulkan: ...`, which packing writes when a library of the app links it, or for Godot 4.0 to 4.3); the command-line runner unless it is `off` |
 | `codecache` | `on`, `off` | `on` | Keep translated blocks in `code_cache/arm32on64/` of the app's data folder for its next start, and take those of earlier starts (arm64 only; [how](../docs/internals.md#translations-kept-for-the-next-start)) |
 | `stats` | `on`, `off` | `off` | Log performance counters every five seconds, and dump every guest thread when no frame has come for eight seconds (thirty before the first) |
 | `trace` | `on`, `off` | `off` | Log signal traffic and library loads, and dump the guest threads as `stats` does |
+| `vulkan` | `auto`, `on`, `off` | `auto` | Give the guest its libvulkan.so: `auto` where the packed settings file says the app needs it (`# vulkan: ...`, which packing writes when a library of the app links it, or for Godot 4.0 to 4.3); the command-line runner unless it is `off` |
 
 A rate is a whole number of frames a second up to 1000, in digits (`60`). A value of `framerate` or `unityfps` that
 is none of its words or rates (`inf`, `1e3`, `0x3c`, `59.94`) is logged and taken as unset.

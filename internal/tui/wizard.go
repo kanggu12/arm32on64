@@ -1766,8 +1766,14 @@ func (m model) settingsPage(w, h int, panel bool) ([]string, []hit) {
 		lines = append(lines, "")
 	}
 	// What the chosen setting does, or what the button packs and for where,
-	// in as many rows as the longest takes, so the button stays in place.
-	rows := min(aboutRows(list, w), h-len(lines)-2)
+	// in as many rows as the longest takes, so the button stays in place. A
+	// list on the shortest screens gives the blank row over the button to the
+	// words too.
+	below := 2
+	if g.list && h-len(lines)-2 < aboutRows(list, w) {
+		below = 1
+	}
+	rows := min(aboutRows(list, w), h-len(lines)-below)
 	var say []string
 	if wz.tile < len(list) {
 		say = cutLines(wrap(list[wz.tile].about, w), rows, w)
@@ -1783,7 +1789,9 @@ func (m model) settingsPage(w, h int, panel bool) ([]string, []hit) {
 		}
 		lines = append(lines, l)
 	}
-	lines = append(lines, "")
+	if below == 2 {
+		lines = append(lines, "")
+	}
 	_, bw := g.col(0)
 	if g.list {
 		bw = lipgloss.Width(m.packButton()) + 4

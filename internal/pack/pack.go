@@ -142,6 +142,21 @@ type plan struct {
 	changes  []string  // what was changed, in words
 	before   *earlier  // what an earlier packing left in the app, nil for one that was not packed
 	files    [][]entry // each APK's files that are the app's own
+	vulkan   string    // why the app's 32-bit code needs Vulkan (apk.Input.Vulkan), "" when it does not
+}
+
+// needsVulkan finds whether the app's 32-bit code needs Vulkan, which its runtime then offers it with the vulkan setting
+// at auto, and says so among the changes where the setting is not off.
+func (p *plan) needsVulkan(s core.Settings) error {
+	why, err := p.in.Vulkan()
+	if err != nil {
+		return err
+	}
+	p.vulkan = why
+	if why != "" && s[core.KeyVulkan] != "off" {
+		p.changes = append(p.changes, "offered the Vulkan library to its 32-bit code, which needs it: "+why)
+	}
+	return nil
 }
 
 // Pack writes the packed app. An app file whose contents cannot be read says it is
@@ -252,6 +267,9 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	if err := p.needsVulkan(settings); err != nil {
+		return Result{}, err
+	}
 	// Nothing is left to refuse: from here on there is something to sign.
 	if o.Key == nil {
 		if o.Key, err = o.MakeKey(); err != nil {
@@ -271,7 +289,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	facts := Facts{App: in.Info().Label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine()}
+	facts := Facts{App: in.Info().Label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine(), Vulkan: p.vulkan}
 	switch {
 	case origin.Known:
 		facts.Signer, facts.Lineage = origin.Record.SignerLine(), origin.Record.LineageLine()
@@ -567,6 +585,9 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	// The manifest's edits, made on the copy read into memory: the file stays as it is.
 	minSDK, err := p.editManifest(base.Manifest, settings, o.Version)
 	if err != nil {
+		return core.PackPlan{}, err
+	}
+	if err := p.needsVulkan(settings); err != nil {
 		return core.PackPlan{}, err
 	}
 	edited, err := base.Manifest.Info()

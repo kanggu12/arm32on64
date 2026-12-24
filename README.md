@@ -124,6 +124,9 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
   start takes it in place of translating it again.
 - **Textures of older GPUs.** Games that keep their textures in PVRTC, ATC or S3TC show them on phones whose GPU does not
   take those formats.
+- **Vulkan where an app needs it.** An app that cannot start without Vulkan draws with the phone's own, Vulkan 1.0 to
+  1.3; [`vulkan=on`](docs/settings.md#vulkan) offers it to any app, which then gives up the picture settings, the HUD
+  and pacing, as they work on OpenGL ES alone.
 - **Settings without repacking.** `arm32on64 set com.example.game hud=on` applies from the app's next start and lasts
   through updates.
 - **Settings on the phone.** A long press on the app's icon (Android 7.1 and later) shows **arm32on64 settings**, which
@@ -160,7 +163,7 @@ in place.
 
 The runtime gives the app's libraries the 32-bit Android 6.0 they were built for, linker and C library included.
 [Dynarmic](https://github.com/azahar-emu/dynarmic) translates their ARM, Thumb and NEON code to the phone's arm64, and
-bridges pass their calls on to the phone: Java, OpenGL ES, sound, video, input, sensors and the kernel.
+bridges pass their calls on to the phone: Java, OpenGL ES, Vulkan, sound, video, input, sensors and the kernel.
 [How it works](docs/how-it-works.md) follows an app from the file to the first frame.
 
 ## What it runs on
@@ -169,7 +172,8 @@ bridges pass their calls on to the phone: Java, OpenGL ES, sound, video, input, 
 - **Phone, packing by itself**: 64-bit ARM with Android 12 or later.
 - **Phone**: 64-bit ARM with Android 7.0 or later; Android 9 or later for an app that comes with its data. An old phone
   to move apps from needs Android 4.4 or later.
-- **Apps**: native code for 32-bit ARM, ARMv7 with NEON or ARMv6, drawing with OpenGL ES 1, 2 or 3.
+- **Apps**: native code for 32-bit ARM, ARMv7 with NEON or ARMv6, drawing with OpenGL ES 1, 2 or 3, or with Vulkan
+  1.0 to 1.3 where the phone has it.
 
 [Compatibility](docs/compatibility.md) has the kinds of apps and the system libraries covered, and what is not yet.
 

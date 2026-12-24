@@ -11,8 +11,8 @@
     Performance HUD                Statistics                  │  Device                                                
     Off                            Off                         │  Model    Example Phone X9                             
                                                                │  Android  17 · SDK 37                                  
-    Trace log                                                  │  Serial   R5CX10ABCDE                                  
-    Off                                                        │                                                        
+    Trace log                      Vulkan                      │  Serial   R5CX10ABCDE                                  
+    Off                            Automatic                   │                                                        
                                                                │  Controller                                            
   Its size, sharpness, edges and colors.                       │  None                                                  
                                                                │                                                        

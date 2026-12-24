@@ -78,8 +78,10 @@ The runtime works below the engine, at the system libraries an app calls, so an 
 in the same way. The engine matters for three things:
 
 - the setting [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`
-- a game made with Godot 4.4 or later draws with the engine's OpenGL renderer, as the runtime has no Vulkan. On a phone
-  that runs the 32-bit code itself it keeps the renderer it was made with
+- a game made with Godot 4.4 or later draws with the engine's OpenGL renderer, where the picture settings, the HUD and
+  pacing work. One made with Godot 4.0 to 4.3, whose Vulkan renderers have no OpenGL to fall back to, gets Vulkan
+  ([`vulkan`](settings.md#vulkan)) and keeps its renderer, and so does every Godot 4 game with `vulkan=on`. On a phone
+  that runs the 32-bit code itself a game keeps the renderer it was made with
 - an app made with Qt reads Android's look (colors, fonts, sizes) at its first start; the runtime reads it in its
   place, as the 32-bit code cannot reach it
 
@@ -99,6 +101,7 @@ These are what the 32-bit side offers an app:
 | `libOpenSLES` | the phone's sound output: players of files and of buffers, with volume, seeking, looping, playback rate, muted channels, prefetch state and metadata |
 | `libaaudio` | the phone's, playing and recording, on Android 8 and later |
 | `libmediandk` | the phone's codecs, files and the rest of its native media interfaces, up to Android 16 ([more](#video-and-sound)) |
+| `libvulkan` | the phone's Vulkan 1.0 to 1.3, with the extensions of Android's Vulkan profiles, for the apps the [`vulkan` setting](settings.md#vulkan) gives it: by default those that cannot start without it |
 | JNI | Java on the phone's ART, in both directions |
 
 ## Video and sound
@@ -181,8 +184,12 @@ here.
 
 The rest fails as it is asked for, and the log names that too:
 
-- `libvulkan`, `libneuralnetworks` and `libbinder_ndk` are not there: an app that links to one does not start, and one
-  that only tries goes on without it
+- `libneuralnetworks` and `libbinder_ndk` are not there: an app that links to one does not start, and one that only
+  tries goes on without it. So it is with `libvulkan` for an app that the [`vulkan` setting](settings.md#vulkan) does
+  not give it to
+- of `libvulkan`: layers, hardware buffers (`VK_ANDROID_external_memory_android_hardware_buffer`), the device memory
+  report, the extensions outside Android's Vulkan profiles, and Vulkan 1.4; on Vulkan the frame rate, pacing, latency,
+  the picture settings and the HUD do nothing
 - recording through OpenSL ES, and its sound effects (equalizer, reverb and the others): an app that asks for one is told
   that the phone does not have it
 - starting other programs from native code: `fork`, `exec`, `system` and `popen` fail
@@ -216,6 +223,12 @@ asynchronous mode, from the app's own source of data, into an image reader and i
 It encodes frames of its own into H.264 and decodes them again, writes a file with the muxer, opens a ClearKey session
 where the emulator has one, and makes and deletes 60 codecs. On Android 15 and 17 the same test built for the phone
 itself gives the same answers, and its process keeps as many of the media services' descriptors as the runtime's does.
+
+32-bit code also draws with Vulkan, on the Android 15 emulator, whose driver runs on the computer's CPU, and on Linux
+with Mesa's software driver: an instance and a device, properties and pNext chains with a struct no driver knows,
+device memory written and read by the 32-bit code itself, four threads recording at once, the app's debug callbacks, and
+a picture read back the same to the byte as the same program built for the 64-bit side draws it. On Android 8.0 and 9, whose emulators have no Vulkan driver, the app is told
+so by `vkCreateInstance`.
 
 Beside those, 24 open-source 32-bit apps were packed with 0.2.0 and started on the Android 17 emulator: made with
 Godot 3 and 4, SDL, Qt 5, Flutter, libGDX, Kivy, Go, Rust, C and NativeActivity. All 24 came up, one of them with its

@@ -10,8 +10,8 @@
     CPU accuracy              Performance HUD           Statistics              
     Exact •                   Off                       Off                     
                                                                                 
-  ▌ Trace log                                                                   
-  ▌ On •                                                                        
+  ▌ Trace log                 Vulkan                                            
+  ▌ On •                      Automatic                                         
                                                                                 
   Logs signals, loads and calls, kept for a report.                             
                                                                                 

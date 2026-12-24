@@ -48,8 +48,8 @@ import java.util.Map;
  * app's target SDK so that Android 14 and later install it, makes up for what the raise
  * changes: file:// links to other apps work again, and the dangerous permissions the app
  * used to get at install are asked for once, on its first screen. And a game made with Godot 4
- * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, and the
- * runtime does not. And Build names 32-bit ARM among what the phone runs, as apps look there for
+ * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, unless
+ * the runtime gives it Vulkan. And Build names 32-bit ARM among what the phone runs, as apps look there for
  * the code they may load.
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
@@ -265,10 +265,12 @@ public final class Bootstrap extends ContentProvider {
     }
 
     /**
-     * Has a game made with Godot 4 use the engine's OpenGL renderer. The engine's Java code asks
-     * Android whether the phone has Vulkan, which it has, makes a screen for it, and its 32-bit
-     * code finds no Vulkan then: nothing is drawn. A phone without Vulkan gets the OpenGL
-     * renderer, and so does a game whose command line asks for it, as this does.
+     * Has a game made with Godot 4 use the engine's OpenGL renderer, unless the runtime gives it
+     * Vulkan (the vulkan setting). The engine's Java code asks Android whether the phone has
+     * Vulkan, which it has, makes a screen for it, and its 32-bit code would find no Vulkan then:
+     * nothing is drawn. A phone without Vulkan gets the OpenGL renderer, and so does a game whose
+     * command line asks for it, as this does; on OpenGL the runtime's picture settings, HUD and
+     * pacing work.
      */
     private static void drawWithOpenGL(Context context) {
         try {
@@ -280,9 +282,16 @@ public final class Bootstrap extends ContentProvider {
             }
             String dir = context.getApplicationInfo().nativeLibraryDir;
             Context app = context.getApplicationContext();
-            if (dir != null && new File(dir, GODOT_LIBRARY).isFile() && app instanceof Application) {
-                ((Application) app).registerActivityLifecycleCallbacks(new GodotOptions());
+            if (dir == null || !new File(dir, GODOT_LIBRARY).isFile() || !(app instanceof Application)) {
+                return;
             }
+            // Given Vulkan, by vulkan=on or as a Godot of before 4.4 cannot start without it, the game keeps the
+            // renderer it chose.
+            if (Model.of(Store.rows(context), Store.properties(context.getPackageName())).vulkanOffered()) {
+                Log.i(TAG, "Godot: the renderer the game chose, as the runtime gives it Vulkan");
+                return;
+            }
+            ((Application) app).registerActivityLifecycleCallbacks(new GodotOptions());
         } catch (Throwable t) {
             Log.w(TAG, "renderer", t);
         }

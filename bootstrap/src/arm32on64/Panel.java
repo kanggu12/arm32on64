@@ -552,7 +552,7 @@ public final class Panel extends Activity {
     /** A tile's page: what its settings do together, and a row for each. */
     private void tile(LinearLayout body, Model.Tile t) {
         LinearLayout s = surface();
-        s.addView(heading(t.name(korean), null, korean ? t.group[4] : t.group[3]));
+        s.addView(heading(t.name(korean), null, withVulkan(t.group[0], korean ? t.group[4] : t.group[3])));
         for (String[] p : t.parts) {
             s.addView(rule(), ruleParams());
             s.addView(settingRow(p));
@@ -565,7 +565,7 @@ public final class Panel extends Activity {
         LinearLayout s = surface();
         String more = korean ? item[9] : item[8];
         String about = (korean ? item[7] : item[6]) + (more.isEmpty() ? "" : " " + more);
-        s.addView(heading(korean ? item[5] : item[4], item[0], about));
+        s.addView(heading(korean ? item[5] : item[4], item[0], withVulkan(item[0], about)));
         // A system property goes over the value: the choices show what the app keeps beneath it.
         String chosen = Model.orDefault(item, Model.PROPERTY.equals(now.source(item[0])) ? now.kept(item[0]) : now.effective(item[0]));
         for (String[] c : Model.having(item, chosen, korean)) {
@@ -578,6 +578,14 @@ public final class Panel extends Activity {
             s.addView(from);
         }
         body.addView(s, wide());
+    }
+
+    /**
+     * What a setting or a group's tile does, and, where the app is given Vulkan and it works on OpenGL ES alone (frame
+     * pacing, the picture, the HUD), that it does not while the app draws with Vulkan.
+     */
+    private String withVulkan(String key, String about) {
+        return now.vulkanOffered() && Model.openGLOnly(key) ? about + " " + Words.text("openglOnly", korean) : about;
     }
 
     /** The name of a page, the key the command line takes beside it, and what it does. */
@@ -622,7 +630,7 @@ public final class Panel extends Activity {
             // The mark said in words, not as a bullet.
             n.setContentDescription(name + state(changed, custom));
             words.addView(n, wide());
-            TextView about = text(korean ? item[7] : item[6], 12.5f, look.muted, false);
+            TextView about = text(withVulkan(item[0], korean ? item[7] : item[6]), 12.5f, look.muted, false);
             about.setPadding(0, dp(2), 0, 0);
             words.addView(about, wide());
             row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));

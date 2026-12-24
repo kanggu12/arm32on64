@@ -22,6 +22,7 @@ the phone itself.
 | [`hud`](#performance-hud) | Performance HUD | draws the frame rate, frame times and CPU use over the app | `on`, `off` | `off` |
 | [`stats`](#logs) | Statistics | logs performance every five seconds | `on`, `off` | `off` |
 | [`trace`](#logs) | Trace log | logs signals, library loads and calls to the phone | `on`, `off` | `off` |
+| [`vulkan`](#vulkan) | Vulkan | gives the app's 32-bit code the phone's Vulkan; `auto` only where it cannot start without it | `auto`, `on`, `off` | `auto` |
 | [`raisetarget`](#target-sdk) | Target SDK | raises a target SDK that new Android refuses; only while packing | `on`, `off` | `on` |
 
 A rate is a whole number of frames a second, from 1 to 1000. Anything else in its place, such as `1e3` or `inf` in a
@@ -172,6 +173,34 @@ The runtime keeps the logs of an app's last three runs, at most 4 MB each, in
   stands.
 - The trace log, `trace=on`, adds signals, library loads, and the calls into the phone's graphics, input and Java, and
   the same record of the threads.
+
+## Vulkan
+
+A 32-bit app draws with OpenGL ES or with Vulkan. The runtime has a stand-in for Android's Vulkan library,
+`libvulkan.so`, whose calls go to the phone's own driver, as those of OpenGL ES do.
+
+- `auto` gives it to an app that cannot start without it, as packing found: one of its 32-bit libraries links
+  `libvulkan.so`, or it is a game made with Godot 4.0 to 4.3, which picks Vulkan on a phone that has it and has no
+  OpenGL ES to fall back to. Packing says so among its changes, and `list --json` says why in `vulkan`. Every other app
+  draws with OpenGL ES, as before.
+- `on` gives it to every app. One that has both, as many Unity and Unreal games do, may then draw with Vulkan, and a
+  game made with Godot 4 keeps the renderer it was made with, where it gets the OpenGL one otherwise.
+- `off` gives it to none: an app that links it does not start, and one that looks for it goes on without it, as on a
+  phone without Vulkan.
+
+On Vulkan the frame rate and frame pacing, latency, the picture settings and the HUD do nothing: in this version they
+work on OpenGL ES alone. The interface and the settings panel say so under them for an app that is given Vulkan. A phone
+without a Vulkan driver says so to the app when it asks for an instance, as it would to the app's 64-bit build.
+
+The app is told of Vulkan 1.0 to 1.3, as far as the phone has it, with the extensions of Android's Vulkan profiles and
+those that Vulkan 1.1 to 1.3 took over, of no layers, and of memory heaps of at most 2 GB, all that a 32-bit app could
+map. Its own validation layers do not load, its allocation callbacks are left for the driver's own allocator, as the
+specification allows, and it gets no hardware buffers. Debug messengers work: a message reaches the app's callback on
+the thread that caused it, once that call returns, and warnings and errors go to the [session log](#logs) too.
+
+```sh
+arm32on64 set com.example.game vulkan=on
+```
 
 ## Target SDK
 

@@ -14,12 +14,12 @@
                     Statistics                        Trace log                   ○ 120 fps                             
                     Off                               Off                         ○ As the app sets                     
                                                                                                                         
+                    Target SDK                                                                                          
+                    At least 24                                                                                         
+                                                                                                                        
                   How often the app may draw a frame.                                                                   
                                                                                                                         
                     Pack and install                                                                                    
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

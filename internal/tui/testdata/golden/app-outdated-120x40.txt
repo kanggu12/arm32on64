@@ -11,8 +11,8 @@
     Performance HUD                Statistics                  │                                                        
     Off                            Off                         │  Device                                                
                                                                │  Model    Example Phone X9                             
-    Trace log                                                  │  Android  17 · SDK 37                                  
-    Off                                                        │  Serial   R5CX10ABCDE                                  
+    Trace log                      Vulkan                      │  Android  17 · SDK 37                                  
+    Off                            Automatic                   │  Serial   R5CX10ABCDE                                  
                                                                │                                                        
   How often the app may draw a frame.                          │  Controller                                            
                                                                │  None                                                  

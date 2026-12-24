@@ -14,12 +14,12 @@
                     Statistics                        Trace log                                                         
                     Off                               Off                                                               
                                                                                                                         
+                    Target SDK                                                                                          
+                    At least 24                                                                                         
+                                                                                                                        
                   Its size, sharpness, edges and colors.                                                                
                                                                                                                         
                     Pack and install                                                                                    
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
                                                                                                                         
                                                                                                                         
                                                                                                                         

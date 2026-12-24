@@ -10,8 +10,8 @@
     CPU accuracy              Performance HUD    ▌ ● Automatic                  
     Exact •                   Off                  ○ 30 fps                     
                                                    ○ 60 fps                     
-    Trace log                                      ○ 90 fps                     
-    Off                                            ○ 120 fps                    
+    Trace log                 Vulkan               ○ 90 fps                     
+    Off                       Automatic            ○ 120 fps                    
                                                    ○ As the app sets            
   How often the app may draw a frame.                                           
                                                                                 

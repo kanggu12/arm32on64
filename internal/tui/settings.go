@@ -97,8 +97,32 @@ var catalogue = []setting{
 	{key: core.KeyHUD, name: "Performance HUD", about: "Frame rate and frame times drawn over the app.", choices: onOff},
 	{key: core.KeyStats, name: "Statistics", about: "Logs performance every five seconds, kept for a report.", choices: onOff},
 	{key: core.KeyTrace, name: "Trace log", about: "Logs signals, loads and calls, kept for a report.", choices: onOff},
+	{key: core.KeyVulkan, name: "Vulkan", about: "Gives the app's 32-bit code the phone's Vulkan.",
+		more:    "Automatic gives it to an app that cannot start without it. Frame pacing, the picture and the HUD work on OpenGL ES alone.",
+		choices: []choice{{"auto", "Automatic"}, {"on", "On"}, {"off", "Off"}}},
 	{key: core.KeyRaiseTarget, name: "Target SDK", about: "Raises a target below 24, which newer Android refuses.",
 		choices: []choice{{"on", "At least 24"}, {"off", "Keep as it is"}}},
+}
+
+// openGLOnly are the settings that work while the app draws with OpenGL ES
+// alone: the runtime does them at its frames there, and not with Vulkan.
+var openGLOnly = []string{core.KeyFrameRate, core.KeyPacing, core.KeyLatency, core.KeyScale, core.KeyUpscale, core.KeySharpness,
+	core.KeyAntialias, core.KeyBrightness, core.KeyContrast, core.KeySaturation, core.KeyHUD}
+
+// openGLWords say so under such a setting, where the app is given Vulkan.
+const openGLWords = "It works on OpenGL ES alone, not while the app draws with Vulkan."
+
+// onlyOpenGL reports whether a tile's settings all work on OpenGL ES alone.
+func (c setting) onlyOpenGL() bool {
+	return !slices.ContainsFunc(c.each(), func(p setting) bool { return !slices.Contains(openGLOnly, p.key) })
+}
+
+// vulkanGiven reports whether the runtime gives an app with these settings
+// Vulkan: with vulkan on, or at auto where packing found that the app needs
+// it (core.InstalledApp.Vulkan).
+func vulkanGiven(s core.Settings, needs string) bool {
+	v := valueOf(s, setting{key: core.KeyVulkan})
+	return v == "on" || v != "off" && needs != ""
 }
 
 // defaults are the settings an app is packed with when none is changed,

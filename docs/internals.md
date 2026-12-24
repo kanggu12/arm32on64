@@ -330,9 +330,10 @@ which a call that does not leave the translated code cannot run: its messages wa
 the library says so, and each stub looks at that word when its call returns and has them handed over then, on the same
 thread, with the command's result kept.
 
-Whether the guest finds its `libvulkan.so` is the `vulkan` setting's: the runtime's file lookup has no such file where
-it is not offered. At `auto`, its default, it is offered where the packed settings file says the app needs it, in a
-comment of its own, `# vulkan: ...`.
+Whether the guest finds its `libvulkan.so` is the [`vulkan` setting](settings.md#vulkan)'s: the runtime's file lookup
+has no such file where it is not offered. At `auto` packing decides (`apk.Input.Vulkan`): a 32-bit library that links
+`libvulkan.so`, or Godot 4.0 to 4.3 by the version in its library, makes a fact in the packed settings file, `# vulkan:
+...`, which the runtime reads. The bootstrap has a Godot 4 game draw with OpenGL ES unless it is given Vulkan.
 
 **Functions with nothing behind them** are all in one library, `libarm32absent.so`, which the guest's C library brings
 along. So the linker finds them for an app linked to them, while `dlsym` on their own library does not, and an app that

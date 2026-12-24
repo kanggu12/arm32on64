@@ -25,6 +25,9 @@ type Facts struct {
 	// From says, for an app that keeps no Signer, where a pack since 0.4.1 took it from: FromPhone, the app the person
 	// had on a phone, which a pack before 0.4.1 made with the same key and refresh packed again.
 	From string
+	// Vulkan says why the app's 32-bit code needs Vulkan (apk.Input.Vulkan), "" when it does not: the runtime offers the
+	// app its libvulkan.so with the vulkan setting at auto when this is there (runtime/src/settings.cpp, packed_fact).
+	Vulkan string
 }
 
 // FromPhone is Facts.From for an app that refresh packed again from a phone.
@@ -38,7 +41,7 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 	// What the file is, for whoever opens it inside an installed app.
 	b.WriteString("# Settings of the arm32on64 runtime for this app, read when it starts.\n")
 	b.WriteString("# arm32on64 set changes them on a device without a new install.\n")
-	// The facts as comments: the runtime skips them, list and report read them.
+	// The facts as comments: list and report read them, and the runtime the one of Vulkan.
 	fmt.Fprintf(&b, "# app: %s\n", oneLine(f.App))
 	fmt.Fprintf(&b, "# packer: %s\n", oneLine(f.Packer))
 	fmt.Fprintf(&b, "# runtime: %s\n", oneLine(f.Runtime))
@@ -52,6 +55,10 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 	}
 	if f.From != "" {
 		fmt.Fprintf(&b, "# from: %s\n", oneLine(f.From))
+	}
+	// The one fact the runtime reads.
+	if f.Vulkan != "" {
+		fmt.Fprintf(&b, "# vulkan: %s\n", oneLine(f.Vulkan))
 	}
 	// In the order settings lists them: two packs of one app give the same bytes.
 	for _, k := range core.SettingKeys {
@@ -114,6 +121,8 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 				f.Lineage = v
 			case "from":
 				f.From = v
+			case "vulkan":
+				f.Vulkan = v
 			}
 			continue
 		}

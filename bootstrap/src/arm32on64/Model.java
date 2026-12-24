@@ -21,6 +21,8 @@ final class Model {
     /** The app's name, and its engine as packing found it ("" when it was not kept). */
     String label = "";
     String engine = "";
+    /** Why the app's 32-bit code needs Vulkan, as packing found it: "" when it does not, or packing did not say. */
+    String vulkan = "";
 
     /** The settings from the provider's rows (Store.rows) and the properties (Store.properties). */
     static Model of(List<String[]> rows, Map<String, String> properties) {
@@ -30,6 +32,8 @@ final class Model {
                 m.label = r[1];
             } else if ("about".equals(r[2]) && "engine".equals(r[0])) {
                 m.engine = r[1];
+            } else if ("about".equals(r[2]) && "vulkan".equals(r[0])) {
+                m.vulkan = r[1];
             } else if (PACKED.equals(r[2])) {
                 m.packed.put(r[0], low(Store.taken(r[0], r[1])));
             } else if (DEVICE.equals(r[2])) {
@@ -61,7 +65,26 @@ final class Model {
         m.properties.putAll(properties);
         m.label = label;
         m.engine = engine;
+        m.vulkan = vulkan;
         return m;
+    }
+
+    /**
+     * Whether the runtime gives the app's 32-bit code its Vulkan library (runtime/src/app.cpp): with vulkan on, or at
+     * auto, its default, where packing found that the app cannot start without it.
+     */
+    boolean vulkanOffered() {
+        String v = effective("vulkan");
+        return v.equals("on") || !v.equals("off") && !vulkan.isEmpty();
+    }
+
+    /** The settings that only work while the app draws with OpenGL ES: those the runtime does at its frames there. */
+    static final java.util.Set<String> OPENGL_ONLY = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "framerate", "pacing", "latency", "scale", "upscale", "sharpness", "antialias", "brightness", "contrast", "saturation", "hud"));
+
+    /** Whether a setting, or every setting of a group's tile ("pacing", "picture"), only works with OpenGL ES. */
+    static boolean openGLOnly(String key) {
+        return OPENGL_ONLY.contains(key) || key.equals("picture");
     }
 
     /** A value as the interface compares it: in lower case, without spaces around it. */

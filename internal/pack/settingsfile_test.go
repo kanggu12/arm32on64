@@ -24,6 +24,16 @@ func TestSettingsFileRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(s, core.Settings{core.KeyFrameRate: "90"}) {
 		t.Fatalf("settings %v", s)
 	}
+	// Why the app needs Vulkan, which the runtime reads among the comments (runtime/src/settings_text.h, settings_facts),
+	// and nothing where it does not.
+	vulkan := SettingsFile(Facts{Packer: "1.0.0", Vulkan: "libgame.so links libvulkan.so"}, core.Settings{})
+	if got, _ := ParseSettingsFile(vulkan); !strings.Contains(string(vulkan), "\n# vulkan: libgame.so links libvulkan.so\n") ||
+		got.Vulkan != "libgame.so links libvulkan.so" {
+		t.Fatalf("the Vulkan fact: %+v in\n%s", got, vulkan)
+	}
+	if strings.Contains(text, "vulkan") {
+		t.Fatalf("a Vulkan fact for an app that does not need it:\n%s", text)
+	}
 	// A hand-edited file: spaces, upper case keys, comments after values, Windows line ends.
 	_, s = ParseSettingsFile([]byte("  Pacing = off # slower\r\nno equals sign\r\n=nokey\r\n"))
 	if !reflect.DeepEqual(s, core.Settings{core.KeyPacing: "off"}) {

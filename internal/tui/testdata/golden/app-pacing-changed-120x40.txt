@@ -11,8 +11,8 @@
     Performance HUD                Statistics                  │  Device                                                
     Off                            Off                         │  Model                                                 
                                                                │  Android  17                                           
-    Trace log                                                  │  Serial                                                
-    Off                                                        │                                                        
+    Trace log                      Vulkan                      │  Serial                                                
+    Off                            Automatic                   │                                                        
                                                                │  Controller                                            
   Times each frame to the display, and to your touches.        │  None                                                  
                                                                │                                                        

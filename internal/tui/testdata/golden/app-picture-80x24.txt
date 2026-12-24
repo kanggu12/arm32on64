@@ -10,8 +10,8 @@
     CPU accuracy              Performance HUD      Sharpness      50 %          
     Exact •                   Off                  Anti-aliasing  Off           
                                                    Brightness     100 %         
-    Trace log                                      Contrast       100 %         
-    Off                                            Saturation     100 %         
+    Trace log                 Vulkan               Contrast       100 %         
+    Off                       Automatic            Saturation     100 %         
                                                                                 
   Its size, sharpness, edges and colors.                                        
                                                                                 

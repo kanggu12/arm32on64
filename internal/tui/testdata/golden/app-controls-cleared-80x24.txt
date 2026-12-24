@@ -10,8 +10,8 @@
     Picture                   CPU accuracy              Performance HUD         
     As the app draws          Fast                      Off                     
                                                                                 
-    Statistics                Trace log                                         
-    Off                       Off                                               
+    Statistics                Trace log                 Vulkan                  
+    Off                       Off                       Automatic               
                                                                                 
   How often the app may draw a frame.                                           
                                                                                 

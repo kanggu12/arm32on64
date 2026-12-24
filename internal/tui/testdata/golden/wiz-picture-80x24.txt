@@ -13,12 +13,12 @@
     Statistics                Trace log            Contrast       100 %         
     Off                       Off                  Saturation     100 %         
                                                                                 
+    Target SDK                                                                  
+    At least 24                                                                 
+                                                                                
   Its size, sharpness, edges and colors.                                        
                                                                                 
     Pack and install                                                            
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
   ↑↓  Choose   ⏎  Change   esc  Close                                           

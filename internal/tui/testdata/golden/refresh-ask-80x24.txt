@@ -19,6 +19,6 @@
   Performance HUD   Off                                                         
   Statistics        Off                                                         
   Trace log         Off                                                         
-  ↓ 5 more lines  pgdn                                                          
+  ↓ 6 more lines  pgdn                                                          
                                                                                 
   ⏎  Refresh   esc  Cancel                                                      

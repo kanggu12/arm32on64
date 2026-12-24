@@ -11,13 +11,13 @@
   ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  CPU accuracy      Fast                                
                                                                │  Statistics        Off                                 
                                                                │  Trace log         Off                                 
+                                                               │  Vulkan            Automatic                           
                                                                │                                                        
                                                                │  App                                                   
                                                                │  Package  net.example.pixelfarm                        
                                                                │  Version  3.0.1                                        
                                                                │  Engine   Cocos2d-x                                    
                                                                │  Device   Example Phone X9                             
-                                                               │                                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        

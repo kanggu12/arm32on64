@@ -10,8 +10,8 @@
     CPU accuracy            ▌ Performance HUD           Statistics              
     Fast                    ▌ On •                      Off                     
                                                                                 
-    Trace log                                                                   
-    Off                                                                         
+    Trace log                 Vulkan                                            
+    Off                       Automatic                                         
                                                                                 
   Frame rate and frame times drawn over the app.                                
                                                                                 

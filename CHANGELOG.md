@@ -7,6 +7,18 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+32-bit apps that cannot start without Vulkan draw with the phone's own.
+
+### Added
+
+- Vulkan for 32-bit apps that cannot start without it: those whose libraries link `libvulkan.so`, and games made with
+  Godot 4.0 to 4.3, which have no OpenGL ES to fall back to. Their calls go to the phone's own driver: Vulkan 1.0 to 1.3
+  with the extensions of Android's Vulkan profiles, device memory that the app writes to itself, windows, and debug
+  messengers whose messages reach the app's callbacks. The setting `vulkan`, `auto` by default, `on` or `off`, chooses,
+  with `arm32on64 set`, in the interface and in the settings panel on the phone; every other app draws with OpenGL ES as
+  before. On Vulkan the frame rate and pacing, the picture settings and the HUD do nothing, which the interface and the
+  panel say ([Vulkan](docs/settings.md#vulkan)).
+
 ## [0.6.0] - 2026-12-24
 
 A phone packs and installs 32-bit apps by itself, with arm32on64's own app, which signs with the same key as a computer.

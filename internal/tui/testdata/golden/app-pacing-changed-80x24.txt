@@ -10,8 +10,8 @@
     CPU accuracy              Performance HUD                                   
     Exact •                   Off                                               
                                                                                 
-    Trace log                                                                   
-    Off                                                                         
+    Trace log                 Vulkan                                            
+    Off                       Automatic                                         
                                                                                 
   Times each frame to the display, and to your                                  
                                                                                 

@@ -234,6 +234,8 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg, properties strin
 				st.facts.Runtime = r["value"]
 			case "engine":
 				st.facts.Engine = r["value"]
+			case "vulkan":
+				st.facts.Vulkan = r["value"]
 			case "controller":
 				st.controls, _ = strconv.Atoi(r["value"])
 			}

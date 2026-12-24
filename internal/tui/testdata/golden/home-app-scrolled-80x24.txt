@@ -10,15 +10,15 @@
   ▪ Marble Run              1.8.2    0.1.0      defaults                        
   ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD                    
                                                                                 
-  Picture           As the app draws                                            
   Performance HUD   Off                                                         
   Statistics        Off                                                         
   Trace log         Off                                                         
+  Vulkan            Automatic                                                   
                                                                                 
   Package  com.example.fieldnotes                                               
   Version  2.4                                                                  
   Engine   Native code                                                          
   Device   Example Phone X9                                                     
-  ↑ 4 more lines  pgup                                                          
+  ↑ 5 more lines  pgup                                                          
                                                                                 
   ⏎  Settings   p  Pack an app   m  Move an app   r  Reload   ?  Help   q  Quit 

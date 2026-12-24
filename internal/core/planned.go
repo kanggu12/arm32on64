@@ -10,6 +10,7 @@ var tenses = []struct {
 	{regexp.MustCompile(`^added `), "adds "},
 	{regexp.MustCompile(`^left `), "leaves "},
 	{regexp.MustCompile(`^marked `), "marks "},
+	{regexp.MustCompile(`^offered `), "offers "},
 	{regexp.MustCompile(`^signed with `), "signs it with "},
 	{regexp.MustCompile(`^(minimum|target) SDK (\d+) raised to (\d+)`), "raises the $1 SDK from $2 to $3"},
 }

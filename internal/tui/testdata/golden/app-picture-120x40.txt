@@ -11,8 +11,8 @@
     Performance HUD                Statistics                  │  Device          Brightness     100 %                  
     Off                            Off                         │  Model           Contrast       100 %                  
                                                                │  Android  17     Saturation     100 %                  
-    Trace log                                                  │  Serial                                                
-    Off                                                        │                                                        
+    Trace log                      Vulkan                      │  Serial                                                
+    Off                            Automatic                   │                                                        
                                                                │  Controller                                            
   Its size, sharpness, edges and colors.                       │  None                                                  
                                                                │                                                        

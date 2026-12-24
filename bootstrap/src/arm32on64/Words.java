@@ -106,6 +106,12 @@ final class Words {
             "Logs signals, loads and calls, kept for a report.", "시그널, 라이브러리 로드, 호출을 기록해 보고서에 남깁니다.",
             "", "",
             "on", "On", "켬", "off", "Off", "끔"},
+        {"vulkan", "", "", "auto",
+            "Vulkan", "Vulkan",
+            "Gives the app's 32-bit code the phone's Vulkan.", "앱의 32비트 코드에 휴대폰의 Vulkan을 줍니다.",
+            "Automatic gives it to an app that cannot start without it. Frame pacing, the picture and the HUD work on OpenGL ES alone.",
+            "자동은 Vulkan 없이 시작할 수 없는 앱에만 줍니다. 프레임 페이싱, 화면 설정, HUD는 OpenGL ES에서만 동작합니다.",
+            "auto", "Automatic", "자동", "on", "On", "켬", "off", "Off", "끔"},
     };
 
     /** Where the choices begin in a row of ITEMS. */
@@ -151,6 +157,9 @@ final class Words {
         {"nopacing", "no pacing", "페이싱 없음"},
         {"lowlatency", "low latency", "낮은 지연 시간"},
         {"nocache", "no cache", "캐시 없음"},
+        // Under a setting that works on OpenGL ES alone, where the app is given Vulkan.
+        {"openglOnly", "It works on OpenGL ES alone, not while the app draws with Vulkan.",
+            "OpenGL ES에서만 동작하며, 앱이 Vulkan으로 그리는 동안에는 동작하지 않습니다."},
         // The controller's page.
         {"controller", "Controller", "컨트롤러"},
         {"controllerAbout", "Where a game controller's buttons and sticks press the screen.",

@@ -63,6 +63,7 @@ final class Store {
         {"codecache", "on|off"},
         {"stats", "on|off"},
         {"trace", "on|off"},
+        {"vulkan", "auto|on|off"},
     };
 
     private Store() {
@@ -563,7 +564,7 @@ final class Store {
 
     /**
      * Adds a settings file's lines to the rows: key=value as settings, and the "# name: value"
-     * comments packing writes (app, packer, runtime, engine) as "about" rows. Closes the file.
+     * comments packing writes (app, packer, runtime, engine, vulkan) as "about" rows. Closes the file.
      */
     static void addLines(InputStream file, String source, List<String[]> out) throws IOException {
         for (String line : lines(head(text(file)))) {
@@ -572,7 +573,7 @@ final class Store {
                 // "# app: Name": the facts packing wrote down, in UTF-8; other comments are words for people.
                 int colon = line.indexOf(':');
                 String name = colon > 0 ? line.substring(1, colon).trim() : "";
-                if (name.equals("app") || name.equals("packer") || name.equals("runtime") || name.equals("engine")) {
+                if (name.equals("app") || name.equals("packer") || name.equals("runtime") || name.equals("engine") || name.equals("vulkan")) {
                     String fact = line.substring(colon + 1).trim();
                     out.add(new String[] {name, new String(fact.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8), "about"});
                 }
