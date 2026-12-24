@@ -139,7 +139,7 @@ jobs:
       - name: the runner and the libraries for emulators, and what the tests run
         run: |
           tar -C build/runtime -czf "$RUNNER_TEMP/runtime-x86_64.tar.gz" \
-            x86_64/arm32run x86_64/libarm32.so x86_64/libarm32proxy.so x86_64/bench-native x86_64/libcodec-native.so guest sysroot
+            x86_64/arm32run x86_64/libarm32.so x86_64/libarm32proxy.so x86_64/bench-native x86_64/libcodec-native.so x86_64/vulkan-native guest sysroot
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: runtime-x86_64
