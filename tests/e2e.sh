@@ -648,7 +648,7 @@ wait_until 60 in_front "$gles/android.app.NativeActivity" >/dev/null
 to_controller() {
     # Android's word on a screen without its bars, the first time an app has one: answered as a person would.
     ui_find text "(Got it|GOT IT)" && ui_tap text "(Got it|GOT IT)"
-    ui_find content-desc "Press a button on the controller.*|Connect a controller.*|Drag a place.*" && return 0
+    ui_find content-desc "(Press a button on the controller|Connect a controller|Drag a place).*" && return 0
     in_front "$gles/arm32on64.Panel" || return 1
     screen
     x=$((w / 2))

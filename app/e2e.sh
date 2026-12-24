@@ -273,7 +273,7 @@ manager() {
 # icon: the app in front from its icon, as the launcher starts it.
 icon() { sh_ monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; }
 # confirm: answers Android's question to install or update with yes, when it comes.
-confirm() { notes; in_front 'packageinstaller' && { ui_tap resource-id 'android:id/button1' || ui_tap text 'Install|Update'; }; }
+confirm() { notes; in_front 'packageinstaller' && { ui_tap resource-id 'android:id/button1' || ui_tap text '(Install|Update)'; }; }
 # app_log PACKAGE: starts the packed app and sets log to its lines once it says it ran, or after 60 seconds; then answers
 # the note that it was made for an older Android, and ends it.
 app_log() {
