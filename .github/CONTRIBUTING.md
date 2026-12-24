@@ -164,7 +164,9 @@ not match what the executable is built from. A change to what the runtime is bui
 ## Make a release
 
 Start on `main` as GitHub has it, with CI green and the notes gathered under Unreleased in `CHANGELOG.md`. They open
-with one sentence that says what the release is.
+with one sentence that says what the release is. The app on the phone is released signed with the release's own key:
+`app/release-certificate.txt` names its certificate, and two of the repository's secrets hold it
+([A release](../docs/internals.md#a-release)); a tag without them stops in its first minute.
 
 1. `make release-prepare VERSION=X.Y.Z` writes the version where it is named: `const Release` in
    `internal/version/version.go`, the section and the links of `CHANGELOG.md`, with today's date, and the install
