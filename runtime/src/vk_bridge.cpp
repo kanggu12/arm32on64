@@ -113,8 +113,20 @@ void load() {
         void* lib = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
 #endif
         if (lib) g_gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(lib, "vkGetInstanceProcAddr"));
-        if (g_gipa) vk_load_table(g_global, g_gipa, VK_NULL_HANDLE, nullptr, VK_NULL_HANDLE);
-        else log("arm32: vulkan: this device has no Vulkan loader");
+        if (g_gipa) {
+            // The commands of no instance alone, which the loader gives without one: Android's logs an error for each
+            // other command it is asked for so.
+            g_global.vkCreateInstance = reinterpret_cast<PFN_vkCreateInstance>(g_gipa(VK_NULL_HANDLE, "vkCreateInstance"));
+            g_global.vkEnumerateInstanceExtensionProperties = reinterpret_cast<PFN_vkEnumerateInstanceExtensionProperties>(
+                g_gipa(VK_NULL_HANDLE, "vkEnumerateInstanceExtensionProperties"));
+            g_global.vkEnumerateInstanceLayerProperties =
+                reinterpret_cast<PFN_vkEnumerateInstanceLayerProperties>(g_gipa(VK_NULL_HANDLE, "vkEnumerateInstanceLayerProperties"));
+            // A loader of Vulkan 1.0 has none: the app is told 1.0 then.
+            g_global.vkEnumerateInstanceVersion =
+                reinterpret_cast<PFN_vkEnumerateInstanceVersion>(g_gipa(VK_NULL_HANDLE, "vkEnumerateInstanceVersion"));
+        } else {
+            log("arm32: vulkan: this device has no Vulkan loader");
+        }
         g_loaded_now.store(true, std::memory_order_release);
     });
 }
