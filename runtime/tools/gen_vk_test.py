@@ -244,6 +244,11 @@ def main():
             counts = {line.split(":")[0]: line for line in report}
             check("0 the generator could not write" in counts["commands"], counts["commands"])
             check("0 as inputs, 0 as outputs" in counts["structs not converted whole"], counts["structs not converted whole"])
+            # What the app is told of the device is changed where each struct of it is written back, the core's structs
+            # of 1.1 and 1.3 as their extensions' are.
+            thunks = open(os.path.join(tmp, "vk_thunks.cpp")).read()
+            for s in sorted(gen_vk.FIXUPS):
+                check(f"fix_{s}(c, g" in thunks, f"{s} is changed where it is written back")
             print("real registry: " + "; ".join(report[:3]))
     print(f"{checks} checks")
     print("ALL CHECKS PASSED" if failures == 0 else f"{failures} CHECKS FAILED")

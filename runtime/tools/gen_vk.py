@@ -100,7 +100,7 @@ AFTER = {"vkQueuePresentKHR": "vk_after_present"}
 # Structs the hand-written part changes in the guest's memory once the driver's answer is there (fix_<name>): the
 # versions and the memory sizes an app is told.
 FIXUPS = {"VkPhysicalDeviceProperties", "VkPhysicalDeviceMemoryProperties", "VkPhysicalDeviceMaintenance3Properties",
-          "VkPhysicalDeviceVulkan11Properties", "VkPhysicalDeviceMaintenance4Properties"}
+          "VkPhysicalDeviceVulkan11Properties", "VkPhysicalDeviceMaintenance4Properties", "VkPhysicalDeviceVulkan13Properties"}
 # Structs the hand-written part finishes after their converter (post_in_<name>): the app's callback and its user data
 # go together.
 POST_IN = {"VkDebugUtilsMessengerCreateInfoEXT", "VkDebugReportCallbackCreateInfoEXT"}

@@ -731,6 +731,12 @@ void fix_VkPhysicalDeviceMaintenance4Properties(VkCtx& c, std::uint32_t g) {
     wr64(p, std::min(rd64(p), kVkMostHeap));
 }
 
+// The same limit as Vulkan 1.3's own, which an app asks for in the core's struct.
+void fix_VkPhysicalDeviceVulkan13Properties(VkCtx& c, std::uint32_t g) {
+    std::uint8_t* p = c.at(g) + kGuestOffset_VkPhysicalDeviceVulkan13Properties_maxBufferSize;
+    wr64(p, std::min(rd64(p), kVkMostHeap));
+}
+
 // ---- what the runtime does at each frame shown: counts it, for the hang watch and the stats.
 void vk_after_present(VkCtx&, VkResult result) {
     if (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) note_frame();
