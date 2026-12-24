@@ -139,12 +139,42 @@ ui_find() {
         return 1
     }
 }
+# seek_tap ATTRIBUTE VALUE: taps the middle of that view, once seek has brought it into sight.
+seek_tap() {
+    seek "$1" "$2" || return 1
+    # shellcheck disable=SC2086 # four numbers, each a word
+    set -- $bounds
+    sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
 # ui_tap ATTRIBUTE VALUE: taps the middle of that view.
 ui_tap() {
     ui_find "$1" "$2" || return 1
     # shellcheck disable=SC2086 # four numbers, each a word
     set -- $bounds
     sh_ input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+# seek ATTRIBUTE VALUE: ui_find, and where the view is not in sight, the rows of the app's sheet or page scrolled on, a
+# little at a time, as a person does on a small screen; nothing is swiped where the app is not in front.
+seek() {
+    seek_a=$1
+    seek_v=$2
+    seek_n=0
+    until ui_find "$seek_a" "$seek_v"; do
+        seek_miss=$last
+        # The rows that scroll: the sheet's, which hides the page under it from what reads the screen, or the page's.
+        seek_box=$(printf '%s\n' "$screen" | grep 'scrollable="true"' | tail -n 1 |
+            sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p')
+        if [ "$seek_n" -ge 4 ] || [ -z "$seek_box" ] || ! in_front "$pkg/arm32on64.Home"; then
+            last=$seek_miss
+            return 1
+        fi
+        # From low in the rows to high in them, inside them alone: a swipe that ends outside a sheet might close it.
+        # shellcheck disable=SC2086 # four numbers, each a word
+        set -- $seek_box
+        sh_ input swipe $((($1 + $3) / 2)) $(($2 + ($4 - $2) * 4 / 5)) $((($1 + $3) / 2)) $(($2 + ($4 - $2) / 5)) 400
+        sleep 1
+        seek_n=$((seek_n + 1))
+    done
 }
 # wait_until SECONDS COMMAND...: runs COMMAND about once a second until it succeeds, for at most SECONDS.
 wait_until() {
@@ -278,9 +308,9 @@ check "its button says what it does" ui_find content-desc 'Import app'
 
 # An app file, from "open with": the command reads it, on the phone.
 give "$apps/jni-test.apk"
-check "the app reads the file: it needs packing" wait_until 60 ui_find text 'Needs packing'
+check "the app reads the file: it needs packing" wait_until 60 seek text 'Needs packing'
 check "it names the app" ui_find text 'JNI Test'
-check "and its native code" ui_find text 'armeabi-v7a'
+check "and its native code" seek text 'armeabi-v7a'
 # Pack and install: Android asks once whether the app may install apps, in its own settings. Back without allowing it,
 # nothing goes on; another file comes in, and installs are allowed later in Android's settings: that file is not packed
 # by itself, nor the first.
@@ -307,7 +337,7 @@ ui_tap text 'Close'
 last=$(timeout 120 "$adb" install "$apps/squat-test.apk" 2>&1)
 check "an app takes the name of Plain Test's provider" has "$last" "Success"
 give "$apps/plain-test.xapk"
-check "an app without native code runs as it is" wait_until 60 ui_find text 'Runs as it is'
+check "an app without native code runs as it is" wait_until 60 seek text 'Runs as it is'
 timeout 10 "$adb" logcat -c
 before=$(sh_ pidof "$pkg")
 ui_tap text 'Install as it is'
@@ -319,7 +349,7 @@ sleep 1
 sh_ input keyevent KEYCODE_BACK
 check "back in the app, it starts again and installs, and Android asks whether to install" wait_until 120 confirm
 check "in a process of its own" new_process
-check "installed, with its expansion file" wait_until 120 ui_find text 'copied 1 expansion file'
+check "installed, with its expansion file" wait_until 120 seek text 'copied 1 expansion file'
 check "the app installed it" packed_by_app $plain
 last=$(sh_ ls -l "/sdcard/Android/obb/$plain/" 2>&1)
 check "the expansion file is in the app's own folder" has "$last" "131072"
@@ -333,7 +363,7 @@ sh_ appops set "$pkg" REQUEST_INSTALL_PACKAGES default
 lay $squat "$apps/jni-test.apk"
 timeout 10 "$adb" logcat -c
 manager jni-test.apk
-wait_until 60 ui_find text 'Needs packing'
+wait_until 60 seek text 'Needs packing'
 ui_tap text 'Pack and install'
 wait_until 20 ui_find text 'Allow installing apps'
 ui_tap text "Open Android's setting"
@@ -350,7 +380,7 @@ check "installed" wait_until 120 ui_find text 'Installed'
 last=$(timeout 10 "$adb" logcat -d -s a32test:I | tr -d '\r' | grep 'doc: opened')
 check "the file was read once" [ "$(printf '%s\n' "$last" | grep -c .)" = 1 ]
 check "the app installed it" packed_by_app $jni
-check "the sheet lists what packing changed" ui_find text 'signed with the key [0-9a-f]+, in a certificate for this app alone'
+check "the sheet lists what packing changed" seek text 'signed with the key [0-9a-f]+, in a certificate for this app alone'
 app_log $jni
 check "the packed app calls its library" has "$log" "add 2 + 3 = 5"
 check "its library is 32-bit ARM, run by the runtime" has "$log" "library: armv7-a, 32-bit pointers"
@@ -432,7 +462,7 @@ give "$apps/split-test.xapk"
 check "a bundle: it has an expansion file" wait_until 60 ui_find text "$obb"
 ui_tap text 'Pack and install'
 check "Android asks whether to install the bundle" wait_until 120 confirm
-check "the bundle is installed, with its expansion file" wait_until 120 ui_find text 'copied 1 expansion file'
+check "the bundle is installed, with its expansion file" wait_until 120 seek text 'copied 1 expansion file'
 app_log $split
 check "the app reads its expansion file" has "$log" "obb: 65536 bytes read, crc32 b11de6a1"
 home
@@ -459,15 +489,15 @@ check "a packed bundle is saved under a bundle's name" [ "$last" = "Split Test-a
 ui_tap text 'Done'
 
 # An app installed: its sheet, its own settings panel, its report.
-check "the list shows the app" wait_until 20 ui_tap content-desc 'JNI Test, 1.0'
-check "its sheet says this phone's key signed it" wait_until 20 ui_find text "This phone's key"
-ui_tap content-desc 'Settings, .*'
+check "the list shows the app" wait_until 20 seek_tap content-desc 'JNI Test, 1.0'
+check "its sheet says this phone's key signed it" wait_until 20 seek text "This phone's key"
+seek_tap content-desc 'Settings, .*'
 panel_up() { notes; in_front "$jni/arm32on64.Panel"; }
 check "its own settings panel opens, as the app's" wait_until 30 panel_up
 sh_ input keyevent KEYCODE_BACK
 # Back in the app, its sheet is still open.
 home
-ui_tap content-desc 'Report, .*' || { ui_tap content-desc 'JNI Test, 1.0' && sleep 1 && ui_tap content-desc 'Report, .*'; }
+seek_tap content-desc 'Report, .*' || { seek_tap content-desc 'JNI Test, 1.0' && sleep 1 && seek_tap content-desc 'Report, .*'; }
 check "the report goes to Android's sharing" wait_until 60 in_front 'ChooserActivity|intentresolver'
 sh_ input keyevent KEYCODE_BACK
 # What is in it, read as root from the app's cache, where sharing reads it.
@@ -557,25 +587,25 @@ if ! wait_until 20 ui_find text 'computer-key.json'; then
 fi
 check "Android's picker shows the computer's key" wait_until 20 ui_tap text 'computer-key.json'
 check "the app asks for its password" wait_until 20 ui_find text 'Import a signing key'
-check "and says the key in use stays, with the apps it signed" ui_find text 'The key in use stays in this app as an earlier key.*JNI Test, Split Test.*'
+check "and says the key in use stays, with the apps it signed" seek text 'The key in use stays in this app as an earlier key.*JNI Test, Split Test.*'
 type_into 'Password' "$password"
 ui_tap text 'Import'
 check "imported" wait_until 60 ui_find text 'Imported'
 home
 ui_tap text 'Close' >/dev/null 2>&1
-check "Settings lists the earlier key, with the apps it signs" wait_until 20 ui_find text 'Signs JNI Test, Split Test'
+check "Settings lists the earlier key, with the apps it signs" wait_until 20 seek text 'Signs JNI Test, Split Test'
 sh_ input keyevent KEYCODE_BACK
 # A tap while the page goes back to the list may be lost: tapped again until its sheet is up, which hides the card.
 split_sheet() {
-    ui_tap content-desc 'Split Test, 1.0' >/dev/null 2>&1
+    seek_tap content-desc 'Split Test, 1.0' >/dev/null 2>&1
     sleep 2
-    ui_find text 'An earlier key of this phone'
+    seek text 'An earlier key of this phone'
 }
 check "an app of the earlier key says so" wait_until 30 split_sheet
-check "and its report is still reachable" ui_find content-desc 'Report, Its session logs, in a zip to share'
+check "and its report is still reachable" seek content-desc 'Report, Its session logs, in a zip to share'
 ui_tap text 'Close'
 give "$apps/armv6-test.apk"
-check "the app knows the app is installed, with this key" wait_until 60 ui_find text 'Installed already .*it is updated, with its data kept.'
+check "the app knows the app is installed, with this key" wait_until 60 seek text 'Installed already .*it is updated, with its data kept.'
 ui_tap text 'Pack and install'
 check "Android asks whether to update it" wait_until 120 confirm
 check "the phone updates the app the computer installed" wait_until 120 ui_find text 'Updated, with its data kept'
@@ -630,8 +660,8 @@ check "and what was read of it is gone" lacks "$last" game.apk
 # Opened again: the list has the apps.
 sh_ am force-stop "$pkg"
 home
-check "opened again, the list has the apps" wait_until 30 ui_find content-desc 'JNI Test, 1.0'
-check "all of them" ui_find content-desc 'ARMv6 Test, 1.0'
+check "opened again, the list has the apps" wait_until 30 seek content-desc 'JNI Test, 1.0'
+check "all of them" seek content-desc 'ARMv6 Test, 1.0'
 
 # What the test laid out goes; the apps stay, for a look after.
 sh_ rm -f '/sdcard/Download/arm32on64-signing-key*.json' /sdcard/Download/computer-key.json "'/sdcard/Download/JNI Test-arm32on64.apk'" "'/sdcard/Download/Split Test-arm32on64.apks'"
