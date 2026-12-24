@@ -271,21 +271,39 @@ void set_pending() {
 }
 
 // Guest memory of this thread's own for the messages it hands over, made once and made larger when a message needs it:
-// the command-line runner has no guest heap to ask, and the app's heap is the app's.
-thread_local std::uint32_t t_message_at = 0, t_message_size = 0;
+// the command-line runner has no guest heap to ask, and the app's heap is the app's. A block for each delivery that runs
+// at once: a callback that calls Vulkan can have a message of that call handed over inside it, while the message it was
+// given is still in use.
+struct MessageBlock {
+    std::uint32_t at = 0, size = 0;
+};
+thread_local std::vector<MessageBlock> t_message_blocks;
+// How many deliveries run on this thread now, one inside the other: the index of the next one's block.
+thread_local std::size_t t_delivering = 0;
 
-// At least `bytes` of it; 0 when the guest has no room.
-std::uint32_t message_memory(Memory& mem, std::size_t bytes) {
-    if (bytes <= t_message_size) return t_message_at;
+// At least `bytes` of the block of delivery `level`; 0 when the guest has no room.
+std::uint32_t message_memory(Memory& mem, std::size_t level, std::size_t bytes) {
+    if (t_message_blocks.size() <= level) t_message_blocks.resize(level + 1);
+    MessageBlock& b = t_message_blocks[level];
+    if (bytes <= b.size) return b.at;
     const std::uint32_t size = static_cast<std::uint32_t>(std::max<std::size_t>(64 * 1024, (bytes + 0xfff) & ~std::size_t{0xfff}));
-    if (t_message_at) mem.unmap(t_message_at, t_message_size);
-    t_message_at = t_message_size = 0;
+    // No delivery has this block now: the ones around this one have the blocks before it.
+    if (b.at) mem.unmap(b.at, b.size);
+    b = MessageBlock{};
     const std::int64_t at = mem.map(0, size, kProtRead | kProtWrite, false, "[vulkan messages]");
     if (at < 0) return 0;
-    t_message_at = static_cast<std::uint32_t>(at);
-    t_message_size = size;
-    return t_message_at;
+    b.at = static_cast<std::uint32_t>(at);
+    b.size = size;
+    return b.at;
 }
+
+// A delivery in progress on this thread, from when its block is filled until the app's callback returns.
+struct Delivering {
+    Delivering() { ++t_delivering; }
+    ~Delivering() { --t_delivering; }
+    Delivering(const Delivering&) = delete;
+    Delivering& operator=(const Delivering&) = delete;
+};
 
 // What a message that is not handed to the app at once needs in the guest's memory: the strings and arrays it points at.
 std::uint32_t guest_string(std::uint8_t*& p, std::uint32_t& g, const std::string& s) {
@@ -306,8 +324,10 @@ void deliver(Thread& t, const Message& m) {
         for (const auto& l : m.buffer_labels) bytes += kGuestSize_VkDebugUtilsLabelEXT + l.name.size() + 1;
         for (const auto& o : m.objects) bytes += kGuestSize_VkDebugUtilsObjectNameInfoEXT + o.name.size() + 1;
     }
-    const std::uint32_t block = message_memory(mem, bytes);
+    // This delivery's own block, which one inside it (its callback calls Vulkan) leaves alone.
+    const std::uint32_t block = message_memory(mem, t_delivering, bytes);
     if (!block) return;
+    const Delivering in_use;
     std::uint8_t* base = mem.host(block);
     std::memset(base, 0, bytes);
     if (!m.utils) {
