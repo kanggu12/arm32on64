@@ -155,12 +155,12 @@ release -> pointer_up 1 canceled: 0@10,10 1@500,250
 key a up -> taken
 touch up 0: 0@10,10 -> game
 
-case a cancel of the screen's lifts its fingers, and the controller's stay
+case a cancel of the screen's ends its fingers as canceled, and the controller's stay
 map landscape|a 0.5 0.5
 window 1000 500
 touch down 0: 0@10,10 -> game
 key a down -> taken ; pointer_down 1: 0@10,10 1@500,250
-touch cancel 0: 0@10,10 -> taken ; pointer_up 0: 0@10,10 1@500,250
+touch cancel 0: 0@10,10 -> taken ; pointer_up 0 canceled: 0@10,10 1@500,250
 key a up -> taken ; up 0: 1@500,250
 
 case the window loses the focus with only the controller's fingers: the gesture is canceled

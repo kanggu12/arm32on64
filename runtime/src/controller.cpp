@@ -596,10 +596,15 @@ bool Pad::touch(const Touch& real, std::vector<Touch>& out) {
             // Only the screen's fingers, under other ids: the game hears the gesture end as the screen ended it.
             out.push_back(now(android::kCancel, 0, real.time));
         }
-        // With the controller's fingers down, the screen's lift one by one, and the controller's stay.
+        // With the controller's fingers down, the screen's go up one by one, marked as canceled as Android ended them, and
+        // the controller's stay.
         for (std::size_t i = slots_.size(); i-- > 0;) {
             if (slots_[i].control >= 0) continue;
-            if (merged && controller) out.push_back(now(android::kPointerUp, static_cast<int>(i), real.time));
+            if (merged && controller) {
+                Touch t = now(android::kPointerUp, static_cast<int>(i), real.time);
+                t.flags = android::kFlagCanceled;
+                out.push_back(std::move(t));
+            }
             slots_.erase(slots_.begin() + static_cast<std::ptrdiff_t>(i));
         }
         return merged;

@@ -337,7 +337,8 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 - **What ends a gesture**: the window losing the focus, a new mapping or size, and for one controller alone, an up of
   one of its keys that Android canceled as it does: what its keys hold ends, and with it what its sticks, d-pad and
   triggers hold where its motion events were the last read. Those fingers then go with `ACTION_CANCEL` where they are
-  all the fingers down, or each with `FLAG_CANCELED` where others stay, the screen's or another controller's. A
+  all the fingers down, or each with `FLAG_CANCELED` where others stay, the screen's or another controller's; so do the
+  screen's own fingers where Android cancels their gesture while the controller's stay down. A
   controller that goes sends nothing more: the bootstrap hears of it (`InputManager.InputDeviceListener`) and lifts what
   its sticks, d-pad and triggers held, in the runtime through `Pad.controllerGone`, a native method the runtime
   registers. A key's up can go unread with the controller, where the kernel drops the device before Android's input

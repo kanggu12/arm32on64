@@ -1039,13 +1039,16 @@ final class Controls {
                         // Only the screen's fingers, under other ids: the gesture ends as the screen ended it.
                         out.add(now(CANCEL, 0, real.time));
                     }
-                    // With the controller's fingers down, the screen's lift one by one, and the controller's stay.
+                    // With the controller's fingers down, the screen's go up one by one, marked as canceled as Android ended
+                    // them, and the controller's stay.
                     for (int i = slots.size() - 1; i >= 0; i--) {
                         if (slots.get(i).control >= 0) {
                             continue;
                         }
                         if (merged && controller) {
-                            out.add(now(POINTER_UP, i, real.time));
+                            Touch t = now(POINTER_UP, i, real.time);
+                            t.flags = FLAG_CANCELED;
+                            out.add(t);
                         }
                         slots.remove(i);
                     }
