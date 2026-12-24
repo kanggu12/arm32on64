@@ -61,6 +61,8 @@ public final class Home extends Activity implements Job.Listener {
     private Object sheet;
     /** Whether the sheet open was shown already: a sheet slides in once. */
     private boolean slid;
+    /** The pills at the foot of the sheet being drawn, under its rows: in reach however far those scroll. */
+    private View foot;
     /** The views of the import sheet's steps, which progress changes in place. */
     private final List<StepRow> stepRows = new ArrayList<StepRow>();
     /** The stage the import sheet shows, to tell a new stage from progress within one. */
@@ -474,6 +476,8 @@ public final class Home extends Activity implements Job.Listener {
             TextView v = p.line(version(), 14, look.onGlass, false);
             v.setPadding(p.dp(8), p.dp(3), 0, 0);
             title.addView(v);
+            // Where it does not fit whole, as on a narrow phone: not cut into a few digits, and Settings says it.
+            v.post(new Whole(v));
             names.addView(title);
             boolean native32 = Phone.runs32();
             LinearLayout state = p.state(Say.t(native32 ? "phone_32" : "phone_64"), native32 ? p.good : look.brand, 13);
@@ -488,6 +492,23 @@ public final class Home extends Activity implements Job.Listener {
             r.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         }
         return r;
+    }
+
+    /** Takes a line of words away once it is laid out, where they do not fit on it whole. */
+    private static final class Whole implements Runnable {
+        private final TextView words;
+
+        Whole(TextView words) {
+            this.words = words;
+        }
+
+        @Override
+        public void run() {
+            android.text.Layout l = words.getLayout();
+            if (l != null && l.getLineCount() > 0 && l.getEllipsisCount(0) > 0) {
+                words.setVisibility(View.GONE);
+            }
+        }
     }
 
     /** This app's version, which is the command's. */
@@ -779,6 +800,7 @@ public final class Home extends Activity implements Job.Listener {
             return;
         }
         sheetLayer.removeAllViews();
+        foot = null;
         stepRows.clear();
         shownStage = -1;
         if (sheet == null) {
@@ -822,6 +844,11 @@ public final class Home extends Activity implements Job.Listener {
         // The rows give way when the sheet is at its most.
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         s.addView(scroll, sp);
+        // The buttons the sheet is for, under its rows, as its head is over them: on a small screen the rows scroll
+        // between the two, and the action is always in sight.
+        if (foot != null) {
+            s.addView(foot, Parts.wide());
+        }
         s.setLayoutParams(lp);
         sheetLayer.addView(s, lp);
         s.setTag("sheet");
@@ -959,12 +986,12 @@ public final class Home extends Activity implements Job.Listener {
         return body;
     }
 
-    /** The pills at a sheet's foot, the action it is for last, at the right. */
+    /** The pills at a sheet's foot, the action it is for last, at the right; the sheet puts them under its rows. */
     private View actions(View... pills) {
         Parts.Pills r = new Parts.Pills(this, p.dp(4));
-        // The faces end where the cards' end, 20 dp in, and where the head's Close ends: the row lies in the sheet's
-        // body, 12 dp in, and a pill's face lies its shadow's margin inside it.
-        int in = p.dp(20) - p.dp(12) - p.dp(Parts.PILL_PAD);
+        // The faces end where the cards' end, 20 dp in, and where the head's Close ends: a pill's face lies its shadow's
+        // margin inside it.
+        int in = p.dp(20) - p.dp(Parts.PILL_PAD);
         r.setPadding(in, p.dp(6), in, 0);
         r.setClipChildren(false);
         r.setClipToPadding(false);
@@ -1106,7 +1133,7 @@ public final class Home extends Activity implements Job.Listener {
         } else if (Verdict.AS_IS.equals(verdict)) {
             primary = p.pill(Say.t("install_as_is"), look.brand, new Tap(this, Tap.AS_IS, j));
         }
-        body.addView(actions(secondary, primary), Parts.wide());
+        foot = actions(secondary, primary);
     }
 
     /** The steps of the work, each with where it is, and a bar under the one that runs. */
@@ -1121,7 +1148,7 @@ public final class Home extends Activity implements Job.Listener {
         }
         body.addView(c, Parts.wide());
         if (j.stage == Job.PACKING) {
-            body.addView(actions(p.pill(Say.t("stop"), look.ink, new Tap(this, Tap.STOP, j))), Parts.wide());
+            foot = actions(p.pill(Say.t("stop"), look.ink, new Tap(this, Tap.STOP, j)));
         } else if (j.stage == Job.INSTALLING) {
             TextView w = p.text(Say.t("confirm"), 14, look.onGlass, false);
             w.setPadding(p.dp(20), p.dp(10), p.dp(20), 0);
@@ -1208,7 +1235,7 @@ public final class Home extends Activity implements Job.Listener {
         c.addView(p.gap(6));
         body.addView(c, Parts.wide());
         View open = j.mode == Job.TO_FILE ? null : p.pill(Say.t("open"), look.brand, new Tap(this, Tap.OPEN_NEW, j.pkg()));
-        body.addView(actions(p.pill(Say.t("done"), look.ink, new Tap(this, Tap.CLOSE, null)), open), Parts.wide());
+        foot = actions(p.pill(Say.t("done"), look.ink, new Tap(this, Tap.CLOSE, null)), open);
     }
 
     /** A line of a list: a dot, and words that wrap under themselves, as far in as the outcome's words. */
@@ -1234,7 +1261,7 @@ public final class Home extends Activity implements Job.Listener {
         c.addView(outcome(Say.t("failed_" + (j.failedAt.isEmpty() ? "pack" : j.failedAt)), p.fail), Parts.wide());
         c.addView(message(j.error, look.ink, false), Parts.wide());
         body.addView(c, Parts.wide());
-        body.addView(actions(p.pill(Say.t("again"), look.ink, new Tap(this, Tap.AGAIN, j))), Parts.wide());
+        foot = actions(p.pill(Say.t("again"), look.ink, new Tap(this, Tap.AGAIN, j)));
     }
 
     /** A line of how it ended, with its mark. */
@@ -1311,7 +1338,7 @@ public final class Home extends Activity implements Job.Listener {
         act.addView(p.rule(), p.ruleParams());
         act.addView(p.item(Say.t("uninstall"), Say.t("uninstall_under"), true, true, new Tap(this, Tap.UNINSTALL, a)), Parts.wide());
         body.addView(act, Parts.wide());
-        body.addView(actions(p.pill(Say.t("open"), look.brand, new Tap(this, Tap.OPEN, a))), Parts.wide());
+        foot = actions(p.pill(Say.t("open"), look.brand, new Tap(this, Tap.OPEN, a)));
     }
 
     // ---- questions: passwords, messages, Android's permission
@@ -1390,7 +1417,7 @@ public final class Home extends Activity implements Job.Listener {
                     c.addView(t, Parts.wide());
                 }
                 body.addView(c, Parts.wide());
-                body.addView(actions(p.pill(Say.t(export ? "export" : "import_key"), look.brand, new Tap(this, Tap.KEY_GO, a))), Parts.wide());
+                foot = actions(p.pill(Say.t(export ? "export" : "import_key"), look.brand, new Tap(this, Tap.KEY_GO, a)));
                 first.requestFocus();
                 break;
             }
@@ -1399,7 +1426,7 @@ public final class Home extends Activity implements Job.Listener {
                 LinearLayout c = p.card();
                 c.addView(message(Say.t("allow_words"), look.ink, true), Parts.wide());
                 body.addView(c, Parts.wide());
-                body.addView(actions(p.pill(Say.t("allow"), look.brand, new Tap(this, Tap.ALLOW, a))), Parts.wide());
+                foot = actions(p.pill(Say.t("allow"), look.brand, new Tap(this, Tap.ALLOW, a)));
                 break;
             }
             case Ask.BUSY: {
