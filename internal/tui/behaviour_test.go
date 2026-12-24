@@ -2351,3 +2351,54 @@ func TestATileOfSeveralSaysWhereItsValueComesFrom(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenGLSettingsSayWhenTheAppIsGivenVulkan holds the words under the
+// settings that work on OpenGL ES alone: there for an app that is given
+// Vulkan, by vulkan on or as packing found it needs it at auto, and not for
+// one that is not, nor under the others.
+func TestOpenGLSettingsSayWhenTheAppIsGivenVulkan(t *testing.T) {
+	for _, c := range []struct {
+		settings core.Settings
+		needs    string
+		want     bool
+	}{
+		{core.Settings{}, "", false},
+		{core.Settings{}, "libgame.so links libvulkan.so", true},
+		{core.Settings{core.KeyVulkan: "on"}, "", true},
+		{core.Settings{core.KeyVulkan: "off"}, "libgame.so links libvulkan.so", false},
+	} {
+		if got := vulkanGiven(c.settings, c.needs); got != c.want {
+			t.Errorf("vulkanGiven(%v, %q) = %v", c.settings, c.needs, got)
+		}
+	}
+	only := map[string]bool{}
+	for _, tile := range tilesFor(shownSettings(false, "")) {
+		only[tile.name] = tile.onlyOpenGL()
+	}
+	for name, want := range map[string]bool{"Frame rate": true, "Frame pacing": true, "Picture": true, "Performance HUD": true,
+		"CPU accuracy": false, "Statistics": false, "Trace log": false, "Vulkan": false} {
+		if only[name] != want {
+			t.Errorf("%s works on OpenGL ES alone: %v, want %v", name, only[name], want)
+		}
+	}
+	// On an app's page, the HUD's words with vulkan on; the settings' column is the part of each line before the rule.
+	settingsColumn := func(m model) string {
+		var words []string
+		for _, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+			left, _, _ := strings.Cut(l, "│")
+			words = append(words, strings.Fields(left)...)
+		}
+		return strings.Join(words, " ")
+	}
+	s := newTestService()
+	m := press(start(s, 120, 40), "tab", "enter")
+	m.ap.settings = core.Settings{core.KeyVulkan: "on"}
+	m = moveTo(m, core.KeyHUD)
+	if !strings.Contains(settingsColumn(m), openGLWords) {
+		t.Errorf("the HUD's words do not say it works on OpenGL ES alone:\n%s", ansi.Strip(m.render()))
+	}
+	m = moveTo(m, core.KeyStats)
+	if strings.Contains(settingsColumn(m), openGLWords) {
+		t.Errorf("the statistics' words say it:\n%s", ansi.Strip(m.render()))
+	}
+}
