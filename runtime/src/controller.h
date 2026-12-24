@@ -217,10 +217,9 @@ private:
     bool engaged_[2] = {};
     int sticks_from_ = -1;
     // Keys whose down the mapping took and which counted as let go since (release), by their controllers: their repeats
-    // and ups change nothing. Keys whose down went to the game, and whose: their ups go there too.
+    // and ups change nothing. Keys whose down went to the game, by their controllers: their ups go there too.
     std::vector<int> let_go_[kControls];
-    bool game_[kControls] = {};
-    int game_from_[kControls] = {};
+    std::vector<int> game_[kControls];
     // The controllers that went, the last few of them.
     std::vector<int> gone_;
     // Android's d-pad keys made of the left stick and the hat: where it holds each of their axes (x and y of the stick,

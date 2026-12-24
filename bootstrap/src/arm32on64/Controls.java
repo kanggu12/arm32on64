@@ -463,11 +463,10 @@ final class Controls {
         private int sticksFrom = -1;
         /**
          * Keys whose down the mapping took and which counted as let go since (release), by their controllers: their
-         * repeats and ups change nothing. Keys whose down went to the game, and whose: their ups go there too.
+         * repeats and ups change nothing. Keys whose down went to the game, by their controllers: their ups go there too.
          */
         private final Ids[] letGo = Ids.each(NAMES.length);
-        private final boolean[] game = new boolean[NAMES.length];
-        private final int[] gameFrom = new int[NAMES.length];
+        private final Ids[] game = Ids.each(NAMES.length);
         /** The controllers that went, the last few of them. */
         private final ArrayList<Integer> gone = new ArrayList<Integer>();
         /**
@@ -543,13 +542,14 @@ final class Controls {
             // read late, a repeat on the way, Android's cancel of a key it still counts down as the focus goes) changes
             // nothing, but where the key's down went to the game, which gets the rest as it would. Android numbers each
             // controller that comes anew, so one that went never comes back under its number.
-            if (gone.contains(from) && !(game[c] && gameFrom[c] == from)) {
+            if (gone.contains(from) && !game[c].has(from)) {
                 return true;
             }
-            // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
-            if (game[c]) {
+            // A key of this controller's whose down went to the game goes there until it is up, whatever the mapping says
+            // by then.
+            if (game[c].has(from)) {
                 if (!down) {
-                    game[c] = false;
+                    game[c].drop(from);
                 }
                 return false;
             }
@@ -564,8 +564,7 @@ final class Controls {
             // A key the layout has no place for goes to the game, and its up after it.
             if (!active() || mapping.at[shape][c] == null) {
                 if (down) {
-                    game[c] = true;
-                    gameFrom[c] = from;
+                    game[c].add(from);
                 }
                 return false;
             }

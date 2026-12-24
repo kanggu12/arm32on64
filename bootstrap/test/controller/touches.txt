@@ -592,3 +592,21 @@ axes lx=1 from 3 -> takes lx,ly ; pointer_down 1: 0@500,250 1@200,300 ; move 0: 
 unplugged 3 -> cancel 0: 0@500,250 1@300,300
 gone
 axes lx=1 from 3 -> takes lx,ly
+
+case an unmapped key of two controllers, the second going with its up read late
+map landscape|a 0.5 0.5
+window 1000 500
+key x down from 3 -> game
+key x down from 4 -> game
+key x up from 3 -> game
+unplugged 4
+key x up from 4 -> game
+
+case a button one controller holds while the layout has no place, and another's press of it after the window turns
+map landscape|a 0.5 0.5
+window 500 1000
+key a down from 3 -> game
+window 1000 500
+key a down from 4 -> taken ; down 0: 0@500,250
+key a up from 3 -> game
+key a up from 4 -> taken ; up 0: 0@500,250

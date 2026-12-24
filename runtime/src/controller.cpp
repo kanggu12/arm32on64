@@ -239,10 +239,11 @@ bool Pad::key(int keycode, bool down, int device, std::int64_t time, std::vector
     // late, a repeat on the way, Android's cancel of a key it still counts down as the focus goes) changes nothing, but
     // where the key's down went to the game, which gets the rest as it would. Android numbers each controller that comes
     // anew, so one that went never comes back under its number.
-    if (went(device) && !(game_[c] && game_from_[c] == device)) return true;
-    // A key whose down went to the game goes there until it is up, whatever the mapping says by then.
-    if (game_[c]) {
-        if (!down) game_[c] = false;
+    if (went(device) && !has(game_[c], device)) return true;
+    // A key of this controller's whose down went to the game goes there until it is up, whatever the mapping says by
+    // then.
+    if (has(game_[c], device)) {
+        if (!down) drop(game_[c], device);
         return false;
     }
     // A key of this controller's that the mapping took and let go since (the focus went, or the mapping or the window
@@ -253,10 +254,7 @@ bool Pad::key(int keycode, bool down, int device, std::int64_t time, std::vector
     }
     // A key the layout has no place for goes to the game, and its up after it.
     if (!active() || !layout().at[c].set) {
-        if (down) {
-            game_[c] = true;
-            game_from_[c] = device;
-        }
+        if (down) add(game_[c], device);
         return false;
     }
     if (down) {
