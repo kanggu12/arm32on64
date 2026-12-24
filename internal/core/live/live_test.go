@@ -136,6 +136,25 @@ func TestList(t *testing.T) {
 	}
 }
 
+// TestListTakesWhatTheRuntimeReads takes vulkan as read where the app's file says that its runtime reads it, which the
+// provider hands over among the facts, whatever version packed it: a build on its way to a release is numbered as the one
+// before.
+func TestListTakesWhatTheRuntimeReads(t *testing.T) {
+	out := "Row: 0 name=label, value=Example App, source=about\n" +
+		"Row: 1 name=packer, value=0.5.0, source=about\n" +
+		"Row: 2 name=runtime, value=0.5.0, source=about\n" +
+		"Row: 3 name=reads, value=vulkan, source=about\n" +
+		"Row: 4 name=vulkan, value=on, source=device\n"
+	adbtest.New(t, deviceRules(out)...)
+	apps, err := New(Options{}).List(context.Background(), "emulator-5554")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(apps) == 0 || apps[0].Settings[core.KeyVulkan] != "on" || slices.Contains(apps[0].Unread, core.KeyVulkan) {
+		t.Fatalf("vulkan of an app whose runtime reads it: %+v", apps)
+	}
+}
+
 // TestListReadsAppsAtOnce reads many apps in little more than the time of one, with the device's properties once, and
 // lists them in the same order as ever.
 func TestListReadsAppsAtOnce(t *testing.T) {

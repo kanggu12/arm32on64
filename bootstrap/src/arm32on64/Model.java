@@ -23,6 +23,11 @@ final class Model {
     String engine = "";
     /** Why the app's 32-bit code needs Vulkan, as packing found it: "" when it does not, or packing did not say. */
     String vulkan = "";
+    /**
+     * The settings that the app's runtime reads and its version does not tell, between spaces, as packing wrote them:
+     * vulkan where the runtime has the Vulkan bridge.
+     */
+    String reads = "";
 
     /** The settings from the provider's rows (Store.rows) and the properties (Store.properties). */
     static Model of(List<String[]> rows, Map<String, String> properties) {
@@ -34,6 +39,8 @@ final class Model {
                 m.engine = r[1];
             } else if ("about".equals(r[2]) && "vulkan".equals(r[0])) {
                 m.vulkan = r[1];
+            } else if ("about".equals(r[2]) && "reads".equals(r[0])) {
+                m.reads = r[1];
             } else if (PACKED.equals(r[2])) {
                 m.packed.put(r[0], low(Store.taken(r[0], r[1])));
             } else if (DEVICE.equals(r[2])) {
@@ -66,6 +73,7 @@ final class Model {
         m.label = label;
         m.engine = engine;
         m.vulkan = vulkan;
+        m.reads = reads;
         return m;
     }
 
@@ -74,6 +82,10 @@ final class Model {
      * auto, its default, where packing found that the app cannot start without it.
      */
     boolean vulkanOffered() {
+        // A runtime without the Vulkan bridge has none to give, whatever the setting says.
+        if (!readsVulkan()) {
+            return false;
+        }
         String v = effective("vulkan");
         return v.equals("on") || !v.equals("off") && !vulkan.isEmpty();
     }
@@ -250,7 +262,20 @@ final class Model {
         return out;
     }
 
-    /** The settings offered for the app: the Unity one only for a Unity game, or one packed before its engine was kept where it is set. */
+    /** Whether the app's runtime reads vulkan, as packing says of one with the Vulkan bridge. */
+    boolean readsVulkan() {
+        for (String k : reads.split(" ")) {
+            if (k.equals("vulkan")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The settings offered for the app: the Unity one only for a Unity game, or one packed before its engine was kept where
+     * it is set; vulkan only where the runtime reads it.
+     */
     List<String[]> shown() {
         String e = engine;
         String unity = effective("unityfps");
@@ -259,7 +284,7 @@ final class Model {
         }
         List<String[]> out = new ArrayList<String[]>();
         for (String[] i : Words.ITEMS) {
-            if (is(i, "unity") && !e.startsWith("unity")) {
+            if (is(i, "unity") && !e.startsWith("unity") || i[0].equals("vulkan") && !readsVulkan()) {
                 continue;
             }
             out.add(i);

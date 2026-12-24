@@ -61,8 +61,8 @@ func (st appState) effective() core.Settings {
 // withSources is effective with where each value comes from (core.SourcePacked, ...).
 func (st appState) withSources() (core.Settings, map[string]string) {
 	out, from := core.Settings{}, map[string]string{}
-	// As the app's own runtime takes a value, which the version that packed it decides.
-	runs := runsBy(cmp.Or(st.facts.Packer, st.facts.Runtime), st.facts.Runtime)
+	// As the app's own runtime takes a value, which the version that packed it decides, and what it says it reads.
+	runs := runsBy(cmp.Or(st.facts.Packer, st.facts.Runtime), st.facts.Runtime, st.facts.Reads)
 	// The runtime's own read order, lowest first, so a later layer overwrites an earlier one.
 	for _, layer := range []struct {
 		values map[string]string
@@ -87,14 +87,10 @@ func (st appState) withSources() (core.Settings, map[string]string) {
 // its way to one of them reads them as it does.
 const picturedFrom, anyCaseFrom, plainRatesFrom = "0.3.0-0", "0.4.0-0", "0.4.1-0"
 
-// vulkanFrom is the version from which the runtime reads vulkan: an app of an older one has no Vulkan library to give,
-// and a refresh gives it a runtime that has.
-const vulkanFrom = "0.7.0-0"
-
 // runsBy is how the runtime of an app takes a setting's value, by the versions that packed the app and of its runtime,
-// the newer of the two: the value it runs with, its default for one it does not take, and "" for none, as a blank value
-// is to it, or a setting it does not read.
-func runsBy(packer, runtime string) func(key, value string) string {
+// the newer of the two, and the settings its packed file says that it reads (pack.Facts.Reads): the value it runs with,
+// its default for one it does not take, and "" for none, as a blank value is to it, or a setting it does not read.
+func runsBy(packer, runtime, reads string) func(key, value string) string {
 	newest := packer
 	if version.Newer(runtime, packer) {
 		newest = runtime
@@ -109,10 +105,12 @@ func runsBy(packer, runtime string) func(key, value string) string {
 	default:
 		runs = func(key, value string) string { return runsBefore(key, value, false, from(picturedFrom), false) }
 	}
-	if from(vulkanFrom) {
+	// vulkan only where the file says so, as packing writes for a runtime with the Vulkan bridge, whatever its build's
+	// number: one without has no Vulkan library to give, and a refresh gives the app a runtime that has.
+	// An app that says nothing of what packed it is taken to read everything, as above.
+	if newest == "" || slices.Contains(strings.Fields(reads), core.KeyVulkan) {
 		return runs
 	}
-	// Before 0.7.0 no runtime read vulkan.
 	return func(key, value string) string {
 		if key == core.KeyVulkan {
 			return ""
@@ -125,7 +123,7 @@ func runsBy(packer, runtime string) func(key, value string) string {
 // refresh gives it a runtime that does. waiting are those of them that have a value, packed, set on the device or by a
 // property, as it was given: they wait for that refresh.
 func (st appState) unread() (unread []string, waiting map[string]string) {
-	runs := runsBy(cmp.Or(st.facts.Packer, st.facts.Runtime), st.facts.Runtime)
+	runs := runsBy(cmp.Or(st.facts.Packer, st.facts.Runtime), st.facts.Runtime, st.facts.Reads)
 	for _, k := range core.SettingKeys {
 		info, _ := core.Setting(k)
 		// A setting the runtime reads runs with something for its default at least.
@@ -278,6 +276,8 @@ func readState(ctx context.Context, c *adb.Client, serial, pkg, properties strin
 				st.facts.Engine = r["value"]
 			case "vulkan":
 				st.facts.Vulkan = r["value"]
+			case "reads":
+				st.facts.Reads = r["value"]
 			case "controller":
 				st.controls, _ = strconv.Atoi(r["value"])
 			}

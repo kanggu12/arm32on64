@@ -106,8 +106,9 @@ func TestEffectiveIsWhatTheRuntimeRuns(t *testing.T) {
 	}
 }
 
-// TestVulkanFromItsRuntime checks that vulkan runs only in an app whose runtime reads it, from 0.7.0 and its builds on the
-// way there: an older app has it among the settings a refresh gives it, with the value given to it waiting for that.
+// TestVulkanFromItsRuntime checks that vulkan runs only in an app whose runtime reads it, as its packed file says (from
+// 0.7.0, and in every build on the way there, whatever its number): an older app has it among the settings a refresh
+// gives it, with the value given to it waiting for that.
 func TestVulkanFromItsRuntime(t *testing.T) {
 	st := appState{
 		packed: core.Settings{"hud": "on"},
@@ -116,28 +117,31 @@ func TestVulkanFromItsRuntime(t *testing.T) {
 		props:  map[string]string{},
 	}
 	for _, c := range []struct {
-		runtime string
-		reads   bool
-		unread  []string
+		runtime, reads string
+		runs           bool
+		unread         []string
 	}{
-		{"0.6.2", false, []string{"vulkan"}},
-		{"0.7.0-dev+abc", true, nil},
-		{"0.7.0", true, nil},
-		{"0.8.1", true, nil},
+		{"0.6.2", "", false, []string{"vulkan"}},
+		// A build of a release before it, with the Vulkan bridge: its file says so.
+		{"0.5.0", "vulkan", true, nil},
+		{"0.7.0", "vulkan", true, nil},
+		{"0.8.1", "other vulkan", true, nil},
+		// A newer tool that packed a runtime without the bridge.
+		{"0.7.0", "", false, []string{"vulkan"}},
 		// Before 0.4.0 the code cache was not read either.
-		{"0.3.0", false, []string{"codecache", "vulkan"}},
+		{"0.3.0", "", false, []string{"codecache", "vulkan"}},
 	} {
-		st.facts = pack.Facts{Packer: c.runtime, Runtime: c.runtime}
+		st.facts = pack.Facts{Packer: c.runtime, Runtime: c.runtime, Reads: c.reads}
 		got, _ := st.withSources()
-		if (got["vulkan"] == "on") != c.reads || got["hud"] != "on" {
-			t.Errorf("%s: runs with %v", c.runtime, got)
+		if (got["vulkan"] == "on") != c.runs || got["hud"] != "on" {
+			t.Errorf("%s, reads %q: runs with %v", c.runtime, c.reads, got)
 		}
 		unread, waiting := st.unread()
 		if len(unread) != len(c.unread) || (len(unread) > 0 && unread[len(unread)-1] != "vulkan") {
-			t.Errorf("%s: unread %v, want %v", c.runtime, unread, c.unread)
+			t.Errorf("%s, reads %q: unread %v, want %v", c.runtime, c.reads, unread, c.unread)
 		}
-		if c.reads != (waiting == nil) || (!c.reads && waiting["vulkan"] != "on") {
-			t.Errorf("%s: waiting %v", c.runtime, waiting)
+		if c.runs != (waiting == nil) || (!c.runs && waiting["vulkan"] != "on") {
+			t.Errorf("%s, reads %q: waiting %v", c.runtime, c.reads, waiting)
 		}
 	}
 	// A property goes over the value on the device in what waits too.

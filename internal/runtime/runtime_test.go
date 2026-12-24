@@ -34,9 +34,14 @@ func TestLoadFolder(t *testing.T) {
 		{"libarm32s-linker.so", "sysroot/bin/linker"},
 		{"libarm32s-libEGL.so", "sysroot/lib/libEGL.so"},
 		{"libarm32s-libc.so", "sysroot/lib/libc.so"},
+		{"libarm32s-libvulkan.so", "sysroot/lib/libvulkan.so"},
 	}
 	if got := b.GuestFiles("arm64-v8a"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("guest files %v", got)
+	}
+	// Its runtime serves the guest a libvulkan.so, so it reads vulkan, whatever its version says.
+	if got := b.Reads(); !reflect.DeepEqual(got, []string{"vulkan"}) {
+		t.Fatalf("reads %v", got)
 	}
 	if got := b.Notices(); !reflect.DeepEqual(got, []GuestFile{{"arm32on64/NOTICES.txt", "notices/NOTICES.txt"}}) {
 		t.Fatalf("notices %v", got)
@@ -69,6 +74,24 @@ func TestLoadBroken(t *testing.T) {
 	}
 	if _, err := Load(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Fatal("a missing folder loaded")
+	}
+}
+
+// TestReadsWithoutVulkan finds nothing more read in a bundle whose runtime serves no libvulkan.so, as one before 0.7.0.
+func TestReadsWithoutVulkan(t *testing.T) {
+	dir := t.TempDir()
+	runtimetest.Write(t, dir)
+	// The same file under another name: the bundle stays whole.
+	edit(dir, `"path": "sysroot/lib/libvulkan.so"`, `"path": "sysroot/lib/libother.so"`)
+	if err := os.Rename(filepath.Join(dir, "sysroot/lib/libvulkan.so"), filepath.Join(dir, "sysroot/lib/libother.so")); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Reads(); got != nil {
+		t.Fatalf("reads %v", got)
 	}
 }
 

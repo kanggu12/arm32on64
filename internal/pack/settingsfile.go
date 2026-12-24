@@ -28,6 +28,9 @@ type Facts struct {
 	// Vulkan says why the app's 32-bit code needs Vulkan (apk.Input.Vulkan), "" when it does not: the runtime offers the
 	// app its libvulkan.so with the vulkan setting at auto when this is there (runtime/src/settings.cpp, packed_fact).
 	Vulkan string
+	// Reads names the settings that the runtime reads and its version does not tell (runtime.Bundle.Reads), between
+	// spaces: vulkan in an app whose runtime has the Vulkan bridge, however its build is numbered. "" before 0.7.0.
+	Reads string
 }
 
 // FromPhone is Facts.From for an app that refresh packed again from a phone.
@@ -55,6 +58,10 @@ func SettingsFile(f Facts, s core.Settings) []byte {
 	}
 	if f.From != "" {
 		fmt.Fprintf(&b, "# from: %s\n", oneLine(f.From))
+	}
+	// What the runtime reads, for the tool and the screen on the phone.
+	if f.Reads != "" {
+		fmt.Fprintf(&b, "# reads: %s\n", oneLine(f.Reads))
 	}
 	// The one fact the runtime reads.
 	if f.Vulkan != "" {
@@ -123,6 +130,8 @@ func ParseSettingsFile(data []byte) (Facts, core.Settings) {
 				f.From = v
 			case "vulkan":
 				f.Vulkan = v
+			case "reads":
+				f.Reads = v
 			}
 			continue
 		}

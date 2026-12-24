@@ -22,6 +22,8 @@ var files = []struct{ path, role, installAs, body string }{
 	{"sysroot/bin/linker", "guest-linker", "lib/{abi}/libarm32s-linker.so", "linker"},
 	{"sysroot/lib/libEGL.so", "guest-stub", "lib/{abi}/libarm32s-libEGL.so", "egl"},
 	{"sysroot/lib/libc.so", "guest-system", "lib/{abi}/libarm32s-libc.so", "libc"},
+	// The Vulkan library the runtime serves, which says that it reads vulkan (runtime.Bundle.Reads).
+	{"sysroot/lib/libvulkan.so", "guest-stub", "lib/{abi}/libarm32s-libvulkan.so", "vulkan"},
 	{"x86_64/libarm32.so", "runtime", "lib/x86_64/libarm32.so", "runtime-x64"},
 	{"x86_64/libarm32proxy.so", "proxy", "lib/x86_64/{name}", "proxy-x64"},
 }

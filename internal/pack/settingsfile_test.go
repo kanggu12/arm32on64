@@ -34,6 +34,14 @@ func TestSettingsFileRoundTrip(t *testing.T) {
 	if strings.Contains(text, "vulkan") {
 		t.Fatalf("a Vulkan fact for an app that does not need it:\n%s", text)
 	}
+	// What the runtime reads that its version does not tell, for the tool; nothing for a runtime before it.
+	reads := SettingsFile(Facts{Packer: "1.0.0", Reads: "vulkan"}, core.Settings{})
+	if got, _ := ParseSettingsFile(reads); !strings.Contains(string(reads), "\n# reads: vulkan\n") || got.Reads != "vulkan" {
+		t.Fatalf("the reads fact: %+v in\n%s", got, reads)
+	}
+	if strings.Contains(text, "reads") {
+		t.Fatalf("a reads fact without one:\n%s", text)
+	}
 	// A hand-edited file: spaces, upper case keys, comments after values, Windows line ends.
 	_, s = ParseSettingsFile([]byte("  Pacing = off # slower\r\nno equals sign\r\n=nokey\r\n"))
 	if !reflect.DeepEqual(s, core.Settings{core.KeyPacing: "off"}) {

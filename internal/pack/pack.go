@@ -146,8 +146,12 @@ type plan struct {
 }
 
 // needsVulkan finds whether the app's 32-bit code needs Vulkan, which its runtime then offers it with the vulkan setting
-// at auto, and says so among the changes where the setting is not off.
-func (p *plan) needsVulkan(s core.Settings) error {
+// at auto, and says so among the changes where the setting is not off. A runtime without Vulkan (reads, from its bundle)
+// has none to offer.
+func (p *plan) needsVulkan(s core.Settings, reads []string) error {
+	if !slices.Contains(reads, core.KeyVulkan) {
+		return nil
+	}
 	why, err := p.in.Vulkan()
 	if err != nil {
 		return err
@@ -267,7 +271,7 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if err := p.needsVulkan(settings); err != nil {
+	if err := p.needsVulkan(settings, o.Runtime.Reads()); err != nil {
 		return Result{}, err
 	}
 	// Nothing is left to refuse: from here on there is something to sign.
@@ -289,7 +293,8 @@ func packApp(ctx context.Context, o *Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	facts := Facts{App: in.Info().Label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine(), Vulkan: p.vulkan}
+	facts := Facts{App: in.Info().Label, Packer: o.Version, Runtime: o.Runtime.Version, Engine: in.Engine(), Vulkan: p.vulkan,
+		Reads: strings.Join(o.Runtime.Reads(), " ")}
 	switch {
 	case origin.Known:
 		facts.Signer, facts.Lineage = origin.Record.SignerLine(), origin.Record.LineageLine()
@@ -587,7 +592,7 @@ func Preview(ctx context.Context, o Options) (core.PackPlan, error) {
 	if err != nil {
 		return core.PackPlan{}, err
 	}
-	if err := p.needsVulkan(settings); err != nil {
+	if err := p.needsVulkan(settings, o.Runtime.Reads()); err != nil {
 		return core.PackPlan{}, err
 	}
 	edited, err := base.Manifest.Info()

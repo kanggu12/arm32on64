@@ -195,14 +195,19 @@ public final class SettingsTest {
         Store.unset(app, null);
         expect(!file.exists(), "a file of the bootstrap's own first line alone goes");
         // The facts packing writes, in UTF-8, read back as they were.
-        Context named = app("named", "# app: Caf\u00e9 \ud55c\uae00\nframerate=30\n");
-        String name = null;
+        Context named = app("named", "# app: Caf\u00e9 \ud55c\uae00\n# reads: vulkan\n# other: words\nframerate=30\n");
+        String name = null, reads = null;
         for (String[] r : Store.rows(named)) {
             if (r[0].equals("app") && r[2].equals("about")) {
                 name = r[1];
             }
+            if (r[0].equals("reads") && r[2].equals("about")) {
+                reads = r[1];
+            }
+            expect(!r[0].equals("other"), "a comment that is no fact of packing's is no row");
         }
         same(name, "Caf\u00e9 \ud55c\uae00", "an app's name outside ASCII");
+        same(reads, "vulkan", "what the runtime reads, for the tool");
     }
 
     /**
@@ -363,11 +368,15 @@ public final class SettingsTest {
     private static void testTiles() {
         List<String> names = new ArrayList<String>();
         Model plain = new Model();
+        plain.reads = "vulkan";
         for (Model.Tile t : plain.tiles()) {
             names.add(t.name(false) + "(" + t.parts.size() + ")");
         }
         same(names, Arrays.asList("Frame rate(1)", "Frame pacing(2)", "Picture(7)", "CPU accuracy(2)", "Performance HUD(1)",
                 "Statistics(1)", "Trace log(1)", "Vulkan(1)"), "the tiles of an app of no known engine");
+        // A runtime without the Vulkan bridge: no Vulkan tile.
+        plain.reads = "";
+        same(plain.tiles().get(plain.tiles().size() - 1).name(false), "Trace log", "no Vulkan tile where the runtime does not read it");
         Model unity = new Model();
         unity.engine = "unity 2021.3";
         same(unity.tiles().get(2).name(false), "Unity frame rate", "the third tile of a Unity game");
@@ -405,7 +414,9 @@ public final class SettingsTest {
     private static void testVulkan() {
         List<String[]> rows = new ArrayList<String[]>();
         rows.add(new String[] {"label", "Test App", "about"});
+        rows.add(new String[] {"reads", "vulkan", "about"});
         Model plain = Model.of(rows, new java.util.HashMap<String, String>());
+        same(plain.reads, "vulkan", "what the runtime reads, from packing");
         expect(!plain.vulkanOffered(), "no Vulkan for an app that does not need it, at auto");
         rows.add(new String[] {"vulkan", "libgame.so links libvulkan.so", "about"});
         Model needs = Model.of(rows, new java.util.HashMap<String, String>());
@@ -415,6 +426,9 @@ public final class SettingsTest {
         expect(!needs.vulkanOffered(), "none with vulkan off, even where it needs it");
         plain.packed.put("vulkan", "ON");
         expect(plain.vulkanOffered(), "Vulkan for every app with vulkan on, in any case");
+        plain.reads = "";
+        expect(!plain.vulkanOffered(), "and none where the runtime has no Vulkan to give");
+        expect(plain.copy().reads.isEmpty() && needs.copy().reads.equals("vulkan"), "what it reads, copied");
         expect(Model.openGLOnly("hud") && Model.openGLOnly("scale") && Model.openGLOnly("picture") && Model.openGLOnly("pacing"),
                 "the HUD, the picture and pacing work on OpenGL ES alone");
         expect(!Model.openGLOnly("unityfps") && !Model.openGLOnly("vulkan") && !Model.openGLOnly("cpu"), "and not the others");

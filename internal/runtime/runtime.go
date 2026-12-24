@@ -235,6 +235,17 @@ func (b *Bundle) GuestFiles(abi string) []GuestFile {
 	return out
 }
 
+// Reads are the settings that the bundle's runtime reads and its version does not tell, which packing writes down for the
+// tool (pack.Facts.Reads): vulkan where it serves the guest a libvulkan.so, as a runtime with the Vulkan bridge does.
+func (b *Bundle) Reads() []string {
+	for _, f := range b.files {
+		if f.Role == RoleGuestStub && path.Base(f.Path) == "libvulkan.so" {
+			return []string{"vulkan"}
+		}
+	}
+	return nil
+}
+
 // Notices lists the license files to carry in an app: their names under assets/ and
 // their paths in the bundle.
 func (b *Bundle) Notices() []GuestFile {

@@ -294,7 +294,7 @@ type InstalledApp struct {
 	// did not say: with the vulkan setting at auto the runtime gives it Vulkan then.
 	Vulkan string `json:"vulkan,omitempty"`
 	// Unread are the settings of this version that the app's runtime does not read, such as vulkan in an app packed
-	// before 0.7.0: Refresh gives it a runtime that does. Waiting are those of them given a value, packed, set or by a
+	// before 0.7.0, or with a runtime without Vulkan: Refresh gives it a runtime that does. Waiting are those of them given a value, packed, set or by a
 	// property, which apply once it is refreshed.
 	Unread  []string `json:"unread,omitempty"`
 	Waiting Settings `json:"waiting,omitempty"`

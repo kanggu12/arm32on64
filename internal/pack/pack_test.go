@@ -208,7 +208,8 @@ func TestPackPlain(t *testing.T) {
 		}
 	}
 	facts, s := ParseSettingsFile(content(t, es["lib/arm64-v8a/"+SettingsLib]))
-	if facts.App != "Sample App" || facts.Packer != "0.0.1-test" || facts.Runtime != "1.2.3-test" ||
+	// The test runtime serves a libvulkan.so: the file says that it reads vulkan.
+	if facts.App != "Sample App" || facts.Packer != "0.0.1-test" || facts.Runtime != "1.2.3-test" || facts.Reads != "vulkan" ||
 		s[core.KeyFrameRate] != "60" || s[core.KeyHUD] != "on" || len(s) != 2 {
 		t.Fatalf("settings file: %+v %v", facts, s)
 	}
