@@ -28,7 +28,8 @@ import java.util.TreeMap;
  * libraries through Android's loader reaches the runtime with the first one. An app that copies its libraries and loads
  * the copies by their path does not: Android cannot load 32-bit code in this 64-bit process, and the runtime, never
  * started, writes no line. The bootstrap says it then (Bootstrap.RuntimeWatch), in the log and in a note in the report
- * folder, which arm32on64 report takes.
+ * folder, which arm32on64 report takes, and from the next start on has the runtime send such loads to the stand-ins
+ * (redirect), as it does from the first start for an app whose engine is known to load copies.
  *
  * Nothing here needs a phone, so that a test runs it on a computer. It reads the app's own folders alone, and stops at a
  * number of files and of milliseconds: it runs as the app's first screen goes, which may be as its process ends.
@@ -42,6 +43,17 @@ final class Libraries {
     static final String RUNTIME = "libarm32.so";
     /** What packing puts before the name of each 32-bit library of the app in the library folder (internal/pack). */
     static final String GUEST = "libarm32g-";
+    /** The runtime's library as Java names it, to load it. */
+    private static final String RUNTIME_NAME = "arm32";
+    /**
+     * The file in the bootstrap's own folder that says an earlier start found copies of the app's packed libraries in its
+     * data folder, with their paths: from the next start on, loads by path go to the runtime.
+     */
+    static final String COPIES = "copies";
+    /** The engine packing names an app made with Apportable by, whose apps load copies of their libraries (internal/core). */
+    static final String COPYING_ENGINE = "apportable";
+    /** Whether this process loaded the runtime's library itself, to send loads by path to it: then it is mapped whatever the app did. */
+    private static boolean own;
     /** How many names deep under the data folder the walk looks: lib/libgame.so is two, a/b/c/libgame.so four. */
     static final int DEPTH = 4;
     /** The most entries the walk looks at in all. */
@@ -130,6 +142,42 @@ final class Libraries {
         } catch (IOException e) {
             return true;
         }
+    }
+
+    /** Has libnativeloader send loads of the app's 32-bit libraries by their path to their stand-ins (runtime/src/load_path.cpp). */
+    private static native boolean nativeRedirect();
+
+    /** Whether a stand-in has called into the runtime in this process (runtime/src/load_path.cpp). */
+    private static native boolean nativeReached();
+
+    /**
+     * Why loads of the app's 32-bit libraries by their path go to the runtime from its start, or null where they need not:
+     * packing named the app's engine one whose apps load copies of their libraries, or an earlier start found copies of
+     * them in its data folder.
+     */
+    static String why(String engine, boolean copies) {
+        if (COPYING_ENGINE.equals(engine)) {
+            return "as the app's toolchain loads copies of its libraries";
+        }
+        return copies ? "as an earlier start found copies of its libraries in its data folder" : null;
+    }
+
+    /**
+     * Sends loads of the app's 32-bit libraries by their path to the runtime from now on, before the app's own code runs:
+     * loads the runtime's library, whose native method changes what libnativeloader calls. Whether it does.
+     */
+    static boolean redirect() {
+        System.loadLibrary(RUNTIME_NAME);
+        own = true;
+        return nativeRedirect();
+    }
+
+    /**
+     * Whether any library of the app reached the runtime in this process: where the bootstrap loaded the runtime itself,
+     * as the runtime says; else whether the runtime is mapped at all.
+     */
+    static boolean reached() {
+        return own ? nativeReached() : loaded();
     }
 
     /** A file of 32-bit ARM code: its path under the folder walked, with / between names, and its size in bytes. */
@@ -286,18 +334,43 @@ final class Libraries {
      * The log's warning where no library went through the runtime: when, how many files of 32-bit ARM code the app keeps,
      * and where the note is.
      */
-    static String warning(String when, Walk walk, boolean noted) {
+    static String warning(String when, Walk walk, boolean noted, boolean nextStart) {
         int files = walk.found.size();
         return "the runtime did not start: no library of the app went through arm32on64 " + when + "; " + files
                 + (files == 1 ? " file" : " files") + " of 32-bit ARM code in its data folder"
-                + (noted ? ", named in the report folder's " + NOTE : "");
+                + (noted ? ", named in the report folder's " + NOTE : "")
+                + (nextStart ? "; the next start sends their loads to the runtime" : "");
+    }
+
+    /** The copies the walk found of the app's packed libraries, by their file names: their paths, a line each; "" for none. */
+    static String packedCopies(Walk walk, Folder libraries) {
+        StringBuilder s = new StringBuilder();
+        for (Found f : walk.found) {
+            if (libraries.app.containsKey(f.path.substring(f.path.lastIndexOf('/') + 1))) {
+                s.append(f.path).append('\n');
+            }
+        }
+        return s.toString();
+    }
+
+    /**
+     * What comes of it, for the note: at this start loads by path went to the runtime already, and none came; or the next
+     * start sends the copies' loads there; or nothing more.
+     */
+    static String next(boolean redirected, boolean copies) {
+        if (redirected) {
+            return "At this start, loads of the app's libraries by their path went to the runtime, and none came: the app loads\n"
+                    + "its code in another way.\n\n";
+        }
+        return copies ? "The app's next start sends loads of its packed libraries by their path to the runtime, those of the\n"
+                + "copies below among them.\n\n" : "";
     }
 
     /**
      * The note's text: what packed the app, the process and when it was looked at, what it means, the files of 32-bit ARM
      * code in the data folder with whether a library of the app has their name, and what the library folder holds.
      */
-    static String note(String packer, String runtime, int pid, String time, String when, String dataDir, Walk walk,
+    static String note(String packer, String runtime, int pid, String time, String when, String next, String dataDir, Walk walk,
             String libraryDir, Folder libraries) {
         StringBuilder s = new StringBuilder();
         s.append("arm32on64 ").append(packer == null ? "" : packer + " ").append("packed this app")
@@ -311,6 +384,7 @@ final class Libraries {
         s.append("An app that copies its libraries and loads the copies by their path does not reach the runtime: each of its\n"
                 + "libraries in the library folder is a stand-in that starts the runtime and runs the 32-bit library in it, and\n"
                 + "Android cannot load 32-bit code in this 64-bit process itself.\n\n");
+        s.append(next);
         s.append("Files of 32-bit ARM code in the app's data folder, ").append(dataDir)
                 .append(", with their size and whether a library of the app has their name:\n");
         if (walk.found.isEmpty()) {

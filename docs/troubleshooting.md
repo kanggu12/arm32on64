@@ -176,16 +176,19 @@ Messages say what happened and what to do next; this page has the longer story, 
 
 Then the runtime may not have started at all. Each library of a packed app in its library folder is a stand-in that
 starts the runtime; an app that copies its libraries and loads the copies by their path, as some apps made with old
-toolchains do, never loads one, and Android cannot run the 32-bit copies in a 64-bit app. The app says so itself, as its
-first screen goes:
+toolchains do, never loads one by itself, and Android cannot run the 32-bit copies in a 64-bit app. The app says so
+itself, as its first screen goes:
 
 - `summary.txt` says `runtime: it did not start in this app`.
 - `logs/no-runtime.txt` lists the files of 32-bit ARM code the app keeps in its data folder, with their size and whether
   one of its packed libraries has that name, and what its library folder holds.
 - `logcat.txt` holds the app's own lines too, where it may say which library it could not load.
 
-Send the whole zip in an [issue](#opening-an-issue). An app packed by an older version writes no note:
-`arm32on64 refresh PACKAGE` gives it this version, with its data kept; start it once more, then take the report.
+Where the note finds copies of packed libraries, the app's next start sends their loads to the runtime, and the app runs:
+start it once more. An app made with Apportable (`inspect` says `engine: apportable`) has its loads sent there from its
+first start. When the app still closes, or the note says that loads went to the runtime and none came, send the whole
+zip in an [issue](#opening-an-issue). An app packed by an older version does neither: `arm32on64 refresh PACKAGE` gives
+it this version, with its data kept.
 
 ## Motion is uneven, or the frame rate is low
 

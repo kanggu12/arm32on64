@@ -55,7 +55,8 @@ import java.util.Map;
  * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, unless
  * the runtime gives it Vulkan. And Build names 32-bit ARM among what the phone runs, as apps look there for
  * the code they may load. It says in the log at every start what packed the app, and, where no library of the app
- * reaches the runtime by the time its first screen goes, says that too, in a note in the report folder (Libraries).
+ * reaches the runtime by the time its first screen goes, says that too, in a note in the report folder (Libraries). An app
+ * that loads copies of its libraries by their path has the runtime take those loads (Libraries.redirect).
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
  * manifest asks of callers, and the only one of them it takes, with root and the app itself:
@@ -167,7 +168,7 @@ public final class Bootstrap extends ContentProvider {
             // library of the app reaches the runtime at all.
             if (runtime) {
                 Pad.follow(context);
-                watchRuntime(context, rows);
+                watchRuntime(context, rows, sendLoadsByPath(context, rows));
             }
             nameArm32();
             drawWithOpenGL(context);
@@ -221,13 +222,35 @@ public final class Bootstrap extends ContentProvider {
         }
     }
 
+    /**
+     * Sends the app's loads of its 32-bit libraries by their path to the runtime from this start on (Libraries.redirect),
+     * where the app is known to make them: packing named its engine one whose apps do, or an earlier start found copies of
+     * its packed libraries in its data folder (Libraries.COPIES). Whether it does.
+     */
+    private static boolean sendLoadsByPath(Context context, List<String[]> rows) {
+        try {
+            String why = Libraries.why(Libraries.fact(rows, "engine"), ownFile(context, Libraries.COPIES).isFile());
+            // Most apps load their libraries by name: nothing is loaded early for them.
+            if (why == null) {
+                return false;
+            }
+            boolean done = Libraries.redirect();
+            Log.i(TAG, done ? "loads of the app's 32-bit libraries by their path go to the runtime, " + why
+                    : "loads of the app's 32-bit libraries by their path cannot go to the runtime here");
+            return done;
+        } catch (Throwable t) {
+            Log.w(TAG, "sending loads by path to the runtime", t);
+            return false;
+        }
+    }
+
     /** Has the app's first screen show whether any library of the app reached the runtime (RuntimeWatch). */
-    private static void watchRuntime(Context context, List<String[]> rows) {
+    private static void watchRuntime(Context context, List<String[]> rows, boolean redirected) {
         try {
             Context app = context.getApplicationContext();
             if (app instanceof Application) {
-                ((Application) app).registerActivityLifecycleCallbacks(
-                        new RuntimeWatch((Application) app, Libraries.fact(rows, "packer"), Libraries.fact(rows, "runtime")));
+                ((Application) app).registerActivityLifecycleCallbacks(new RuntimeWatch((Application) app,
+                        Libraries.fact(rows, "packer"), Libraries.fact(rows, "runtime"), redirected));
             }
         } catch (Throwable t) {
             Log.w(TAG, "watching for the runtime", t);
@@ -249,6 +272,8 @@ public final class Bootstrap extends ContentProvider {
         private final Application application;
         private final String packer;
         private final String runtime;
+        /** Whether this start sends loads by path to the runtime already. */
+        private final boolean redirected;
         /** When the first screen came up (SystemClock.uptimeMillis), 0 before. */
         private long resumed;
         /** Whether the first look was taken. */
@@ -256,10 +281,11 @@ public final class Bootstrap extends ContentProvider {
         /** Whether it found no runtime, and has not seen it since. */
         private boolean missed;
 
-        RuntimeWatch(Application application, String packer, String runtime) {
+        RuntimeWatch(Application application, String packer, String runtime, boolean redirected) {
             this.application = application;
             this.packer = packer;
             this.runtime = runtime;
+            this.redirected = redirected;
         }
 
         @Override
@@ -320,7 +346,7 @@ public final class Bootstrap extends ContentProvider {
             try {
                 File folder = reportFolder(application);
                 File note = folder == null ? null : new File(folder, Libraries.NOTE);
-                if (Libraries.loaded()) {
+                if (Libraries.reached()) {
                     // What an earlier start noted no longer holds; nothing else to watch for.
                     if (note != null && note.delete()) {
                         Log.i(TAG, "the runtime runs: " + Libraries.NOTE + " of an earlier start is removed");
@@ -334,8 +360,12 @@ public final class Bootstrap extends ContentProvider {
                 Libraries.Walk walk = Libraries.walk(new File(info.dataDir), Libraries.DEPTH, Libraries.MOST,
                         Libraries.MOST_IN_A_FOLDER, Libraries.MOST_MS);
                 String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
-                String text = Libraries.note(packer, runtime, android.os.Process.myPid(), time, when, info.dataDir, walk,
-                        info.nativeLibraryDir, Libraries.Folder.of(new File(info.nativeLibraryDir)));
+                Libraries.Folder libraries = Libraries.Folder.of(new File(info.nativeLibraryDir));
+                // Copies of packed libraries: the next start sends their loads to the runtime, where this one did not yet.
+                String copies = Libraries.packedCopies(walk, libraries);
+                boolean nextStart = !redirected && !copies.isEmpty() && keepCopies(copies);
+                String text = Libraries.note(packer, runtime, android.os.Process.myPid(), time, when,
+                        Libraries.next(redirected, nextStart), info.dataDir, walk, info.nativeLibraryDir, libraries);
                 boolean noted = false;
                 try {
                     if (note != null) {
@@ -346,16 +376,33 @@ public final class Bootstrap extends ContentProvider {
                     // No shared storage now: the log's line says what matters.
                     Log.w(TAG, "cannot write " + note + ": " + e.getMessage());
                 }
-                Log.w(TAG, Libraries.warning(when, walk, noted));
+                Log.w(TAG, Libraries.warning(when, walk, noted, nextStart));
             } catch (Throwable t) {
                 Log.w(TAG, "looking for the runtime", t);
+            }
+        }
+
+        /** Writes down for the next start the copies of packed libraries this one found (Libraries.COPIES); whether it could. */
+        private boolean keepCopies(String copies) {
+            try {
+                File file = ownFile(application, Libraries.COPIES);
+                File dir = file.getParentFile();
+                if (!dir.isDirectory() && !dir.mkdirs()) {
+                    return false;
+                }
+                // At once, without waiting for the disk: the process may end a moment later.
+                Libraries.write(file, copies);
+                return true;
+            } catch (IOException e) {
+                Log.w(TAG, "cannot keep the copies found: " + e.getMessage());
+                return false;
             }
         }
 
         /** After a miss: once the runtime runs, the note goes, and the watch with it. */
         private void again() {
             try {
-                if (!missed || !Libraries.loaded()) {
+                if (!missed || !Libraries.reached()) {
                     return;
                 }
                 missed = false;

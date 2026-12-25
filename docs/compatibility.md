@@ -76,7 +76,7 @@ and keeps such an app's folder from other apps all the same, so the file would n
 | `native` | native code none of the above is known by |
 
 The runtime works below the engine, at the system libraries an app calls, so an app made with none of these is packed
-in the same way. The engine matters for three things:
+in the same way. The engine matters for four things:
 
 - the setting [`unityfps`](settings.md#unity-games) works on `unity-il2cpp`
 - a game made with Godot 4.4 or later draws with the engine's OpenGL renderer, where the picture settings, the HUD and
@@ -85,6 +85,9 @@ in the same way. The engine matters for three things:
   that runs the 32-bit code itself a game keeps the renderer it was made with
 - an app made with Qt reads Android's look (colors, fonts, sizes) at its first start; the runtime reads it in its
   place, as the 32-bit code cannot reach it
+- an app made with Apportable copies its libraries and loads the copies by their path, which Android refuses in a 64-bit
+  app; the bootstrap has the runtime take those loads from the app's first start. Any other app that does the same gets
+  it from its second start, once the first found the copies ([troubleshooting](troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log))
 
 ## System libraries
 

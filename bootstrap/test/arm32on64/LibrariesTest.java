@@ -186,13 +186,22 @@ public final class LibrariesTest {
         libraries.app.put("libgame.so", 4096L);
         libraries.app.put("libother.so", 200L);
         String when = "by the time its first screen paused, 21 ms after it came up";
-        String warning = Libraries.warning(when, walk, true);
+        String warning = Libraries.warning(when, walk, true, false);
         expect(warning.equals("the runtime did not start: no library of the app went through arm32on64 " + when
                 + "; 3 files of 32-bit ARM code in its data folder, named in the report folder's no-runtime.txt"), "the warning: " + warning);
-        expect(Libraries.warning(when, new Libraries.Walk(), false).endsWith("; 0 files of 32-bit ARM code in its data folder"),
-                "the warning without a note: " + Libraries.warning(when, new Libraries.Walk(), false));
-        String note = Libraries.note("0.7.1", "0.7.0", 4321, "2026-12-25 10:43:13", when, "/data/user/0/org.example.game", walk,
+        expect(Libraries.warning(when, new Libraries.Walk(), false, false).endsWith("; 0 files of 32-bit ARM code in its data folder"),
+                "the warning without a note: " + Libraries.warning(when, new Libraries.Walk(), false, false));
+        expect(Libraries.warning(when, walk, true, true).endsWith("no-runtime.txt; the next start sends their loads to the runtime"),
+                "the warning of a start before one that sends loads: " + Libraries.warning(when, walk, true, true));
+        // The copies of packed libraries, by their file names: libextra.so is none.
+        String copies = Libraries.packedCopies(walk, libraries);
+        expect(copies.equals("app_lib/libgame.so\napp_lib/libother.so\n"), "the copies of packed libraries: " + copies);
+        expect(Libraries.packedCopies(walk, new Libraries.Folder()).isEmpty(), "copies with no packed libraries");
+        String next = Libraries.next(false, true);
+        String note = Libraries.note("0.7.1", "0.7.0", 4321, "2026-12-25 10:43:13", when, next, "/data/user/0/org.example.game", walk,
                 "/data/app/~~a==/org.example.game-b==/lib/arm64", libraries);
+        expect(note.contains("this 64-bit process itself.\n\nThe app's next start sends loads of its packed libraries by their path to the runtime"),
+                "the note says nothing of the next start:\n" + note);
         String[] want = {
             "arm32on64 0.7.1 packed this app with runtime 0.7.0, and no library of the app went through the runtime.\n",
             // report reads this line: a process ID alone after it.
@@ -214,11 +223,22 @@ public final class LibrariesTest {
         // Nothing found, cut, and no runtime nor libraries in the folder.
         Libraries.Walk cut = new Libraries.Walk();
         cut.cut = true;
-        note = Libraries.note(null, null, 7, "t", when, "/d", cut, "/l", new Libraries.Folder());
+        note = Libraries.note(null, null, 7, "t", when, Libraries.next(true, true), "/d", cut, "/l", new Libraries.Folder());
+        expect(note.contains("At this start, loads of the app's libraries by their path went to the runtime, and none came"),
+                "the note of a start that sent loads already:\n" + note);
+        expect(Libraries.next(false, false).isEmpty(), "a note with no copies says something of the next start");
         for (String w : new String[] {"arm32on64 packed this app, and no", "with their size and whether a library of the app has their name:\n  none\n",
             "; it stopped before it had seen them all)", "holds no runtime (libarm32.so), and 0 libraries of the app.\n"}) {
             expect(note.contains(w), "the empty note has no " + w + ":\n" + note);
         }
+    }
+
+    /** When loads by path go to the runtime from the start: the app's engine, or copies an earlier start found. */
+    private static void testWhy() {
+        expect(Libraries.why("apportable", false).equals("as the app's toolchain loads copies of its libraries"), "the engine is not a reason");
+        expect(Libraries.why("native", true).equals("as an earlier start found copies of its libraries in its data folder"),
+                "copies are not a reason");
+        expect(Libraries.why("native", false) == null && Libraries.why(null, false) == null, "an app of no such kind sends its loads");
     }
 
     /** A note is written whole, over the one before. */
@@ -237,6 +257,7 @@ public final class LibrariesTest {
         testLibraries();
         testLoaded();
         testWords();
+        testWhy();
         testWrite();
         System.out.println("LibrariesTest: " + checks + " checks passed");
     }

@@ -60,7 +60,8 @@ schemes.
 1. Android finds arm64 libraries and starts the app as any 64-bit process. Its Java code runs on the phone's ART.
 2. The bootstrap's provider runs before any of the app's own code: it puts data that a restore left waiting in place,
    makes the report folder, and adds the settings shortcut.
-3. The app calls `System.loadLibrary("game")`, and gets the proxy named `libgame.so`.
+3. The app calls `System.loadLibrary("game")`, and gets the proxy named `libgame.so`. An app that copies its libraries
+   and loads a copy by its path gets the proxy too, where the bootstrap has the runtime take such loads.
 4. The proxy loads the runtime, `libarm32.so`. The first one to do so starts the 32-bit side, which takes the code it
    translated at the app's last start [from a file](settings.md#code-cache).
 5. The 32-bit linker loads the app's real `libgame.so` there, and its `JNI_OnLoad` runs.

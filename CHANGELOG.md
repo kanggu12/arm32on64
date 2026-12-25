@@ -9,6 +9,9 @@ notes then say. Each release's section here is its release notes.
 
 ### Added
 
+- Apps that copy their 32-bit libraries and load the copies by their path run, where Android's loader refused the copies
+  and the runtime never started. Apps made with Apportable do so from their first start; any other from its second,
+  once the first found the copies in its data folder. Each such load is named in the log.
 - A packed app says in Android's log, at each start, what packed it and how many libraries of 32-bit ARM code it has:
   a log shows at a glance that it started packed.
 - An app in which no library goes through the runtime, such as one that copies its libraries and loads the copies by

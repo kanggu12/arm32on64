@@ -185,7 +185,14 @@ their ELF header, with whether a library of the app has their name and size, and
 looks at most 4 names deep, at 1,000 entries and 300 of one folder, for 30 ms, and follows no link, as it runs while
 the app's process may be ending. Then it looks again at each step of the app's screens, as an app may load its
 libraries from a later screen, and removes the note once the runtime runs; a start with the runtime removes the note of
-an earlier one. `report` takes the note with the runtime's logs, and its summary says that the runtime did not start
+an earlier one. Where the walk found copies of packed libraries, it writes their paths into `files/arm32on64/copies`, and
+from the next start on the bootstrap sends the app's loads by path to the runtime (`Libraries.redirect`), as it does
+from the first start for an app whose engine packing named `apportable`: before the app's code runs it loads
+`libarm32.so` itself, whose native method changes the address of `android_dlopen_ext` in libnativeloader's imports
+(`runtime/src/load_path.cpp`). A load that fails for a 32-bit ARM file named as a packed library then gets the stand-in
+of that name, in the same namespace, and ART runs its `JNI_OnLoad` as for `System.loadLibrary`; the runtime logs a line
+each time. Such a start asks the runtime whether a stand-in called in, as `/proc/self/maps` has `libarm32.so` from its
+first moment. Other apps load nothing early. `report` takes the note with the runtime's logs, and its summary says that the runtime did not start
 when no session log comes from the process the note names (`runtimeMissed`). Its `logcat.txt` keeps the app's own
 warnings and errors of any tag beside the lines of the runtime, the bootstrap and a crash, and, where the runtime wrote
 no line, the app's other lines too, the last 1,000 (`appLog`): the app may say there what it could not load.
