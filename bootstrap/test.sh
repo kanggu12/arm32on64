@@ -5,7 +5,8 @@
 # says, its shortcut and its colors (SettingsTest), who the provider takes calls from, which copies of expansion files it
 # keeps, and whom the owner's provider lets in (ProviderTest), and how a controller's mapping is read and the touches it
 # makes (ControllerTest, against the cases in test/controller, which the runtime and the tool are checked against too).
-# And what the bootstrap says of the app's libraries at every start (LibrariesTest).
+# And what the bootstrap says of the app's libraries: how many there are, at every start, and where none of them reached
+# the runtime, which copies of them it finds and what it writes (LibrariesTest).
 # The tests write and delete in a temporary folder of their own.
 set -eu
 

@@ -7,6 +7,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 - [The app is not installed](#the-app-is-not-installed)
 - [The app does not move to the new phone](#the-app-does-not-move-to-the-new-phone)
 - [The app does not start, or stops](#the-app-does-not-start-or-stops)
+- [The app closes at once, and the report has no runtime log](#the-app-closes-at-once-and-the-report-has-no-runtime-log)
 - [Motion is uneven, or the frame rate is low](#motion-is-uneven-or-the-frame-rate-is-low)
 - [Textures are black or missing](#textures-are-black-or-missing)
 - [The settings shortcut is not on the icon](#the-settings-shortcut-is-not-on-the-icon)
@@ -168,6 +169,17 @@ Messages say what happened and what to do next; this page has the longer story, 
    [signatures](compatibility.md#signatures).
 5. An app that hangs: `arm32on64 set com.example.game stats=on`, start it again, let it hang for half a minute, and
    take the report. Its log then says where every thread stands.
+
+## The app closes at once, and the report has no runtime log
+
+Then the runtime may not have started at all. Each library of a packed app in its library folder is a stand-in that
+starts the runtime; an app that copies its libraries and loads the copies by their path, as some apps made with old
+toolchains do, never loads one, and Android cannot run the 32-bit copies in a 64-bit app. The app says so itself, as its
+first screen goes: `logs/no-runtime.txt` in the report lists the files of 32-bit ARM code the app keeps in its data
+folder, with their size and whether one of its packed libraries has that name, and what its library folder holds.
+
+Send the whole zip in an [issue](#opening-an-issue). An app packed by an older version writes no note:
+`arm32on64 refresh PACKAGE` gives it this version, with its data kept; start it once more, then take the report.
 
 ## Motion is uneven, or the frame rate is low
 

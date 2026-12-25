@@ -22,6 +22,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.StrictMode;
+import android.os.SystemClock;
 import android.util.Log;
 
 import java.io.BufferedReader;
@@ -34,10 +35,13 @@ import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -50,7 +54,8 @@ import java.util.Map;
  * used to get at install are asked for once, on its first screen. And a game made with Godot 4
  * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, unless
  * the runtime gives it Vulkan. And Build names 32-bit ARM among what the phone runs, as apps look there for
- * the code they may load. It says in the log at every start what packed the app (Libraries).
+ * the code they may load. It says in the log at every start what packed the app, and, where no library of the app
+ * reaches the runtime by the time its first screen goes, says that too, in a note in the report folder (Libraries).
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
  * manifest asks of callers, and the only one of them it takes, with root and the app itself:
@@ -158,9 +163,11 @@ public final class Bootstrap extends ContentProvider {
             // Before the runtime reads them, what the settings are: the panel goes by this where the runtime could not
             // write down what it read.
             panel(context, runtime, rows);
-            // A controller's mapping, where the runtime runs the app, as every setting is read only there.
+            // A controller's mapping, where the runtime runs the app, as every setting is read only there; and whether any
+            // library of the app reaches the runtime at all.
             if (runtime) {
                 Pad.follow(context);
+                watchRuntime(context, rows);
             }
             nameArm32();
             drawWithOpenGL(context);
@@ -211,6 +218,157 @@ public final class Bootstrap extends ContentProvider {
             Log.i(TAG, Libraries.started(Libraries.fact(rows, "packer"), Libraries.fact(rows, "runtime"), libraries, runtime));
         } catch (Throwable t) {
             Log.w(TAG, "what packed the app", t);
+        }
+    }
+
+    /** Has the app's first screen show whether any library of the app reached the runtime (RuntimeWatch). */
+    private static void watchRuntime(Context context, List<String[]> rows) {
+        try {
+            Context app = context.getApplicationContext();
+            if (app instanceof Application) {
+                ((Application) app).registerActivityLifecycleCallbacks(
+                        new RuntimeWatch((Application) app, Libraries.fact(rows, "packer"), Libraries.fact(rows, "runtime")));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "watching for the runtime", t);
+        }
+    }
+
+    /**
+     * Looks once whether the runtime runs in the app's process (Libraries): as the app's first screen pauses or closes, or 3 s
+     * after it came up, whichever comes first. An app whose libraries did not load may close at once, and its process end
+     * a second later. Without the runtime it says so in the log, and in a note in the report folder that names the files
+     * of 32-bit ARM code the app keeps in its data folder; then it looks again at each step of the app's screens, as an app
+     * may load its libraries later, from a second screen, and once the runtime runs the note goes. With the runtime at the
+     * first look, a note of an earlier start goes, and it looks no more. The settings panel is the bootstrap's, and counts
+     * for none of this.
+     */
+    private static final class RuntimeWatch extends Screens implements Runnable {
+        /** How long after the first screen came up it looks, where that screen stays. */
+        private static final long LATER_MS = 3000;
+        private final Application application;
+        private final String packer;
+        private final String runtime;
+        /** When the first screen came up (SystemClock.uptimeMillis), 0 before. */
+        private long resumed;
+        /** Whether the first look was taken. */
+        private boolean looked;
+        /** Whether it found no runtime, and has not seen it since. */
+        private boolean missed;
+
+        RuntimeWatch(Application application, String packer, String runtime) {
+            this.application = application;
+            this.packer = packer;
+            this.runtime = runtime;
+        }
+
+        @Override
+        public void onActivityCreated(Activity activity, Bundle state) {
+            step(activity, null);
+        }
+
+        @Override
+        public void onActivityResumed(Activity activity) {
+            // The first screen up: the look comes 3 s later at the latest.
+            if (resumed == 0 && !looked && !(activity instanceof Panel)) {
+                resumed = SystemClock.uptimeMillis();
+                new Handler(Looper.getMainLooper()).postDelayed(this, LATER_MS);
+            }
+            step(activity, null);
+        }
+
+        @Override
+        public void onActivityPaused(Activity activity) {
+            step(activity, "paused");
+        }
+
+        @Override
+        public void onActivityDestroyed(Activity activity) {
+            step(activity, "closed");
+        }
+
+        /** The first screen stayed for 3 s. */
+        @Override
+        public void run() {
+            if (looked) {
+                again();
+            } else {
+                look("in the " + LATER_MS / 1000 + " s after its first screen came up");
+            }
+        }
+
+        /** A step of one of the app's screens: the first look as the first screen goes (event), or another after a miss. */
+        private void step(Activity activity, String event) {
+            if (activity instanceof Panel) {
+                return;
+            }
+            if (!looked) {
+                // A screen that comes up says nothing yet: its going counts, or its 3 s.
+                if (event != null) {
+                    String since = resumed == 0 ? "before it came up"
+                            : SystemClock.uptimeMillis() - resumed + " ms after it came up";
+                    look("by the time its first screen " + event + ", " + since);
+                }
+                return;
+            }
+            again();
+        }
+
+        /** The first look: the runtime runs, or the log and the note say that it does not. */
+        private void look(String when) {
+            looked = true;
+            try {
+                File folder = reportFolder(application);
+                File note = folder == null ? null : new File(folder, Libraries.NOTE);
+                if (Libraries.loaded()) {
+                    // What an earlier start noted no longer holds; nothing else to watch for.
+                    if (note != null && note.delete()) {
+                        Log.i(TAG, "the runtime runs: " + Libraries.NOTE + " of an earlier start is removed");
+                    }
+                    application.unregisterActivityLifecycleCallbacks(this);
+                    return;
+                }
+                missed = true;
+                ApplicationInfo info = application.getApplicationInfo();
+                // The app's own data folder, and nothing outside it.
+                Libraries.Walk walk = Libraries.walk(new File(info.dataDir), Libraries.DEPTH, Libraries.MOST,
+                        Libraries.MOST_IN_A_FOLDER, Libraries.MOST_MS);
+                String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
+                String text = Libraries.note(packer, runtime, android.os.Process.myPid(), time, when, info.dataDir, walk,
+                        info.nativeLibraryDir, Libraries.Folder.of(new File(info.nativeLibraryDir)));
+                boolean noted = false;
+                try {
+                    if (note != null) {
+                        Libraries.write(note, text);
+                        noted = true;
+                    }
+                } catch (IOException e) {
+                    // No shared storage now: the log's line says what matters.
+                    Log.w(TAG, "cannot write " + note + ": " + e.getMessage());
+                }
+                Log.w(TAG, Libraries.warning(when, walk, noted));
+            } catch (Throwable t) {
+                Log.w(TAG, "looking for the runtime", t);
+            }
+        }
+
+        /** After a miss: once the runtime runs, the note goes, and the watch with it. */
+        private void again() {
+            try {
+                if (!missed || !Libraries.loaded()) {
+                    return;
+                }
+                missed = false;
+                File folder = reportFolder(application);
+                boolean removed = folder != null && new File(folder, Libraries.NOTE).delete();
+                // How late, where the first screen came up at all, and that the note is gone where there was one.
+                Log.i(TAG, "the runtime started after all" + (resumed == 0 ? "" : ", " + (SystemClock.uptimeMillis() - resumed)
+                        + " ms after the app's first screen came up") + (removed ? ": " + Libraries.NOTE + " is removed" : ""));
+                application.unregisterActivityLifecycleCallbacks(this);
+            } catch (Throwable t) {
+                // In a callback of the app's screens: never past here.
+                Log.w(TAG, "looking for the runtime again", t);
+            }
         }
     }
 

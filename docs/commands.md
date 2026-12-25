@@ -215,6 +215,7 @@ arm32on64 controls com.example.game -s NEWPHONE --import game-controls.txt
 | `summary.txt` | the device, the app, the version that packed it and its settings |
 | `logcat.txt` | the app's lines in Android's log: the runtime's, the bootstrap's, and what Android says when the app crashes |
 | `logs/session-*.log` | the runtime's own logs of the app's last three runs, and of its processes still running |
+| `logs/no-runtime.txt` | where no library of the app went through the runtime, the bootstrap's note: the files of 32-bit ARM code the app keeps in its data folder, and what its library folder holds ([why](troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)) |
 
 E-mail addresses, the device's serial and other apps' lines are left out. Of the app's folder for reports it takes only
 files named as the runtime names them, at most 64 MB of each and 256 MB in all, newest first, and `summary.txt` says when

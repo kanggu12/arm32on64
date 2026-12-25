@@ -175,7 +175,17 @@ app, so the provider itself takes calls only from the shell, from root after `ad
 logged and ignored.
 
 At every start it logs, under the tag `arm32on64`, what packed the app and how many libraries of 32-bit ARM code it has
-(`Libraries.started`): a log in which the runtime says nothing still shows that the app started packed.
+(`Libraries.started`): a log in which the runtime says nothing still shows that the app started packed. Where the runtime
+runs the app, it also watches whether any library of the app reaches the runtime (`Bootstrap.RuntimeWatch`): as the
+app's first screen pauses or closes, or 3 seconds after it came up, whichever comes first, it looks for `libarm32.so` in
+`/proc/self/maps`. An app that copies its libraries and loads the copies by their path never loads a stand-in, so the
+runtime never starts and writes nothing. The bootstrap then logs a warning and writes `no-runtime.txt` in the report
+folder (`Libraries.java`): the process and when it looked, the files of 32-bit ARM code in the app's data folder, known by
+their ELF header, with whether a library of the app has their name and size, and what the library folder holds. The walk
+looks at most 4 names deep, at 1,000 entries and 300 of one folder, for 30 ms, and follows no link, as it runs while
+the app's process may be ending. Then it looks again at each step of the app's screens, as an app may load its
+libraries from a later screen, and removes the note once the runtime runs; a start with the runtime removes the note of
+an earlier one. `report` takes the note with the runtime's logs.
 
 Any app can still have Android start a packed app's process, without a screen: Android answers any app that asks a
 provider for the type of an address (`getType`), and starts the provider's process to ask it, before the provider can

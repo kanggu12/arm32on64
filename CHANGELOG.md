@@ -11,6 +11,10 @@ notes then say. Each release's section here is its release notes.
 
 - A packed app says in Android's log, at each start, what packed it and how many libraries of 32-bit ARM code it has:
   a log shows at a glance that it started packed.
+- An app in which no library goes through the runtime, such as one that copies its libraries and loads the copies by
+  their path, says so as its first screen goes: a line in Android's log, and a note in its report folder,
+  `no-runtime.txt`, that `report` takes, with the files of 32-bit ARM code the app keeps in its data folder and what its
+  library folder holds. The note goes once the runtime runs ([troubleshooting](docs/troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)).
 
 ## [0.7.0] - 2026-12-25
 

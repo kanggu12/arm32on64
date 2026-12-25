@@ -134,7 +134,8 @@ them in the app's private data. The runtime reads them once, at the start, and [
 wins](settings.md#which-value-wins).
 
 Each start writes a log in the app's own folder: the runtime's version, the settings in effect, and whatever it could
-not do, such as a system call it does not know. `arm32on64 report` collects those logs.
+not do, such as a system call it does not know. An app whose libraries never reach the runtime, as one that loads copies
+of them by their path, gets a note there from the bootstrap instead. `arm32on64 report` collects those logs.
 
 ## Updates and signatures
 
