@@ -104,6 +104,12 @@ phone's GPU does not take is decoded on its way there
 ([which formats](compatibility.md#compressed-textures)). [Compatibility](compatibility.md#system-libraries) lists the
 libraries covered.
 
+**Vulkan.** An app that cannot start without Vulkan, because one of its libraries links `libvulkan.so` or it is a Godot
+4.0 to 4.3 game, gets a stand-in `libvulkan.so` too. Its calls go to the phone's own Vulkan driver, with their structs
+and handles converted between the 32-bit and the 64-bit layout on the way. The memory the app maps is lent into its
+4 GB, so the app and the GPU write the same bytes, and the driver's debug messages reach the app's callbacks on the
+thread that called. Every other app keeps drawing with OpenGL ES ([the setting](settings.md#vulkan)).
+
 ## Frames
 
 An app that limits itself with a timer drifts against a display that refreshes several times per frame: some frames
