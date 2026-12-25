@@ -90,9 +90,9 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
   runtime.
 - **Your own signing key.** The first pack makes it. A newer version packed with the same key updates the app and keeps
   its data.
-- **On the phone itself.** arm32on64's app for Android 12 and later packs with the same command, installs through
-  Android's installer, and opens each packed app's settings and reports. Its key moves to and from a computer, so both
-  update the same apps ([On the phone](docs/phone-app.md)).
+- **On the phone itself.** arm32on64's app for Android 12 and later packs with the same code as the computer's command,
+  installs through Android's installer, and opens the settings and reports of the apps its keys signed. Its key moves to
+  and from a computer, so both update the same apps ([On the phone](docs/phone-app.md)).
 
 **Moving to a new phone**
 
@@ -120,9 +120,10 @@ runs. The packed app keeps its name, icon and package, runs in its own process, 
   start takes it in place of translating it again.
 - **Textures of older GPUs.** Games that keep their textures in PVRTC, ATC or S3TC show them on phones whose GPU does not
   take those formats.
-- **Libraries loaded by path.** An app that copies its 32-bit libraries and loads the copies, as apps made with
-  Apportable do, has those loads go through the runtime too. Where the runtime does not start at all, the app says so
-  in its report ([what to do](docs/troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)).
+- **Libraries loaded by path.** When an app copies its 32-bit libraries and loads the copies by path, those loads go
+  through the runtime too: from the first start for apps made with Apportable, from the second for others. Where the
+  runtime does not start at all, the app says so in its report
+  ([what to do](docs/troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)).
 - **Vulkan where an app needs it.** An app that cannot start without Vulkan draws with the phone's own, Vulkan 1.0 to
   1.3; [`vulkan=on`](docs/settings.md#vulkan) offers it to any app, which then gives up the picture settings, the HUD
   and pacing, as they work on OpenGL ES alone.
