@@ -1,5 +1,6 @@
 // The JNI library of the Java test app: one function bound by its Java_ name, two bound by
-// RegisterNatives, so that both ways a library meets Java are tested.
+// RegisterNatives, so that both ways a library meets Java are tested; and one more by its Java_
+// name for the screen that loads a copy of the library by its path.
 #include <jni.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -18,6 +19,13 @@
 
 // Bound by name: MainActivity.add(int, int).
 JNIEXPORT jint JNICALL Java_org_arm32on64_test_jni_MainActivity_add(JNIEnv* env, jclass cls, jint a, jint b) {
+    (void)env;
+    (void)cls;
+    return a + b;
+}
+
+// Bound by name: LoadCopy.add(int, int), which answers only where the copy of the library loaded.
+JNIEXPORT jint JNICALL Java_org_arm32on64_test_jni_LoadCopy_add(JNIEnv* env, jclass cls, jint a, jint b) {
     (void)env;
     (void)cls;
     return a + b;

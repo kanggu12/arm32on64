@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A Java app that calls its 32-bit JNI library both ways a library can be bound, and
-     reads its expansion file when one is there. It asks for dangerous permissions at
-     install time only (target SDK 22): the packed app is given the storage with its install,
-     and asks for the other on its first screen. -->
+     reads its expansion file when one is there; a second screen loads a copy of the library
+     by its path. It asks for dangerous permissions at install time only (target SDK 22): the
+     packed app is given the storage with its install, and asks for the other on its first
+     screen. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.arm32on64.test.jni"
     android:versionCode="1"
@@ -17,5 +18,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Started by a test alone, by its name: it loads a copy of the library by its path. -->
+        <activity android:name="org.arm32on64.test.jni.LoadCopy" android:exported="true" />
     </application>
 </manifest>

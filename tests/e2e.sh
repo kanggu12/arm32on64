@@ -2,7 +2,8 @@
 # The command line against an Android emulator, end to end: install the test apps (tests/apps/build.sh), run them with
 # the runtime, change settings and see the runtime read them, restart the device and see them kept, update an app and
 # see its data kept, copy expansion files, start a NativeActivity app that draws with GLES and its overlay, press both
-# apps with a game controller, and collect a report.
+# apps with a game controller, collect a report, and run an app that loads a copy of its library by its path: reported
+# at its first start as one in which the runtime did not start, run through the runtime from its second.
 #
 #   ANDROID_SERIAL=emulator-5554 tests/e2e.sh
 #
@@ -736,6 +737,64 @@ if [ -f "$zip" ]; then
     no_serial() { ! grep -rqF "$serial" "$work/report"; }
     check "the report leaves the serial out" no_serial
 fi
+
+# An app that copies its 32-bit library and loads the copy by its path, as an app made with an old toolchain may. The
+# test app's screen LoadCopy does that, calls the library, and closes as soon as it is up when the copy does not load.
+# Packing names its engine native, not one known to load copies, so its first start goes without the runtime: the
+# bootstrap says so in the log, and in a note in the report folder that names the copy, which the report takes and its
+# summary names; and it keeps the copy in mind. The second start sends the load to the runtime: the copy loads, its JNI
+# call answers, the runtime writes a session log of that start, and the note goes.
+"$adb" shell am force-stop $jni
+"$adb" logcat -c
+"$adb" shell am start -n "$jni/$jni.LoadCopy" >/dev/null 2>&1
+no_runtime_said() {
+    last=$("$adb" logcat -d -s arm32on64:W a32test:I 2>/dev/null | tr -d '\r')
+    has "$last" "the runtime did not start"
+}
+check "a copy loaded by its path: the first start says the runtime did not start" wait_until 60 no_runtime_said
+check "and that the next start sends the copy's load to the runtime" has "$last" "the next start sends their loads to the runtime"
+# report_to DIR: a report of the test app, unpacked in DIR/report.
+report_to() {
+    mkdir -p "$1/report"
+    out=$("$bin" report $jni -o "$1" 2>&1)
+    last=$out
+    zip=$(printf '%s\n' "$out" | sed -n 's/^wrote //p')
+    [ -f "$zip" ] && (cd "$1/report" && unzip -q "$zip")
+}
+report_to "$work/copy1"
+# names_copy: whether the note names the copy, by its path under the data folder, as a library that was packed.
+names_copy() {
+    last=$(cat "$work/copy1/report/logs/no-runtime.txt" 2>&1)
+    printf '%s\n' "$last" | grep -q '^  app_lib/libjnitest\.so  [0-9]* bytes  packed'
+}
+check "the report has the note, which names the copy" names_copy
+says_missed() {
+    last=$(cat "$work/copy1/report/summary.txt" 2>&1)
+    has "$last" "runtime: it did not start in this app"
+}
+check "the report's summary says the runtime did not start" says_missed
+"$adb" shell am force-stop $jni
+"$adb" logcat -c
+"$adb" shell am start -n "$jni/$jni.LoadCopy" >/dev/null 2>&1
+copy_answers() {
+    last=$("$adb" logcat -d -s a32test:I arm32:I arm32on64:I 2>/dev/null | tr -d '\r')
+    has "$last" "copy: add 2 + 3 = 5"
+}
+check "the second start loads the copy through the runtime, and its JNI call answers" wait_until 60 copy_answers
+check "the runtime names the load by its path" has "$last" "app_lib/libjnitest.so, loaded by its path, goes through the runtime as libjnitest.so"
+note_gone() {
+    last=$("$adb" logcat -d -s arm32on64:I 2>/dev/null | tr -d '\r')
+    has "$last" "no-runtime.txt of an earlier start is removed"
+}
+check "and the note of the first start goes" wait_until 30 note_gone
+copy_pid=$(pid_of $jni)
+report_to "$work/copy2"
+session_of_copy() {
+    last="the process: ${copy_pid:-none}; $(find "$work/copy2/report/logs" -type f 2>&1 | sed 's|.*/||' | tr '\n' ' ')"
+    [ -n "$copy_pid" ] && ls "$work/copy2/report/logs/"session-*-"$copy_pid".log >/dev/null 2>&1
+}
+check "the runtime wrote a session log of the second start" session_of_copy
+"$adb" shell am force-stop $jni
 
 # The emulator as it was found.
 for p in $jni $v6 $split $gles; do "$adb" uninstall "$p" >/dev/null 2>&1; done

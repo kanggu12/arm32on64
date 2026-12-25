@@ -4,7 +4,8 @@
 #   gles-test.apk     a NativeActivity app drawing with GLES2, armeabi-v7a, target SDK 22
 #   vulkan-test.apk   a NativeActivity app drawing with Vulkan, which it links, armeabi-v7a, target SDK 24
 #   jni-test.apk      a Java app with a JNI library bound both ways, armeabi-v7a, target SDK 22,
-#                     and main.1.org.arm32on64.test.jni.obb, an expansion file it reads
+#                     and main.1.org.arm32on64.test.jni.obb, an expansion file it reads; a second
+#                     screen, LoadCopy, copies the library, loads the copy by its path and calls it
 #   armv6-test.apk    the Java app again with its library built for ARMv6, in lib/armeabi
 #   split-test.xapk   the Java app again as a bundle: a base APK, a split APK with the
 #                     library, and the expansion file
