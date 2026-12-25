@@ -242,7 +242,10 @@ saves it, and `arm32on64 list` shows it.
 </p>
 
 <p>
-  <img alt="The same panel on a phone set to Korean: the app's name, arm32on64 설정, 닫기, and the rows 프레임 레이트, 30 fps, with a gray dot; 프레임 페이싱, 켬; 화면, 앱이 그리는 그대로; then CPU 정확도, whose arrow opens a page of its own, fading under the foot. At its foot: 바꾼 설정은 앱을 다음에 시작할 때부터 적용됩니다, and under that, after a gray dot, 기본값과 다름." src="assets/panel-ko.png" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/panel-ko-dark.png">
+    <img alt="The same panel on a phone set to Korean: the app's name, arm32on64 설정, 닫기, and the rows 프레임 레이트, 30 fps, with a gray dot; 프레임 페이싱, 켬; 화면, 앱이 그리는 그대로; then CPU 정확도, whose arrow opens a page of its own, fading under the foot. At its foot: 바꾼 설정은 앱을 다음에 시작할 때부터 적용됩니다, and under that, after a gray dot, 기본값과 다름." src="assets/panel-ko-light.png" width="100%">
+  </picture>
 </p>
 
 Every setting is read once, when the app starts, so a choice applies from the app's next start. The foot of the panel

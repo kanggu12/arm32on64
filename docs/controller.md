@@ -78,7 +78,10 @@ Each change is kept at once, where `arm32on64 controls` reads it, and the game t
 follows the phone's language, Korean or English:
 
 <p>
-  <img alt="The same page and places on a phone set to Korean: 뒤로, 컨트롤러 가로, 자리를 끌어서 옮기거나, 탭해서 더 바꾸세요, 테스트 and 모두 지우기 on the glass, and the card 왼쪽 스틱 with 지우기, a switch of 조이스틱 and 네 방향, and 반경 12 %." src="assets/controller-ko.png" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/controller-ko-dark.png">
+    <img alt="The same page and places on a phone set to Korean: 뒤로, 컨트롤러 가로, 자리를 끌어서 옮기거나, 탭해서 더 바꾸세요, 테스트 and 모두 지우기 on the glass, and the card 왼쪽 스틱 with 지우기, a switch of 조이스틱 and 네 방향, and 반경 12 %." src="assets/controller-ko-light.png" width="100%">
+  </picture>
 </p>
 
 ## On the computer
