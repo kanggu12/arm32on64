@@ -670,7 +670,9 @@ check "the tap places it, where controls finds it" wait_until 30 y_set
 "$adb" shell input keyevent KEYCODE_BACK
 wait_until 30 in_front "$gles/arm32on64.Panel" >/dev/null
 "$adb" shell input keyevent KEYCODE_BACK
-check "the game, in front again, takes it at once" pressed "$gles/android.app.NativeActivity" "input touch up" "y 1" "wait 200" "y 0"
+# The controller stays a moment after Y's up: one that goes with it may take the up along, and the game hears a cancel.
+check "the game, in front again, takes it at once" pressed "$gles/android.app.NativeActivity" "input touch up" "y 1" "wait 200" "y 0" \
+    "wait 300"
 check "and Y does not reach it as a key" no_key 100
 # Places at the top corners and where the page's bar would lie, as a game has its pause button: the bar goes where none
 # is under it, and each is found, as a place of its own, and dragged away from there.
