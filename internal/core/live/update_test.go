@@ -80,3 +80,46 @@ func TestLatestRelease(t *testing.T) {
 		t.Errorf("the executable is %q", b)
 	}
 }
+
+// TestNoNewerBuildForMacOS has nothing to tell on macOS by itself, and says when asked that 0.7.0 was the last build for
+// it, without asking GitHub; an update says so too, and leaves the program as it is.
+func TestNoNewerBuildForMacOS(t *testing.T) {
+	for _, v := range []string{"XDG_CACHE_HOME", "HOME", "LocalAppData"} {
+		t.Setenv(v, t.TempDir())
+	}
+	t.Setenv(update.Off, "")
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		http.Redirect(w, r, "https://example.org/releases/tag/v1.3.0", http.StatusFound)
+	}))
+	defer server.Close()
+	old := releases
+	defer func() { releases = old }()
+	exe := filepath.Join(t.TempDir(), "arm32on64")
+	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A release build on a Mac, as a clean checkout of a release's tag builds it.
+	releases = func(v string) update.Source {
+		return update.Source{Base: server.URL, Client: server.Client(), Version: v, OS: "darwin", Arch: "arm64", Path: exe}
+	}
+	ctx := context.Background()
+	s := New(Options{Version: "1.2.0"})
+	if r, err := s.LatestRelease(ctx, false); err != nil || r.Version != "" || r.Newer || r.Fresh {
+		t.Errorf("by itself: %+v, %v", r, err)
+	}
+	const says = "there is no newer build for macOS: 0.7.0 was the last"
+	if r, err := s.LatestRelease(ctx, true); err == nil || err.Error() != says || r.Newer {
+		t.Errorf("asked for: %+v, %v", r, err)
+	}
+	if u, err := s.UpdateTool(ctx, nil); err == nil || err.Error() != says || u.Path != "" {
+		t.Errorf("an update: %+v, %v", u, err)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("asked GitHub %d times", n)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "old" {
+		t.Errorf("the executable is %q", b)
+	}
+}

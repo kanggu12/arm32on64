@@ -21,6 +21,14 @@ func (s *Service) LatestRelease(ctx context.Context, now bool) (core.Release, er
 	if !now && (os.Getenv(update.Off) != "" || out.Source) {
 		return out, nil
 	}
+	// On macOS no newer release has a build: a look by itself has nothing to tell, and one asked for says so, and neither
+	// asks GitHub.
+	if err := src.Ended(); err != nil {
+		if now {
+			return out, err
+		}
+		return out, nil
+	}
 	if now || known.Due(time.Now()) {
 		var err error
 		if known, err = src.Look(ctx); err != nil {

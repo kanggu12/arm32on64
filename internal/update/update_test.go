@@ -173,7 +173,7 @@ func TestLatest(t *testing.T) {
 // TestInstall puts the release for each system in place of the executable, and leaves nothing else there.
 func TestInstall(t *testing.T) {
 	t.Setenv(says, "1.2.3")
-	for goos, name := range map[string]string{"linux": "linux-x64.tar.gz", "darwin": "macos-x64.tar.gz", "windows": "windows-x64.zip"} {
+	for goos, name := range map[string]string{"linux": "linux-x64.tar.gz", "windows": "windows-x64.zip"} {
 		s := serve(t)
 		folder, program := "arm32on64-1.2.3-"+strings.SplitN(name, ".", 2)[0], "arm32on64"
 		if goos == "windows" {
@@ -364,6 +364,35 @@ func TestNoReleaseForThisSystem(t *testing.T) {
 	src := serve(t).source(t, "freebsd")
 	if _, err := src.Install(context.Background(), "1.2.3", nil); err == nil || !strings.Contains(err.Error(), "there is no release for freebsd on amd64") {
 		t.Error(err)
+	}
+}
+
+// TestNoNewerBuildForMacOS says on macOS that 0.7.0 was the last build for it, downloads nothing, and leaves the program
+// that is there as it is, even where a release has an archive by the old name.
+func TestNoNewerBuildForMacOS(t *testing.T) {
+	t.Setenv(says, "1.2.3")
+	s := serve(t)
+	s.release(t, "arm32on64-1.2.3-macos-x64.tar.gz", "arm32on64-1.2.3-macos-x64/arm32on64")
+	src := s.source(t, "darwin")
+	if err := src.Ended(); err == nil || err.Error() != "there is no newer build for macOS: 0.7.0 was the last" {
+		t.Errorf("Ended: %v", err)
+	}
+	var told bool
+	if _, err := src.Install(context.Background(), "1.2.3", func(int64, int64) { told = true }); err == nil || !strings.Contains(err.Error(), "0.7.0 was the last") || told {
+		t.Errorf("Install: %v, told of a download: %t", err, told)
+	}
+	// The one program, as it was, and nothing beside it.
+	if b, err := os.ReadFile(src.Path); err != nil || string(b) != "old" {
+		t.Errorf("the program is %q: %v", b, err)
+	}
+	if files := left(t, src.Path); len(files) != 1 {
+		t.Errorf("%v lie there", files)
+	}
+	// Every other system goes on as before.
+	for _, goos := range []string{"linux", "windows", "freebsd"} {
+		if err := (Source{OS: goos}).Ended(); err != nil {
+			t.Errorf("%s: %v", goos, err)
+		}
 	}
 }
 

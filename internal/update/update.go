@@ -121,9 +121,26 @@ func unreachable(ctx context.Context, err error) error {
 	return fmt.Errorf("could not reach GitHub: %w", err)
 }
 
+// errNoMac is what a look for a release, and an update, say on macOS: releases after 0.7.0 have no build for it.
+var errNoMac = errors.New("there is no newer build for macOS: 0.7.0 was the last")
+
+// Ended says why no release can take the place of the program here, on a system whose builds have ended: macOS, whose
+// last was 0.7.0. It is nil on every other system.
+func (s Source) Ended() error {
+	// Go's word for macOS.
+	if s.OS == "darwin" {
+		return errNoMac
+	}
+	return nil
+}
+
 // names are the words of a release's file names for this system and processor, and the executable's name in there.
 func (s Source) names() (target, ending, program string, err error) {
-	system := map[string]string{"linux": "linux", "darwin": "macos", "windows": "windows"}[s.OS]
+	// Before anything is downloaded: on macOS there is nothing newer to download.
+	if err := s.Ended(); err != nil {
+		return "", "", "", err
+	}
+	system := map[string]string{"linux": "linux", "windows": "windows"}[s.OS]
 	arch := map[string]string{"amd64": "x64", "arm64": "arm64"}[s.Arch]
 	if system == "" || arch == "" {
 		return "", "", "", fmt.Errorf("there is no release for %s on %s: build it from the source", s.OS, s.Arch)
