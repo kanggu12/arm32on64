@@ -7,6 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+Apps that load copies of their 32-bit libraries by path run, and an app whose runtime does not start says why.
+
 ### Added
 
 - Apps that copy their 32-bit libraries and load the copies by their path run, where Android's loader refused the copies
