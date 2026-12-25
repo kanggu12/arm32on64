@@ -57,6 +57,15 @@ and open it. Android asks once whether the browser or file manager it came throu
 
 A phone with an older Android refuses to install it; the computer's command packs for Android 7.0 and later.
 
+Every release of the app is signed with the same key, so the APK of a newer release installs over the app in the same
+way, and the app keeps its key and its list. The app has no network access and does not look for a newer release
+itself. The certificate's SHA-256 is in [app/release-certificate.txt](../app/release-certificate.txt), and the
+release's checksums file has the APK's own:
+
+```sh
+apksigner verify --print-certs arm32on64-X.Y.Z-android.apk     # Signer #1 certificate SHA-256 digest: 0f0e9898...
+```
+
 ## Bring an app in
 
 Three ways bring an app file in:
@@ -92,9 +101,9 @@ with its data, and otherwise Android refuses the update until that key is [impor
 Reading, Adding the runtime, Signing, Installing, and Copying expansion files where there are any. **Stop** ends a pack
 that runs, and the sheet is back where it was.
 
-- **Android asks once** whether arm32on64 may install apps: the sheet leads to Android's own switch for it, and the pack
-  goes on when you are back, for that file, only once it is allowed. An app installed as it is with expansion files has
-  arm32on64 start itself again first: Android lets it into other apps' folders of expansion files only from its next
+- **Android asks once** whether arm32on64 may install apps: the sheet leads to Android's own setting for it, and the
+  pack goes on when you are back, for that file, only once it is allowed. An app installed as it is with expansion files
+  has arm32on64 start itself again first: Android lets it into other apps' folders of expansion files only from its next
   start after it was allowed. A packed app takes its files itself.
 - **Android asks again** for each install, in its own words, with the app's name and icon: one tap on Install or Update.
   Left unanswered, the question is there again when you come back to arm32on64; **Close** gives the install up, at

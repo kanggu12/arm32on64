@@ -7,8 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-The guides say all that 0.8.0's commands give and its release holds, and their pictures show this version, in the dark
-and in the light.
+The guides name every file of a release and every field the commands give, and their pictures show this version, in
+the dark and in the light.
 
 ### Changed
 
@@ -16,6 +16,8 @@ and in the light.
   setting's guide points.
 - The README names, among what arm32on64 does, the app that packs on the phone itself and apps that load copies of
   their libraries by path.
+- The guide of the app on the phone says that a newer release's APK installs over the app and keeps its key and its
+  list, and how to check who signed the APK.
 
 ### Fixed
 
