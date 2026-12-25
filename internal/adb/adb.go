@@ -43,7 +43,6 @@ func noADB(goos string) error {
 	// Each system's own package manager, as its people install things.
 	install := map[string]string{
 		"linux":   "`sudo apt install adb` (Fedora: `sudo dnf install android-tools`)",
-		"darwin":  "`brew install --cask android-platform-tools`",
 		"windows": "`winget install Google.PlatformTools`",
 	}[goos]
 	if install == "" {
@@ -87,10 +86,9 @@ func sdkDirs(getenv func(string) string, goos string) []string {
 		dirs = append(dirs, filepath.Join(local, "Android", "Sdk", "platform-tools"),
 			filepath.Join(local, "Microsoft", "WinGet", "Links"))
 	}
-	// Android Studio's SDK on Linux and macOS, and a hand-made one.
+	// Android Studio's SDK on Linux, and a hand-made one.
 	if home != "" {
 		dirs = append(dirs, filepath.Join(home, "Android", "Sdk", "platform-tools"),
-			filepath.Join(home, "Library", "Android", "sdk", "platform-tools"),
 			filepath.Join(home, "android-sdk", "platform-tools"))
 	}
 	return dirs

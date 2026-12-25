@@ -545,8 +545,8 @@ func oneEach(apks []*APK) []*APK {
 }
 
 // nameApart gives every APK a name of its own: two folders of a bundle may each hold a
-// split of one name, and they end up in one folder here, where Windows and macOS do not
-// tell upper case from lower.
+// split of one name, and they end up in one folder here, where Windows does not tell upper
+// case from lower.
 func (in *Input) nameApart() {
 	seen := map[string]bool{}
 	for _, a := range in.APKs {

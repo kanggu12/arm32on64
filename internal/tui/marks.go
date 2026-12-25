@@ -9,7 +9,7 @@ type MarkSet int
 
 const (
 	// MarksUnicode draws them all as they are: Windows Terminal, the
-	// terminals of macOS and Linux and of editors have fonts for every one.
+	// terminals of Linux and of editors have fonts for every one.
 	MarksUnicode MarkSet = iota
 	// MarksPlain swaps the marks the Windows console's own fonts lack
 	// (Consolas, Lucida Console) for ASCII ones, a box showing otherwise.

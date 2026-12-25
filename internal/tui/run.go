@@ -93,8 +93,6 @@ func openFolder(dir string) error {
 	switch runtime.GOOS {
 	case "windows":
 		cmd = exec.Command("explorer", dir)
-	case "darwin":
-		cmd = exec.Command("open", dir)
 	default:
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 			return errors.New("there is no desktop here to show the folder on")

@@ -1485,7 +1485,6 @@ func TestMarksFollowTheConsole(t *testing.T) {
 		want MarkSet
 	}{
 		{"linux", env(), 0, MarksUnicode},
-		{"darwin", env(), 0, MarksUnicode},
 		{"windows", env("WT_SESSION", "1a2b"), 949, MarksUnicode},
 		{"windows", env("TERM_PROGRAM", "vscode"), 437, MarksUnicode},
 		{"windows", env(), 437, MarksPlain},

@@ -13,7 +13,6 @@ import (
 func TestNoADB(t *testing.T) {
 	for goos, want := range map[string]string{
 		"linux":   "sudo apt install adb",
-		"darwin":  "brew install --cask android-platform-tools",
 		"windows": "winget install Google.PlatformTools",
 		"freebsd": "set " + ADBEnv,
 	} {
@@ -49,8 +48,8 @@ func TestSDKDirs(t *testing.T) {
 	if win[0] != filepath.Join("sdk", "platform-tools") {
 		t.Errorf("windows: %q first", win[0])
 	}
-	if mac := sdkDirs(get, "darwin"); !slices.Contains(mac, filepath.Join("home", "Library", "Android", "sdk", "platform-tools")) {
-		t.Errorf("darwin: %q", mac)
+	if linux := sdkDirs(get, "linux"); !slices.Contains(linux, filepath.Join("home", "Android", "Sdk", "platform-tools")) {
+		t.Errorf("linux: %q", linux)
 	}
 	// findIn takes the first folder that has one, as adb or adb.exe.
 	dir := t.TempDir()

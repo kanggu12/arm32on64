@@ -74,7 +74,6 @@ prints the command for your system:
 |:---:|:---|
 | Debian, Ubuntu | `sudo apt install adb` |
 | Fedora | `sudo dnf install android-tools` |
-| macOS | `brew install --cask android-platform-tools` |
 | Windows | `winget install Google.PlatformTools` |
 
 Google also has it [as a download](https://developer.android.com/tools/releases/platform-tools). arm32on64 takes the
