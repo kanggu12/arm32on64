@@ -93,8 +93,9 @@ result "$code" start "$(log_since "$t0" | grep -E "a32test|cannot" | tail -n 5)"
 echo "    $(log_since "$t0" | grep "a32test.*frames" | tail -n 1 | sed 's/.*a32test *: //')"
 
 # Newer Android tells at an old app's first start, in a window over it, that it was made for an older version: closed, as
-# it would take the touches.
-case "$($adb shell dumpsys window | grep mCurrentFocus)" in
+# it would take the touches. The last focus dumpsys window names is the window in front: after an ANR it begins with the
+# windows of that moment, whose focus is gone.
+case "$($adb shell dumpsys window | grep mCurrentFocus | tail -n 1)" in
     *DeprecatedTargetSdk*)
         $adb shell input keyevent KEYCODE_BACK
         sleep 1
