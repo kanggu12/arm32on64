@@ -14,7 +14,9 @@ run 32-bit code. It is the part of arm32on64 that lives in the packed app; the p
 
 - **Proxy** (`src/proxy.cpp`). `System.loadLibrary("foo")` gets the proxy, which lies under the name `libfoo.so`. The
   first one to be loaded starts the guest, and the guest's linker then opens the app's own library,
-  `libarm32g-libfoo.so`.
+  `libarm32g-libfoo.so`. An app that loads a copy of `libfoo.so` by its path (`System.load`) gets the proxy too, where
+  the bootstrap has the runtime send such loads to it (`src/load_path.cpp`): the address of `android_dlopen_ext` in
+  libnativeloader's imports is changed for one that loads the proxy of that name when the 32-bit copy fails to load.
 - **Guest process.** Guest memory is one 4 GB block of host address space. The guest's own dynamic linker and C
   library (from the AOSP Android 6.0 ARM image) load the app's libraries, so they see the 32-bit Android they were
   built for. A small guest program, the agent (`guest/agent.c`), serves the runtime's requests: load a library, look

@@ -13,6 +13,7 @@
 #include "gl_bridge.h"
 #include "hud.h"
 #include "jni_bridge.h"
+#include "load_path.h"
 #include "native_activity.h"
 #include "own_frame.h"
 #include "pad_input.h"
@@ -20,6 +21,7 @@
 #include "unity.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <android/native_activity.h>
 #include <climits>
@@ -37,6 +39,8 @@ namespace {
 
 std::once_flag g_start_once;
 bool g_started = false;
+// Whether a stand-in has called in (runtime_reached).
+std::atomic<bool> g_reached{false};
 std::string g_dir;  // the app's native library folder
 
 bool exists(const std::string& p) { return access(p.c_str(), F_OK) == 0; }
@@ -273,11 +277,15 @@ std::string library_of(const char* self) {
 
 }  // namespace
 
+bool runtime_reached() { return g_reached.load(); }
+
 }  // namespace arm32
 
 // Called by every proxy's JNI_OnLoad with the proxy's own path.
 extern "C" __attribute__((visibility("default"))) jint arm32_proxy_onload(JavaVM* vm, const char* self_path) {
     using namespace arm32;
+    // A library of the app reached the runtime, whatever comes of it.
+    g_reached.store(true);
     const std::string name = library_of(self_path);
     if (!start(vm)) return JNI_ERR;
     Guest& g = Guest::get();
@@ -298,6 +306,7 @@ extern "C" __attribute__((visibility("default"))) jint arm32_proxy_onload(JavaVM
 extern "C" __attribute__((visibility("default"))) void arm32_proxy_native_activity(ANativeActivity* activity, void* saved,
                                                                                 std::size_t saved_size, const char* self_path) {
     using namespace arm32;
+    g_reached.store(true);
     const std::string name = library_of(self_path);
     gaddr h = start(activity->vm) ? load(name) : 0;
     gaddr on_create = h ? Guest::get().dlsym(h, "ANativeActivity_onCreate") : 0;

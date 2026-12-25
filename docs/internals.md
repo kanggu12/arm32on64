@@ -273,6 +273,7 @@ packed apps is, and `Proof.java`, which it signs with. No Gradle and no library:
 | In `runtime/src` | What it does |
 |:---:|:---|
 | `proxy.cpp`, `app.cpp`, `guest.cpp` | from the proxy's load to a 32-bit process ready for calls, and a 32-bit thread for each thread that calls in |
+| `load_path.cpp`, `load_path.h` | where the bootstrap asks for it, the app's loads of its 32-bit libraries by their path sent to their stand-ins |
 | `memory.cpp`, `loader.cpp` | the 4 GB block, its mappings and protections; loading the 32-bit linker |
 | `thread.cpp` | Dynarmic for one thread, atomics, faults, the delivery of signals |
 | `strings.cpp` | the C library's functions over memory and strings, done by the phone's |

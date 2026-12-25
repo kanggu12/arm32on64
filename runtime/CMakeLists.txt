@@ -83,7 +83,7 @@ add_library(arm32 SHARED src/app.cpp src/jni_bridge.cpp ${ARM32_JNI_ENTRY} src/u
             src/egl_bridge.cpp src/pacing.cpp src/follow.cpp src/scale_follow.cpp src/just_in_time.cpp src/android_bridge.cpp src/android_newer.cpp src/input_bridge.cpp src/controller.cpp src/native_activity.cpp
             src/pixels_bridge.cpp src/gl_host.cpp src/gl_state.cpp src/gpu_fence.cpp src/own_frame.cpp src/own_frame_gl.cpp src/passes.cpp src/smaa_area.cpp src/shader_text.cpp src/hud.cpp src/hud_layout.cpp
             src/opensl_bridge.cpp src/aaudio_bridge.cpp src/media_bridge.cpp src/media_more.cpp src/hide_symbols.cpp src/focus_watch.cpp
-            src/window_rate.cpp)
+            src/window_rate.cpp src/load_path.cpp)
 target_include_directories(arm32 PRIVATE src ${ARM32_GEN_DIR})
 target_compile_options(arm32 PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-unused-function)
 target_link_libraries(arm32 PRIVATE arm32core android jnigraphics OpenSLES)

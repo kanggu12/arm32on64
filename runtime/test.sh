@@ -28,7 +28,7 @@ if [ "${1:-}" = host ]; then
     for t in follow_test:src/follow.cpp handles_test:src/handles.cpp gl_extensions_test:src/gl_extensions.cpp hud_test:src/hud_layout.cpp scale_follow_test:src/scale_follow.cpp just_in_time_test:src/just_in_time.cpp \
         memory_test:src/memory.cpp thread_id_test: growing_table_test: trap_code_test: tzdata_test:src/tzdata.cpp frame_scale_test: \
         shader_text_test:src/shader_text.cpp picture_test: smaa_area_test:src/smaa_area.cpp texture_decode_test:src/texture_decode.cpp code_cache_test:src/code_cache.cpp settings_test: report_sessions_test: settings_started_test:src/settings.cpp \
-        controller_test:src/controller.cpp hide_symbols_test:src/hide_symbols.cpp media_copy_test:; do
+        controller_test:src/controller.cpp hide_symbols_test:src/hide_symbols.cpp media_copy_test: load_path_test:; do
         name=${t%%:*}
         src=${t#*:}
         [ -n "$src" ] && src=$here/$src
