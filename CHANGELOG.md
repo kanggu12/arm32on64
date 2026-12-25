@@ -15,6 +15,7 @@ notes then say. Each release's section here is its release notes.
   their path, says so as its first screen goes: a line in Android's log, and a note in its report folder,
   `no-runtime.txt`, that `report` takes, with the files of 32-bit ARM code the app keeps in its data folder and what its
   library folder holds. The note goes once the runtime runs ([troubleshooting](docs/troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)).
+- `report`'s summary says when the runtime did not start in the app, by that note.
 
 ## [0.7.0] - 2026-12-25
 

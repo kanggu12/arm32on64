@@ -224,3 +224,82 @@ func TestReportFileNames(t *testing.T) {
 		}
 	}
 }
+
+// noteRules answer a report of org.example.app whose report folder lists the given files, the bootstrap's note among
+// them, which says it is about the process 4321; every other file is a line of a log.
+func noteRules(t *testing.T, listing string) {
+	read := `exec-out content read --user \$\(am get-current-user\) --uri '?content://org\.example\.app\.arm32on64/report/`
+	adbtest.New(t, append(deviceRules(appSettingsOut),
+		adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/report$`, Out: listing},
+		adbtest.Rule{Match: read + `no-runtime\.txt`, Out: "arm32on64 0.7.1 packed this app with runtime 0.7.1, and no library of the app went through the runtime.\n" +
+			"process: 4321\ntime: 2026-12-09 22:03:40\n"},
+		adbtest.Rule{Match: read, Out: "a line\n"},
+		adbtest.Rule{Match: `shell logcat`, Out: ""},
+	)...)
+}
+
+// TestReportSaysTheRuntimeDidNotStart says in the summary that the runtime did not start where the bootstrap's note is
+// there and no session log of the process it names, whatever logs of other starts there are; and not where there is
+// such a log, nor where there is no note.
+func TestReportSaysTheRuntimeDidNotStart(t *testing.T) {
+	fixedClock(t)
+	const said = "runtime: it did not start in this app: no library of the app went through it (logs/no-runtime.txt)\n"
+	for _, c := range []struct {
+		name, listing string
+		says          bool
+	}{
+		{"the note alone", "Row: 0 name=no-runtime.txt, size=120\n", true},
+		{"the note and logs of other starts", "Row: 0 name=session-20261209-215000-1111.log, size=7\nRow: 1 name=session-20261209-215500-14321.log, size=7\n" +
+			"Row: 2 name=no-runtime.txt, size=120\n", true},
+		{"a log of that process", "Row: 0 name=session-20261209-220340-4321.log, size=7\nRow: 1 name=no-runtime.txt, size=120\n", false},
+		{"the older part of a log of that process", "Row: 0 name=session-20261209-220340-4321.log.1, size=7\nRow: 1 name=no-runtime.txt, size=120\n", false},
+		{"no note", "Row: 0 name=session-20261209-215000-1111.log, size=7\n", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			noteRules(t, c.listing)
+			got, err := New(Options{Version: "0.7.1"}).Report(context.Background(), "emulator-5554", "org.example.app", t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			entries := reportZip(t, got)
+			if strings.Contains(entries["summary.txt"], said) != c.says {
+				t.Errorf("summary, which should say it %v:\n%s", c.says, entries["summary.txt"])
+			}
+			// The note goes into the zip as the runtime's logs do.
+			if strings.Contains(c.listing, "no-runtime.txt") && !strings.Contains(entries["logs/no-runtime.txt"], "\nprocess: 4321\n") {
+				t.Errorf("the note in the zip: %q", entries["logs/no-runtime.txt"])
+			}
+		})
+	}
+}
+
+// TestRuntimeMissedReadsTheNote takes the process from the note's line alone, and goes by any session log where the note
+// names none.
+func TestRuntimeMissedReadsTheNote(t *testing.T) {
+	for _, c := range []struct {
+		note, session string
+		missed        bool
+	}{
+		{"process: 77\n", "session-20261209-215000-7.log", true},
+		{"process: 77\n", "session-20261209-215000-77.log", false},
+		{"the app's own words\n", "", true},
+		{"the app's own words\n", "session-20261209-215000-7.log", false},
+		{"process: 7x\n", "session-20261209-215000-7.log", false},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "no-runtime.txt"), []byte("first line\n"+c.note), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if c.session != "" {
+			if err := os.WriteFile(filepath.Join(dir, c.session), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := runtimeMissed(dir); got != c.missed {
+			t.Errorf("note %q, log %q: %v", c.note, c.session, got)
+		}
+	}
+	if runtimeMissed("") || runtimeMissed(t.TempDir()) {
+		t.Error("no folder, or no note, is taken for a runtime that did not start")
+	}
+}

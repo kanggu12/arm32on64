@@ -109,6 +109,23 @@ func TestExpansionFileNamesMatchTheProvider(t *testing.T) {
 	}
 }
 
+// TestNoteMatchesTheBootstrap checks that report looks for the note the bootstrap writes where the runtime did not
+// start, under its name, and reads its process line as the bootstrap writes it; and that the dex was built from that
+// source.
+func TestNoteMatchesTheBootstrap(t *testing.T) {
+	src := javaSource(t, "Libraries")
+	for name, want := range map[string]string{"NOTE": NoRuntimeNote, "PROCESS": NoteProcess} {
+		got := regexp.MustCompile(name + ` = "([^"]*)";`).FindStringSubmatch(src)
+		if got == nil || got[1] != want {
+			t.Errorf("Libraries.java's %s is %v, report's %q", name, got, want)
+		}
+		// The dex carries it as a string: one built before a change misses it.
+		if !bytes.Contains(Dex, []byte(want)) {
+			t.Errorf("the dex has no %q: run bootstrap/build.sh", want)
+		}
+	}
+}
+
 // javaSettings are the rows of the SETTINGS table where the provider and the settings screen store settings (Store):
 // key and the pattern of the values it takes.
 var javaSettings = regexp.MustCompile(`\{"([a-z]+)", "([^"]+)"\}`)

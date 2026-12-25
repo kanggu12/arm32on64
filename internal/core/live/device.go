@@ -317,6 +317,47 @@ func appLog(ctx context.Context, c *adb.Client, serial string, uid int) string {
 	return kept.String()
 }
 
+// runtimeMissed reports whether the report folder pulled to dir has the bootstrap's note that no library of the app went
+// through the runtime, and no session log of the runtime from the process the note is about: the runtime did not start
+// there. A note that names no process goes by whether there is any session log at all.
+func runtimeMissed(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	// The note's first lines are enough: the process is named at its top.
+	f, err := os.Open(filepath.Join(dir, bootstrap.NoRuntimeNote))
+	if err != nil {
+		return false
+	}
+	head := make([]byte, 4096)
+	n, _ := io.ReadFull(f, head)
+	f.Close()
+	pid := ""
+	for _, line := range strings.Split(string(head[:n]), "\n") {
+		if id, ok := strings.CutPrefix(strings.TrimSpace(line), bootstrap.NoteProcess); ok {
+			if _, err := strconv.Atoi(id); err == nil {
+				pid = id
+			}
+			break
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		// session-<date>-<time>-<pid>.log and its older part, .log.1 (runtime/src/report_sessions.h).
+		if !strings.HasPrefix(name, "session-") {
+			continue
+		}
+		if pid == "" || strings.HasSuffix(name, "-"+pid+".log") || strings.HasSuffix(name, "-"+pid+".log.1") {
+			return false
+		}
+	}
+	return true
+}
+
 // Report collects an app's report folder, its runtime log lines and a summary into a zip:
 // out itself when it names a zip file, else a new file in the folder out.
 func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, error) {
@@ -393,6 +434,11 @@ func (s *Service) Report(ctx context.Context, serial, pkg, out string) (string, 
 		how = ", by the device itself, without the runtime"
 	}
 	fmt.Fprintf(&sum, "runs as: %s%s\n", orNone(st.abi), how)
+	// The bootstrap's note, and no session log from the start it is about: the runtime never ran there, which is what to
+	// look at first in an app that closes at once.
+	if runtimeMissed(pulled) {
+		fmt.Fprintf(&sum, "runtime: it did not start in this app: no library of the app went through it (logs/%s)\n", bootstrap.NoRuntimeNote)
+	}
 	fmt.Fprintf(&sum, "device: %s, Android %s (SDK %d), ABIs %s\n", d.Model, d.Android, d.SDK, strings.Join(d.ABIs, ","))
 	if silent != "" {
 		fmt.Fprintf(&sum, "settings: not read, as the app does not answer: it stops when it starts (logcat.txt)\n")

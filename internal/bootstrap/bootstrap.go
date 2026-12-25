@@ -58,6 +58,15 @@ var obbPattern = regexp.MustCompile(`^(?:` + obbName + `)$`)
 // app file is opened, before anything is packed or installed.
 func TakesOBB(name string) bool { return len(name) <= obbNameBytes && obbPattern.MatchString(name) }
 
+// NoRuntimeNote is the file the bootstrap writes in the app's report folder where no library of the app went through
+// the runtime by the time the app's first screen went (Libraries.java, NOTE), and removes once the runtime runs: report
+// takes it with the runtime's logs, and its summary goes by it.
+const NoRuntimeNote = "no-runtime.txt"
+
+// NoteProcess begins the note's line that names the process it is about (Libraries.java, PROCESS), whose ID ends the names
+// of the runtime's session logs.
+const NoteProcess = "process: "
+
 // Permission is what a caller of the provider must hold: the shell has it, and an app
 // from a store cannot get it. Some apps that come with the phone hold it too, which the
 // provider turns away itself: it takes calls of the shell, root and the app alone. Over
