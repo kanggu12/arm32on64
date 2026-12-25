@@ -7,6 +7,14 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+The guides say all that 0.8.0's commands give and its release holds, and their pictures show this version, in the dark
+and in the light.
+
+### Fixed
+
+- The setup guide names the app for the phone, `arm32on64-X.Y.Z-android.apk`, among a release's files: the checksums and
+  the signed record of where each file came from cover it too.
+
 ## [0.8.0] - 2026-12-25
 
 Apps that load copies of their 32-bit libraries by path run, an app whose runtime does not start says why, and the

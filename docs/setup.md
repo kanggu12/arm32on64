@@ -51,10 +51,11 @@ To install by hand, take the archive for your system from the
 | `arm32on64-0.8.0-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | Linux |
 | `arm32on64-0.8.0-windows-x64.zip`, `-windows-arm64.zip` | Windows |
 | `arm32on64-0.8.0-linux-installer.sh`, `-windows-installer.ps1` | the installers |
+| `arm32on64-0.8.0-android.apk` | the app for the phone, which packs without a computer ([On the phone](phone-app.md)) |
 | `arm32on64-0.8.0-checksums.txt` | the SHA-256 of every file above |
 
 Each archive holds a folder with the executable, the README, the changelog and the licenses. A release is built by
-GitHub Actions, which signs a record of where each file came from:
+GitHub Actions, which signs a record of where each file came from, the app's too:
 
 ```sh
 gh attestation verify arm32on64-0.8.0-linux-x64.tar.gz --repo kanggu12/arm32on64
