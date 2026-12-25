@@ -213,7 +213,7 @@ arm32on64 controls com.example.game -s NEWPHONE --import game-controls.txt
 | In the zip | What it is |
 |:---:|:---|
 | `summary.txt` | the device, the app, the version that packed it and its settings, and whether the runtime did not start in it |
-| `logcat.txt` | the app's lines in Android's log: the runtime's, the bootstrap's, and what Android says when the app crashes |
+| `logcat.txt` | the app's lines in Android's log: the runtime's, the bootstrap's, what Android says when the app crashes, and the app's own warnings and errors; where the runtime wrote none, the app's other lines too, the last 1,000 |
 | `logs/session-*.log` | the runtime's own logs of the app's last three runs, and of its processes still running |
 | `logs/no-runtime.txt` | where no library of the app went through the runtime, the bootstrap's note: the files of 32-bit ARM code the app keeps in its data folder, and what its library folder holds ([why](troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)) |
 

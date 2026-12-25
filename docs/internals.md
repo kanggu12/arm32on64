@@ -186,7 +186,9 @@ looks at most 4 names deep, at 1,000 entries and 300 of one folder, for 30 ms, a
 the app's process may be ending. Then it looks again at each step of the app's screens, as an app may load its
 libraries from a later screen, and removes the note once the runtime runs; a start with the runtime removes the note of
 an earlier one. `report` takes the note with the runtime's logs, and its summary says that the runtime did not start
-when no session log comes from the process the note names (`runtimeMissed`).
+when no session log comes from the process the note names (`runtimeMissed`). Its `logcat.txt` keeps the app's own
+warnings and errors of any tag beside the lines of the runtime, the bootstrap and a crash, and, where the runtime wrote
+no line, the app's other lines too, the last 1,000 (`appLog`): the app may say there what it could not load.
 
 Any app can still have Android start a packed app's process, without a screen: Android answers any app that asks a
 provider for the type of an address (`getType`), and starts the provider's process to ask it, before the provider can

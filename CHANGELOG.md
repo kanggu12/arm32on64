@@ -17,6 +17,17 @@ notes then say. Each release's section here is its release notes.
   library folder holds. The note goes once the runtime runs ([troubleshooting](docs/troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)).
 - `report`'s summary says when the runtime did not start in the app, by that note.
 
+### Changed
+
+- `report` keeps the app's own warnings and errors of Android's log in `logcat.txt`, of any tag, and, where the runtime
+  wrote no line, the app's other lines too, the last 1,000: a game's own reason for stopping, or what an app said of a
+  library it could not load, was left out.
+
+### Fixed
+
+- `report` left the app's lines out of `logcat.txt` where its process ID has five digits, which Android writes right
+  after the user ID.
+
 ## [0.7.0] - 2026-12-25
 
 32-bit apps that cannot start without Vulkan draw with the phone's own.

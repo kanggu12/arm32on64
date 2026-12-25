@@ -291,30 +291,106 @@ func pullReports(ctx context.Context, c *adb.Client, serial, pkg, work string) (
 	return dir, left, nil
 }
 
+// appLinesMost is how many of the app's other lines in the device's log a report keeps where the runtime wrote none: the
+// last ones, enough for the start of an app that logs a lot. A variable, so that a test need not send that many.
+var appLinesMost = 1000
+
 // appLog is what the device's log has from an app's own processes: the runtime's and the
-// bootstrap's lines, and Android's words when the app crashes. Other apps' lines are not
-// ours to send, and a second packed app writes under the same tags: the user ID tells them
-// apart. A log that cannot be read is empty; the rest of the report still helps.
+// bootstrap's lines, Android's words when the app crashes, and the app's own warnings and
+// errors under any tag, where it may say why it stops. Where the runtime wrote no line at all,
+// the app's other lines too, the last appLinesMost of them: what the app did as it loaded its
+// libraries is there. Other apps' lines are not ours to send, and a second packed app writes
+// under the same tags: the user ID tells them apart. A log that cannot be read is empty; the
+// rest of the report still helps.
 func appLog(ctx context.Context, c *adb.Client, serial string, uid int) string {
-	out, err := c.Shell(ctx, serial, "logcat -d -v threadtime -v uid -s arm32:V arm32on64:V AndroidRuntime:E libc:F DEBUG:V")
-	if err != nil || uid == 0 {
-		// Android 6 and older do not write user IDs: the two tags of ours alone.
-		out, _ = c.Shell(ctx, serial, "logcat -d -v threadtime -s arm32:V arm32on64:V")
+	// Android 6 and older do not write user IDs: the two tags of ours alone, as where the log cannot be read whole.
+	ours := "logcat -d -v threadtime -s arm32:V arm32on64:V"
+	if uid == 0 {
+		out, _ := c.Shell(ctx, serial, ours)
 		return out
 	}
-	var kept strings.Builder
+	out, err := c.Shell(ctx, serial, "logcat -d -v threadtime -v uid")
+	if err != nil {
+		out, _ = c.Shell(ctx, serial, ours)
+		return out
+	}
+	var own []logLine
+	wrote := false
 	for _, line := range strings.Split(strings.ReplaceAll(out, "\r", ""), "\n") {
-		// "12-13 14:56:47.955 10187  5641  5641 I arm32   : ...": the user ID is the third
-		// word. In a work profile it is the app's own with the profile's number before it.
-		f := strings.Fields(line)
-		if len(f) < 3 {
+		l, ok := parseLogLine(line)
+		// In a work profile the user ID is the app's own with the profile's number before it.
+		if !ok || l.uid%100000 != uid {
 			continue
 		}
-		if id, err := strconv.Atoi(strings.TrimSuffix(f[2], ":")); err == nil && id%100000 == uid {
-			kept.WriteString(line + "\n")
+		own = append(own, l)
+		wrote = wrote || l.tag == runtimeTag
+	}
+	// The app's other lines past the last appLinesMost are left out, and all of them where the runtime wrote.
+	skip := 0
+	for _, l := range own {
+		if !l.always() {
+			skip++
 		}
 	}
+	if !wrote {
+		skip -= appLinesMost
+	}
+	var kept strings.Builder
+	for _, l := range own {
+		if !l.always() && skip > 0 {
+			skip--
+			continue
+		}
+		kept.WriteString(l.text + "\n")
+	}
 	return kept.String()
+}
+
+// runtimeTag is the tag of the runtime's own lines in the device's log (runtime/src/log.cpp).
+const runtimeTag = "arm32"
+
+// logLine is a line of the device's log written with -v threadtime -v uid: the user ID, the priority's letter and the
+// tag, and the line itself.
+type logLine struct {
+	uid       int
+	priority  string
+	tag, text string
+}
+
+// always reports whether a report keeps a line of the app's whatever else it has: the runtime's and the bootstrap's, a
+// crash's (a native one under DEBUG), and every warning, error and fatal line, of any tag.
+func (l logLine) always() bool {
+	switch {
+	case l.tag == runtimeTag || l.tag == "arm32on64" || l.tag == "DEBUG":
+		return true
+	case l.priority == "W" || l.priority == "E" || l.priority == "F" || l.priority == "A":
+		return true
+	}
+	return false
+}
+
+// parseLogLine reads "12-13 14:56:47.955 10187  5641  5641 I arm32   : ...". The user ID is the third word, with a colon
+// after it on some Android versions, and a process ID of five digits then follows the colon at once.
+func parseLogLine(line string) (logLine, bool) {
+	f := strings.Fields(line)
+	if len(f) < 3 {
+		return logLine{}, false
+	}
+	id, rest, _ := strings.Cut(f[2], ":")
+	uid, err := strconv.Atoi(id)
+	if err != nil {
+		return logLine{}, false
+	}
+	// Date, time, user ID, process and thread: the priority comes next, or a word sooner where the process is in the third.
+	at := 5
+	if rest != "" {
+		at = 4
+	}
+	l := logLine{uid: uid, text: line}
+	if len(f) > at+1 {
+		l.priority, l.tag = f[at], strings.TrimSuffix(f[at+1], ":")
+	}
+	return l, true
 }
 
 // runtimeMissed reports whether the report folder pulled to dir has the bootstrap's note that no library of the app went

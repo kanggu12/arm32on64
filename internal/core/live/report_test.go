@@ -303,3 +303,91 @@ func TestRuntimeMissedReadsTheNote(t *testing.T) {
 		t.Error("no folder, or no note, is taken for a runtime that did not start")
 	}
 }
+
+// TestReportKeepsTheAppsOwnLines keeps in logcat.txt the lines of the runtime, of the bootstrap and of a crash, and the
+// app's own warnings and errors of any tag, always; where the runtime wrote none, the app's other lines too, the last of
+// them; and never another app's.
+func TestReportKeepsTheAppsOwnLines(t *testing.T) {
+	fixedClock(t)
+	old := appLinesMost
+	appLinesMost = 2
+	t.Cleanup(func() { appLinesMost = old })
+	// A process ID of five digits follows the user ID's colon at once, as Android writes it.
+	log := "--------- beginning of main\n" +
+		"12-09 22:03:40.100 10168: 4321  4321 I arm32on64: packed by arm32on64 0.7.1, runtime 0.7.1: 25 libraries of 32-bit ARM code, which the runtime runs\n" +
+		"12-09 22:03:40.200 10168:14321 14321 I GameLoader: loading libgame.so from /data/user/0/org.example.app/app_lib\n" +
+		"12-09 22:03:40.300 10168: 4321  4321 D GameLoader: copying libsound.so\n" +
+		"12-09 22:03:40.400  1000:   600   700 I ActivityManager: Start proc 4321:org.example.app/u0a168\n" +
+		"12-09 22:03:40.500 10207  5555  5555 E Other   : another app's error\n" +
+		"12-09 22:03:40.600 10207  5555  5555 W arm32on64: another packed app's line\n" +
+		"12-09 22:03:40.700 10168:14321 14321 I GameMain: starting\n" +
+		"12-09 22:03:40.900 10168: 4321  4321 W arm32on64: the runtime did not start: no library of the app went through arm32on64\n" +
+		"--------- beginning of crash\n" +
+		"12-09 22:03:41.000 10168: 4321  4321 E GameMain: the main thread is running already: a library failed to load?\n" +
+		"12-09 22:03:41.100 1010168  4321  4321 W GameMain: in a work profile\n"
+	rules := func(log string) []adbtest.Rule {
+		return append(deviceRules(appSettingsOut),
+			adbtest.Rule{Match: `shell content query --user \$\(am get-current-user\) --uri content://org\.example\.app\.arm32on64/report$`},
+			adbtest.Rule{Match: `find \. -type f`, Code: 1},
+			adbtest.Rule{Match: `shell logcat -d -v threadtime -v uid$`, Out: log})
+	}
+	adbtest.New(t, rules(log)...)
+	got, err := New(Options{Version: "0.7.1"}).Report(context.Background(), "emulator-5554", "org.example.app", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Ours, the errors and warnings, and the last two of the app's other lines: the first of those is left out.
+	want := []string{"packed by arm32on64", "copying libsound.so", "GameMain: starting", "the runtime did not start", "a library failed to load?",
+		"in a work profile"}
+	logcat := reportZip(t, got)["logcat.txt"]
+	lines := strings.Split(strings.TrimSuffix(logcat, "\n"), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("logcat.txt:\n%s", logcat)
+	}
+	for i, w := range want {
+		if !strings.Contains(lines[i], w) {
+			t.Errorf("line %d: %q, want %q", i, lines[i], w)
+		}
+	}
+
+	// The runtime wrote: its lines, ours, and the app's warnings and errors, which say why a game stops.
+	adbtest.New(t, rules(log+"12-09 22:03:41.200 10168: 4321  4321 I arm32   : arm32: settings: all defaults\n"+
+		"12-09 22:03:41.300 10168: 4321  4321 E GameMain: The vulkan hardware level does not meet the minimum requirement\n")...)
+	got, err = New(Options{Version: "0.7.1"}).Report(context.Background(), "emulator-5554", "org.example.app", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	logcat = reportZip(t, got)["logcat.txt"]
+	for _, w := range []string{"packed by arm32on64", "the runtime did not start", "a library failed to load?", "all defaults", "minimum requirement"} {
+		if !strings.Contains(logcat, w) {
+			t.Errorf("logcat.txt with the runtime's lines has no %q:\n%s", w, logcat)
+		}
+	}
+	for _, w := range []string{"GameLoader", "GameMain: starting", "another", "ActivityManager"} {
+		if strings.Contains(logcat, w) {
+			t.Errorf("logcat.txt with the runtime's lines has %q:\n%s", w, logcat)
+		}
+	}
+}
+
+// TestParseLogLine reads the user ID, the priority and the tag in each way Android writes them.
+func TestParseLogLine(t *testing.T) {
+	for line, want := range map[string]logLine{
+		"12-13 14:56:47.955 10168  5641  5641 I arm32   : arm32: x":   {uid: 10168, priority: "I", tag: "arm32"},
+		"12-13 14:56:53.054 10168: 5641  5641 E AndroidRuntime: x":    {uid: 10168, priority: "E", tag: "AndroidRuntime"},
+		"12-13 14:56:53.054 10168:15641 15641 W arm32on64: x":         {uid: 10168, priority: "W", tag: "arm32on64"},
+		"12-13 14:56:53.054 1010168  5641  5641 F libc    : Fatal":    {uid: 1010168, priority: "F", tag: "libc"},
+		"12-13 14:56:53.054 10168: 5641  5641 I chromium: [INFO:x] y": {uid: 10168, priority: "I", tag: "chromium"},
+	} {
+		got, ok := parseLogLine(line)
+		want.text = line
+		if !ok || got != want {
+			t.Errorf("%q: %+v, want %+v", line, got, want)
+		}
+	}
+	for _, line := range []string{"", "--------- beginning of main", "12-13 14:56:53.054  root:   600   700 I init: x"} {
+		if _, ok := parseLogLine(line); ok {
+			t.Errorf("%q is taken for a line of an app", line)
+		}
+	}
+}

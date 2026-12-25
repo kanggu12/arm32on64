@@ -148,7 +148,8 @@ Messages say what happened and what to do next; this page has the longer story, 
 
 2. Look at what the runtime wrote: `arm32on64 report com.example.game`, then `logs/session-*.log` in the zip. An app
    that "stopped right after it started", or that `list` calls "not read: it stops when it starts", may have ended
-   before that log began; then `logcat.txt` has what Android said as it crashed. These lines name the usual causes:
+   before that log began; then `logcat.txt` has what Android said as it crashed, and the app's own warnings and errors,
+   such as a game's reason for stopping. These lines name the usual causes:
 
    | In the log | What it means |
    |:---:|:---|
@@ -180,6 +181,7 @@ first screen goes:
 - `summary.txt` says `runtime: it did not start in this app`.
 - `logs/no-runtime.txt` lists the files of 32-bit ARM code the app keeps in its data folder, with their size and whether
   one of its packed libraries has that name, and what its library folder holds.
+- `logcat.txt` holds the app's own lines too, where it may say which library it could not load.
 
 Send the whole zip in an [issue](#opening-an-issue). An app packed by an older version writes no note:
 `arm32on64 refresh PACKAGE` gives it this version, with its data kept; start it once more, then take the report.
