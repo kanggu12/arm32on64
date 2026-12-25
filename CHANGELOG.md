@@ -16,8 +16,8 @@ the dark and in the light.
   setting's guide points.
 - The README names, among what arm32on64 does, the app that packs on the phone itself and apps that load copies of
   their libraries by path.
-- The guide of the app on the phone says that a newer release's APK installs over the app and keeps its key and its
-  list, and how to check who signed the APK.
+- The phone app guide says that a newer release's APK installs over the app and keeps its signing key, and how to check
+  who signed the APK.
 
 ### Fixed
 

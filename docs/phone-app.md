@@ -57,10 +57,10 @@ and open it. Android asks once whether the browser or file manager it came throu
 
 A phone with an older Android refuses to install it; the computer's command packs for Android 7.0 and later.
 
-Every release of the app is signed with the same key, so the APK of a newer release installs over the app in the same
-way, and the app keeps its key and its list. The app has no network access and does not look for a newer release
-itself. The certificate's SHA-256 is in [app/release-certificate.txt](../app/release-certificate.txt), and the
-release's checksums file has the APK's own:
+Every release of the app is signed with the same key, so the APK of a newer release installs over the app the same
+way, and the app keeps its signing key and any earlier ones. The app has no network access and does not look for a
+newer release itself. The certificate's SHA-256 is in [app/release-certificate.txt](../app/release-certificate.txt),
+and the release's checksums file has the SHA-256 of the APK file itself:
 
 ```sh
 apksigner verify --print-certs arm32on64-X.Y.Z-android.apk     # Signer #1 certificate SHA-256 digest: 0f0e9898...
