@@ -292,13 +292,16 @@ fi
 # be told the same by vkCreateInstance. With vulkan=off the guest has no libvulkan.so, and a program that links it does not
 # start, as on a phone without Vulkan.
 vk_same=
-vk_loses=
+# Android 11's emulator driver loses recorded work, at times the emulator with it, also for the program built for the
+# host and with the threads one after another: on an emulator of Android 11 or older neither side tries it.
+vk_driver=
+if [ "$mode" = adb ] && [ "$($adb shell getprop ro.build.version.sdk | tr -d '\r')" -le 30 ] &&
+    case "$($adb shell getprop ro.hardware | tr -d '\r')" in ranchu | goldfish) true ;; *) false ;; esac; then
+    vk_driver="--no-recorders"
+fi
 if [ -n "${vk_native:-}" ]; then
-    vk_host=$(on "$vk_native")
+    vk_host=$(on "$vk_native $vk_driver")
     vk_same=$(echo "$vk_host" | grep '^same ' || true)
-    # Android 11's emulator driver loses work that threads record at once, also for the host's own program: the guest
-    # is let off that loss alone (tests/vulkan.c).
-    ! echo "$vk_host" | grep -q '^the driver loses work recorded at once' || vk_loses="--driver-loses-work-at-once"
 fi
 if [ -z "${vk_native:-}" ] || echo "$vk_host" | grep -q "no Vulkan driver here"; then
     text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan")
@@ -310,15 +313,15 @@ else
     dangling=
     [ "$mode" = linux ] && dangling="--dangling"
     for options in "$app_mode" "" "--host-page 16384 $app_mode"; do
-        text=$(on "$runner --sysroot $sysroot $options $dir/vulkan $vk_loses")
+        text=$(on "$runner --sysroot $sysroot $options $dir/vulkan $vk_driver")
         echo "$text" | grep -q "ALL CHECKS PASSED" && [ "$(echo "$text" | grep '^same ' || true)" = "$vk_same" ] && code=0 || code=1
         result "$code" "vulkan${options:+ $options}, the same as the program built for this host" "$text
     the host's:
 $vk_same"
     done
     if [ -n "$dangling" ]; then
-        vk_dangling=$(on "$vk_native $dangling" | grep '^same ' || true)
-        text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan $dangling $vk_loses")
+        vk_dangling=$(on "$vk_native $dangling $vk_driver" | grep '^same ' || true)
+        text=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan $dangling $vk_driver")
         echo "$text" | grep -q "ALL CHECKS PASSED" && [ "$(echo "$text" | grep '^same ' || true)" = "$vk_dangling" ] && [ -n "$vk_dangling" ] && code=0 || code=1
         result "$code" "vulkan with dangling pointers, the same as the program built for this host" "$text"
     fi
@@ -543,8 +546,8 @@ done
 # What a Vulkan call costs through the bridge, against the program built for the host: nanoseconds a call, with an app's
 # speed-ups. Only where the host has Vulkan, and no limits: the times are the machine's, and an emulator's GPU is software.
 if [ -n "$vk_same" ]; then
-    host=$(on "$vk_native --bench")
-    guest=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan --bench")
+    host=$(on "$vk_native --bench $vk_driver")
+    guest=$(on "$runner --sysroot $sysroot $app_mode $dir/vulkan --bench $vk_driver")
     echo "vulkan bench, ns a call (guest / native):"
     for name in fill barrier properties queue map; do
         g=$(echo "$guest" | awk -v k=$name '$1 == "bench" && $2 == k { print $3; exit }')

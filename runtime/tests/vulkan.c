@@ -2,7 +2,7 @@
  * program built for the host, which runtime/test.sh runs too and compares with: the lines that start with "same " must be
  * the same in both, the picture drawn among them, byte for byte. Prints ALL CHECKS PASSED when every check held.
  *
- *   vulkan [--dangling] [--bench]
+ *   vulkan [--dangling] [--bench] [--no-recorders]
  *
  * It covers the loader's commands and its lists, an instance with an extension, physical devices (the same handles
  * twice), properties whose guest layout differs (a size_t in VkPhysicalDeviceLimits), a pNext chain out with a struct no
@@ -199,12 +199,12 @@ static uint32_t four_recorders(VkDevice device, uint32_t family, VkBuffer b, VkQ
 }
 
 int main(int argc, char** argv) {
-    int bench = 0, dangling_ok = 0, lost_at_once_ok = 0;
+    int bench = 0, dangling_ok = 0, no_recorders = 0;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--bench")) bench = 1;
         if (!strcmp(argv[i], "--dangling")) dangling_ok = 1;
-        /* Given to the guest where the host's own program found its driver losing work recorded at once (runtime/test.sh). */
-        if (!strcmp(argv[i], "--driver-loses-work-at-once")) lost_at_once_ok = 1;
+        /* Android 11's emulator driver loses recorded work (runtime/test.sh gives this there). */
+        if (!strcmp(argv[i], "--no-recorders")) no_recorders = 1;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
     /* A pointer never mapped, where the specification lets one dangle; null without --dangling. */
@@ -562,19 +562,15 @@ int main(int argc, char** argv) {
     printf("the GPU filled and copied: %s\n", wrong_words ? "wrong" : "right");
 
     /* Four threads record at once, into four pools, and their work is submitted together. Android 11's emulator driver
-     * loses some of it in the program built for the host: there the same work, recorded one thread after another, must
-     * come right, and the guest is let off the same loss alone (--driver-loses-work-at-once). */
-    {
+     * loses some of that work, also in the program built for the host and also with the threads one after another, and
+     * at times the emulator goes away with it: there neither side tries it (--no-recorders). */
+    if (no_recorders) {
+        printf("four threads recorded 80000 commands: not tried on this driver\n");
+    } else {
         int all = 0;
         const uint32_t right = four_recorders(device, family, b, queue, fence, rb, 1, &all);
         CHECK(all, "four threads recording");
-        if (right != 4096 && (sizeof(void*) == 8 || lost_at_once_ok)) {
-            const uint32_t one_by_one = four_recorders(device, family, b, queue, fence, rb, 0, &all);
-            CHECK(one_by_one == 4096, "%u of 4096 words as four threads recorded them one after another", one_by_one);
-            printf("the driver loses work recorded at once: %u of 4096 words right\n", right);
-        } else {
-            CHECK(right == 4096, "%u of 4096 words as the four threads recorded them", right);
-        }
+        CHECK(right == 4096, "%u of 4096 words as the four threads recorded them", right);
         printf("four threads recorded 80000 commands: %s\n", right == 4096 ? "right" : "wrong");
     }
 
