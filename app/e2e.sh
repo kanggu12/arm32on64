@@ -202,8 +202,9 @@ wait_until() {
         sleep 1
     done
 }
-# front: the window with the focus, as package/class.
-front() { sh_ dumpsys window | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | head -n 1; }
+# front: the window with the focus, as package/class: the last that dumpsys window names, as after an ANR it begins with
+# the windows of that moment, whose focus is gone.
+front() { sh_ dumpsys window | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | tail -n 1; }
 # in_front WINDOW: whether the window with the focus is WINDOW, an extended regular expression.
 in_front() {
     last="in front: $(front)"

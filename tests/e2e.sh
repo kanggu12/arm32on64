@@ -210,7 +210,8 @@ wait_until() {
 # (OK), and the question whether it may notify (no); so is a busy emulator's word that another app does not respond
 # (Wait). That of the app itself stays, and fails the check. Sets last to the window in front, for the check that fails.
 in_front() {
-    front=$("$adb" shell dumpsys window | tr -d '\r' | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | head -n 1)
+    # The last focus dumpsys window names: after an ANR it begins with the windows of that moment, whose focus is gone.
+    front=$("$adb" shell dumpsys window | tr -d '\r' | sed -n 's/.*mCurrentFocus=Window{[^ ]* [^ ]* \([^}]*\)}.*/\1/p' | tail -n 1)
     case "$front" in
         *DeprecatedTargetSdkVersionDialog*) ui_tap resource-id 'android:id/button1' ;;
         */*.GrantPermissionsActivity) ui_tap resource-id '[a-z.]*:id/permission_deny_button' ;;
