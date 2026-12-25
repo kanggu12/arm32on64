@@ -270,10 +270,6 @@ jobs:
         include:
           - target: linux-arm64
             runner: ubuntu-24.04-arm
-          - target: macos-arm64
-            runner: macos-15
-          - target: macos-x64
-            runner: macos-15-intel
           - target: windows-x64
             runner: windows-2025
           - target: windows-arm64
@@ -311,27 +307,9 @@ jobs:
           "$bin" inspect packed.apk | tee packed.txt
           grep -q 'needs packing  *no: packed already' packed.txt
 
-  # The build's installers on the systems they are for, with the build laid out as a
-  # release: <base>/v<version>/<files>. A step's shell cannot come from a matrix, so each
-  # Windows PowerShell has its own job.
-  installer-macos:
-    name: the build's macos-installer.sh on macOS
-    needs: build
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: rel
-      - name: install and run
-        run: |
-          v=$(sed -n 's/^release="v\(.*\)"$/\1/p' rel/arm32on64-*-macos-installer.sh)
-          mkdir -p "mirror/v$v"
-          mv rel/* "mirror/v$v/"
-          ARM32ON64_BASE_URL="file://$PWD/mirror" sh "mirror/v$v/arm32on64-$v-macos-installer.sh"
-          test "$("$HOME/.local/bin/arm32on64" --version)" = "arm32on64 $v"
-
+  # The build's Windows installer on Windows, with the build laid out as a release:
+  # <base>/v<version>/<files>; the build job runs the Linux one. A step's shell cannot come
+  # from a matrix, so each Windows PowerShell has its own job.
   installer-windows:
     name: the build's windows-installer.ps1 in PowerShell 7
     needs: build

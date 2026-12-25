@@ -159,9 +159,6 @@ func TestInstallers(t *testing.T) {
 	for name, want := range map[string][]string{
 		"linux-installer.sh": {"\nrelease=\"v1.2.3\"\n",
 			"releases/download/v1.2.3/arm32on64-1.2.3-linux-installer.sh | sh"},
-		// The same script: it installs for the system it runs on.
-		"macos-installer.sh": {"\nrelease=\"v1.2.3\"\n",
-			"releases/download/v1.2.3/arm32on64-1.2.3-macos-installer.sh | sh"},
 		"windows-installer.ps1": {"\n  $release = 'v1.2.3'\n",
 			"releases/download/v1.2.3/arm32on64-1.2.3-windows-installer.ps1 | iex"},
 	} {
@@ -178,6 +175,10 @@ func TestInstallers(t *testing.T) {
 		if strings.Contains(string(b), "X.Y.Z") {
 			t.Errorf("%s still says X.Y.Z", name)
 		}
+	}
+	// Those two and nothing else, one for each system a release has programs for.
+	if written, err := os.ReadDir(dir); err != nil || len(written) != 2 {
+		t.Errorf("installers.sh wrote %v: %v", written, err)
 	}
 	// The repository's own copies install the latest: their release lines are empty.
 	for name, line := range map[string]string{"install.sh": "\nrelease=\"\"\n", "install.ps1": "\n  $release = ''\n"} {

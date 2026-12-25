@@ -507,7 +507,7 @@ and each place has the same code for it, written twice, in Java and in C++, and 
 
 ## A release
 
-`make dist` builds the six executables with the runtime in them, packs each with its licenses, builds the app for the
+`make dist` builds the four executables with the runtime in them, packs each with its licenses, builds the app for the
 phone, writes the installers with the version in them, and the checksums over all of it; two builds of the same commit
 give the same archives, and the same app where both are signed with one key. `scripts/check-dist.sh` then opens them as
 a person would. A tag runs all of CI, publishes the files that run built with the changelog's section as the notes, and

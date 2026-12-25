@@ -24,11 +24,11 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 
 # Every name a release carries, all lowercase, the version without its v; nothing else.
 p=arm32on64-$version
-expected="$p-android.apk $p-checksums.txt $p-linux-arm64.tar.gz $p-linux-installer.sh $p-linux-x64.tar.gz $p-macos-arm64.tar.gz
-$p-macos-installer.sh $p-macos-x64.tar.gz $p-windows-arm64.zip $p-windows-installer.ps1 $p-windows-x64.zip"
+expected="$p-android.apk $p-checksums.txt $p-linux-arm64.tar.gz $p-linux-installer.sh $p-linux-x64.tar.gz
+$p-windows-arm64.zip $p-windows-installer.ps1 $p-windows-x64.zip"
 have=$(cd "$dist" && for f in *; do printf '%s ' "$f"; done | sed 's/ $//')
 want=$(echo "$expected" | tr '\n' ' ' | tr -s ' ' | sed 's/ $//')
-if [ "$have" = "$want" ]; then ok "the release's eleven files, named as installers and docs name them"; else bad "files: $have"; fi
+if [ "$have" = "$want" ]; then ok "the release's eight files, named as installers and docs name them"; else bad "files: $have"; fi
 
 # The checksums cover every other file and match them.
 listed=$(awk '{ print $2 }' "$dist/$p-checksums.txt" | tr '\n' ' ' | sed 's/ $//')
@@ -38,7 +38,7 @@ if (cd "$dist" && sha256sum -c --quiet "$p-checksums.txt"); then ok "every file 
 
 # What each archive holds: one folder of its own name with the executable and the papers.
 papers="CHANGELOG.md LICENSE README.md THIRD_PARTY_NOTICES.md runtime-notices/NOTICES.txt runtime-notices/android-NOTICE.html.gz runtime-notices/ndk-NOTICE.gz"
-for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-arm64; do
+for target in linux-x64 linux-arm64 windows-x64 windows-arm64; do
   name=$p-$target
   exe=arm32on64
   case "$target" in windows-*) exe=arm32on64.exe ;; esac
@@ -74,8 +74,6 @@ for target in linux-x64 linux-arm64 macos-x64 macos-arm64 windows-x64 windows-ar
   case "$target" in
     linux-x64) pattern='ELF 64-bit LSB executable, x86-64, .*statically linked' ;;
     linux-arm64) pattern='ELF 64-bit LSB executable, ARM aarch64, .*statically linked' ;;
-    macos-x64) pattern='Mach-O 64-bit x86_64 executable' ;;
-    macos-arm64) pattern='Mach-O 64-bit arm64 executable' ;;
     # file puts the Windows version before the word console, and ARM64 for Aarch64, since 5.46.
     windows-x64) pattern='PE32\+ executable .*\(console\).*x86-64' ;;
     windows-arm64) pattern='PE32\+ executable .*\(console\).*(Aarch64|ARM64)' ;;
@@ -117,19 +115,13 @@ else
 fi
 
 # The installers install this release.
-if grep -qx "release=\"v$version\"" "$dist/$p-linux-installer.sh" && cmp -s "$dist/$p-linux-installer.sh" "$dist/$p-macos-installer.sh"; then
-  ok "the Linux and macOS installers are one script, for v$version"
-else
-  bad "the Linux and macOS installers"
-fi
+if grep -qx "release=\"v$version\"" "$dist/$p-linux-installer.sh"; then ok "the Linux installer is for v$version"; else bad "the Linux installer"; fi
 if grep -qx "  \$release = 'v$version'" "$dist/$p-windows-installer.ps1"; then ok "the Windows installer is for v$version"; else bad "the Windows installer"; fi
 
 # The executable for this machine runs, and packs with the runtime built in.
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) here=linux-x64 ;;
   Linux-aarch64) here=linux-arm64 ;;
-  Darwin-x86_64) here=macos-x64 ;;
-  Darwin-arm64) here=macos-arm64 ;;
   *) here="" ;;
 esac
 if [ -n "$here" ]; then

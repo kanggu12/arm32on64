@@ -24,7 +24,7 @@ import (
 // runs is a program that says which release it is.
 const runs = "#!/bin/sh\necho arm32on64 1.2.3\n"
 
-// tarball is a release's archive for Linux and macOS: a folder of the archive's name with the program in it.
+// tarball is a release's archive for Linux: a folder of the archive's name with the program in it.
 func tarball(t *testing.T, name, program string) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -71,11 +71,9 @@ func mirror(t *testing.T, program string) string {
 	// Every system's: the installer picks the one it runs on.
 	archives := map[string][]byte{}
 	for _, arch := range []string{"x64", "arm64"} {
-		for _, system := range []string{"linux", "macos"} {
-			name := "arm32on64-1.2.3-" + system + "-" + arch
-			archives[name+".tar.gz"] = tarball(t, name, program)
-		}
-		name := "arm32on64-1.2.3-windows-" + arch
+		name := "arm32on64-1.2.3-linux-" + arch
+		archives[name+".tar.gz"] = tarball(t, name, program)
+		name = "arm32on64-1.2.3-windows-" + arch
 		archives[name+".zip"] = zipped(t, name, program)
 	}
 	// The sums as sha256sum writes them.
@@ -160,11 +158,12 @@ func install(t *testing.T, dir, system string, env ...string) (string, int) {
 	return start(t, cmd, env)
 }
 
-// unix skips a test of the Linux and macOS installers on Windows, which has its own.
-func unix(t *testing.T) {
+// linuxOnly skips a test of the shell scripts, the installer among them, on any system but Linux: Windows has an
+// installer of its own, and the installer stops on any other system.
+func linuxOnly(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("linux-installer.sh and macos-installer.sh run on Linux and macOS")
+	if runtime.GOOS != "linux" {
+		t.Skip("the shell scripts and linux-installer.sh run on Linux")
 	}
 }
 
@@ -178,49 +177,64 @@ func installed(t *testing.T, bin, name string) bool {
 // TestInstallerWithFewVariables installs where next to no variables are set, as in a container or a CI step: it ends with
 // success, and says what to set where it cannot go on without one.
 func TestInstallerWithFewVariables(t *testing.T) {
-	unix(t)
+	linuxOnly(t)
 	dir := mirror(t, runs)
-	for _, system := range []string{"linux", "macos"} {
-		// No SHELL, nor USER, TMPDIR or PATH: the shell finds its tools in the usual folders.
-		t.Run(system+" with HOME alone", func(t *testing.T) {
-			home := t.TempDir()
-			out, code := install(t, dir, system, "HOME="+home)
-			bin := filepath.Join(home, ".local", "bin")
-			if code != 0 || !installed(t, bin, "arm32on64") || !strings.Contains(out, "installed arm32on64 1.2.3 in "+bin) {
-				t.Fatalf("exit %d: %s", code, out)
-			}
-			// With no shell known, the line for any of them. Where sh is bash, as on a Mac and on Fedora, it names the
-			// person's shell itself, and the line is the one for that.
-			if !regexp.MustCompile(`echo 'export PATH="\$HOME/\.local/bin:\$PATH"' >> ~/\.(profile|bashrc|bash_profile) `).MatchString(out) {
-				t.Errorf("no line for the PATH: %s", out)
-			}
-		})
-		t.Run(system+" with a folder named and no HOME", func(t *testing.T) {
-			bin := filepath.Join(t.TempDir(), "tools")
-			out, code := install(t, dir, system, "ARM32ON64_BIN_DIR="+bin)
-			if code != 0 || !installed(t, bin, "arm32on64") {
-				t.Fatalf("exit %d: %s", code, out)
-			}
-			// The folder by its whole name: there is no $HOME to write it with.
-			if !strings.Contains(out, `export PATH="`+bin+`:$PATH"`) || strings.Contains(out, "$HOME") {
-				t.Errorf("the line for the PATH: %s", out)
-			}
-		})
-		t.Run(system+" with nothing", func(t *testing.T) {
-			out, code := install(t, dir, system)
-			if code != 1 || !strings.Contains(out, "HOME is not set: set ARM32ON64_BIN_DIR") {
-				t.Errorf("exit %d: %s", code, out)
-			}
-		})
-		// macOS has a folder of its own for temporary files, and asks TMPDIR only without it.
-		if runtime.GOOS == "linux" {
-			t.Run(system+" with a TMPDIR that is not there", func(t *testing.T) {
-				out, code := install(t, dir, system, "HOME="+t.TempDir(), "TMPDIR="+filepath.Join(dir, "none"))
-				if code != 1 || !strings.Contains(out, "set TMPDIR") {
-					t.Errorf("exit %d: %s", code, out)
-				}
-			})
+	// No SHELL, nor USER, TMPDIR or PATH: the shell finds its tools in the usual folders.
+	t.Run("with HOME alone", func(t *testing.T) {
+		home := t.TempDir()
+		out, code := install(t, dir, "linux", "HOME="+home)
+		bin := filepath.Join(home, ".local", "bin")
+		if code != 0 || !installed(t, bin, "arm32on64") || !strings.Contains(out, "installed arm32on64 1.2.3 in "+bin) {
+			t.Fatalf("exit %d: %s", code, out)
 		}
+		// With no shell known, the line for any of them. Where sh is bash, as on Fedora, it names the person's shell
+		// itself, and the line is the one for that.
+		if !regexp.MustCompile(`echo 'export PATH="\$HOME/\.local/bin:\$PATH"' >> ~/\.(profile|bashrc) `).MatchString(out) {
+			t.Errorf("no line for the PATH: %s", out)
+		}
+	})
+	t.Run("with a folder named and no HOME", func(t *testing.T) {
+		bin := filepath.Join(t.TempDir(), "tools")
+		out, code := install(t, dir, "linux", "ARM32ON64_BIN_DIR="+bin)
+		if code != 0 || !installed(t, bin, "arm32on64") {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+		// The folder by its whole name: there is no $HOME to write it with.
+		if !strings.Contains(out, `export PATH="`+bin+`:$PATH"`) || strings.Contains(out, "$HOME") {
+			t.Errorf("the line for the PATH: %s", out)
+		}
+	})
+	t.Run("with nothing", func(t *testing.T) {
+		out, code := install(t, dir, "linux")
+		if code != 1 || !strings.Contains(out, "HOME is not set: set ARM32ON64_BIN_DIR") {
+			t.Errorf("exit %d: %s", code, out)
+		}
+	})
+	t.Run("with a TMPDIR that is not there", func(t *testing.T) {
+		out, code := install(t, dir, "linux", "HOME="+t.TempDir(), "TMPDIR="+filepath.Join(dir, "none"))
+		if code != 1 || !strings.Contains(out, "set TMPDIR") {
+			t.Errorf("exit %d: %s", code, out)
+		}
+	})
+}
+
+// TestInstallerOnMacOSStops runs the Linux installer where uname says Darwin: it says in one line that the builds for
+// macOS ended with 0.7.0, and fails before it downloads or writes anything.
+func TestInstallerOnMacOSStops(t *testing.T) {
+	linuxOnly(t)
+	dir := mirror(t, runs)
+	tools := t.TempDir()
+	// A uname of a Mac on Apple silicon, in front of the real tools.
+	write(t, tools, map[string]string{"uname": "#!/bin/sh\ncase \"$1\" in -m) echo arm64 ;; *) echo Darwin ;; esac\n"})
+	if err := os.Chmod(filepath.Join(tools, "uname"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	out, code := install(t, dir, "linux", "HOME="+home, "PATH="+tools+":"+os.Getenv("PATH"))
+	// The one line, and nothing in the home folder: no program, and no folder for one.
+	left, _ := os.ReadDir(home)
+	if code != 1 || out != "arm32on64 install: macOS builds ended with 0.7.0\n" || len(left) != 0 {
+		t.Errorf("exit %d, %v: %q", code, left, out)
 	}
 }
 
@@ -259,34 +273,32 @@ func TestWindowsInstallerWithFewVariables(t *testing.T) {
 // hands it to sh: no part of it runs, and inside the function, which is nearly all of it, the command fails as well, so
 // that a script that installs with it notices.
 func TestInstallerCutOffInstallsNothing(t *testing.T) {
-	unix(t)
+	linuxOnly(t)
 	dir := mirror(t, runs)
-	for _, system := range []string{"linux", "macos"} {
-		path := filepath.Join(dir, system+"-installer.sh")
-		b, err := os.ReadFile(path)
-		if err != nil {
+	path := filepath.Join(dir, "linux-installer.sh")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
+	// All that does something is between these two lines; the ones above only set names.
+	start, end := slices.Index(lines, "main() {\n"), len(lines)-1
+	for end > start && lines[end] != "}\n" {
+		end--
+	}
+	if start < 0 || end == start || lines[len(lines)-1] != `main "$@"` {
+		t.Fatalf("install.sh is no longer a function that its last line calls: %d, %d", start, end)
+	}
+	home := t.TempDir()
+	for n := start + 1; n <= end; n++ {
+		if err := os.WriteFile(path, []byte(strings.Join(lines[:n], "")), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		lines := strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
-		// All that does something is between these two lines; the ones above only set names.
-		start, end := slices.Index(lines, "main() {\n"), len(lines)-1
-		for end > start && lines[end] != "}\n" {
-			end--
-		}
-		if start < 0 || end == start || lines[len(lines)-1] != `main "$@"` {
-			t.Fatalf("install.sh is no longer a function that its last line calls: %d, %d", start, end)
-		}
-		home := t.TempDir()
-		for n := start + 1; n <= end; n++ {
-			if err := os.WriteFile(path, []byte(strings.Join(lines[:n], "")), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			out, code := install(t, dir, system, "HOME="+home)
-			// Nothing at all in the folder: no program, and no folder for one.
-			left, _ := os.ReadDir(home)
-			if code == 0 || strings.Contains(out, "downloading") || len(left) != 0 {
-				t.Fatalf("cut off after line %d (%q): exit %d, %v: %s", n, strings.TrimSpace(lines[n-1]), code, left, out)
-			}
+		out, code := install(t, dir, "linux", "HOME="+home)
+		// Nothing at all in the folder: no program, and no folder for one.
+		left, _ := os.ReadDir(home)
+		if code == 0 || strings.Contains(out, "downloading") || len(left) != 0 {
+			t.Fatalf("cut off after line %d (%q): exit %d, %v: %s", n, strings.TrimSpace(lines[n-1]), code, left, out)
 		}
 	}
 }
@@ -318,9 +330,8 @@ foreach ($n in $first..($lines.Count - 2)) {
 // TestInstallerTakesOnlyTheReleasesProgram puts a program in place only when its archive is the one the release's
 // checksums are of and it runs: otherwise the one that was there stays, and the installer says why and fails.
 func TestInstallerTakesOnlyTheReleasesProgram(t *testing.T) {
-	unix(t)
+	linuxOnly(t)
 	takesOnlyTheReleasesProgram(t, "linux", "arm32on64")
-	takesOnlyTheReleasesProgram(t, "macos", "arm32on64")
 }
 
 // TestWindowsInstallerTakesOnlyTheReleasesProgram is the same for the Windows installer.
@@ -343,7 +354,6 @@ func takesOnlyTheReleasesProgram(t *testing.T, system, file string) {
 			for _, arch := range []string{"x64", "arm64"} {
 				write(t, dir, map[string]string{
 					"arm32on64-1.2.3-linux-" + arch + ".tar.gz": string(tarball(t, "arm32on64-1.2.3-linux-"+arch, runs+"# changed\n")),
-					"arm32on64-1.2.3-macos-" + arch + ".tar.gz": string(tarball(t, "arm32on64-1.2.3-macos-"+arch, runs+"# changed\n")),
 					"arm32on64-1.2.3-windows-" + arch + ".zip":  string(zipped(t, "arm32on64-1.2.3-windows-"+arch, runs+"# changed\n")),
 				})
 			}
@@ -383,7 +393,7 @@ func takesOnlyTheReleasesProgram(t *testing.T, system, file string) {
 // trusted: a checksum that came another way says nothing of the archive beside it. A stand-in for curl writes down how it
 // was called, and gives the mirror's files.
 func TestInstallerAsksForHTTPSAlone(t *testing.T) {
-	unix(t)
+	linuxOnly(t)
 	dir := mirror(t, runs)
 	tools := t.TempDir()
 	calls := filepath.Join(tools, "calls")

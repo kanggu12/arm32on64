@@ -29,8 +29,8 @@ jobs:
           ARM32ON64_APP_KEYSTORE_BASE64: ${{ secrets.ARM32ON64_APP_KEYSTORE_BASE64 }}
           ARM32ON64_APP_KEYSTORE_PASSWORD: ${{ secrets.ARM32ON64_APP_KEYSTORE_PASSWORD }}
 
-  # A release is built only from a commit that passes every check, on Linux, macOS,
-  # Windows and the emulator.
+  # A release is built only from a commit that passes every check, on Linux, Windows and
+  # the emulator.
   ci:
     needs: tag
     uses: ./.github/workflows/ci.yml

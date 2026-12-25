@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.7.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="license: MIT" src="docs/assets/badges/license.svg"></a>
-  <img alt="runs on Linux, macOS and Windows" src="docs/assets/badges/runs-on.svg">
+  <img alt="runs on Linux and Windows" src="docs/assets/badges/runs-on.svg">
   <img alt="packs for arm64-v8a" src="docs/assets/badges/android.svg">
 </p>
 
@@ -43,13 +43,6 @@ on a phone with Android 12 or later and bring an app in with **Import app**. It 
 
 ```sh
 curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.7.0/arm32on64-0.7.0-linux-installer.sh \
-  | sh
-```
-
-On macOS:
-
-```sh
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.7.0/arm32on64-0.7.0-macos-installer.sh \
   | sh
 ```
 
@@ -168,7 +161,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, Vulkan, sound, video,
 
 ## What it runs on
 
-- **Computer**: Linux, macOS or Windows, on x64 or arm64, with adb 1.0.39 or later.
+- **Computer**: Linux or Windows, on x64 or arm64, with adb 1.0.39 or later.
 - **Phone, packing by itself**: 64-bit ARM with Android 12 or later.
 - **Phone**: 64-bit ARM with Android 7.0 or later; Android 9 or later for an app that comes with its data. An old phone
   to move apps from needs Android 4.4 or later.
@@ -181,7 +174,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, Vulkan, sound, video,
 
 | Guide | What it covers |
 |:---:|:---|
-| [Setup](docs/setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
+| [Setup](docs/setup.md) | installing on Linux and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](docs/commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [On the phone](docs/phone-app.md) | the app that packs and installs on the phone itself, its apps' settings and reports, and the key |
 | [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |

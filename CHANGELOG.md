@@ -7,7 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Apps that load copies of their 32-bit libraries by path run, and an app whose runtime does not start says why.
+Apps that load copies of their 32-bit libraries by path run, an app whose runtime does not start says why, and the
+command comes for Linux and Windows.
 
 ### Added
 
@@ -29,6 +30,11 @@ Apps that load copies of their 32-bit libraries by path run, and an app whose ru
 - `report` keeps the app's own warnings and errors of Android's log in `logcat.txt`, of any tag, and, where the runtime
   wrote no line, the app's other lines too, the last 1,000: a game's own reason for stopping, or what an app said of a
   library it could not load, was left out.
+
+### Removed
+
+- The programs for macOS and the macOS installer: 0.7.0 is the last release with them. On a Mac the Linux installer
+  stops and says so. A 0.7.0 program on a Mac goes on working as it is; it may offer 0.8.0, which has no file for it.
 
 ### Fixed
 

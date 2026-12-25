@@ -20,7 +20,7 @@ import (
 // with this code's version, this changelog, and every page naming the release that the pages should.
 func checkout(t *testing.T, code, changelog, pages string) string {
 	t.Helper()
-	unix(t)
+	linuxOnly(t)
 	dir := t.TempDir()
 	root := filepath.Join("..", "..")
 	for _, name := range []string{"scripts/release-check.sh", "scripts/release-prepare.sh", "scripts/release-notes.sh",

@@ -15,7 +15,7 @@ import (
 // with the home folder as ~, and what it says.
 func find(t *testing.T, home string, env []string, args string) (found, said string) {
 	t.Helper()
-	unix(t)
+	linuxOnly(t)
 	cmd := exec.Command("sh", "-euc", `. "$0"; find_sdk; find_ndk `+args+` || ndk=none; echo "$sdk $ndk" > "$HOME/found"`,
 		filepath.Join("..", "..", "scripts", "android.sh"))
 	said, code := start(t, cmd, append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}, env...))
@@ -98,7 +98,7 @@ func TestScriptsTakeTheReleasesNDK(t *testing.T) {
 // TestEmulatorScriptFindsTheSDK runs tests/emulator.sh with the SDK where Android Studio puts it and no variable set, as
 // the scripts that build do.
 func TestEmulatorScriptFindsTheSDK(t *testing.T) {
-	unix(t)
+	linuxOnly(t)
 	home := t.TempDir()
 	// An adb that lists no device: there is nothing to stop.
 	tools := filepath.Join(home, "Android", "Sdk", "platform-tools")
@@ -116,7 +116,7 @@ func TestEmulatorScriptFindsTheSDK(t *testing.T) {
 // TestRuntimeBuildsWithTheReleasesNDK runs runtime/build.sh with stand-ins for docker and git that build nothing, and
 // looks at the folders it gives the build's containers: the SDK and the NDK that the other scripts find.
 func TestRuntimeBuildsWithTheReleasesNDK(t *testing.T) {
-	unix(t)
+	linuxOnly(t)
 	const fetched = "/repo/build/cache/ndk/android-ndk-r25c"
 	for _, c := range []struct {
 		name string

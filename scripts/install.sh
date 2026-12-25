@@ -1,11 +1,9 @@
 #!/bin/sh
-# Install arm32on64 on Linux or macOS from a GitHub release. Windows takes the release's
-# windows-installer.ps1. Each release carries this script under the name of each system,
-# the same script in both, with the release written in here and below, and installs that
-# release for the system it runs on:
+# Install arm32on64 on Linux from a GitHub release. Windows takes the release's
+# windows-installer.ps1. Each release carries this script as linux-installer.sh, with the
+# release written in here and below, and installs that release for the processor it runs on:
 #
 #   curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/vX.Y.Z/arm32on64-X.Y.Z-linux-installer.sh | sh
-#   curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/vX.Y.Z/arm32on64-X.Y.Z-macos-installer.sh | sh
 #
 # Settings, all optional:
 #   ARM32ON64_VERSION   release to install (default: the release this script came with;
@@ -38,17 +36,17 @@ fail() {
 # Everything from here on is one function, called by the last line: a script that was cut off before that line on its
 # way into the shell installs nothing, where it would stop halfway.
 main() {
-  # The one thing the installer cannot choose by itself.
-  [ -n "$bin_dir" ] || fail "HOME is not set: set ARM32ON64_BIN_DIR to the folder to put arm32on64 in"
-
-  # Linux and macOS take this script; Windows takes windows-installer.ps1. The words are
-  # those of the release's file names: macos, and x64 for what uname -m calls x86_64, arm64
-  # for arm64 and for Linux's aarch64.
+  # Linux takes this script; Windows takes windows-installer.ps1. The words are those of the
+  # release's file names: x64 for what uname -m calls x86_64, arm64 for arm64 and for
+  # aarch64.
   case "$(uname -s)" in
     Linux) os=linux ;;
-    Darwin) os=macos ;;
+    # A Mac has the releases up to 0.7.0, and no newer one.
+    Darwin) fail "macOS builds ended with 0.7.0" ;;
     *) fail "no release for $(uname -s): on Windows, use the release's windows-installer.ps1" ;;
   esac
+  # The one thing the installer cannot choose by itself.
+  [ -n "$bin_dir" ] || fail "HOME is not set: set ARM32ON64_BIN_DIR to the folder to put arm32on64 in"
   case "$(uname -m)" in
     x86_64 | amd64) arch=x64 ;;
     aarch64 | arm64) arch=arm64 ;;
@@ -56,7 +54,7 @@ main() {
   esac
   command -v curl >/dev/null 2>&1 || fail "curl is needed"
   command -v tar >/dev/null 2>&1 || fail "tar is needed"
-  # What computes the download's checksum: sha256sum on Linux, shasum on a Mac.
+  # What computes the download's checksum: coreutils' or BusyBox's sha256sum, else Perl's shasum.
   if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"
   elif command -v shasum >/dev/null 2>&1; then sha="shasum -a 256"
   else fail "sha256sum or shasum is needed"
@@ -142,12 +140,8 @@ main() {
       case "${login##*/}" in
         fish) say "  fish_add_path $bin_dir" ;;
         zsh) say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/.zshrc && export PATH=\"$bin_dir:\$PATH\"" ;;
-        bash)
-          # macOS opens every terminal as a login shell, which reads .bash_profile; Linux reads .bashrc.
-          rc=.bashrc
-          [ "$(uname -s)" = Darwin ] && rc=.bash_profile
-          say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/$rc && export PATH=\"$bin_dir:\$PATH\""
-          ;;
+        # A terminal on Linux starts bash as a shell that reads .bashrc.
+        bash) say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/.bashrc && export PATH=\"$bin_dir:\$PATH\"" ;;
         *) say "  echo 'export PATH=\"$shown:\$PATH\"' >> ~/.profile && export PATH=\"$bin_dir:\$PATH\"" ;;
       esac
       ;;

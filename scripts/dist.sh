@@ -1,12 +1,12 @@
 #!/bin/sh
 # Build every file a release carries into dist/release (make dist):
 #
-#   arm32on64-X.Y.Z-{linux,macos}-{x64,arm64}.tar.gz   one executable, the runtime built in
-#   arm32on64-X.Y.Z-windows-{x64,arm64}.zip            the same for Windows
-#   arm32on64-X.Y.Z-{linux,macos}-installer.sh         installs this release (the same script)
-#   arm32on64-X.Y.Z-windows-installer.ps1              installs this release on Windows
-#   arm32on64-X.Y.Z-android.apk                        the app for the phone (app/build.sh), arm64-v8a
-#   arm32on64-X.Y.Z-checksums.txt                      SHA-256 of all of the above
+#   arm32on64-X.Y.Z-linux-{x64,arm64}.tar.gz     one executable, the runtime built in
+#   arm32on64-X.Y.Z-windows-{x64,arm64}.zip      the same for Windows
+#   arm32on64-X.Y.Z-linux-installer.sh           installs this release on Linux
+#   arm32on64-X.Y.Z-windows-installer.ps1        installs this release on Windows
+#   arm32on64-X.Y.Z-android.apk                  the app for the phone (app/build.sh), arm64-v8a
+#   arm32on64-X.Y.Z-checksums.txt                SHA-256 of all of the above
 #
 #   scripts/dist.sh [X.Y.Z]      (default: version.Release in internal/version/version.go)
 #
@@ -55,13 +55,12 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 rm -rf "$out"
 mkdir -p "$out"
 
-# Each system and processor, in Go's words and in the release's: macos for darwin, x64
-# for amd64.
-for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+# Each system and processor, in Go's words and in the release's: x64 for amd64.
+for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
   goos=${target%/*}
   goarch=${target#*/}
+  # The system's word is Go's own for both.
   os=$goos
-  [ "$goos" = darwin ] && os=macos
   arch=$goarch
   [ "$goarch" = amd64 ] && arch=x64
   exe=arm32on64
@@ -106,7 +105,7 @@ done
 
 # The installers, with this release written in.
 scripts/installers.sh "v$version" "$tmp/installers" >/dev/null
-for s in linux-installer.sh macos-installer.sh windows-installer.ps1; do
+for s in linux-installer.sh windows-installer.ps1; do
   cp "$tmp/installers/$s" "$out/arm32on64-$version-$s"
 done
 

@@ -13,7 +13,7 @@ New here? The [Quick start](../README.md#quick-start) installs the command, find
 
 | Guide | For |
 |:---:|:---|
-| [Setup](setup.md) | installing on Linux, macOS and Windows, adb, connecting a phone, the signing key, uninstalling |
+| [Setup](setup.md) | installing on Linux and Windows, adb, connecting a phone, the signing key, uninstalling |
 | [Commands](commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [On the phone](phone-app.md) | the app that packs and installs on the phone itself, its apps' settings and reports, and the key |
 | [Settings](settings.md) | what each setting does, the settings panel on the phone, and which value wins |

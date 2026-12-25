@@ -3,8 +3,8 @@ name: installers
 # A published release as people get it, from the addresses the release page gives: each
 # system's program downloaded, checked against the release's checksums and GitHub's signed
 # record of where it was built, unpacked and run on its own system and processor; and the
-# release's linux-installer.sh, macos-installer.sh and windows-installer.ps1 run with
-# nothing set, so each installs the release it came with.
+# release's linux-installer.sh and windows-installer.ps1 run with nothing set, so each
+# installs the release it came with.
 # A release made by the release workflow starts no other workflow, so that workflow calls
 # this one once the release is out.
 on:
@@ -71,10 +71,6 @@ jobs:
             runner: ubuntu-24.04
           - target: linux-arm64
             runner: ubuntu-24.04-arm
-          - target: macos-arm64
-            runner: macos-15
-          - target: macos-x64
-            runner: macos-15-intel
           - target: windows-x64
             runner: windows-2025
           - target: windows-arm64
@@ -100,8 +96,8 @@ jobs:
           curl -fsSLO --retry 3 "$base/$file"
           curl -fsSLO --retry 3 "$base/arm32on64-${V#v}-checksums.txt"
           grep " $file\$" "arm32on64-${V#v}-checksums.txt" >this.sha256
-          # sha256sum on Linux and in Git's bash on Windows; shasum on a Mac.
-          if command -v sha256sum >/dev/null 2>&1; then sha256sum -c this.sha256; else shasum -a 256 -c this.sha256; fi
+          # sha256sum on Linux, and in Git's bash on Windows.
+          sha256sum -c this.sha256
           gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"
           echo "file=$file" >>"$GITHUB_OUTPUT"
       # Unpacked on its own system and processor: it is the release, reads a 32-bit app,
@@ -127,25 +123,17 @@ jobs:
           "$bin" inspect packed.apk | tee packed.txt
           grep -q 'needs packing  *no: packed already' packed.txt
 
-  unix:
-    name: ${{ matrix.system }}-installer.sh on ${{ matrix.os }}
+  linux:
+    name: linux-installer.sh on Linux
     needs: release
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            system: linux
-          - os: macos-latest
-            system: macos
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: install
         env:
           V: ${{ needs.release.outputs.version }}
         # The files' names have the version without its v, the address with it.
-        run: curl -fsSL "https://github.com/${{ github.repository }}/releases/download/$V/arm32on64-${V#v}-${{ matrix.system }}-installer.sh" | sh
+        run: curl -fsSL "https://github.com/${{ github.repository }}/releases/download/$V/arm32on64-${V#v}-linux-installer.sh" | sh
       - name: check
         env:
           V: ${{ needs.release.outputs.version }}

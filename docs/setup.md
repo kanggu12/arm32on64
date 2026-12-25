@@ -12,7 +12,7 @@
 
 | For | It needs |
 |:---:|:---|
-| Computer | Linux, macOS or Windows, on x64 or arm64 |
+| Computer | Linux or Windows, on x64 or arm64 |
 | adb | 1.0.39 or later, for everything that talks to a phone; `inspect` and `pack` work without it |
 | Phone | 64-bit ARM with Android 7.0 or later ([which phones gain what](compatibility.md#phones)) |
 | Interface | a terminal of at least 60 by 18 cells |
@@ -25,8 +25,8 @@ The executable is one file with the runtime in it. It needs neither Java nor the
 The [Quick start](../README.md#quick-start) has the command for each system. The installer downloads the release's
 archive for your system and machine, checks it against the release's SHA-256 sums and puts the executable in
 `~/.local/bin`, or on Windows in `%LOCALAPPDATA%\Programs\arm32on64`. The Windows installer adds that folder to your
-`PATH`: open a new terminal after it. On Linux and macOS, when the folder is not on your `PATH` yet, the installer prints
-the line that puts it there for your shell.
+`PATH`: open a new terminal after it. On Linux, when the folder is not on your `PATH` yet, the installer prints the line
+that puts it there for your shell.
 
 These variables change what it does, set on `sh` (`curl -fsSL URL | ARM32ON64_BIN_DIR=~/bin sh`) or in PowerShell
 before the command (`$env:ARM32ON64_BIN_DIR = 'D:\tools'`):
@@ -44,16 +44,13 @@ The installer needs no other variable, so it runs in a container or a CI step: w
 
 To install by hand, take the archive for your system from the
 [releases page](https://github.com/kanggu12/arm32on64/releases), unpack it and put the executable on your `PATH`.
-`x64` is what `uname -m` calls `x86_64`. macOS may refuse a program that a browser downloaded, as this one is not
-notarized by Apple: `xattr -d com.apple.quarantine arm32on64` lets it run. The install script's download is not marked
-that way.
+`x64` is what `uname -m` calls `x86_64`.
 
 | File | What it is |
 |:---:|:---|
 | `arm32on64-0.7.0-linux-x64.tar.gz`, `-linux-arm64.tar.gz` | Linux |
-| `arm32on64-0.7.0-macos-arm64.tar.gz`, `-macos-x64.tar.gz` | macOS on Apple silicon, and on Intel |
 | `arm32on64-0.7.0-windows-x64.zip`, `-windows-arm64.zip` | Windows |
-| `arm32on64-0.7.0-linux-installer.sh`, `-macos-installer.sh`, `-windows-installer.ps1` | the installers; the Linux and macOS ones are the same script |
+| `arm32on64-0.7.0-linux-installer.sh`, `-windows-installer.ps1` | the installers |
 | `arm32on64-0.7.0-checksums.txt` | the SHA-256 of every file above |
 
 Each archive holds a folder with the executable, the README, the changelog and the licenses. A release is built by
@@ -118,7 +115,6 @@ with it:
 | System | Kept at |
 |:---:|:---|
 | Linux | `~/.config/arm32on64/signing-key.pem`, or under `$XDG_CONFIG_HOME` when that is set |
-| macOS | `~/Library/Application Support/arm32on64/signing-key.pem` |
 | Windows | `%AppData%\arm32on64\signing-key.pem` |
 
 After the first pack in the interface, the last page names the new key and offers to keep a copy of it:
@@ -189,5 +185,5 @@ announced once a day at most ([how, and how to turn it off](commands.md#arm32on6
 To remove arm32on64, delete the executable (`~/.local/bin/arm32on64`, or the `arm32on64` folder under
 `%LOCALAPPDATA%\Programs`, with the entry for it in your `PATH`), the folder of the signing key, and the `arm32on64`
 folder in your cache folder, which remembers the newest release and holds the lock of a running restore
-(`~/.cache`, `~/Library/Caches`, or `%LOCALAPPDATA%`). Packed apps go on working without it, and are uninstalled on the
-phone like any other app.
+(`~/.cache` or `%LOCALAPPDATA%`). Packed apps go on working without it, and are uninstalled on the phone like any other
+app.

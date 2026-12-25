@@ -1,8 +1,7 @@
 #!/bin/sh
 # Write the installers a release carries: scripts/install.sh and install.ps1 with the
 # release they install written in, so each installs the release it came with and says so
-# in its usage lines. install.sh goes out twice, as linux-installer.sh and
-# macos-installer.sh, the same script under each system's name; install.ps1 as
+# in its usage lines: install.sh as linux-installer.sh, install.ps1 as
 # windows-installer.ps1. scripts/dist.sh runs it, with the release and the folder to write
 # to, and puts the name and the version before each name:
 #
@@ -37,21 +36,18 @@ sed -e "s/^release=\"\"\(${cr}\{0,1\}\)\$/release=\"$version\"\1/" -e "s/vX\.Y\.
   "$root/scripts/install.sh" >"$out/linux-installer.sh"
 sed -e "s/^  \$release = ''\(${cr}\{0,1\}\)\$/  \$release = '$version'\1/" -e "s/vX\.Y\.Z/$version/g" -e "s/X\.Y\.Z/$plain/g" \
   "$root/scripts/install.ps1" >"$out/windows-installer.ps1"
-# macOS takes the same script: it installs for the system it runs on.
-cp "$out/linux-installer.sh" "$out/macos-installer.sh"
-chmod 0755 "$out/linux-installer.sh" "$out/macos-installer.sh"
+# Run as it is, too, once downloaded.
+chmod 0755 "$out/linux-installer.sh"
 
 # Each line must have been there to be written: a script that still installs "the
 # latest" would go out under a name that says otherwise, and one whose usage lines still
 # say X.Y.Z would give commands that fetch nothing.
 grep -q "^release=\"$version\"$cr\{0,1\}\$" "$out/linux-installer.sh" || { echo "installers: install.sh has no release line" >&2; exit 1; }
 grep -q "^  \$release = '$version'$cr\{0,1\}\$" "$out/windows-installer.ps1" || { echo "installers: install.ps1 has no release line" >&2; exit 1; }
-for system in linux macos; do
-  grep -qF "releases/download/$version/arm32on64-$plain-$system-installer.sh | sh" "$out/$system-installer.sh" ||
-    { echo "installers: install.sh has no usage line for $system" >&2; exit 1; }
-done
+grep -qF "releases/download/$version/arm32on64-$plain-linux-installer.sh | sh" "$out/linux-installer.sh" ||
+  { echo "installers: install.sh has no usage line" >&2; exit 1; }
 grep -qF "releases/download/$version/arm32on64-$plain-windows-installer.ps1 | iex" "$out/windows-installer.ps1" ||
   { echo "installers: install.ps1 has no usage line" >&2; exit 1; }
-! grep -q 'X\.Y\.Z' "$out/linux-installer.sh" "$out/macos-installer.sh" "$out/windows-installer.ps1" ||
+! grep -q 'X\.Y\.Z' "$out/linux-installer.sh" "$out/windows-installer.ps1" ||
   { echo "installers: X.Y.Z left in a script" >&2; exit 1; }
-echo "wrote $out/linux-installer.sh, macos-installer.sh and windows-installer.ps1 for $version"
+echo "wrote $out/linux-installer.sh and windows-installer.ps1 for $version"

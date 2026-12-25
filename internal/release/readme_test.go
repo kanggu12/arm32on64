@@ -19,7 +19,7 @@ func TestInstallCommandsShowWhatRunsThem(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, block := range regexp.MustCompile("(?s)```(sh|powershell)\n(.*?)```").FindAllStringSubmatch(string(page), -1) {
-		for _, installer := range regexp.MustCompile(`(linux|macos|windows)-installer`).FindAllString(block[2], -1) {
+		for _, installer := range regexp.MustCompile(`(linux|windows)-installer`).FindAllString(block[2], -1) {
 			runs := map[string]string{"sh": "| sh", "powershell": "iex ("}[block[1]]
 			for _, line := range strings.Split(block[2], "\n") {
 				if at := strings.Index(line, runs); at >= 0 && at+len(runs) <= shownWidth {
@@ -31,7 +31,7 @@ func TestInstallCommandsShowWhatRunsThem(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 3 {
-		t.Errorf("the README installs with %v, want one command for each of three systems", seen)
+	if len(seen) != 2 {
+		t.Errorf("the README installs with %v, want one command for each of the two systems", seen)
 	}
 }
