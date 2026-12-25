@@ -11,8 +11,8 @@ ndk_version=25.2.9519653
 find_sdk() {
   sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
   [ -z "$sdk" ] || return 0
-  # Android Studio's folder on Linux, one of its own in the home folder, and Android Studio's on macOS.
-  for sdk in "$HOME/Android/Sdk" "$HOME/android-sdk" "$HOME/Library/Android/sdk"; do
+  # Android Studio's folder on Linux, and one of its own in the home folder.
+  for sdk in "$HOME/Android/Sdk" "$HOME/android-sdk"; do
     # Some of it is enough: the caller says which part it misses.
     if [ -d "$sdk/build-tools" ] || [ -d "$sdk/platform-tools" ]; then return 0; fi
   done
@@ -22,13 +22,13 @@ find_sdk() {
 # find_ndk [HOST] [FOLDER...] sets ndk to the NDK's folder and llvm to that of its compilers, after find_sdk: the one
 # ANDROID_NDK names, else r25c in the SDK, else one of the folders given, else the newest the SDK has, else the one
 # ANDROID_NDK_HOME or ANDROID_NDK_ROOT names. Those come last, as a CI runner sets them to a newer NDK of its own. It has
-# to have compilers that run on HOST, in the NDK's words: this computer unless another is named. It says so when it is not
+# to have compilers that run on HOST, in the NDK's words: linux-x86_64 unless another is named. It says so when it is not
 # r25c, as what is built then differs, and fails when there is none.
 find_ndk() {
   ndk_host=${1:-}
   [ $# -eq 0 ] || shift
-  # An NDK for macOS has one folder for both kinds of Mac.
-  [ -n "$ndk_host" ] || case "$(uname -s)" in Darwin) ndk_host=darwin-x86_64 ;; *) ndk_host=linux-x86_64 ;; esac
+  # The scripts run on Linux, whose NDK has compilers for x86-64 alone.
+  [ -n "$ndk_host" ] || ndk_host=linux-x86_64
   if [ -n "${ANDROID_NDK:-}" ]; then
     # Asked for by name: another in its place would not be what was asked for.
     [ -d "$ANDROID_NDK/toolchains/llvm/prebuilt/$ndk_host" ] || {

@@ -19,7 +19,6 @@ func Root() string {
 		os.Getenv("ANDROID_SDK_ROOT"),
 		filepath.Join(home, "Android", "Sdk"),
 		filepath.Join(home, "android-sdk"),
-		filepath.Join(home, "Library", "Android", "sdk"),
 	} {
 		// An SDK has a build-tools or platform-tools folder; anything else is not one.
 		if dir == "" {

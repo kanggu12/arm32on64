@@ -38,10 +38,10 @@ func ndk(t *testing.T, dir, version, host string) {
 	})
 }
 
-// TestScriptsFindOneSDK finds the SDK where it is put on each system, with no variable set, and the one that is named
-// when one is.
+// TestScriptsFindOneSDK finds the SDK where Android Studio puts it on Linux and in a folder of its own, with no variable
+// set, and the one that is named when one is.
 func TestScriptsFindOneSDK(t *testing.T) {
-	for _, folder := range []string{"Android/Sdk", "android-sdk", "Library/Android/sdk"} {
+	for _, folder := range []string{"Android/Sdk", "android-sdk"} {
 		home := t.TempDir()
 		write(t, home, map[string]string{folder + "/platform-tools/adb": ""})
 		if found, _ := find(t, home, nil, ""); found != "~/"+folder+" none" {
@@ -62,10 +62,10 @@ func TestScriptsFindOneSDK(t *testing.T) {
 // TestScriptsTakeTheReleasesNDK takes r25c, which releases are built with, over a newer one beside it, and says so when it
 // takes another: what is built then differs.
 func TestScriptsTakeTheReleasesNDK(t *testing.T) {
-	const linux, mac = "linux-x86_64", "darwin-x86_64"
+	const linux, other = "linux-x86_64", "windows-x86_64"
 	home := t.TempDir()
 	ndk(t, filepath.Join(home, "Android/Sdk/ndk/27.1.12297006"), "27.1.12297006", linux)
-	ndk(t, filepath.Join(home, "Android/Sdk/ndk/28.0.13004108"), "28.0.13004108", mac)
+	ndk(t, filepath.Join(home, "Android/Sdk/ndk/28.0.13004108"), "28.0.13004108", other)
 	ndk(t, filepath.Join(home, "fetched"), "25.2.9519653", linux)
 	ndk(t, filepath.Join(home, "runner"), "29.0.14206865", linux)
 	write(t, home, map[string]string{"Android/Sdk/build-tools/34.0.0/d8": ""})
@@ -75,7 +75,7 @@ func TestScriptsTakeTheReleasesNDK(t *testing.T) {
 		env        []string
 		ndk, says  string
 	}{
-		{"a newer one alone", mac, nil, sdk + sdk[:len(sdk)-1] + "/ndk/28.0.13004108", "taking the Android NDK 28.0.13004108 in ~/Android/Sdk/ndk/28.0.13004108: releases are built with r25c"},
+		{"a newer one alone", other, nil, sdk + sdk[:len(sdk)-1] + "/ndk/28.0.13004108", "taking the Android NDK 28.0.13004108 in ~/Android/Sdk/ndk/28.0.13004108: releases are built with r25c"},
 		{"one that was fetched before", linux + ` "$HOME/fetched"`, nil, sdk + "~/fetched", ""},
 		{"one that a CI runner names", linux, []string{"ANDROID_NDK_HOME=" + home + "/runner"}, sdk + "~/runner", "taking the Android NDK 29.0.14206865"},
 		{"one asked for by name", linux, []string{"ANDROID_NDK=" + home + "/runner"}, sdk + "~/runner", "taking the Android NDK 29.0.14206865"},
