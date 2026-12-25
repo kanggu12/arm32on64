@@ -7,13 +7,13 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-The guides name every file of a release and every field the commands give, and their pictures show this version, in
-the dark and in the light.
+The guides name every file of a release and every field the commands print, and their pictures show this version in
+dark and light mode.
 
 ### Changed
 
-- The commands guide shows what `inspect` prints, with its line on whether an app needs Vulkan, to which the Vulkan
-  setting's guide points.
+- The commands guide shows what `inspect` prints, including the line that says whether an app needs Vulkan; the Vulkan
+  setting's guide links to it.
 - The README names, among what arm32on64 does, the app that packs on the phone itself and apps that load copies of
   their libraries by path.
 - The phone app guide says that a newer release's APK installs over the app and keeps its signing key, and how to check
