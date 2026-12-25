@@ -159,7 +159,8 @@ func (i ApkInfo) Verdict() (Verdict, string) {
 }
 
 // What an app's native code was made with, as ApkInfo.Engine names it. The settings for
-// Unity depend on it; the others tell people what they are looking at.
+// Unity depend on it, and the bootstrap sends an Apportable app's loads of its libraries by their
+// path to the runtime; the others tell people what they are looking at.
 const (
 	EngineUnityIL2CPP = "unity-il2cpp" // Unity, its scripts compiled to native code
 	EngineUnityMono   = "unity-mono"   // Unity, its scripts run by Mono
@@ -170,6 +171,7 @@ const (
 	EngineFlutter     = "flutter"      // Flutter
 	EngineQt          = "qt"           // Qt
 	EngineSDL         = "sdl"          // SDL, under many ports of desktop games
+	EngineApportable  = "apportable"   // Apportable, which brought iOS apps to Android; its apps load copies of their libraries
 	EngineNative      = "native"       // native code none of the above is known by
 )
 

@@ -766,6 +766,13 @@ func (in *Input) Engine() string {
 			}
 		}
 	}
+	// Apportable names its own settings in the manifest's meta-data (apportable.abi_list and others), and its libraries
+	// as the app's iOS frameworks: the meta-data says it, before any library of an engine it may carry.
+	for key := range in.Base().Info.MetaData {
+		if native && strings.HasPrefix(key, "apportable.") {
+			return core.EngineApportable
+		}
+	}
 	switch {
 	case has["libil2cpp.so"]:
 		return core.EngineUnityIL2CPP

@@ -1401,7 +1401,7 @@ func engineWords(e string) string {
 	return map[string]string{core.EngineUnityIL2CPP: "Unity (IL2CPP)", core.EngineUnityMono: "Unity (Mono)",
 		core.EngineUnreal: "Unreal Engine", core.EngineGodot: "Godot", core.EngineCocos: "Cocos2d-x",
 		core.EngineLibGDX: "libGDX", core.EngineFlutter: "Flutter", core.EngineQt: "Qt", core.EngineSDL: "SDL",
-		core.EngineNative: "Native code"}[e]
+		core.EngineApportable: "Apportable", core.EngineNative: "Native code"}[e]
 }
 
 // androidOf is the Android version an SDK level is.

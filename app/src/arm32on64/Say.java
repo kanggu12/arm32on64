@@ -251,6 +251,8 @@ final class Say {
                 return "Qt";
             case "sdl":
                 return "SDL";
+            case "apportable":
+                return "Apportable";
             case "native":
                 return korean ? "네이티브 코드" : "Native code";
             default:

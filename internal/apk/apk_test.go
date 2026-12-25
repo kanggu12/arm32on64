@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/kanggu12/arm32on64/internal/axml"
 	"github.com/kanggu12/arm32on64/internal/core"
 	"github.com/kanggu12/arm32on64/internal/zipx"
 )
@@ -155,6 +156,27 @@ func TestEngine(t *testing.T) {
 		info, err := Inspect(p)
 		if err != nil || info.Engine != c.want {
 			t.Errorf("%v: engine %q, want %q (%v)", c.libs, info.Engine, c.want, err)
+		}
+	}
+}
+
+// TestEngineApportable names an app made with Apportable by its meta-data, before the engine of a library it carries, and
+// only where it has native code.
+func TestEngineApportable(t *testing.T) {
+	app := func(meta map[string]string, libs ...string) *Input {
+		return &Input{APKs: []*APK{{Info: axml.Info{MetaData: meta}, Libs: map[string][]string{"armeabi-v7a": libs}}}}
+	}
+	for _, c := range []struct {
+		in   *Input
+		want string
+	}{
+		{app(map[string]string{"apportable.abi_list": "armv7a", "android.app.lib_name": "Application"}, "libv.so", "libApplication.so"), core.EngineApportable},
+		{app(map[string]string{"apportable.abi_list": "armv7a"}, "libcocos2dcpp.so"), core.EngineApportable},
+		{app(map[string]string{"android.app.lib_name": "Application"}, "libv.so"), core.EngineNative},
+		{app(map[string]string{"apportable.abi_list": "armv7a"}), ""},
+	} {
+		if got := c.in.Engine(); got != c.want {
+			t.Errorf("%v %v: %q, want %q", c.in.Base().Info.MetaData, c.in.Base().Libs, got, c.want)
 		}
 	}
 }

@@ -172,7 +172,8 @@ public final class AppTest {
         expect(Say.amount(50, 200, true).equals("25%") && Say.amount(1, 3, false).equals("1 of 3") && Say.amount(0, 0, false).isEmpty(), "amounts");
         expect(Say.fingerprint("0123456789abcdef0123456789abcdef").equals("0123 4567 89ab cdef\n0123 4567 89ab cdef"), "fingerprint: "
                 + Say.fingerprint("0123456789abcdef0123456789abcdef"));
-        expect(Say.engine("unity-il2cpp").equals("Unity (IL2CPP)") && Say.engine("").equals("None"), "engines");
+        expect(Say.engine("unity-il2cpp").equals("Unity (IL2CPP)") && Say.engine("apportable").equals("Apportable")
+                && Say.engine("").equals("None"), "engines");
         expect(Say.version("2.4.1", 241).equals("version 2.4.1 (241)"), "version: " + Say.version("2.4.1", 241));
         // Android's answers, in words, with its own after them.
         expect(Say.install(5, "INSTALL_FAILED_UPDATE_INCOMPATIBLE: x").startsWith("The app is installed already, signed with another key"),

@@ -72,6 +72,7 @@ and keeps such an app's folder from other apps all the same, so the file would n
 | `flutter` | Flutter |
 | `qt` | Qt 5 and 6 |
 | `sdl` | SDL |
+| `apportable` | Apportable, which brought apps written for iOS to Android |
 | `native` | native code none of the above is known by |
 
 The runtime works below the engine, at the system libraries an app calls, so an app made with none of these is packed

@@ -16,6 +16,8 @@ notes then say. Each release's section here is its release notes.
   `no-runtime.txt`, that `report` takes, with the files of 32-bit ARM code the app keeps in its data folder and what its
   library folder holds. The note goes once the runtime runs ([troubleshooting](docs/troubleshooting.md#the-app-closes-at-once-and-the-report-has-no-runtime-log)).
 - `report`'s summary says when the runtime did not start in the app, by that note.
+- `inspect`, the interface and the app on the phone name an app made with Apportable, which brought apps written for
+  iOS to Android, by its engine, `apportable`, which packing writes into the app as well.
 
 ### Changed
 
