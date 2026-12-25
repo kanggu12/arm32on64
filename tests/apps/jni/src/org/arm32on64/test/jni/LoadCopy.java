@@ -74,6 +74,14 @@ public class LoadCopy extends Activity {
             if (entry == null) {
                 entry = apk.getEntry("lib/armeabi/" + LIBRARY);
             }
+            // A test build for an emulator leaves the folders of 32-bit code out: the same 32-bit file is there only as
+            // the runtime's copy of it, beside the stand-in, in the emulator's own folder.
+            for (java.util.Enumeration<? extends ZipEntry> all = apk.entries(); entry == null && all.hasMoreElements(); ) {
+                ZipEntry next = all.nextElement();
+                if (next.getName().startsWith("lib/") && next.getName().endsWith("/libarm32g-" + LIBRARY)) {
+                    entry = next;
+                }
+            }
             if (entry == null) {
                 throw new IOException("no " + LIBRARY + " in " + apk.getName());
             }
