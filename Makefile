@@ -50,7 +50,7 @@ race:
 ## vuln: known vulnerabilities in the code the command runs, Go's own library included, on each system
 vuln:
 	go install $(GOVULNCHECK)
-	for os in linux darwin windows; do GOOS=$$os $$(go env GOPATH)/bin/govulncheck $(PACKAGES) || exit 1; done
+	for os in linux windows; do GOOS=$$os $$(go env GOPATH)/bin/govulncheck $(PACKAGES) || exit 1; done
 
 ## runtime: copy the runtime bundle into internal/runtime/embedded, where the build embeds it
 runtime:

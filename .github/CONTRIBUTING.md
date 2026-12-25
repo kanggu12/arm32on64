@@ -110,9 +110,9 @@ A Go test that needs what this computer lacks, such as the Android SDK or PowerS
 with a line for each one that was. On CI that fails the run, but for the few that `internal/testrun` lists with the
 reason.
 
-Code that differs by system: run `GOOS=darwin go vet ./...` and `GOOS=windows go vet ./...` before pushing it. CI
-runs the unit tests on macOS and Windows too. The interface's tests compare frames with `internal/tui/testdata`:
-`go test ./internal/tui -update` writes them anew, and the diff shows what changed on screen.
+Code that differs by system: run `GOOS=windows go vet ./...` before pushing it. CI runs the unit tests on Windows too.
+The interface's tests compare frames with `internal/tui/testdata`: `go test ./internal/tui -update` writes them anew,
+and the diff shows what changed on screen.
 
 `.github/workflows/ci.yml` runs all of the above on every push to `main` and every pull request, builds every file a
 release carries, runs each system's program on its own runner and each installer on its own system. A newer push to a

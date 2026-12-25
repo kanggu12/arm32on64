@@ -27,7 +27,7 @@ func write(t *testing.T, dir string, files map[string]string) {
 // and nothing in a folder git ignores: notes and copies of the code beside it.
 func TestChecksLeaveOtherFoldersAlone(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("make runs on Linux and macOS")
+		t.Skip("make runs on Linux")
 	}
 	makefile, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
 	if err != nil {

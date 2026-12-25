@@ -17,7 +17,7 @@ func script(t *testing.T, env []string, name string, args ...string) (string, in
 	// The release scripts run on the Linux release runner and on the computers of people
 	// who install with them, never on Windows, which has its own installer.
 	if runtime.GOOS == "windows" {
-		t.Skip("the release scripts run on Linux and macOS")
+		t.Skip("the release scripts run on Linux")
 	}
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -202,7 +202,7 @@ func TestInstallers(t *testing.T) {
 // repository of its own, with a version.go of its own.
 func TestBuildVersion(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("make runs on Linux and macOS")
+		t.Skip("make runs on Linux")
 	}
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

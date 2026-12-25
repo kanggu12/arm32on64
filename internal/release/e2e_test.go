@@ -13,9 +13,9 @@ import (
 // then stops it as ctrl+c or kill would: it ends there, with status 130, and the folder is
 // gone. A trap that only removes the folder would let the test go on without it.
 func TestEndToEndStopsWhenStopped(t *testing.T) {
-	// The end-to-end test is a bash script for Linux and macOS.
+	// The end-to-end test is a bash script for Linux.
 	if runtime.GOOS == "windows" {
-		t.Skip("tests/e2e.sh runs on Linux and macOS")
+		t.Skip("tests/e2e.sh runs on Linux")
 	}
 	bash, err := exec.LookPath("bash")
 	if err != nil {

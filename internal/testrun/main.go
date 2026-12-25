@@ -29,16 +29,11 @@ type skip struct {
 // allowed is every test that CI may leave out. A test that needs something a runner can be given is none of them.
 var allowed = []skip{
 	{"", "tui.TestWriteFrames", "checks nothing: it draws the interface's frames for a person who asks for them (A64_FRAMES)"},
-	{"darwin", "release.TestWindowsInstaller*", "the script runs on Windows; on a Mac, a job of CI's installs with the other one"},
-	{"darwin", "pack.TestPackWritesTheAppOnce", "only Linux counts what a process writes"},
 	{"windows", "pack.TestPackWritesTheAppOnce", "only Linux counts what a process writes"},
-	{"darwin", "live.TestBundleUnpackedOnce", "only Linux counts what a process writes"},
 	{"windows", "live.TestBundleUnpackedOnce", "only Linux counts what a process writes"},
 	{"windows", "pack.TestPacksOfOneBundleAtOnce", "Windows replaces no file that another pack is reading back"},
-	{"darwin", "pack.TestNativeStarts", "takes the test's own program for a library, and only Linux's is of the same format (ELF)"},
-	{"darwin", "release.TestAppKeyCheck", "checks the script with which a release's first job, on Linux, opens the phone app's key"},
 	{"windows", "pack.TestNativeStarts", "takes the test's own program for a library, and only Linux's is of the same format (ELF)"},
-	{"windows", "release.*", "the scripts that make a release, and make, run on Linux and macOS; CI installs with install.ps1 in jobs of its own"},
+	{"windows", "release.*", "the scripts that make a release, and make, run on Linux; CI installs with install.ps1 in jobs of its own"},
 	{"windows", "cli.TestClosedPipeStops", "Windows has no signal for a closed pipe"},
 	{"windows", "adb.TestQuote", "reads a device's command line back with sh, which Windows lacks"},
 	{"windows", "live.TestFoldersAreMerged", "runs a device's command line with sh, which Windows lacks"},

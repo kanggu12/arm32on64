@@ -63,9 +63,9 @@ jobs:
       # file against the command's.
       - name: the app on the phone, its logic
         run: JAVA_HOME=$JAVA_HOME_21_X64 app/test.sh
-      # The code that differs by system compiles for the other systems a release is built for.
-      - name: go vet for macOS and Windows
-        run: GOOS=darwin go vet ./... && GOOS=windows go vet ./...
+      # The code that differs by system compiles for Windows, the other system a release is built for.
+      - name: go vet for Windows
+        run: GOOS=windows go vet ./...
       # A vulnerability found since in Go or a module stops the build: the app files read are
       # other people's. The fix is a newer version in go.mod.
       - name: known vulnerabilities
@@ -95,12 +95,8 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
   unit:
-    name: unit tests on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: unit tests on Windows
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0

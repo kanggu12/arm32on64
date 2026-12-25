@@ -37,7 +37,7 @@ const events = `{"Action":"start","Package":"example.org/x/pack"}
 // that CI may not leave out.
 func TestSkippedTestsAreTold(t *testing.T) {
 	var out strings.Builder
-	refused, err := report(strings.NewReader(events), &out, "darwin")
+	refused, err := report(strings.NewReader(events), &out, "windows")
 	if err != nil {
 		t.Fatal(err)
 	}
