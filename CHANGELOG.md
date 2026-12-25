@@ -14,6 +14,8 @@ and in the light.
 
 - The commands guide shows what `inspect` prints, with its line on whether an app needs Vulkan, to which the Vulkan
   setting's guide points.
+- The README names, among what arm32on64 does, the app that packs on the phone itself and apps that load copies of
+  their libraries by path.
 
 ### Fixed
 
