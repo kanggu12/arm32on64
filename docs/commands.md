@@ -375,10 +375,10 @@ The others give:
 
 `pack`, `install`, `scan`, `backup`, `restore`, `move`, `refresh` and `update` also take `--steps`, which writes each
 step to standard error as it happens, a line of JSON each, in place of the words for people: its `name`, how far it is
-(`done` of `total`, 0 when it cannot tell), whether those count `bytes`, what the device `asks` while the step waits
-for an answer there, whether an app that was there keeps all it had if the work ends during the step (`keeps`), and
-whether the step goes on to its end when the work is stopped (`ends`), as the last part of a restore does.
-arm32on64's [app on the phone](phone-app.md) shows its progress from these.
+(`done` of `total`, 0 when it cannot tell), and whether those count `bytes`. A step also says what the device `asks`
+while it waits for an answer there, whether an app that was there keeps all it had if the work ends during the step
+(`keeps`), and whether the step runs to its end even when the work is stopped (`ends`), as the last part of a restore
+does. arm32on64's [app on the phone](phone-app.md) shows its progress from these.
 
 ```console
 $ arm32on64 pack game.apk --json --steps 2>steps.jsonl

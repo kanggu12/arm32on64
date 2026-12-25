@@ -55,7 +55,7 @@ To install by hand, take the archive for your system from the
 | `arm32on64-0.8.0-checksums.txt` | the SHA-256 of every file above |
 
 Each archive holds a folder with the executable, the README, the changelog and the licenses. A release is built by
-GitHub Actions, which signs a record of where each file came from, the app's too:
+GitHub Actions, which signs a record of where each file came from, including the app:
 
 ```sh
 gh attestation verify arm32on64-0.8.0-linux-x64.tar.gz --repo kanggu12/arm32on64
