@@ -14,6 +14,9 @@ and in the light.
 
 - The setup guide names the app for the phone, `arm32on64-X.Y.Z-android.apk`, among a release's files: the checksums and
   the signed record of where each file came from cover it too.
+- The commands guide names `controls` among the commands that take `-s`, and says what `controls --json` gives, how many
+  places an app's mapping has in `list --json`, what `keeps` and `ends` mean in the lines of `--steps`, and that
+  `report -o` takes the zip's own name too.
 
 ## [0.8.0] - 2026-12-25
 

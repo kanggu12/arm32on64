@@ -211,7 +211,8 @@ arm32on64 controls com.example.game -s NEWPHONE --import game-controls.txt
 ```
 
 **`arm32on64 report PACKAGE`** collects what the runtime wrote for an app into
-`arm32on64-report-PACKAGE-DATE-TIME.zip`, in this folder or the one `-o` names:
+`arm32on64-report-PACKAGE-DATE-TIME.zip`, in this folder or the one `-o` names, or as the file `-o` names when it
+ends in `.zip`:
 
 | In the zip | What it is |
 |:---:|:---|
@@ -342,7 +343,7 @@ The others give:
 | Command | With `--json` |
 |:---:|:---|
 | `devices` | a list: the `serial`, `state`, `model`, Android version (`android`, `sdk`) and native code (`abis`) of each, whether it runs 32-bit code (`supports32`) and what `install` packs for there (`pack_abi`) |
-| `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), why the settings could not be read (`problem`), why the app needs Vulkan (`vulkan`), the settings its runtime does not read yet (`unread`) and the values given to them (`waiting`) |
+| `list` | a list: the `package`, `label`, `version_name` and `engine`, the version that packed it (`packer_version`), whether that is older (`outdated`), the `settings` that are not the default with their `sources`, whether the device runs the 32-bit code itself (`native`), why the settings could not be read (`problem`), how many places its controller mapping has (`controls`), why the app needs Vulkan (`vulkan`), the settings its runtime does not read yet (`unread`) and the values given to them (`waiting`) |
 | `settings` | a list: the `key`, its `default`, the `values` it takes, whether a `rate` or a percentage from `min` to `max` is one too, whether only packing reads it (`packing_only`), and its `help` |
 | `key show` | whether the key `exists`, its `fingerprint` and `algorithm`, when it was made or imported here (`created`) and its `path` |
 | `pack` | the packed file (`output`) and the APKs in it (`files`), the packed app as `inspect` gives it (`info`), the `changes`, the key's file when this pack made the key (`new_key`), and whether it wrote over a file packed before (`replaced`) |
@@ -355,6 +356,7 @@ The others give:
 | `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
 | `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version` and the `page` of its notes, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
 | `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) and the settings given that the app's runtime does not read yet (`unread`) |
+| `controls` | `package`, `serial` and the mapping (`controls`): its places for a window wider than tall (`landscape`) and for the rest (`portrait`), each a `control` with its place across (`x`) and down (`y`), from 0 to 1, and a joystick's `radius`; with `--export` or `--import` also the `file` |
 | `start` | `package` and `serial` |
 | `report`, `key export` | the `path` written |
 | `key import` | the `fingerprint`, and the file the replaced key is kept in (`replaced`, empty when there was none) |
@@ -362,8 +364,10 @@ The others give:
 
 `pack`, `install`, `scan`, `backup`, `restore`, `move`, `refresh` and `update` also take `--steps`, which writes each
 step to standard error as it happens, a line of JSON each, in place of the words for people: its `name`, how far it is
-(`done` of `total`, 0 when it cannot tell), whether those count `bytes`, and what the device `asks` while the step waits
-for an answer there. arm32on64's [app on the phone](phone-app.md) shows its progress from these.
+(`done` of `total`, 0 when it cannot tell), whether those count `bytes`, what the device `asks` while the step waits
+for an answer there, whether an app that was there keeps all it had if the work ends during the step (`keeps`), and
+whether the step goes on to its end when the work is stopped (`ends`), as the last part of a restore does.
+arm32on64's [app on the phone](phone-app.md) shows its progress from these.
 
 ```console
 $ arm32on64 pack game.apk --json --steps 2>steps.jsonl
@@ -379,7 +383,7 @@ Names come from app files, phones and backups, which anybody may have made. With
 escape sequences and control characters taken out, so that none of them moves the cursor, writes over a line or sets
 the clipboard or the window's title. JSON has them exactly, with every character a terminal acts on escaped (`\u001b`).
 
-`scan`, `list`, `set`, `start`, `install`, `refresh`, `backup`, `restore` and `report` take the device as `-s`
-(`--serial`) `SERIAL`, else from `$ANDROID_SERIAL`, else the only one connected. With several, `scan` and `backup` take
-the only one that runs 32-bit code. Every command also takes `--runtime DIR`, a
+`scan`, `list`, `set`, `controls`, `start`, `install`, `refresh`, `backup`, `restore` and `report` take the device as
+`-s` (`--serial`) `SERIAL`, else from `$ANDROID_SERIAL`, else the only one connected. With several, `scan` and `backup`
+take the only one that runs 32-bit code. Every command also takes `--runtime DIR`, a
 [runtime bundle](../runtime/BUNDLE.md) to pack with instead of the built-in one.
