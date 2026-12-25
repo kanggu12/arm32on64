@@ -10,6 +10,11 @@ notes then say. Each release's section here is its release notes.
 The guides say all that 0.8.0's commands give and its release holds, and their pictures show this version, in the dark
 and in the light.
 
+### Changed
+
+- The commands guide shows what `inspect` prints, with its line on whether an app needs Vulkan, to which the Vulkan
+  setting's guide points.
+
 ### Fixed
 
 - The setup guide names the app for the phone, `arm32on64-X.Y.Z-android.apk`, among a release's files: the checksums and

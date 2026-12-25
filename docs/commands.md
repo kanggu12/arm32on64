@@ -27,6 +27,17 @@ rule [`vulkan=auto`](settings.md#vulkan) goes by: a library of it links `libvulk
 4.3 (in JSON `vulkan` says why, and is not there for an app that does not need it). `--icon icon.png` also saves the
 app's launcher icon, up to 192 pixels wide; an app that has only a vector icon has none to save.
 
+```console
+$ arm32on64 inspect game.apk
+Example Game  com.example.game  1.4.2 (142)
+  file           game.apk (22.4 MB)
+  android        minimum SDK 21, target SDK 34
+  native code    armeabi-v7a
+  engine         godot
+  vulkan         needed, as Godot 4.2, whose Vulkan renderers have no OpenGL ES to fall back to: it gets Vulkan with vulkan at auto
+  needs packing  yes: it only has 32-bit ARM code, and runs on 64-bit-only phones once packed
+```
+
 **`arm32on64 scan`** looks through the apps on a phone for the ones that a 64-bit-only phone cannot run without
 packing, and the packed ones: the apps that [`move`](#to-another-phone) takes. `DATA` says how much of an app's data
 comes along:

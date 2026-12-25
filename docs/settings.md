@@ -181,9 +181,10 @@ A 32-bit app draws with OpenGL ES or with Vulkan. The runtime has a stand-in for
 
 - `auto` gives it to an app that cannot start without it, as packing found: one of its 32-bit libraries links
   `libvulkan.so`, or it is a game made with Godot 4.0 to 4.3, which picks Vulkan on a phone that has it and has no
-  OpenGL ES to fall back to. Packing says so among its changes, and `list --json` says why in `vulkan`. Vulkan is the
-  whole app's then, not the one library's: where the library that links it is a helper, for computing, say, the app's
-  engine finds Vulkan too, and may draw with it. Every other app draws with OpenGL ES, as before.
+  OpenGL ES to fall back to. [`inspect`](commands.md#looking) says so before packing, packing among its changes, and
+  `list --json` says why in `vulkan`. Vulkan is the whole app's then, not the one library's: where the library that
+  links it is a helper, for computing, say, the app's engine finds Vulkan too, and may draw with it. Every other app
+  draws with OpenGL ES, as before.
 - `on` gives it to every app. One that has both, as many Unity and Unreal games do, may then draw with Vulkan, and a
   game made with Godot 4 keeps the renderer it was made with, where it gets the OpenGL one otherwise.
 - `off` gives it to none: an app that links it does not start, and one that looks for it goes on without it, as on a
