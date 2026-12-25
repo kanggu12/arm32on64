@@ -14,13 +14,36 @@ Android's installer, and lists, opens and reports on the apps packed on the phon
 7. [What the app asks of Android](#what-the-app-asks-of-android)
 8. [The same on a computer](#the-same-on-a-computer)
 
-<p align="center">
-  <img alt="The app's first page on an Android 15 emulator: the arm32on64 mark with the version 0.6.0 beside it, a line that says the phone runs 64-bit code only, a Settings button, four packed test apps as cards with their icons, names, versions and a blue dot saying each runs with the runtime, and the frosted Import app button at the foot." src="assets/phone-home-light.png" width="260">
-  <img alt="The sheet of an app file brought in, over the blurred first page: GLES Test, version 1.0, its package, size, native code armeabi-v7a and engine, the verdict that it needs packing because it has 32-bit ARM code only, and the buttons Save packed file and Pack and install." src="assets/phone-import-light.png" width="260">
-  <img alt="The same sheet once the app is installed, in the dark: a green check and Installed, the list of what packing changed, from the runtime added to the key it was signed with, and the buttons Done and Open." src="assets/phone-done-dark.png" width="260">
-  <br>
-  <i>Real captures of a test build on an Android 15 emulator, which packs for x86_64; on a phone it packs for arm64-v8a.</i>
-</p>
+<table>
+  <tr>
+    <td width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/phone-home-dark.png">
+        <img alt="The app's first page: the arm32on64 mark with the version 0.8.1 beside it, a blue dot and the line that the phone runs 64-bit code only, a Settings button, four packed test apps as cards with their icons, names and versions and a blue dot saying that each runs with the runtime, and the Import app button at the foot." src="assets/phone-home-light.png" width="100%">
+      </picture>
+    </td>
+    <td width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/phone-import-dark.png">
+        <img alt="The sheet of an app file brought in, over the blurred first page: GLES Test, version 1.0 (1), its package, its size, its native code armeabi-v7a and that it is made with native code, then a blue dot and Needs packing, as it has 32-bit ARM code only, and the buttons Save packed file and Pack and install." src="assets/phone-import-light.png" width="100%">
+      </picture>
+    </td>
+    <td width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/phone-done-dark.png">
+        <img alt="The same sheet once the app is installed: a green check and Installed, then what packing changed, from the runtime 0.8.1 it added to the key it was signed with, and the buttons Done and Open." src="assets/phone-done-light.png" width="100%">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">The apps on the phone</td>
+    <td align="center">An app file brought in</td>
+    <td align="center">Packed and installed</td>
+  </tr>
+</table>
+
+<i>Real captures of a test build on an Android 17 emulator, which packs for x86_64; on a phone it packs for
+arm64-v8a.</i>
 
 ## Install the app
 
@@ -103,7 +126,10 @@ it, with these:
 - **Uninstall** has Android remove it, with its data, after its own question.
 
 <p align="center">
-  <img alt="The sheet of an installed app, in Korean: GLES Test 1.0, its package, the version of arm32on64 that packed it, a blue dot saying it runs with the runtime, signed with this phone's key, and the rows Settings, Report and Uninstall, with Open at the foot." src="assets/phone-app-ko.png" width="260">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/phone-app-ko-dark.png">
+    <img alt="The sheet of an installed app, in Korean: GLES Test 1.0, its package, the version of arm32on64 that packed it, 0.8.1, a blue dot saying that it runs with the runtime, signed with this phone's key, and the rows Settings, Report and Uninstall, with Open at the foot." src="assets/phone-app-ko-light.png" width="260">
+  </picture>
 </p>
 
 Settings and Report open for an app that this phone's key signed. A packed app lets in only whoever holds the key it is
