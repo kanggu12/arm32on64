@@ -50,7 +50,7 @@ import java.util.Map;
  * used to get at install are asked for once, on its first screen. And a game made with Godot 4
  * is told to draw with OpenGL, as its engine would choose Vulkan on a phone that has it, unless
  * the runtime gives it Vulkan. And Build names 32-bit ARM among what the phone runs, as apps look there for
- * the code they may load.
+ * the code they may load. It says in the log at every start what packed the app (Libraries).
  *
  * It also lets a computer over adb (the shell user, which holds the DUMP permission the
  * manifest asks of callers, and the only one of them it takes, with root and the app itself:
@@ -150,10 +150,14 @@ public final class Bootstrap extends ContentProvider {
             // Before anything else looks at the app's data.
             AppData.finish(context);
             makeReportFolder(context);
+            boolean runtime = android.os.Process.is64Bit();
+            // What packed the app and its settings, from the file in its library folder where the runtime runs it. Where
+            // Android runs the 32-bit code itself that file is in the APK alone, which is not opened for this.
+            List<String[]> rows = runtime ? Store.rows(context) : null;
+            started(context, rows, runtime);
             // Before the runtime reads them, what the settings are: the panel goes by this where the runtime could not
             // write down what it read.
-            boolean runtime = android.os.Process.is64Bit();
-            panel(context, runtime);
+            panel(context, runtime, rows);
             // A controller's mapping, where the runtime runs the app, as every setting is read only there.
             if (runtime) {
                 Pad.follow(context);
@@ -180,18 +184,33 @@ public final class Bootstrap extends ContentProvider {
      * as the process starts with them, and the shortcut to it is published (Launcher). Where Android runs the app's 32-bit code
      * itself, with no runtime to read a setting, there is no shortcut.
      */
-    private static void panel(Context context, boolean runtime) {
+    private static void panel(Context context, boolean runtime, List<String[]> rows) {
         try {
             Context app = context.getApplicationContext();
             if (app instanceof Application) {
                 ((Application) app).registerActivityLifecycleCallbacks(new Panel.Live());
             }
             if (runtime) {
-                Panel.atStart = Model.of(Store.rows(context), Store.properties(context.getPackageName()));
+                Panel.atStart = Model.of(rows, Store.properties(context.getPackageName()));
             }
             Launcher.publish(context, runtime);
         } catch (Throwable t) {
             Log.w(TAG, "settings screen", t);
+        }
+    }
+
+    /**
+     * Says in the log at every start what packed the app, how many libraries of 32-bit ARM code it has and what runs them
+     * (Libraries.started): a log in which the runtime says nothing still shows that the app was packed and started.
+     */
+    private static void started(Context context, List<String[]> rows, boolean runtime) {
+        try {
+            File dir = new File(context.getApplicationInfo().nativeLibraryDir);
+            // Where the runtime runs them, each beside its stand-in under a name of its own; elsewhere the folder's own.
+            int libraries = runtime ? Libraries.Folder.of(dir).app.size() : Libraries.count(dir);
+            Log.i(TAG, Libraries.started(Libraries.fact(rows, "packer"), Libraries.fact(rows, "runtime"), libraries, runtime));
+        } catch (Throwable t) {
+            Log.w(TAG, "what packed the app", t);
         }
     }
 

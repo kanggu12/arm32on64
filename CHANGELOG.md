@@ -7,6 +7,11 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- A packed app says in Android's log, at each start, what packed it and how many libraries of 32-bit ARM code it has:
+  a log shows at a glance that it started packed.
+
 ## [0.7.0] - 2026-12-25
 
 32-bit apps that cannot start without Vulkan draw with the phone's own.

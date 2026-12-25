@@ -5,6 +5,7 @@
 # says, its shortcut and its colors (SettingsTest), who the provider takes calls from, which copies of expansion files it
 # keeps, and whom the owner's provider lets in (ProviderTest), and how a controller's mapping is read and the touches it
 # makes (ControllerTest, against the cases in test/controller, which the runtime and the tool are checked against too).
+# And what the bootstrap says of the app's libraries at every start (LibrariesTest).
 # The tests write and delete in a temporary folder of their own.
 set -eu
 
@@ -22,8 +23,9 @@ trap 'rm -rf "$work"' EXIT
 src=$here/src/arm32on64
 javac -encoding UTF-8 -nowarn -Xlint:-options -d "$work/classes" "$here"/test/android/*/*.java "$here"/test/android/*/*/*.java \
   "$here"/test/arm32on64/*.java "$src/AppData.java" "$src/Store.java" "$src/Words.java" "$src/Model.java" "$src/Look.java" "$src/Shortcut.java" \
-  "$src/Caller.java" "$src/Obb.java" "$src/Controls.java" "$src/Proof.java"
+  "$src/Caller.java" "$src/Obb.java" "$src/Controls.java" "$src/Proof.java" "$src/Libraries.java"
 java -Djava.security.manager=allow -cp "$work/classes" arm32on64.AppDataTest "$work/app"
 java -Dfile.encoding=UTF-8 -cp "$work/classes" arm32on64.SettingsTest "$work/settings"
 java -cp "$work/classes" arm32on64.ProviderTest "$work/provider"
 java -cp "$work/classes" arm32on64.ControllerTest "$here/test/controller"
+java -Dfile.encoding=UTF-8 -cp "$work/classes" arm32on64.LibrariesTest "$work/libraries"
