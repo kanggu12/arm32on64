@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.7.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/arm32on64/releases"><img alt="release v0.8.0" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="license: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="runs on Linux and Windows" src="docs/assets/badges/runs-on.svg">
   <img alt="packs for arm64-v8a" src="docs/assets/badges/android.svg">
@@ -35,21 +35,21 @@
 ## Quick start
 
 **On the phone alone**, without a computer: install
-[arm32on64-0.7.0-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.7.0/arm32on64-0.7.0-android.apk)
+[arm32on64-0.8.0-android.apk](https://github.com/kanggu12/arm32on64/releases/download/v0.8.0/arm32on64-0.8.0-android.apk)
 on a phone with Android 12 or later and bring an app in with **Import app**. It packs, signs and installs the app there
 ([On the phone](docs/phone-app.md)). With a computer:
 
 **1. Install the command.** On Linux:
 
 ```sh
-curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.7.0/arm32on64-0.7.0-linux-installer.sh \
+curl -fsSL https://github.com/kanggu12/arm32on64/releases/download/v0.8.0/arm32on64-0.8.0-linux-installer.sh \
   | sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.7.0/arm32on64-0.7.0-windows-installer.ps1)
+iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.8.0/arm32on64-0.8.0-windows-installer.ps1)
 ```
 
 **2. Connect the phone** with USB debugging on, and see that it is listed:

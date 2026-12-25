@@ -7,6 +7,8 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 Apps that load copies of their 32-bit libraries by path run, an app whose runtime does not start says why, and the
 command comes for Linux and Windows.
 
@@ -556,7 +558,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.6.0
 [0.5.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.5.1
