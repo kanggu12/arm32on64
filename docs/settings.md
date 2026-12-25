@@ -199,9 +199,11 @@ map. Its own validation layers do not load, its allocation callbacks are left fo
 specification allows, and it gets no hardware buffers. Debug messengers work: a message reaches the app's callback on
 the thread that caused it, once that call returns, and warnings and errors go to the [session log](#logs) too.
 
-An app packed before 0.7.0 has a runtime that does not read `vulkan`, and none of the library: a value set for it waits,
-as `list` shows, `set` and the interface ask for a [refresh](commands.md#packing-and-installing), and the app's own
-settings panel, of the same version as its runtime, does not offer it.
+An app packed before 0.7.0 has a runtime that does not read `vulkan`, and none of the library. Its bootstrap does not
+know the key either: `set` refuses a value for it and says to run [`refresh`](commands.md#packing-and-installing) first,
+which keeps the app's data; the interface offers the refresh, and sets the value after it. A value that a device
+property gives it waits for the refresh, as `list` shows, and the app's own settings panel, of the same version as its
+runtime, does not offer it.
 
 ```sh
 arm32on64 set com.example.game vulkan=on

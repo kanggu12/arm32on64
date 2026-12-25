@@ -42,8 +42,8 @@ comes along:
 with that are not the default. On a device that runs 32-bit code itself no setting applies, and the column says so
 (`"native": true` in JSON). An app that stops when it starts cannot say its settings: it is listed as `not read`, with
 the reason (`"problem"` in JSON), and `report` collects what its log says. A value given to a setting that the app's
-runtime does not read yet, such as [`vulkan`](settings.md#vulkan) in an app packed before 0.7.0, is listed `after a
-refresh`, and [`refresh`](#packing-and-installing) gives the app a runtime that reads it.
+runtime does not read yet, such as [`vulkan`](settings.md#vulkan) by a device property in an app packed before 0.7.0,
+is listed `after a refresh`, and [`refresh`](#packing-and-installing) gives the app a runtime that reads it.
 
 **`arm32on64 settings`** lists every [setting](settings.md), its default and the values it takes.
 
@@ -187,9 +187,12 @@ settings. `restore` takes it on any phone with Android 9 or later, as often as y
 **`arm32on64 set PACKAGE KEY=VALUE...`** changes settings of an installed app. They apply from its next start, last
 through restarts of the phone and updates of the app, and go when it is uninstalled. `KEY=` goes back to the value the
 app was packed with. A [property](settings.md#which-value-wins) that would go over a value is removed, and named. A
-setting the app's runtime does not read yet is saved, and `set` says that a refresh gives the app a runtime that does,
-which keeps it. On a device that runs the app's 32-bit code itself, `set` says so and changes nothing. The app's own
-[settings panel](settings.md#on-the-phone), from a long press on its icon, saves its choices in the same place.
+setting newer than the version that packed the app, such as `vulkan` in an app packed before 0.7.0, is refused, as the
+app's own bootstrap does not know it: `set` says to run `refresh` first, which keeps the app's data; the interface
+offers the refresh, and sets the value after it. A setting the bootstrap keeps and the app's runtime does not read yet
+is saved, and `set` says that a refresh gives the app a runtime that does, which keeps it. On a device that runs the
+app's 32-bit code itself, `set` says so and changes nothing. The app's own [settings panel](settings.md#on-the-phone),
+from a long press on its icon, saves its choices in the same place.
 
 ```sh
 arm32on64 set com.example.game framerate=60 hud=on
