@@ -527,8 +527,9 @@ The container image is made from those files too, not from the source: `docker/D
 as its context, holds the Linux archive for the image's processor against the checksums, and puts its program,
 unchanged, on Debian with Debian's adb (`docker build -f docker/Dockerfile --build-arg VERSION=X.Y.Z dist/release` after
 `make dist`). CI builds it for both processors and runs it on each. A tag pushes it, for linux/amd64 and linux/arm64,
-as `ghcr.io/kanggu12/arm32on64:X.Y.Z` with a signed record of where it was built, before the release is published, so
-that the image a release names is there when people read of it; `X.Y` and `latest` move to it once the release is out.
+as `ghcr.io/kanggu12/arm32on64:X.Y.Z` with a signed record of where it was built, and pulls it back without signing in
+to run `scripts/check-image.sh` on it, before the release is published: the image a release names is there, and can be
+pulled by anybody, when people read of it. `X.Y` and `latest` move to it once the release is out.
 The labels and annotations naming this repository link the package to it. The image sets `ARM32ON64_IMAGE` to its own
 name, and `update` there names the pull that brings a newer release in place of replacing a program that goes with
 the container.

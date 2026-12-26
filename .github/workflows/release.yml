@@ -122,6 +122,22 @@ jobs:
           subject-name: ${{ steps.v.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+      # The image just pushed, as anybody pulls it, run as a person does, before the release is published: a package
+      # that is not public, or an image that does not work, stops the release here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-app
+          path: build/test-apps
+      - name: the image, pulled without signing in, and run
+        env:
+          PUSHED: ${{ steps.v.outputs.image }}@${{ steps.push.outputs.digest }}
+        run: |
+          docker logout ghcr.io
+          docker pull "$PUSHED" || {
+            echo "::error::$PUSHED cannot be pulled without signing in: make the package public in its settings, then run the failed jobs again"
+            exit 1
+          }
+          scripts/check-image.sh "$PUSHED" build/test-apps/jni-test.apk
 
   release:
     needs: [ci, image]

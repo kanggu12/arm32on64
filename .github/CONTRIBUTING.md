@@ -192,6 +192,9 @@ tag cannot be changed, and its version is used up.
 
 - **A step failed for a reason outside the code**, such as a runner or a download: `gh run rerun RUN --failed` runs the
   jobs that failed again, and those after them. It takes up the draft when there is one.
+- **The first release with the image stops at "cannot be pulled without signing in"**: a new package on ghcr.io may
+  start private. Make it public in its settings (Change visibility, on the package's page), then
+  `gh run rerun RUN --failed`.
 - **The code, the notes or a workflow has to change**, and the release is not out: end the run if it still goes on
   (`gh run cancel RUN`), and take back the tag with `git push --delete origin vX.Y.Z` and `git tag -d vX.Y.Z`, and a
   draft with `gh release delete vX.Y.Z`. Fix it, run `make release-prepare VERSION=X.Y.Z` again, which sets the date
