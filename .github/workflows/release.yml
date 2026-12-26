@@ -57,6 +57,16 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # A run started again after the release went out would push another image over the published X.Y.Z, and then
+      # stop at the release. A draft, or no release yet, goes on: the draft is not seen with this token's rights.
+      - name: the release is not out yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::error::$GITHUB_REF_NAME is published already, with its image: a release that is out is not built again"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The image is pushed with docker's own sign-in, never through git.
