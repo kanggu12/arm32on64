@@ -24,9 +24,9 @@ func (s *Service) UpdateTool(ctx context.Context, progress func(core.Step)) (cor
 			return core.Updated{}, err
 		}
 		// Nothing is downloaded or put anywhere there.
-		out := core.Updated{From: s.Newest.Running, To: s.Newest.Running, Page: s.Newest.Page}
+		out := core.Updated{From: s.Newest.Running, To: s.Newest.Running, Page: s.Newest.Page, Image: s.Newest.Image}
 		if s.Newest.Newer {
-			out.Pull = s.Newest.Image + ":" + s.Newest.Version
+			out.Newest = s.Newest.Version
 		}
 		return out, nil
 	}

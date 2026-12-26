@@ -155,7 +155,7 @@ func TestUpdateInTheImage(t *testing.T) {
 		t.Errorf("by itself: %+v, %v", r, err)
 	}
 	u, err := s.UpdateTool(ctx, nil)
-	if err != nil || u.Pull != image+":1.3.0" || u.From != "1.2.0" || u.To != "1.2.0" || u.Path != "" || !strings.HasSuffix(u.Page, "/tag/v1.3.0") {
+	if err != nil || u.Image != image || u.Newest != "1.3.0" || u.From != "1.2.0" || u.To != "1.2.0" || u.Path != "" || !strings.HasSuffix(u.Page, "/tag/v1.3.0") {
 		t.Errorf("an update: %+v, %v", u, err)
 	}
 	// The look of the update went to GitHub, and nothing else did: no download.
@@ -166,7 +166,7 @@ func TestUpdateInTheImage(t *testing.T) {
 		t.Errorf("the executable is %q", b)
 	}
 	same := New(Options{Version: "1.3.0"})
-	if u, err := same.UpdateTool(ctx, nil); err != nil || u.Pull != "" || u.To != "1.3.0" {
+	if u, err := same.UpdateTool(ctx, nil); err != nil || u.Image != image || u.Newest != "" || u.To != "1.3.0" {
 		t.Errorf("the newest: %+v, %v", u, err)
 	}
 	// Turned off, the look by itself is not made, and the image is named all the same.

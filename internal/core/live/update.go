@@ -53,14 +53,15 @@ func (s *Service) UpdateTool(ctx context.Context, progress func(core.Step)) (cor
 	if err != nil {
 		return core.Updated{}, err
 	}
-	out := core.Updated{From: s.opts.Version, To: s.opts.Version, Page: r.Page}
+	// In the container image, its name: a script sees that nothing is put in place there.
+	out := core.Updated{From: s.opts.Version, To: s.opts.Version, Page: r.Page, Image: r.Image}
 	if !r.Newer {
 		return out, nil
 	}
 	if r.Image != "" {
 		// In the container image the program takes no other's place, and would be gone with the container: the newer
-		// release is the image of it, which the person pulls and runs instead.
-		out.Pull = r.Image + ":" + r.Version
+		// release comes with the image, which the person pulls and runs instead.
+		out.Newest = r.Version
 		return out, nil
 	}
 	name := "Downloading arm32on64 " + r.Version

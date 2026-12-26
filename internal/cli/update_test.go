@@ -92,18 +92,19 @@ func TestNewReleaseIsTold(t *testing.T) {
 // TestUpdateInTheImage says, in the container image, which image to pull, when asked, as the result of an update, and in
 // the line that tells of a new release, and the image's name with --json.
 func TestUpdateInTheImage(t *testing.T) {
-	const pull = "arm32on64 0.3.0 is out, and this image is 0.2.1: `docker pull ghcr.io/kanggu12/arm32on64:0.3.0` brings it"
+	const pull = "arm32on64 0.3.0 is out, and this image is 0.2.1: `docker pull ghcr.io/kanggu12/arm32on64`, or `docker compose pull`, brings it"
 	s := withRelease()
 	s.Newest.Image = "ghcr.io/kanggu12/arm32on64"
 	for _, args := range [][]string{{"update", "--check"}, {"update"}} {
 		code, out, errOut := runWith(t, s, args...)
-		if code != 0 || out != pull+"\n  what is new: "+s.Newest.Page+"\n" || strings.Contains(errOut, "Downloading") {
+		if code != 0 || out != pull+"\n  pinned to it: ghcr.io/kanggu12/arm32on64:0.3.0\n  what is new: "+s.Newest.Page+"\n" ||
+			strings.Contains(errOut, "Downloading") {
 			t.Errorf("%v: %d, %q, %q", args, code, out, errOut)
 		}
 	}
 	var did core.Updated
 	if code, out, _ := runWith(t, s, "update", "--json"); code != 0 || json.Unmarshal([]byte(out), &did) != nil ||
-		did.Pull != "ghcr.io/kanggu12/arm32on64:0.3.0" || did.To != "0.2.1" || did.Path != "" {
+		did.Image != "ghcr.io/kanggu12/arm32on64" || did.Newest != "0.3.0" || did.To != "0.2.1" || did.Path != "" {
 		t.Errorf("update --json: %d, %s", code, out)
 	}
 	var r core.Release

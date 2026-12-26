@@ -155,8 +155,9 @@ docker pull ghcr.io/kanggu12/arm32on64
 | `X.Y` | the newest release of X.Y, with its fixes |
 | `X.Y.Z` | that release, as it was published |
 
-A program in a container cannot replace itself: `arm32on64 update` in the image names the tag to pull, and replaces
-nothing. When a newer release is out, a command in a terminal says the same in one line, once a day at most as the
+A program in a container cannot replace itself: `arm32on64 update` in the image names the pull that brings the newer
+release, this one or `docker compose pull` beside the compose file, and its `X.Y.Z` tag for those who keep to one
+release; it replaces nothing. When a newer release is out, a command in a terminal says the same in one line, once a day at most as the
 volume remembers when it looked; `ARM32ON64_NO_UPDATE_CHECK=1` turns it off. After the pull, `refresh` gives the packed
 apps on the phone the new runtime, as with the installed command ([Upgrade](setup.md#upgrade-and-uninstall)).
 

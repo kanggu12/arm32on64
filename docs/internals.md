@@ -530,5 +530,5 @@ unchanged, on Debian with Debian's adb (`docker build -f docker/Dockerfile --bui
 as `ghcr.io/kanggu12/arm32on64:X.Y.Z` with a signed record of where it was built, before the release is published, so
 that the image a release names is there when people read of it; `X.Y` and `latest` move to it once the release is out.
 The labels and annotations naming this repository link the package to it. The image sets `ARM32ON64_IMAGE` to its own
-name, and `update` there names the image of a newer release in place of replacing a program that goes with the
-container.
+name, and `update` there names the pull that brings a newer release in place of replacing a program that goes with
+the container.

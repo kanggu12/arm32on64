@@ -22,9 +22,12 @@ type Updated struct {
 	To   string `json:"to"`   // the version in its place
 	Path string `json:"path"` // the executable
 	Page string `json:"page"` // where the release's notes are
-	// Pull is the image to pull, NAME:VERSION, when the one that runs is in arm32on64's container image, which cannot
-	// replace its program, and a newer release is out: nothing was put in place, and To is From.
-	Pull string `json:"pull,omitempty"`
+	// Image is the name of arm32on64's container image when the one that runs is in it, which cannot replace its program:
+	// nothing was put in place, and To is From. Pulling Image, whose untagged name is the newest release's, brings a newer
+	// one; Image:Newest is that release alone.
+	Image string `json:"image,omitempty"`
+	// Newest is the newer release's version, in the image; "" when the one that runs is the newest.
+	Newest string `json:"newest,omitempty"`
 }
 
 // Updater keeps arm32on64 itself up to date.
@@ -34,6 +37,6 @@ type Updater interface {
 	LatestRelease(ctx context.Context, now bool) (Release, error)
 	// UpdateTool downloads the newest release, checks it, and puts it in place of the executable that runs, which goes on
 	// as it is until it ends. With no newer one it changes nothing, and From and To are the same. In arm32on64's container
-	// image it changes nothing either, and says in Pull which image has the newer release.
+	// image it changes nothing either, and names the image, and in Newest the newer release.
 	UpdateTool(ctx context.Context, progress func(Step)) (Updated, error)
 }

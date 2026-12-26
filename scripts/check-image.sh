@@ -82,7 +82,8 @@ else
   bad "user $owner keeps no key in a new volume"
 fi
 
-# Asked to update, it names the image to pull for a newer release, or says this is the newest, and replaces nothing.
+# Asked to update, it names the pulls that bring a newer release, and its tag, or says this is the newest, and replaces
+# nothing.
 want=$(docker image inspect -f '{{ range .Config.Env }}{{ println . }}{{ end }}' "$image" | sed -n 's/^ARM32ON64_IMAGE=//p')
 looked=$(run "$image" update --check --json 2>&1) || bad "update --check --json: $looked"
 named=$(printf '%s\n' "$looked" | sed -n 's/^  "image": "\(.*\)",*$/\1/p')
@@ -91,7 +92,7 @@ if [ -n "$want" ] && [ "$named" = "$want" ]; then ok "update --check --json name
 said=$(run "$image" update 2>&1) || bad "update failed: $said"
 if printf '%s\n' "$looked" | grep -q '"newer": true'; then
   case "$said" in
-    *"\`docker pull $want:$newest\` brings it"*) ok "update names the image of $newest to pull" ;;
+    *"\`docker pull $want\`, or \`docker compose pull\`, brings it"*"pinned to it: $want:$newest"*) ok "update names the pulls that bring $newest" ;;
     *) bad "update: $said" ;;
   esac
 else

@@ -27,10 +27,10 @@ talks to an adb server on another computer or on the one a container runs on.
   arm32on64 tries it before the first command that needs it, and says in one line that it refuses the connection, has a
   name with no address, or does not answer within 5 seconds, where adb waited two minutes for the last. It starts no
   server there.
-- In arm32on64's container image, `update` names the image of the newer release to pull, `docker pull
-  ghcr.io/kanggu12/arm32on64:X.Y.Z`, in place of replacing a program that goes with the container; `update --check`,
-  the daily line and the interface's <kbd>u</kbd> say the same, and `--json` has the image's name in `image` and the
-  one to pull in `pull`.
+- In arm32on64's container image, `update` names the pull that brings the newer release, `docker pull
+  ghcr.io/kanggu12/arm32on64` or `docker compose pull`, and its own tag, in place of replacing a program that goes with
+  the container; `update --check`, the daily line and the interface's <kbd>u</kbd> say the same, and `--json` has the
+  image's name in `image` and the newer release in `newest`.
 
 ## [0.8.1] - 2026-12-26
 

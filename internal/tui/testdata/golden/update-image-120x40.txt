@@ -11,20 +11,20 @@
   ▪ Pixel Farm              3.0.1    0.1.0      60 fps · HUD   │  Device                                                
                                                                │  Android  17 · SDK 37                                  
                                                                │  Serial   R5CX10ABCDE                                  
-                                                               │                                                        
                                                                                                                         
                             ┌──────────────────────────────────────────────────────────────┐                            
                             │                                                              │                            
                             │  ▪ arm32on64 0.3.0 is out                                    │                            
                             │                                                              │                            
-                            │    This image is 0.2.1. Pull the image of 0.3.0, and run it  │                            
-                            │    in place of this one:                                     │                            
+                            │    This image is 0.2.1. Pull the newest, and run it in       │                            
+                            │    place of this one.                                        │                            
                             │                                                              │                            
-                            │    docker pull ghcr.io/kanggu12/arm32on64:0.3.0              │                            
+                            │    Beside the compose file: docker compose pull. Otherwise:  │                            
+                            │                                                              │                            
+                            │    docker pull ghcr.io/kanggu12/arm32on64                    │                            
                             │                                                              │                            
                             └──────────────────────────────────────────────────────────────┘                            
                                                                                                                         
-                                                               │                                                        
                                                                │                                                        
                                                                │                                                        
                                                                │                                                        
