@@ -51,6 +51,10 @@ func (c *Client) ensure(ctx context.Context, getenv func(string) string, dial fu
 	return fmt.Errorf("%s names adb's server at %s, which %s", from, addr, unreached(err))
 }
 
+// wsaeConnRefused is Windows' own number for a refused connection, WSAECONNREFUSED, which is what a connection there
+// fails with: syscall.ECONNREFUSED is a number Go makes up on Windows, which no connection gives.
+const wsaeConnRefused = syscall.Errno(10061)
+
 // unreached says why a server could not be reached, in words for a person.
 func unreached(err error) string {
 	var name *net.DNSError
@@ -59,7 +63,7 @@ func unreached(err error) string {
 	case errors.As(err, &name):
 		// The host's name has no address here: in a container on Linux, host.docker.internal without host-gateway.
 		return "has a name that no address was found for"
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, wsaeConnRefused):
 		// Nothing listens there for other computers, as a server started without -a does not.
 		return "refuses the connection"
 	case errors.As(err, &ne) && ne.Timeout():

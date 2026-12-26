@@ -64,6 +64,9 @@ func TestNamedServerTried(t *testing.T) {
 			"ADB_SERVER_SOCKET names adb's server at host.docker.internal:5037, which has a name that no address was found for"},
 		{"nothing listens", &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)},
 			"ADB_SERVER_SOCKET names adb's server at host.docker.internal:5037, which refuses the connection"},
+		// As Windows says it: WSAECONNREFUSED, from connectex.
+		{"nothing listens, on Windows", &net.OpError{Op: "dial", Err: os.NewSyscallError("connectex", syscall.Errno(10061))},
+			"ADB_SERVER_SOCKET names adb's server at host.docker.internal:5037, which refuses the connection"},
 		{"it is silent", &net.OpError{Op: "dial", Err: silence{}},
 			"ADB_SERVER_SOCKET names adb's server at host.docker.internal:5037, which does not answer within 5 seconds"},
 		{"something else", &net.OpError{Op: "dial", Err: errors.New("network is unreachable")},
