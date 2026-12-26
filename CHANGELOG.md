@@ -7,6 +7,15 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+arm32on64 talks to an adb server on another computer, or on the one a container runs on.
+
+### Added
+
+- With `ADB_SERVER_SOCKET=tcp:HOST:PORT`, or `ANDROID_ADB_SERVER_ADDRESS`, naming adb's server on another computer,
+  arm32on64 tries it before the first command that needs it, and says in one line that it refuses the connection, has a
+  name with no address, or does not answer within 5 seconds, where adb waited two minutes for the last. It starts no
+  server there.
+
 ## [0.8.1] - 2026-12-26
 
 The guides name every file of a release and every field the commands print, and their pictures show this version in

@@ -10,13 +10,6 @@ import (
 	"time"
 )
 
-// silence is the error of a connection nobody answered.
-type silence struct{}
-
-func (silence) Error() string   { return "i/o timeout" }
-func (silence) Timeout() bool   { return true }
-func (silence) Temporary() bool { return true }
-
 // TestEnsureServer holds that the server is started only where its port stays silent: a
 // server that answers is used, and a refusal is left to adb.
 func TestEnsureServer(t *testing.T) {

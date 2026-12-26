@@ -11,15 +11,11 @@ import (
 	"time"
 )
 
-// EnsureServer starts adb's server where adb would take minutes to do it. adb first tries
-// to reach a running server, and starts one when the connection is refused. WSL with
-// mirrored networking refuses nothing: a connection to a closed port waits until it times
-// out, and the first adb command seems to hang for two minutes.
-func (c *Client) EnsureServer(ctx context.Context) error {
-	// A server elsewhere, or on a socket of another kind, is for adb to reach.
-	if os.Getenv("ADB_SERVER_SOCKET") != "" || os.Getenv("ANDROID_ADB_SERVER_ADDRESS") != "" {
-		return nil
-	}
+// ensureLocal starts adb's server on this computer where adb would take minutes to do it.
+// adb first tries to reach a running server, and starts one when the connection is
+// refused. WSL with mirrored networking refuses nothing: a connection to a closed port
+// waits until it times out, and the first adb command seems to hang for two minutes.
+func (c *Client) ensureLocal(ctx context.Context) error {
 	port := os.Getenv("ANDROID_ADB_SERVER_PORT")
 	if port == "" {
 		port = "5037"
@@ -33,7 +29,7 @@ func (c *Client) EnsureServer(ctx context.Context) error {
 	})
 }
 
-// ensureServer is EnsureServer with the way to try the port given.
+// ensureServer is ensureLocal with the way to try the port given.
 func (c *Client) ensureServer(ctx context.Context, port string, try func(time.Duration) error) error {
 	// On one computer an answer takes far less than this, a yes as much as a no.
 	const wait = time.Second

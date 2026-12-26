@@ -169,7 +169,10 @@ The exported file is encrypted with the password. The [commands](commands.md#the
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT` | where to look for adb when it is not on `PATH` |
 | `NO_COLOR` | any value: the interface without colors |
 
-adb reads its own, such as `ANDROID_ADB_SERVER_PORT`, as usual.
+adb reads its own, such as `ANDROID_ADB_SERVER_PORT`, as usual. Two of them put adb's server on another computer, or
+on the one a container runs on: `ADB_SERVER_SOCKET=tcp:HOST:PORT`, or `ANDROID_ADB_SERVER_ADDRESS=HOST` with the port.
+arm32on64 then tries that server before the first command that needs it, and says at once when it does not answer,
+where adb would wait for two minutes. Neither adb nor arm32on64 starts a server there.
 
 ## Upgrade and uninstall
 

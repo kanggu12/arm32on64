@@ -32,6 +32,14 @@ Messages say what happened and what to do next; this page has the longer story, 
 - **`not answering`**: adb still has the phone, but it said nothing for 5 seconds: it left the Wi-Fi, or it hangs. Wake
   it, then run `adb connect ADDRESS` again, or plug it in again.
 - **"adb 1.0.N is too old"**: another, older adb comes first. The message names it; `ARM32ON64_ADB` picks a newer one.
+- **"ADB_SERVER_SOCKET names adb's server at HOST:PORT, which ..."**: adb's server is to be on another computer, or on
+  the one a container runs on, and is not reached there:
+
+  | It says | What it means |
+  |:---:|:---|
+  | refuses the connection | no server listens at that port for other computers: start one there, or start it with `adb -a start-server`, which listens on every network |
+  | does not answer within 5 seconds | a firewall drops the connection on the way |
+  | has a name that no address was found for | the name is unknown here; in a container on Linux, `host.docker.internal` needs `--add-host host.docker.internal:host-gateway` |
 
 ## The app is not packed
 
