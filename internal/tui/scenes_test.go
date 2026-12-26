@@ -166,6 +166,11 @@ var scenes = []scene{
 		withRelease(s)
 		s.Fail["UpdateTool"] = "could not reach GitHub: no such host"
 	}},
+	// In the container image, the image to pull.
+	{name: "update-image", keys: "u", setup: func(s *testService) {
+		withRelease(s)
+		s.Newest.Image = "ghcr.io/kanggu12/arm32on64"
+	}},
 	// Devices whose names say the same: two phones of one model, and one
 	// phone that is there over its cable and over Wi-Fi.
 	{name: "home-twins", setup: func(s *testService) { s.devices = twins }},

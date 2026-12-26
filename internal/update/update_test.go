@@ -460,3 +460,27 @@ func TestLook(t *testing.T) {
 		t.Errorf("read %+v", k)
 	}
 }
+
+// TestImage reads the image's name as the image sets it, takes off a tag or digest given with it, keeps a registry's port,
+// and takes no value that is no image's name.
+func TestImage(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                                    "",
+		"ghcr.io/kanggu12/arm32on64":          "ghcr.io/kanggu12/arm32on64",
+		" ghcr.io/kanggu12/arm32on64\n":       "ghcr.io/kanggu12/arm32on64",
+		"ghcr.io/kanggu12/arm32on64:latest":   "ghcr.io/kanggu12/arm32on64",
+		"ghcr.io/kanggu12/arm32on64@sha256:0": "ghcr.io/kanggu12/arm32on64",
+		"localhost:5000/arm32on64":            "localhost:5000/arm32on64",
+		"localhost:5000/arm32on64:0.9":        "localhost:5000/arm32on64",
+		"arm32on64:local":                     "arm32on64",
+		"GHCR.io/Kanggu12/arm32on64":          "",
+		"ghcr.io/kanggu12/arm 32":             "",
+		"ghcr.io/kanggu12/arm32on64; rm -r":   "",
+		"\x1b[2Jghcr.io/kanggu12/arm32on64":   "",
+	} {
+		t.Setenv(ImageEnv, value)
+		if got := Image(); got != want {
+			t.Errorf("%q: %q, want %q", value, got, want)
+		}
+	}
+}

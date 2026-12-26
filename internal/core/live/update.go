@@ -16,7 +16,8 @@ var releases = update.From
 // LatestRelease says which release is the newest, asking GitHub no more than once a day unless it is asked for now.
 func (s *Service) LatestRelease(ctx context.Context, now bool) (core.Release, error) {
 	src := releases(s.opts.Version)
-	out := core.Release{Running: s.opts.Version, Source: update.FromSource(s.opts.Version)}
+	// The image is named whatever else is known: a script that asks sees where a newer release would come from.
+	out := core.Release{Running: s.opts.Version, Source: update.FromSource(s.opts.Version), Image: update.Image()}
 	known := update.Recall()
 	if !now && (os.Getenv(update.Off) != "" || out.Source) {
 		return out, nil
@@ -42,7 +43,8 @@ func (s *Service) LatestRelease(ctx context.Context, now bool) (core.Release, er
 	return out, nil
 }
 
-// UpdateTool puts the newest release in place of the executable that runs.
+// UpdateTool puts the newest release in place of the executable that runs, or in the container image says which image
+// to pull.
 func (s *Service) UpdateTool(ctx context.Context, progress func(core.Step)) (core.Updated, error) {
 	if update.FromSource(s.opts.Version) {
 		return core.Updated{}, fmt.Errorf("this arm32on64 was built from the source (%s): update the source and build it again", s.opts.Version)
@@ -53,6 +55,12 @@ func (s *Service) UpdateTool(ctx context.Context, progress func(core.Step)) (cor
 	}
 	out := core.Updated{From: s.opts.Version, To: s.opts.Version, Page: r.Page}
 	if !r.Newer {
+		return out, nil
+	}
+	if r.Image != "" {
+		// In the container image the program takes no other's place, and would be gone with the container: the newer
+		// release is the image of it, which the person pulls and runs instead.
+		out.Pull = r.Image + ":" + r.Version
 		return out, nil
 	}
 	name := "Downloading arm32on64 " + r.Version

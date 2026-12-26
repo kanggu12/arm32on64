@@ -165,6 +165,7 @@ The exported file is encrypted with the password. The [commands](commands.md#the
 | `ARM32ON64_KEY` | the signing key's file, instead of the one above |
 | `ARM32ON64_KEY_PASSWORD` | the password for `key export` and `key import` |
 | `ARM32ON64_NO_UPDATE_CHECK` | any value: no looking for new releases, except when `update` is asked to |
+| `ARM32ON64_IMAGE` | set by the container image to its name: `update` names the image of a newer release to pull, and replaces nothing |
 | `ANDROID_SERIAL` | the device to use when `-s` does not say |
 | `ANDROID_HOME`, `ANDROID_SDK_ROOT` | where to look for adb when it is not on `PATH` |
 | `NO_COLOR` | any value: the interface without colors |

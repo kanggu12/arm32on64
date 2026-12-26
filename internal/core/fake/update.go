@@ -16,8 +16,20 @@ func (s *Service) LatestRelease(ctx context.Context, now bool) (core.Release, er
 	return r, nil
 }
 
-// UpdateTool goes through a download that is none, to Newest.
+// UpdateTool goes through a download that is none, to Newest; in the container image (Newest.Image), it names the image
+// of Newest instead.
 func (s *Service) UpdateTool(ctx context.Context, progress func(core.Step)) (core.Updated, error) {
+	if s.Newest.Image != "" {
+		if err := s.failed("UpdateTool"); err != nil {
+			return core.Updated{}, err
+		}
+		// Nothing is downloaded or put anywhere there.
+		out := core.Updated{From: s.Newest.Running, To: s.Newest.Running, Page: s.Newest.Page}
+		if s.Newest.Newer {
+			out.Pull = s.Newest.Image + ":" + s.Newest.Version
+		}
+		return out, nil
+	}
 	if err := s.walk(ctx, []string{"Downloading arm32on64 " + s.Newest.Version}, progress); err != nil {
 		return core.Updated{}, err
 	}

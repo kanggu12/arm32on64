@@ -32,6 +32,15 @@ func (m model) askUpdate() (tea.Model, tea.Cmd) {
 	if !m.newest.Newer || m.upd != nil {
 		return m, nil
 	}
+	if m.newest.Image != "" {
+		// In the container image the program cannot take another's place: the newer release is an image to pull, the
+		// command for which is shown whole.
+		m.dlg = &dialog{cat: catNeeds, mark: block, title: "arm32on64 " + m.newest.Version + " is out",
+			text: []string{"This image is " + m.newest.Running + ". Pull the image of " + m.newest.Version +
+				", and run it in place of this one:"},
+			path: "docker pull " + m.newest.Image + ":" + m.newest.Version}
+		return m, nil
+	}
 	m.dlg = &dialog{cat: catNeeds, mark: block, title: "Update arm32on64 to " + m.newest.Version + "?",
 		text: []string{"This is " + m.newest.Running + ". The signing key and the packed apps stay as they are.", "What is new:"},
 		// Without its start, which would break it over two rows.

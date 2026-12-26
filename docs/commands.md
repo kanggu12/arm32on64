@@ -254,11 +254,18 @@ Both ask for the password in the terminal. In a script it comes from the first l
 **`arm32on64 update`** downloads the newest release from GitHub, checks it against the release's SHA-256 sums, runs it
 once to see that it works on this system, and puts it in place of the executable. When anything on the way fails, the
 one you have stays. `--check` only says whether there is a newer release. `arm32on64 refresh` then gives the packed apps
-on your phones the runtime of the new version.
+on your phones the runtime of the new version. In the container image, whose program goes with the
+container, `update` puts nothing in place and names the image of the newer release to pull instead:
+
+```console
+$ docker run --rm ghcr.io/kanggu12/arm32on64 update
+arm32on64 0.9.1 is out, and this image is 0.9.0: `docker pull ghcr.io/kanggu12/arm32on64:0.9.1` brings it
+  what is new: https://github.com/kanggu12/arm32on64/releases/tag/v0.9.1
+```
 
 Once a day at most, a command in a terminal and the interface ask GitHub which release is the newest, and say when it is
-newer than yours. Nothing is sent with the question. Scripts and CI are not told, nor is `--json`, and
-`ARM32ON64_NO_UPDATE_CHECK=1` turns it off.
+newer than yours, in the image with the same line. Nothing is sent with the question. Scripts and CI are not told, nor
+is `--json`, and `ARM32ON64_NO_UPDATE_CHECK=1` turns it off.
 
 **`arm32on64 version`** prints the version, as `--version` does.
 
@@ -365,7 +372,7 @@ The others give:
 | `backup` | the `path` and its size, the device, and what is in it (`saved`): the app, its settings, the `files` and `bytes` of data for inside the app, the `folders` and, apart, the files and bytes in them (`folder_files`, `folder_bytes`), and what is `missing` |
 | `restore` | the device, what is in the backup (`saved`, as `backup` gives it), the `install`, whether data was put in place (`data`) and its `files` and `bytes`, the `folders` put in place and the files and bytes in them (`folder_files`, `folder_bytes`), counted as `backup` counts them, whether the app was given the shared storage for the folders (`storage`), and `notes` |
 | `move` | the same as `restore`, with the device it came `from` and the backup that was `kept` |
-| `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes; with `--check` the newest `version` and the `page` of its notes, the one `running`, whether the first is `newer`, and whether the second was built from the `source` |
+| `update` | the versions, `from` and `to`, the `path` of the executable and the `page` with the release's notes, and in the container image the image to `pull`, with `to` the same as `from`; with `--check` the newest `version` and the `page` of its notes, the one `running`, whether the first is `newer`, whether the second was built from the `source`, and in the container image its name, `image` |
 | `set` | `package`, `serial`, the `settings` given and, when there were any, the properties it removed (`removed_properties`) and the settings given that the app's runtime does not read yet (`unread`) |
 | `controls` | `package`, `serial` and the mapping (`controls`): its places for a window wider than tall (`landscape`) and for the rest (`portrait`), each a `control` with its place across (`x`) and down (`y`), from 0 to 1, and a joystick's `radius`; with `--export` or `--import` also the `file` |
 | `start` | `package` and `serial` |

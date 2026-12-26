@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,6 +22,9 @@ func cmdUpdate(g *globals) *cobra.Command {
 release's checksums, and puts it in place of the one that runs. The signing key and
 the apps on your phones stay as they are; refresh gives the apps the new runtime.
 
+In arm32on64's container image, whose program cannot be replaced, update says which
+image to pull instead.
+
 Once a day at most, a command in a terminal looks whether there is a new release, and
 says so. Set ARM32ON64_NO_UPDATE_CHECK=1 to keep it from looking.`,
 		Example: `  arm32on64 update
@@ -37,6 +41,8 @@ says so. Set ARM32ON64_NO_UPDATE_CHECK=1 to keep it from looking.`,
 					return printJSON(w, r)
 				case r.Newer && r.Source:
 					fmt.Fprintf(w, "arm32on64 %s is out, and this was built from the source (%s)\n  what is new: %s\n", r.Version, r.Running, r.Page)
+				case r.Newer && r.Image != "":
+					fmt.Fprintf(w, "%s\n  what is new: %s\n", pullWords(r.Version, r.Running, r.Image+":"+r.Version), r.Page)
 				case r.Newer:
 					fmt.Fprintf(w, "arm32on64 %s is out, and this is %s: `arm32on64 update` installs it\n  what is new: %s\n", r.Version, r.Running, r.Page)
 				default:
@@ -50,6 +56,9 @@ says so. Set ARM32ON64_NO_UPDATE_CHECK=1 to keep it from looking.`,
 				return err
 			case g.jsonOut:
 				return printJSON(w, res)
+			case res.Pull != "":
+				// The newest version is the image's tag, after the last colon.
+				fmt.Fprintf(w, "%s\n  what is new: %s\n", pullWords(res.Pull[strings.LastIndex(res.Pull, ":")+1:], res.From, res.Pull), res.Page)
 			case res.From == res.To:
 				fmt.Fprintf(w, "arm32on64 %s is the newest release\n", res.To)
 			default:
@@ -94,8 +103,18 @@ func lookForRelease(cmd *cobra.Command, g *globals) func() {
 	}()
 	return func() {
 		defer cancel()
-		if r := <-found; r.Fresh && r.Newer {
+		switch r := <-found; {
+		case !r.Fresh || !r.Newer:
+		case r.Image != "":
+			// In the container image the same line names the image that has it.
+			fmt.Fprintf(cmd.ErrOrStderr(), "\n%s\n", pullWords(r.Version, r.Running, r.Image+":"+r.Version))
+		default:
 			fmt.Fprintf(cmd.ErrOrStderr(), "\narm32on64 %s is out, and this is %s: `arm32on64 update` installs it\n", r.Version, r.Running)
 		}
 	}
+}
+
+// pullWords says, in arm32on64's container image, that a newer release is out and which image to pull for it.
+func pullWords(newest, running, image string) string {
+	return fmt.Sprintf("arm32on64 %s is out, and this image is %s: `docker pull %s` brings it", newest, running, image)
 }

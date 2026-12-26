@@ -134,6 +134,32 @@ func (s Source) Ended() error {
 	return nil
 }
 
+// ImageEnv is the environment variable that arm32on64's container image sets to its own name, without a tag. The program
+// in an image cannot take another's place: a newer release comes as the image of that version, which the person pulls.
+const ImageEnv = "ARM32ON64_IMAGE"
+
+// imageName is a container image's name as a registry spells it: an optional host with a port, and lowercase parts
+// between slashes.
+var imageName = regexp.MustCompile(`^[a-z0-9]+([._-][a-z0-9]+)*(:[0-9]+)?(/[a-z0-9]+([._-]+[a-z0-9]+)*)*$`)
+
+// Image is the name of the container image this program runs in, as ImageEnv gives it; "" outside one, and for a value
+// that is no image's name, which would make a command to pull that does not work.
+func Image() string {
+	name := strings.TrimSpace(os.Getenv(ImageEnv))
+	// A digest or tag given with it is not the name: the release's own version goes there.
+	if at := strings.IndexByte(name, '@'); at >= 0 {
+		name = name[:at]
+	}
+	// A colon after the last slash starts a tag; one before it is a registry's port.
+	if colon := strings.LastIndexByte(name, ':'); colon > strings.LastIndexByte(name, '/') {
+		name = name[:colon]
+	}
+	if !imageName.MatchString(name) {
+		return ""
+	}
+	return name
+}
+
 // names are the words of a release's file names for this system and processor, and the executable's name in there.
 func (s Source) names() (target, ending, program string, err error) {
 	// Before anything is downloaded: on macOS there is nothing newer to download.
