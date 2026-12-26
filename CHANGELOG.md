@@ -15,7 +15,9 @@ talks to an adb server on another computer or on the one a container runs on.
 - A container image for linux/amd64 and linux/arm64: the release's own Linux program, unchanged from its archive, on
   Debian 13 slim with Debian's adb, run as a user who is not root, in `/work`, with the signing key and adb's key in
   `/home/arm32on64`, where a volume keeps them. It is how a Mac runs arm32on64 since the builds for macOS ended with
-  0.7.0. The third-party notices name what it adds.
+  0.7.0. Each release pushes it as `ghcr.io/kanggu12/arm32on64`, tagged `X.Y.Z`, `X.Y` and `latest`, with a signed
+  record of where it was built: `gh attestation verify oci://ghcr.io/kanggu12/arm32on64:X.Y.Z --repo
+  kanggu12/arm32on64`. The third-party notices name what it adds.
 - A guide to the container image, [docs/container.md](docs/container.md), and `docker/compose.yaml`, which runs the
   interface or any command in the folder it is in through the computer's adb server, packs every app file there, or
   starts adb in a container of its own for a phone's wireless debugging. The key stays in the volume

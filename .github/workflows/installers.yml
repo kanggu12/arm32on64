@@ -2,9 +2,10 @@ name: installers
 
 # A published release as people get it, from the addresses the release page gives: each
 # system's program downloaded, checked against the release's checksums and GitHub's signed
-# record of where it was built, unpacked and run on its own system and processor; and the
+# record of where it was built, unpacked and run on its own system and processor; the
 # release's linux-installer.sh and windows-installer.ps1 run with nothing set, so each
-# installs the release it came with.
+# installs the release it came with; and from 0.9.0 on, its container image pulled without
+# signing in, checked against its signed record, and run on amd64 and arm64.
 # A release made by the release workflow starts no other workflow, so that workflow calls
 # this one once the release is out.
 on:
@@ -34,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.release.outputs.version }}
+      image: ${{ steps.release.outputs.image }}
     steps:
       - name: the release
         id: release
@@ -45,6 +47,11 @@ jobs:
           v=${WANT:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
           case "$v" in v*) ;; *) v=v$v ;; esac
           echo "version=$v" >>"$GITHUB_OUTPUT"
+          # The first release with a container image, and every one after it.
+          first=0.9.0
+          if [ "$(printf '%s\n%s\n' "$first" "${v#v}" | sort -V | head -n 1)" = "$first" ]; then
+            echo "image=true" >>"$GITHUB_OUTPUT"
+          fi
       # The test app as that release's source builds it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,6 +128,50 @@ jobs:
           grep -q 'needs packing  *yes' inspect.txt
           "$bin" pack app/jni-test.apk -o packed.apk
           "$bin" inspect packed.apk | tee packed.txt
+          grep -q 'needs packing  *no: packed already' packed.txt
+
+  # Pulled as anybody pulls it: a package that is not public stops here.
+  image:
+    name: the container image on ${{ matrix.platform }}, pulled and run
+    needs: release
+    if: needs.release.outputs.image == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers-test-app
+          path: work
+      - name: pulled, and checked against the signed record
+        env:
+          V: ${{ needs.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arm32on64:${V#v}
+          docker pull --platform "${{ matrix.platform }}" "$image" ||
+            { echo "::error::$image cannot be pulled without signing in: the package is not public"; exit 1; }
+          gh attestation verify "oci://$image" --repo "$GITHUB_REPOSITORY"
+          echo "IMAGE=$image" >>"$GITHUB_ENV"
+      # It is the release, and packs the test app in a folder of the runner's user, as that user.
+      - name: run, inspect and pack
+        env:
+          V: ${{ needs.release.outputs.version }}
+        run: |
+          test "$(docker run --rm "$IMAGE" --version)" = "arm32on64 ${V#v}"
+          # As the runner's user, in the folder of the test app, with a key of its own there.
+          run() { docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/work:/work" -e ARM32ON64_KEY=/work/key.pem "$IMAGE" "$@"; }
+          run inspect jni-test.apk | tee inspect.txt
+          grep -q 'needs packing  *yes' inspect.txt
+          run pack jni-test.apk -o packed.apk
+          run inspect packed.apk | tee packed.txt
           grep -q 'needs packing  *no: packed already' packed.txt
 
   linux:

@@ -1,8 +1,9 @@
 name: Release
 
-# A release, from a tag vX.Y.Z: the tag and every CI check first, then the files CI built
-# and checked, a signed record of where each was built, and the release under the tag with
-# the notes CHANGELOG.md has for it. Then the release as people download and install it.
+# A release, from a tag vX.Y.Z: the tag and every CI check first, then the container image
+# made from the files CI built and checked, those files with a signed record of where each
+# was built, and the release under the tag with the notes CHANGELOG.md has for it. Then the
+# image's tags X.Y and latest, and the release as people download, install and pull it.
 # The tag is pushed before main is, whose README names the release's files: nothing here
 # asks for its commit to be on a branch. .github/CONTRIBUTING.md has the steps, and how to
 # go on after a run that stopped.
@@ -40,8 +41,80 @@ jobs:
       ARM32ON64_APP_KEYSTORE_BASE64: ${{ secrets.ARM32ON64_APP_KEYSTORE_BASE64 }}
       ARM32ON64_APP_KEYSTORE_PASSWORD: ${{ secrets.ARM32ON64_APP_KEYSTORE_PASSWORD }}
 
-  release:
+  # The container image of the release, made from the very files the build job made and checked, for both processors, and
+  # pushed under its version with a signed record of where it was built kept beside it in the registry. It goes before the
+  # release, so that the image a new release names is there when people read of it; X.Y and latest follow once the release
+  # is out (image-tags).
+  image:
     needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # The image, in ghcr.io.
+      packages: write
+      # For the build provenance below, as for the release's files.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The image is pushed with docker's own sign-in, never through git.
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/release
+      # The version without its v, as the files' names have it, and the owner in lower case, which ghcr.io wants: a fork
+      # pushes an image of its own, which names itself.
+      - name: the image's name and version
+        id: v
+        run: |
+          {
+            echo "version=${GITHUB_REF_NAME#v}"
+            echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arm32on64"
+          } >>"$GITHUB_OUTPUT"
+      # arm64 is built under emulation: only adb's install runs in it.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The labels GitHub reads to link the package to this repository, whose visibility it then takes, on each image
+      # and, as annotations, on the index of both, which the package's page reads. BuildKit's own provenance is left
+      # out: the signed record below is the one, and the index lists the two images alone.
+      - name: the image, for amd64 and arm64, pushed under its version
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: dist/release
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ steps.v.outputs.version }}
+            IMAGE=${{ steps.v.outputs.image }}
+          push: true
+          provenance: false
+          tags: ${{ steps.v.outputs.image }}:${{ steps.v.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          annotations: |
+            index:org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            index:org.opencontainers.image.description=Run 32-bit Android apps on phones that only run 64-bit code: the arm32on64 command, with adb
+            index:org.opencontainers.image.licenses=MIT
+            index:org.opencontainers.image.version=${{ steps.v.outputs.version }}
+      # `gh attestation verify oci://ghcr.io/kanggu12/arm32on64:X.Y.Z --repo kanggu12/arm32on64` checks a pull against it.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.v.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  release:
+    needs: [ci, image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,7 +179,32 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" dist/release/* --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file "$RUNNER_TEMP/notes.md"
 
-  # The release as people download and install it, from the addresses just published.
+  # X.Y and latest, which a pull without a version takes, are the release's image once the release is out: the same
+  # index, so the same digest and signed record, under two more tags.
+  image-tags:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # With one image given, imagetools copies it as it is; the digests say that it did.
+      - name: X.Y and latest
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arm32on64
+          version=${GITHUB_REF_NAME#v}
+          docker buildx imagetools create --tag "$image:${version%.*}" --tag "$image:latest" "$image:$version"
+          for tag in "$version" "${version%.*}" latest; do
+            docker buildx imagetools inspect --format '{{ .Manifest.Digest }}' "$image:$tag"
+          done | uniq | awk 'END { if (NR != 1) { print "::error::the tags have " NR " digests"; exit 1 } }'
+
+  # The release as people download, install and pull it, from the addresses just published.
   installers:
     needs: release
     # What the workflow called asks for: GitHub starts none of this one when a called

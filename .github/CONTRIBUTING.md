@@ -174,9 +174,11 @@ with one sentence that says what the release is. The app on the phone is release
    commands and the badge in `README.md`, `docs/setup.md` and `docs/assets/badges`. It checks them, commits nothing and
    prints the commands for the steps below.
 2. Read `git diff`, run `make check`, commit, and put an annotated tag `vX.Y.Z` on the commit.
-3. Push the tag alone: `git push origin vX.Y.Z`. `.github/workflows/release.yml` runs all of CI on it, signs a record of
-   where the files that CI built and checked came from, puts them into a draft, and publishes it with the section as its
-   notes. Then `installers.yml` downloads and runs each program and installer from the published release.
+3. Push the tag alone: `git push origin vX.Y.Z`. `.github/workflows/release.yml` runs all of CI on it, makes the
+   container image from the files that CI built and checked and pushes it as `ghcr.io/kanggu12/arm32on64:X.Y.Z`, signs
+   a record of where the image and the files came from, puts the files into a draft, and publishes it with the section
+   as its notes. Then the image's `X.Y` and `latest` move to it, and `installers.yml` downloads and runs each program
+   and installer, and pulls and runs the image, from the published release.
 4. Once the release is out, `git push origin main`. Until then GitHub shows the `README.md` of the release before, whose
    install commands work.
 
@@ -193,7 +195,8 @@ tag cannot be changed, and its version is used up.
 - **The code, the notes or a workflow has to change**, and the release is not out: end the run if it still goes on
   (`gh run cancel RUN`), and take back the tag with `git push --delete origin vX.Y.Z` and `git tag -d vX.Y.Z`, and a
   draft with `gh release delete vX.Y.Z`. Fix it, run `make release-prepare VERSION=X.Y.Z` again, which sets the date
-  anew, and go on from step 2. `main` was not pushed, so nothing on GitHub names the release yet.
+  anew, and go on from step 2. `main` was not pushed, so nothing on GitHub names the release yet. An image pushed as
+  `X.Y.Z` already is pushed again over it; `X.Y` and `latest` had not moved.
 - **The release is out and something in it is wrong**, such as an installer that fails in `installers.yml`: push `main`,
   fix it there, and release the next version.
 

@@ -522,3 +522,13 @@ tag on a tree without that line (`scripts/release-check.sh`), or with a secret m
 (`scripts/app-key-check.sh`), stops in its first minute. The release passes the two on to CI, whose build signs the app
 with them on a tag; any other build has neither, and signs with a key made for it alone. A release of the command alone
 goes out from a tree without `app/`.
+
+The container image is made from those files too, not from the source: `docker/Dockerfile` takes the release's folder
+as its context, holds the Linux archive for the image's processor against the checksums, and puts its program,
+unchanged, on Debian with Debian's adb (`docker build -f docker/Dockerfile --build-arg VERSION=X.Y.Z dist/release` after
+`make dist`). CI builds it for both processors and runs it on each. A tag pushes it, for linux/amd64 and linux/arm64,
+as `ghcr.io/kanggu12/arm32on64:X.Y.Z` with a signed record of where it was built, before the release is published, so
+that the image a release names is there when people read of it; `X.Y` and `latest` move to it once the release is out.
+The labels and annotations naming this repository link the package to it. The image sets `ARM32ON64_IMAGE` to its own
+name, and `update` there names the image of a newer release in place of replacing a program that goes with the
+container.
