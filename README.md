@@ -52,8 +52,8 @@ On Windows, in PowerShell:
 iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.8.1/arm32on64-0.8.1-windows-installer.ps1)
 ```
 
-On macOS, or to install nothing, Docker runs the [container image](docs/container.md) in its place, with every command
-and the interface:
+On macOS, or to install nothing, Docker runs the [container image](docs/container.md) in its place. It packs so, and
+runs the steps below [through the computer's adb](docs/container.md#with-a-phone-through-the-computers-adb):
 
 ```sh
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -v arm32on64-home:/home/arm32on64 \
