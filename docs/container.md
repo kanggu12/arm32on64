@@ -36,15 +36,21 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -v arm32on64-home:/home/a
   ghcr.io/kanggu12/arm32on64 pack game.apk
 ```
 
+In PowerShell, with Docker Desktop, which gives the files to you whatever the user in the container:
+
+```powershell
+docker run --rm -v "${PWD}:/work" -v arm32on64-home:/home/arm32on64 ghcr.io/kanggu12/arm32on64 pack game.apk
+```
+
 The packed app, `game-arm32on64.apk`, lands beside `game.apk`. The first pack makes the signing key in the volume
-`arm32on64-home`, and every later run with that volume signs with it. In PowerShell, write `${PWD}` and leave
-`-u "$(id -u):$(id -g)"` out: Docker Desktop gives the files to you either way.
+`arm32on64-home`, and every later run with that volume signs with it.
 
 For a folder of apps, [docker/compose.yaml](../docker/compose.yaml) has a service that packs each app file in its
 folder:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/kanggu12/arm32on64/main/docker/compose.yaml
+echo "ARM32ON64_USER=$(id -u):$(id -g)" > .env     # on Linux, once: the packed apps are yours
 docker compose run --rm pack
 ```
 
@@ -118,7 +124,8 @@ The image's home folder, `/home/arm32on64`, holds all that is kept between runs:
 | `.android/` | adb's own key, when adb runs in the container |
 
 The compose file and the commands above keep it in the volume `arm32on64-home`; `ARM32ON64_HOME=/path/to/folder` has
-compose keep it in a folder of yours. To use the key of an arm32on64 installed on the same Linux computer, put its
+compose keep it in a folder of yours, which has to be there first (`mkdir -p /path/to/folder`): Docker makes a missing
+one as root, where the container's user cannot write. To use the key of an arm32on64 installed on the same Linux computer, put its
 folder in the key's place, `-v ~/.config/arm32on64:/home/arm32on64/.config/arm32on64`. From another computer, take it
 along with `key export` and `key import`; the file goes in the folder of the apps:
 
