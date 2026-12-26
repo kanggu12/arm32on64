@@ -1,0 +1,6 @@
+# What the image's build may see of its context, the files of a release in dist/release (BuildKit reads this file
+# because it is beside docker/Dockerfile, under its name and .dockerignore). Only the Linux archives and the checksums:
+# not the Windows archives, the installers or the phone's app.
+*
+!arm32on64-*-linux-*.tar.gz
+!arm32on64-*-checksums.txt

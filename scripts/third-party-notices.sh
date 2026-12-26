@@ -1,7 +1,7 @@
 #!/bin/sh
 # Write docs/THIRD_PARTY_NOTICES.md: every Go module compiled into the arm32on64 command
-# and Go itself, the parts of the runtime packing adds to apps, and the font of the logo
-# and the figures, with their licenses. The release archives carry it next to the
+# and Go itself, the parts of the runtime packing adds to apps, what the container image
+# has beside the command, and the font of the logo and the figures, with their licenses. The release archives carry it next to the
 # executable, with the runtime's own notices. Run it after changing dependencies:
 #
 #   make notices
@@ -75,6 +75,7 @@ out="$tmp/notices.md"
   echo
   echo "- [the command](#the-command): the Go modules and the Go standard library it is built from"
   echo "- [the runtime](#the-runtime): what it is built from, and the Android libraries it brings, which packing adds to apps"
+  echo "- [the container image](#the-container-image): Debian, with its adb, which the image has beside the command"
   echo "- [the logo and the figures](#the-logo-and-the-figures): the font they are drawn from"
   echo
   echo "\`scripts/third-party-notices.sh\` writes this file (\`make notices\`)."
@@ -122,6 +123,25 @@ out="$tmp/notices.md"
 | the parts of the NDK's libc in `libarm32compat.so` | r25c | Apache-2.0, BSD | https://developer.android.com/ndk |
 | Android's 32-bit libc++, unchanged | 6.0 (API 23, r06) | NCSA or MIT | https://android.googlesource.com/platform/external/libcxx |
 TABLE
+  echo
+  echo "## The container image"
+  echo
+  echo "The image \`ghcr.io/kanggu12/arm32on64\` (\`docs/container.md\`) holds the command of a release's Linux archive, with"
+  echo "that archive's papers in \`/usr/share/doc/arm32on64/\`, on Debian 13 (trixie) slim, and adds these of Debian's packages:"
+  echo
+  # By package, not by version: the image takes Debian's current ones each time it is built.
+  cat <<'TABLE'
+| Component | License | Source |
+|:---:|:---:|:---|
+| `adb`, which Debian builds from Android's platform tools, with Android's libbase, libcutils, liblog and libziparchive | Apache-2.0, with parts under the BSD, MIT and other licenses its copyright file names | https://sources.debian.org/src/android-platform-tools/ |
+| BoringSSL, the one adb is built with | OpenSSL, ISC, Apache-2.0 and others its copyright file names | https://sources.debian.org/src/android-platform-external-boringssl/ |
+| `ca-certificates`, which GitHub's certificate is checked with | MPL-2.0, its scripts GPL-2.0+ | https://sources.debian.org/src/ca-certificates/ |
+| the other libraries adb links (protobuf, libusb, brotli, lz4, zstd) and Debian's own system | each its own | https://sources.debian.org |
+TABLE
+  echo
+  echo "Each package's license is in the image, in \`/usr/share/doc/PACKAGE/copyright\`."
+  echo "\`docker run --rm --entrypoint dpkg-query ghcr.io/kanggu12/arm32on64 -W\` lists the packages with their versions, and"
+  echo "Debian keeps the source of every version at https://snapshot.debian.org."
   echo
   echo "## The logo and the figures"
   echo

@@ -4,6 +4,7 @@ arm32on64's own code is under the MIT License ([LICENSE](../LICENSE)). A release
 
 - [the command](#the-command): the Go modules and the Go standard library it is built from
 - [the runtime](#the-runtime): what it is built from, and the Android libraries it brings, which packing adds to apps
+- [the container image](#the-container-image): Debian, with its adb, which the image has beside the command
 - [the logo and the figures](#the-logo-and-the-figures): the font they are drawn from
 
 `scripts/third-party-notices.sh` writes this file (`make notices`).
@@ -64,6 +65,22 @@ The texts of these licenses travel with the runtime: in `runtime-notices/` in a 
 | zlib, the NDK's, as the guest's `libz.so` | 1.2.12 (r25c) | Zlib | https://developer.android.com/ndk |
 | the parts of the NDK's libc in `libarm32compat.so` | r25c | Apache-2.0, BSD | https://developer.android.com/ndk |
 | Android's 32-bit libc++, unchanged | 6.0 (API 23, r06) | NCSA or MIT | https://android.googlesource.com/platform/external/libcxx |
+
+## The container image
+
+The image `ghcr.io/kanggu12/arm32on64` (`docs/container.md`) holds the command of a release's Linux archive, with
+that archive's papers in `/usr/share/doc/arm32on64/`, on Debian 13 (trixie) slim, and adds these of Debian's packages:
+
+| Component | License | Source |
+|:---:|:---:|:---|
+| `adb`, which Debian builds from Android's platform tools, with Android's libbase, libcutils, liblog and libziparchive | Apache-2.0, with parts under the BSD, MIT and other licenses its copyright file names | https://sources.debian.org/src/android-platform-tools/ |
+| BoringSSL, the one adb is built with | OpenSSL, ISC, Apache-2.0 and others its copyright file names | https://sources.debian.org/src/android-platform-external-boringssl/ |
+| `ca-certificates`, which GitHub's certificate is checked with | MPL-2.0, its scripts GPL-2.0+ | https://sources.debian.org/src/ca-certificates/ |
+| the other libraries adb links (protobuf, libusb, brotli, lz4, zstd) and Debian's own system | each its own | https://sources.debian.org |
+
+Each package's license is in the image, in `/usr/share/doc/PACKAGE/copyright`.
+`docker run --rm --entrypoint dpkg-query ghcr.io/kanggu12/arm32on64 -W` lists the packages with their versions, and
+Debian keeps the source of every version at https://snapshot.debian.org.
 
 ## The logo and the figures
 
