@@ -7,8 +7,10 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-arm32on64 comes as a container image too, which runs it on a Mac, in CI and wherever nothing is to be installed, and
-talks to an adb server on another computer or on the one a container runs on.
+## [0.9.0] - 2026-12-27
+
+arm32on64 also comes as a container image, for a Mac, for CI and for anyone who would rather not install it; it
+reaches the phone through the computer's adb server or wireless debugging.
 
 ### Added
 
@@ -605,7 +607,8 @@ The first release: arm32on64 packs an Android app that only has 32-bit ARM code 
 - Archives for Linux, macOS and Windows on x64 and arm64, each one executable with the runtime built in, and an
   installer script for each system.
 
-[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/kanggu12/arm32on64/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.9.0
 [0.8.1]: https://github.com/kanggu12/arm32on64/releases/tag/v0.8.1
 [0.8.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kanggu12/arm32on64/releases/tag/v0.7.0
