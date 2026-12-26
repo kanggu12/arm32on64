@@ -233,7 +233,7 @@ func TestInstallerOnMacOSStops(t *testing.T) {
 	out, code := install(t, dir, "linux", "HOME="+home, "PATH="+tools+":"+os.Getenv("PATH"))
 	// The one line, and nothing in the home folder: no program, and no folder for one.
 	left, _ := os.ReadDir(home)
-	if code != 1 || out != "arm32on64 install: macOS builds ended with 0.7.0\n" || len(left) != 0 {
+	if code != 1 || out != "arm32on64 install: macOS builds ended with 0.7.0: Docker runs newer releases, https://github.com/kanggu12/arm32on64/blob/main/docs/container.md\n" || len(left) != 0 {
 		t.Errorf("exit %d, %v: %q", code, left, out)
 	}
 }

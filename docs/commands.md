@@ -254,7 +254,7 @@ Both ask for the password in the terminal. In a script it comes from the first l
 **`arm32on64 update`** downloads the newest release from GitHub, checks it against the release's SHA-256 sums, runs it
 once to see that it works on this system, and puts it in place of the executable. When anything on the way fails, the
 one you have stays. `--check` only says whether there is a newer release. `arm32on64 refresh` then gives the packed apps
-on your phones the runtime of the new version. In the container image, whose program goes with the
+on your phones the runtime of the new version. In the [container image](container.md), whose program goes with the
 container, `update` puts nothing in place and names the image of the newer release to pull instead:
 
 ```console

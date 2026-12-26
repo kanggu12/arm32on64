@@ -16,6 +16,11 @@ talks to an adb server on another computer or on the one a container runs on.
   Debian 13 slim with Debian's adb, run as a user who is not root, in `/work`, with the signing key and adb's key in
   `/home/arm32on64`, where a volume keeps them. It is how a Mac runs arm32on64 since the builds for macOS ended with
   0.7.0. The third-party notices name what it adds.
+- A guide to the container image, [docs/container.md](docs/container.md), and `docker/compose.yaml`, which runs the
+  interface or any command in the folder it is in through the computer's adb server, packs every app file there, or
+  starts adb in a container of its own for a phone's wireless debugging. The key stays in the volume
+  `arm32on64-home`, and `.env` runs it as you. The README's Quick start has the line that packs with the image, and the
+  Linux installer, on a Mac, names it.
 - With `ADB_SERVER_SOCKET=tcp:HOST:PORT`, or `ANDROID_ADB_SERVER_ADDRESS`, naming adb's server on another computer,
   arm32on64 tries it before the first command that needs it, and says in one line that it refuses the connection, has a
   name with no address, or does not answer within 5 seconds, where adb waited two minutes for the last. It starts no

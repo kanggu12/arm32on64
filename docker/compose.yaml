@@ -1,0 +1,85 @@
+# arm32on64 in its container image, for the folder this file is in (docs/container.md). Put it in the folder of your
+# apps and run, from there:
+#
+#   docker compose run --rm arm32on64                       the interface, through this computer's adb server
+#   docker compose run --rm arm32on64 install game.apk      any command, the same way
+#   docker compose run --rm pack                            every app file here, each packed beside itself
+#
+# adb in a container of its own, for a phone's wireless debugging:
+#
+#   docker compose up -d adb
+#   docker compose exec adb adb pair 192.0.2.10:37123       the address and the code the phone shows
+#   docker compose exec adb adb connect 192.0.2.10:41235    the address of its Wireless debugging page
+#   ARM32ON64_ADB_SERVER=tcp:adb:5037 docker compose run --rm arm32on64
+#   docker compose down adb                                 the adb container goes, its key stays
+#
+# On Linux, run as yourself, so that the packed apps in this folder are yours: once, in this folder,
+#
+#   echo "ARM32ON64_USER=$(id -u):$(id -g)" > .env
+
+name: arm32on64
+
+# What each service has: the image, the user, this folder, and the home that keeps the signing key.
+x-arm32on64: &arm32on64
+  # latest follows the releases; a release's X.Y.Z, or X.Y for its fixes, stays with it.
+  image: ghcr.io/kanggu12/arm32on64:${ARM32ON64_TAG:-latest}
+  # The image's own user unless .env names yours.
+  user: ${ARM32ON64_USER:-10001:10001}
+  volumes:
+    # The apps, and the packed ones beside them.
+    - .:/work
+    # The signing key, adb's own key, and what arm32on64 keeps between runs: the volume arm32on64-home, or the path of a
+    # folder of yours in ARM32ON64_HOME.
+    - ${ARM32ON64_HOME:-home}:/home/arm32on64
+  # A small first process, which passes Ctrl-C and docker stop on and ends adb's children.
+  init: true
+
+services:
+  arm32on64:
+    <<: *arm32on64
+    environment:
+      # Where adb's server is: this computer's, which on Linux has to listen with -a (docs/container.md), or the adb
+      # service below, at tcp:adb:5037.
+      - ADB_SERVER_SOCKET=${ARM32ON64_ADB_SERVER:-tcp:host.docker.internal:5037}
+      # The terminal's colors, when yours names them.
+      - COLORTERM
+    # Docker Desktop knows this computer as host.docker.internal; this line makes Docker on Linux know it too.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+  pack:
+    <<: *arm32on64
+    profiles: [pack]
+    # Each app file that is not a packed one, packed beside itself; one that fails stops none of the others, and the
+    # exit status says that one did. $$ is a $ that compose leaves to the shell.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        status=0
+        for f in *.apk *.apks *.xapk *.apkm; do
+          case "$$f" in *-arm32on64.*) continue ;; esac
+          [ -f "$$f" ] || continue
+          arm32on64 pack "$$f" || status=1
+        done
+        exit $$status
+
+  adb:
+    <<: *arm32on64
+    profiles: [wireless]
+    # adb's server, for the other containers of this file alone: nothing outside them reaches its port. Its key, which
+    # the phone remembers once paired, stays in the home volume.
+    entrypoint: [adb, -a, nodaemon, server]
+    volumes:
+      - ${ARM32ON64_HOME:-home}:/home/arm32on64
+    # On Linux, a phone on USB in place of Wi-Fi: this computer's own adb server stopped (adb kill-server), the phone
+    # plugged in before this starts, and the group of its device file (stat -c %g /dev/bus/usb/*/*) given to the user.
+    # devices:
+    #   - /dev/bus/usb:/dev/bus/usb
+    # group_add:
+    #   - "46"
+
+volumes:
+  # One name for compose and docker run alike.
+  home:
+    name: arm32on64-home

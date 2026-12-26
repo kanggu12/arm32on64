@@ -43,7 +43,7 @@ outside, [CONTRIBUTING.md](../.github/CONTRIBUTING.md) has the commands to build
 | `internal/runtime` | the runtime bundle, built in from `embedded/` or read from `--runtime` |
 | `internal/bootstrap`, `bootstrap/src` | the bootstrap's dex, and its Java source |
 | `internal/release`, `scripts` | the installers, the archives and the checks of both |
-| `docker` | the container image, made from a release's Linux archives |
+| `docker` | the container image, made from a release's Linux archives, and the compose file that runs it |
 | `runtime` | the 64-bit runtime in C++, the 32-bit agent in C, the tools that generate the bridges |
 | `app` | the app on the phone: its screens in Java, and the build that puts the command inside it |
 | `tests` | the test apps and the end-to-end test |

@@ -52,6 +52,14 @@ On Windows, in PowerShell:
 iex (irm https://github.com/kanggu12/arm32on64/releases/download/v0.8.1/arm32on64-0.8.1-windows-installer.ps1)
 ```
 
+On macOS, or to install nothing, Docker runs the [container image](docs/container.md) in its place, with every command
+and the interface:
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -v arm32on64-home:/home/arm32on64 \
+  ghcr.io/kanggu12/arm32on64 pack game.apk
+```
+
 **2. Connect the phone** with USB debugging on, and see that it is listed:
 
 ```sh
@@ -168,7 +176,8 @@ bridges pass their calls on to the phone: Java, OpenGL ES, Vulkan, sound, video,
 
 ## What it runs on
 
-- **Computer**: Linux or Windows, on x64 or arm64, with adb 1.0.39 or later.
+- **Computer**: Linux or Windows, on x64 or arm64, with adb 1.0.39 or later; macOS and the rest through Docker, with
+  the [container image](docs/container.md).
 - **Phone, packing by itself**: 64-bit ARM with Android 12 or later.
 - **Phone**: 64-bit ARM with Android 7.0 or later; Android 9 or later for an app that comes with its data. An old phone
   to move apps from needs Android 4.4 or later.
@@ -182,6 +191,7 @@ bridges pass their calls on to the phone: Java, OpenGL ES, Vulkan, sound, video,
 | Guide | What it covers |
 |:---:|:---|
 | [Setup](docs/setup.md) | installing on Linux and Windows, adb, connecting a phone, the signing key, uninstalling |
+| [Container image](docs/container.md) | arm32on64 with Docker, on macOS and in CI too: packing, a phone through the computer's adb or over Wi-Fi, the key's volume, updating |
 | [Commands](docs/commands.md) | every command and flag, the interface's way to each, JSON output and exit codes |
 | [On the phone](docs/phone-app.md) | the app that packs and installs on the phone itself, its apps' settings and reports, and the key |
 | [Settings](docs/settings.md) | what each setting does, the settings panel on the phone, and which value wins |

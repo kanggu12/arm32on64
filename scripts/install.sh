@@ -41,8 +41,8 @@ main() {
   # aarch64.
   case "$(uname -s)" in
     Linux) os=linux ;;
-    # A Mac has the releases up to 0.7.0, and no newer one.
-    Darwin) fail "macOS builds ended with 0.7.0" ;;
+    # A Mac has the releases up to 0.7.0, and the container image for the newer ones.
+    Darwin) fail "macOS builds ended with 0.7.0: Docker runs newer releases, https://github.com/kanggu12/arm32on64/blob/main/docs/container.md" ;;
     *) fail "no release for $(uname -s): on Windows, use the release's windows-installer.ps1" ;;
   esac
   # The one thing the installer cannot choose by itself.
