@@ -37,7 +37,7 @@ Messages say what happened and what to do next; this page has the longer story, 
 
   | It says | What it means |
   |:---:|:---|
-  | refuses the connection | no server listens at that port for other computers: start one there, or start it with `adb -a start-server`, which listens on every network |
+  | refuses the connection | no server listens at that port for other computers: start one there, or start it with `adb -a start-server`, which listens on every network, where anyone can then use the phone over adb |
   | does not answer within 5 seconds | a firewall drops the connection on the way |
   | has a name that no address was found for | the name is unknown here; in a container on Linux, `host.docker.internal` needs `--add-host host.docker.internal:host-gateway` |
 

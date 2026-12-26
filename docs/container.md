@@ -79,9 +79,10 @@ What the computer's adb server needs:
 | Docker | The computer's adb server |
 |:---:|:---|
 | Docker Desktop, on macOS or Windows | nothing more: `adb devices` on the computer starts it, and the container reaches it at `host.docker.internal` |
-| Docker on Linux | to listen beyond the computer itself: `adb kill-server && adb -a start-server`, which listens on every network the computer is on, so that any of them can reach the phone |
+| Docker on Linux | nothing more when the container shares the computer's network, as below. Through `host.docker.internal`, as the compose file reaches it, the server has to listen on every network the computer is on: `adb kill-server && adb -a start-server`. adb asks nobody to sign in, so anyone on those networks can then use the phone over adb. |
 
-On Linux the container can share the computer's network instead, and reach the server as it is, on `127.0.0.1`:
+On Linux, share the computer's network, and the container reaches the server as it is, on `127.0.0.1`, where nothing
+else on the network does:
 
 ```sh
 docker run --rm -it --network host -u "$(id -u):$(id -g)" -v "$PWD:/work" -v arm32on64-home:/home/arm32on64 \
@@ -213,7 +214,7 @@ what the image adds to the program.
 
 | It says | What to do |
 |:---:|:---|
-| `ADB_SERVER_SOCKET names adb's server at host.docker.internal:5037, which refuses the connection` | No adb server listens there for the container. On Linux, start it with `adb -a start-server`, or share the computer's network as above; on Docker Desktop, start it with `adb devices` on the computer. |
+| `ADB_SERVER_SOCKET names adb's server at host.docker.internal:5037, which refuses the connection` | No adb server listens there for the container. On Linux, share the computer's network ([as above](#with-a-phone-through-the-computers-adb)), or start the server with `adb -a start-server`, which anyone on the computer's networks can then use; on Docker Desktop, start it with `adb devices` on the computer. |
 | `... which has a name that no address was found for` | Docker on Linux knows `host.docker.internal` only with `--add-host host.docker.internal:host-gateway`, which the compose file has. |
 | `... which does not answer within 5 seconds` | A firewall on the computer drops what comes from Docker's networks: let them reach the server's port, 5037. |
 | `nothing can be written in . (permission denied)` | The container's user may not write in your folder: run it as you ([Files and their owner](#files-and-their-owner)). |

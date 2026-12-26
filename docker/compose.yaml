@@ -38,8 +38,8 @@ services:
   arm32on64:
     <<: *arm32on64
     environment:
-      # Where adb's server is: this computer's, which on Linux has to listen with -a (docs/container.md), or the adb
-      # service below, at tcp:adb:5037.
+      # Where adb's server is: this computer's, which on Linux has to listen with -a, open then to every network the
+      # computer is on (docs/container.md has the way without), or the adb service below, at tcp:adb:5037.
       - ADB_SERVER_SOCKET=${ARM32ON64_ADB_SERVER:-tcp:host.docker.internal:5037}
       # The terminal's colors, when yours names them.
       - COLORTERM
