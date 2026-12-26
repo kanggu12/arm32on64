@@ -335,9 +335,15 @@ jobs:
       - name: the build's version
         id: v
         run: echo "version=$(sed -n 's/^release="v\(.*\)"$/\1/p' dist/release/arm32on64-*-linux-installer.sh)" >>"$GITHUB_OUTPUT"
+      # The emulator's image and the builder's, pinned as in the release.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         if: matrix.platform == 'linux/amd64'
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       # As the release builds it, into the builder's cache alone.
       - name: both processors at once, as the release builds them
         if: matrix.platform == 'linux/amd64'

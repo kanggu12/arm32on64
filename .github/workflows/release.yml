@@ -84,9 +84,15 @@ jobs:
             echo "version=${GITHUB_REF_NAME#v}"
             echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arm32on64"
           } >>"$GITHUB_OUTPUT"
-      # arm64 is built under emulation: only adb's install runs in it.
+      # arm64 is built under emulation: only adb's install runs in it. The emulator's image and the builder's are pinned
+      # to a digest, as the actions are to a commit: what builds a release does not change with no change here.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
