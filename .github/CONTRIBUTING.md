@@ -115,7 +115,8 @@ The interface's tests compare frames with `internal/tui/testdata`: `go test ./in
 and the diff shows what changed on screen.
 
 `.github/workflows/ci.yml` runs all of the above on every push to `main` and every pull request, builds every file a
-release carries, runs each system's program on its own runner and each installer on its own system. A newer push to a
+release carries, runs each system's program on its own runner and each installer on its own system, and builds the
+container image from those files and runs it on amd64 and on arm64 (`scripts/check-image.sh`). A newer push to a
 branch ends the run of the one before. Once a week it runs the checks, the unit tests and the newest emulator again,
 since the runners, the SDK and the known vulnerabilities change too, and lists in its summary the Go modules and actions
 that have newer versions.

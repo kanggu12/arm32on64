@@ -303,6 +303,65 @@ jobs:
           "$bin" inspect packed.apk | tee packed.txt
           grep -q 'needs packing  *no: packed already' packed.txt
 
+  # The container image as the release builds it, from this build's archives (docker/Dockerfile), and run as a person
+  # runs it (scripts/check-image.sh): on each processor's own machine, and on the amd64 one for both processors at once,
+  # arm64 under emulation, as the release does. Nothing is pushed.
+  image:
+    name: the container image on ${{ matrix.platform }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-app
+          path: build/test-apps
+      # The version the build's files carry, which the image's build asks for.
+      - name: the build's version
+        id: v
+        run: echo "version=$(sed -n 's/^release="v\(.*\)"$/\1/p' dist/release/arm32on64-*-linux-installer.sh)" >>"$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        if: matrix.platform == 'linux/amd64'
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # As the release builds it, into the builder's cache alone.
+      - name: both processors at once, as the release builds them
+        if: matrix.platform == 'linux/amd64'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: dist/release
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          push: false
+      - name: the image for this machine
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: dist/release
+          file: docker/Dockerfile
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ steps.v.outputs.version }}
+          load: true
+          tags: arm32on64:ci
+      # Its version, user and adb; the test app packed in a folder of the runner's user, as that user, and the key in a
+      # folder and in a new volume; and update naming the image to pull.
+      - name: run, pack and update as a person does
+        run: scripts/check-image.sh arm32on64:ci build/test-apps/jni-test.apk
+
   # The build's Windows installer on Windows, with the build laid out as a release:
   # <base>/v<version>/<files>; the build job runs the Linux one. A step's shell cannot come
   # from a matrix, so each Windows PowerShell has its own job.
