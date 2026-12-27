@@ -410,7 +410,8 @@ if [ "$mode" = adb ]; then
     echo "$text" | grep -q "arm32: hud: drawing with" && echo "$text" | grep -q "ALL CHECKS PASSED" && code=0 || code=1
     result "$code" hud "$text"
     # What an app finds in its window and what the window shows: with its calls going to the driver, through a buffer of
-    # the runtime's at the window's size (the same frames, to the last bit), and at other render scales with each filter.
+    # the runtime's at the window's size (the same frames, to the last bit, where edges are not smoothed over several
+    # samples), and at other render scales with each filter.
     # The GL state is compared with the driver's along the way.
     direct=
     for settings in "" "ownframe=on" "scale=50" "scale=85 upscale=linear" "scale=67 upscale=nis" "scale=200" "antialias=fxaa" \
@@ -425,7 +426,8 @@ if [ "$mode" = adb ]; then
         [ -z "$settings" ] || echo "$text" | grep -q "arm32: picture: a window of 320 x 240 drawn at" || code=1
         echo "$text" | grep -q "glcheck: the copy is unlike" && code=1
         [ "$settings" != ownframe=on ] || [ "$frames" = "$direct" ] || code=1
-        result "$code" "picture${settings:+, $settings}" "$text"
+        result "$code" "picture${settings:+, $settings}" "$text
+    drawn to the window itself: $(echo "$direct" | tr '\n' ' ')"
     done
     # The compressed textures of older GPUs (src/gl_textures.h), uploaded, drawn and read back: each format as the GPU takes
     # it or decoded by the runtime, then every format decoded, which must give the same pixels, and with the window's frames
@@ -445,8 +447,12 @@ if [ "$mode" = adb ]; then
         echo "$text" | grep -q "glcheck: the copy is unlike" && code=1
         pixels=$(echo "$text" | sed -n 's/^ *pixels //p' | tr '\n' ' ')
         [ -n "$settings" ] || sums=$pixels
-        # Decoding the formats the GPU takes as well changes no pixel.
-        [ "$settings" != texdecode=all ] || [ "$pixels" = "$sums" ] || code=1
+        # The runtime's own decoding is exact, and decoding the formats the GPU takes as well changes no pixel, where the GPU
+        # rounds as the runtime does.
+        if [ "$settings" = texdecode=all ]; then
+            case "$pixels" in *rounded*) code=1 ;; esac
+            case "$sums" in *rounded*) ;; "$pixels") ;; *) code=1 ;; esac
+        fi
         # A format is logged as decoded where some context's GPU lacks it, and not where every one takes it, unless every
         # format is decoded. Each context says what its GPU takes.
         contexts=$(echo "$text" | grep -c '^ *takes ' || true)

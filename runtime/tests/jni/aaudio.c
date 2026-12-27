@@ -81,8 +81,12 @@ jint aaudio_write(JNIEnv* e, jclass c) {
     AAudioStreamBuilder_delete(b);
     if (opened != AAUDIO_OK) return ok;
     aaudio_stream_state_t next = AAUDIO_STREAM_STATE_UNINITIALIZED;
-    if (AAudioStream_requestStart(s) == AAUDIO_OK &&
-        AAudioStream_waitForStateChange(s, AAUDIO_STREAM_STATE_STARTING, &next, 1000000000ll) == AAUDIO_OK && next == AAUDIO_STREAM_STATE_STARTED) ok |= 2;
+    if (AAudioStream_requestStart(s) == AAUDIO_OK) {
+        // Started, or not yet: a phone now and then says nothing for more than a second (a Galaxy S26 did so in 2 of 24
+        // starts of its own code), and then the answer is that the time is over and the stream still starting.
+        const aaudio_result_t waited = AAudioStream_waitForStateChange(s, AAUDIO_STREAM_STATE_STARTING, &next, 1000000000ll);
+        if ((waited == AAUDIO_OK && next == AAUDIO_STREAM_STATE_STARTED) || (waited == AAUDIO_ERROR_TIMEOUT && next == AAUDIO_STREAM_STATE_STARTING)) ok |= 2;
+    }
     static const int16_t silence[480];
     int taken = 0;
     for (int i = 0; i < 25; i++) {

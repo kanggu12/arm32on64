@@ -397,7 +397,9 @@ public class Arm32JniTest {
                 }
                 final String[] said = text.split("\\|", -1);
                 check(name + (said[0].isEmpty() ? "all of the window" : said[0]), said.length == 2 && said[0].isEmpty());
-                if (said.length == 2) System.out.println("     frames " + said[1]);
+                // Edges smoothed over several samples come out a little different in a buffer than in the window on some GPUs
+                // (Adreno), so these frames are told apart: only the others are the same to the last bit.
+                if (said.length == 2) System.out.println((samples == 0 ? "     frames " : "     smoothed frames ") + said[1]);
             }
         }
     }

@@ -35,6 +35,12 @@ static void check(int ok, const char* what) {
 static int slack;
 // A number for every pixel read on a pbuffer, which the run with every format decoded must match.
 static unsigned hash;
+// The formats this context's GPU takes, their names between commas. A GPU rounds the colors between a block's two as it
+// likes (the format leaves it open, and Adreno's are 1 off the runtime's here and there), so a texel of such a format may be
+// kRounding off; `rounded` says that one was, and the number above is then of no use to the other run.
+static char takes[512];
+enum { kRounding = 2 };
+static int rounded;
 
 // A texel: red, green, blue, alpha.
 struct px {
@@ -235,12 +241,23 @@ static void sampling(GLenum target, GLenum min) {
     glTexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-static int near(int a, int b) { return abs(a - b) <= slack; }
+static int near(int a, int b, int by) { return abs(a - b) <= by; }
+
+// Whether the GPU takes the format whose name `name` begins with.
+static int gpu_takes(const char* name) {
+    char list[sizeof takes];
+    snprintf(list, sizeof list, "%s", takes);
+    for (char* f = strtok(list, ","); f; f = strtok(NULL, ",")) {
+        if (!strncmp(name, f, strlen(f))) return 1;
+    }
+    return 0;
+}
 
 // Draws the texture bound, w x h texels, and compares each texel's middle pixel with what `want` says: colors, then
 // alpha. False on the first that differs, which is told.
 static int texels_are(const char* name, int w, int h, int layer, struct px (*want)(int which, int x, int y), int which) {
     static unsigned char seen[PW * PH * 4];
+    const int most = !slack && gpu_takes(name) ? kRounding : slack;
     glViewport(0, 0, w * kCell, h * kCell);
     for (int pass = 0; pass < 2; pass++) {
         glClearColor(0.2f, 0.2f, 0.2f, 1);
@@ -251,8 +268,9 @@ static int texels_are(const char* name, int w, int h, int layer, struct px (*wan
             for (int x = 0; x < w; x++) {
                 const unsigned char* p = seen + ((y * kCell + kCell / 2) * w * kCell + x * kCell + kCell / 2) * 4;
                 const struct px e = want(which, x, y);
-                const int ok = pass ? near(p[0], e.a) && near(p[1], e.a) && near(p[2], e.a)
-                                    : near(p[0], e.r) && near(p[1], e.g) && near(p[2], e.b);
+                const int r = pass ? e.a : e.r, g = pass ? e.a : e.g, b = pass ? e.a : e.b;
+                const int ok = near(p[0], r, most) && near(p[1], g, most) && near(p[2], b, most);
+                if (ok && !(near(p[0], r, slack) && near(p[1], g, slack) && near(p[2], b, slack))) rounded = 1;
                 if (!slack) hash = (hash ^ (unsigned)(p[0] | p[1] << 8 | p[2] << 16)) * 16777619u;
                 if (!ok) {
                     char what[160];
@@ -317,8 +335,13 @@ static void s3tc_parts(void) {
     no_quarters();
     quarters[3] = (struct px){0, 255, 0, 255};
     texels_are("DXT1 RGB with a block replaced", 8, 8, 0, by_quarter, 0);
-    // 6 x 6: blocks cut at the right and the top, each of its own color. OpenGL ES 1 has only powers of two.
+    // 6 x 6: blocks cut at the right and the top, each of its own color. OpenGL ES 1 has only powers of two. In a texture of
+    // its own: Adreno refuses to make an 8 x 8 one into it, also when the phone's own code asks.
     if (es_version >= 2) {
+        glDeleteTextures(1, &t);
+        glGenTextures(1, &t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        sampling(GL_TEXTURE_2D, GL_NEAREST);
         unsigned char d[32];
         ramp_block(d, 0xf800, 0x001f);
         solid_block(d + 8, 0x07e0);
@@ -354,7 +377,7 @@ static void pvrtc_levels(void) {
     draw(0, 0);
     glReadPixels(0, 0, 4, 4, GL_RGBA, GL_UNSIGNED_BYTE, seen);
     int all = 1;
-    for (int i = 0; i < 16; i++) all &= near(seen[i * 4], 0) && near(seen[i * 4 + 1], 255) && near(seen[i * 4 + 2], 0);
+    for (int i = 0; i < 16; i++) all &= near(seen[i * 4], 0, slack) && near(seen[i * 4 + 1], 255, slack) && near(seen[i * 4 + 2], 0, slack);
     check(all, "PVRTC 4bpp RGB: the second level at half the size");
     glDeleteTextures(1, &t);
 }
@@ -532,12 +555,14 @@ static void frames(JNIEnv* e, jclass c, EGLDisplay d, EGLSurface s) {
 }
 
 // Every check in a context of OpenGL ES `es`, on a pbuffer or in the window of `surface`. What went wrong (empty when
-// nothing did), the number for the pixels and the formats the GPU takes, between bars; null without such a context.
+// nothing did), the number for the pixels (or "rounded") and the formats the GPU takes, between bars; null without such a
+// context.
 jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es) {
     wrong[0] = 0;
     hash = 2166136261u;
     es_version = es;
     slack = surface ? 3 : 0;
+    rounded = 0;
     EGLDisplay d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     eglInitialize(d, NULL, NULL);
     const EGLint type = es == 1 ? EGL_OPENGL_ES_BIT : es == 2 ? EGL_OPENGL_ES2_BIT : EGL_OPENGL_ES3_BIT_KHR;
@@ -560,6 +585,7 @@ jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es) {
     EGLContext ctx = eglCreateContext(d, cfg, EGL_NO_CONTEXT, version);
     if (!s || !ctx || !eglMakeCurrent(d, s, s, ctx)) return (*e)->NewStringUTF(e, "no context|0|");
     make_images();
+    what_it_takes(takes, sizeof takes);
     if (es >= 2) {
         flat = program("attribute vec2 a_pos;\nvarying vec2 v;\nvoid main() { v = a_pos * 0.5 + 0.5; gl_Position = vec4(a_pos, 0.0, 1.0); }\n",
                        "precision mediump float;\nuniform sampler2D u_tex;\nuniform float u_alpha;\nvarying vec2 v;\n"
@@ -582,8 +608,6 @@ jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es) {
     // The frames last: their swaps change no pixel the checks above read.
     if (surface) frames(e, c, d, s);
     check(glGetError() == GL_NO_ERROR, "no GL error at the end");
-    char takes[512];
-    what_it_takes(takes, sizeof takes);
     if (es >= 2) glDeleteProgram(flat);
     if (es >= 3) glDeleteProgram(layered);
     eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -591,6 +615,8 @@ jstring textures_run(JNIEnv* e, jclass c, jobject surface, jint es) {
     eglDestroySurface(d, s);
     if (w) ANativeWindow_release(w);
     static char out[sizeof wrong + 600];
-    snprintf(out, sizeof out, "%s|%08x|%s", wrong, hash, takes);
+    char pixels[16];
+    snprintf(pixels, sizeof pixels, rounded ? "rounded" : "%08x", hash);
+    snprintf(out, sizeof out, "%s|%s|%s", wrong, pixels, takes);
     return (*e)->NewStringUTF(e, out);
 }
