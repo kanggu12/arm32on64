@@ -128,9 +128,13 @@ says what size each window is drawn at, and what took another's place.
 ## CPU accuracy
 
 `fast` takes four shortcuts: the app's memory is read and written directly, NEON math runs with the arm64 default
-floating-point mode, atomic instructions count the writes to each address in place of a lock that all threads share, and
-the floating-point exception flags, which few programs read, are not kept. `exact` does all four as a 32-bit CPU would,
-and is slower. It is the first thing to try when an app computes something wrong or crashes in its own code.
+floating-point mode, atomic instructions count the writes to each address in place of a lock that all threads share,
+and the floating-point exception flags, which few programs read, are not kept. `exact` does all four as a 32-bit CPU
+would. It is the first thing to try when an app computes something wrong or crashes in its own code. Where it changes
+nothing, set it back, as it costs much of the speed: on a Galaxy S26, NEON math takes 21 times as long with it, an
+atomic addition 37 times, and an app that counts references at every call, as one written in Objective-C does, runs at
+a fifth of its speed. A value set on the phone stays when the app is packed and installed again; `accuracy=` takes it
+back to the one it was packed with.
 
 ## Code cache
 

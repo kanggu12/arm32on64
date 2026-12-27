@@ -154,6 +154,12 @@ Messages say what happened and what to do next; this page has the longer story, 
    arm32on64 start com.example.game
    ```
 
+   If it does not help, set it back, as `exact` [costs an app much of its speed](settings.md#cpu-accuracy):
+
+   ```sh
+   arm32on64 set com.example.game accuracy=
+   ```
+
 2. Look at what the runtime wrote: `arm32on64 report com.example.game`, then `logs/session-*.log` in the zip. An app
    that "stopped right after it started", or that `list` calls "not read: it stops when it starts", may have ended
    before that log began; then `logcat.txt` has what Android said as it crashed, and the app's own warnings and errors,
