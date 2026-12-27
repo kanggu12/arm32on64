@@ -228,7 +228,8 @@ in_front() {
 # every Android with shortcuts has (cmd shortcut get-shortcuts came with Android 12). The dump names a package, then its
 # shortcuts.
 has_shortcut() {
-    last=$("$adb" shell dumpsys shortcut | tr -d '\r' | awk -v id="$2" '$1 == "Package:" { p = $2 } index($0, "id=" id ",") { print p }')
+    # A phone sold to people prints each id as ***: the bootstrap's own mark in the shortcut tells it there.
+    last=$("$adb" shell dumpsys shortcut | tr -d '\r' | awk -v id="$2" '$1 == "Package:" { p = $2 } index($0, "id=" id ",") || /arm32on64\.revision=/ { print p }')
     printf '%s\n' "$last" | grep -qxF "$1"
 }
 
