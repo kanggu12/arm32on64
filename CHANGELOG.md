@@ -7,6 +7,18 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
+Tested on a phone: an app that reads its video frames as images no longer ends on phones with a Qualcomm chip.
+
+### Fixed
+
+- An app that read the planes of a video frame through an image reader (`AImage_getPlaneData`) ended on phones with a
+  Qualcomm chip, whose decoder keeps frames in a layout of its own: the phone gives the color planes no address there,
+  and the runtime copied from it. The app now gets the phone's own answer.
+
+### Changed
+
+- The guide says what `accuracy=exact` costs, measured on a phone, and how to set it back when it did not help.
+
 ## [0.9.0] - 2026-12-27
 
 arm32on64 also comes as a container image, for a Mac, for CI and for anyone who would rather not install it; it

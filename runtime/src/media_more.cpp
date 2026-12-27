@@ -375,7 +375,9 @@ PLANE_NUMBER(getPlaneRowStride)
 constexpr std::uint64_t kPlaneGap = 1u << 20;
 
 // The guest's copy of every plane of an image, made at its first plane: each plane's own bytes, at the place
-// media_places gives it. The bytes between planes are not read, as they may be no memory at all.
+// media_places gives it. The bytes between planes are not read, as they may be no memory at all. A plane may have no
+// address while the phone says that all is well, and give a length for it: the color planes of a frame that Qualcomm's
+// decoder keeps in a layout of its own (format 0x7fa30c06). The guest gets that answer, and nothing is copied.
 media_status_t copy_planes(AImage* image, Planes& planes) {
     static auto count = reinterpret_cast<media_status_t (*)(const AImage*, std::int32_t*)>(media_proc("AImage_getNumberOfPlanes"));
     static auto data = reinterpret_cast<media_status_t (*)(const AImage*, int, std::uint8_t**, int*)>(media_proc("AImage_getPlaneData"));
@@ -384,16 +386,23 @@ media_status_t copy_planes(AImage* image, Planes& planes) {
     if (r != AMEDIA_OK) return r;
     if (n <= 0 || n > 16) return AMEDIA_ERROR_UNSUPPORTED;
     std::vector<MediaPlane> host(static_cast<std::size_t>(n));
+    std::vector<std::int32_t> lengths(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
         std::uint8_t* at = nullptr;
         int length = 0;
         r = data(image, i, &at, &length);
         if (r != AMEDIA_OK) return r;
-        host[static_cast<std::size_t>(i)] = {reinterpret_cast<std::uintptr_t>(at), std::max(length, 0)};
+        host[static_cast<std::size_t>(i)] = {reinterpret_cast<std::uintptr_t>(at), at ? std::max(length, 0) : 0};
+        lengths[static_cast<std::size_t>(i)] = length;
     }
     const MediaPlaces places = media_places(host, kPlaneGap, kPageSize);
-    if (places.size > kMediaMost || !planes.copy.reserve(places.size)) return AMEDIA_ERROR_UNKNOWN;
+    // No room is needed where no plane has an address.
+    if (places.size > kMediaMost || (places.size && !planes.copy.reserve(places.size))) return AMEDIA_ERROR_UNKNOWN;
     for (std::size_t i = 0; i < host.size(); ++i) {
+        if (!host[i].at) {
+            planes.at.emplace_back(gaddr{0}, lengths[i]);
+            continue;
+        }
         std::memcpy(gmem().host(planes.copy.at) + places.offset[i], reinterpret_cast<const void*>(host[i].at), static_cast<std::size_t>(host[i].length));
         planes.at.emplace_back(planes.copy.at + static_cast<gaddr>(places.offset[i]), static_cast<std::int32_t>(host[i].length));
     }
