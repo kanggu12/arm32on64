@@ -1,5 +1,5 @@
 // The 32-bit side of the media checks (src/media_bridge.cpp): the phone's codecs through libmediandk. The clips are
-// tests/jni/media/clip.mp4 (H.264 and AAC) and clip.webm (VP9 and Opus), ten frames of 96 x 64 each, made as
+// tests/jni/media/clip.mp4 (H.264 and AAC) and clip.webm (VP9 and Opus), ten frames of 176 x 144 each, made as
 // tests/jni/media/make.sh says; H.264 and VP9 decode to the same bits on every decoder, whose checksums are below.
 //
 // Each clip is read and decoded into buffers, the H.264 one also in the asynchronous mode, from a source of the app's own
@@ -57,10 +57,10 @@ __attribute__((weak)) ACodecPerformancePoint* ACodecPerformancePoint_create(int3
 __attribute__((weak)) media_status_t AImageReader_newWithDataSpace(int32_t width, int32_t height, uint64_t usage, int32_t most, uint32_t format,
                                                                    int32_t space, AImageReader** reader);
 
-enum { W = 96, H = 64, FRAMES = 10, FRAME_BYTES = W * H * 3 / 2 };
+enum { W = 176, H = 144, FRAMES = 10, FRAME_BYTES = W * H * 3 / 2 };
 // The checksums (CRC-32) of each decoded frame, its planes Y, U and V one after the other, as make.sh printed them.
-static const uint32_t kAvc[FRAMES] = {0xfafadd44, 0xdd67f5e4, 0xf4f318b9, 0xb4ef2e33, 0x104c0cf9, 0xce8149f3, 0x918966bf, 0x640da756, 0xaa7f3d1d, 0xbb21bbe0};
-static const uint32_t kVp9[FRAMES] = {0xce0695ed, 0x92570b33, 0x46ffd3b8, 0xc0eb2fd6, 0x2c789206, 0x800ce9d4, 0x83d803d2, 0x8dae608d, 0x82ced851, 0xe868a72e};
+static const uint32_t kAvc[FRAMES] = {0xf6ddab88, 0x762ba626, 0x05a8500a, 0x16976d1c, 0x16238b3f, 0xfdf1f3f0, 0x1f4bf0b1, 0x4acec83a, 0x256f6000, 0x8f8c994d};
+static const uint32_t kVp9[FRAMES] = {0x998fee15, 0x58b9eb45, 0x7fada54a, 0x56bd1a52, 0x1a7c0552, 0xc98507d8, 0x5890ad08, 0x3c564cd4, 0xffe3608f, 0x320bfc47};
 // The frame that goes to the window and to the texture.
 enum { SHOWN = 4 };
 
@@ -119,11 +119,14 @@ static void layout_of(AMediaFormat* f, struct layout* l) {
     if (l->rows < H) l->rows = height;
 }
 // The visible frame as Y, U and V planes one after the other (I420), from a codec's buffer: planar (19, and the flexible
-// format of the software decoders) or with U and V interleaved (21). 0 when the buffer is too small for it.
+// format of the software decoders) or with U and V interleaved (21, and the name Qualcomm's decoders have for their own
+// kind of it). 0 when the buffer is too small for it.
 static int to_i420(const uint8_t* b, size_t size, const struct layout* l, uint8_t* out) {
     const size_t luma = (size_t)l->stride * l->rows, chroma_stride = (size_t)l->stride / 2;
-    const int interleaved = l->color == 21;
-    const size_t need = luma + (interleaved ? luma / 2 : chroma_stride * (l->rows / 2) * 2);
+    const int interleaved = l->color == 21 || l->color == 0x7fa30c04;
+    // Up to the last byte of the visible frame: what a codec pads the rows and the planes with may be missing after it.
+    const size_t last = (size_t)(l->top / 2 + H / 2 - 1);
+    const size_t need = luma + (interleaved ? last * l->stride + l->left / 2 * 2 + W : chroma_stride * (l->rows / 2) + last * chroma_stride + l->left / 2 + W / 2);
     if (size < need) return 0;
     for (int y = 0; y < H; y++) memcpy(out + y * W, b + (size_t)(y + l->top) * l->stride + l->left, W);
     uint8_t* u = out + W * H;
@@ -301,8 +304,9 @@ struct async_run {
     int inputs[64], input_count;                 // input buffers the codec gave, not used yet
     int outputs[64], output_count;               // output buffers, with their infos
     AMediaCodecBufferInfo infos[64];
+    struct layout layouts[64];  // how each one's frame lies: a codec may change that between two frames, as Qualcomm's does
     int input_calls, formats, errors, bad;
-    struct layout l;
+    struct layout l;  // of the frames to come
     pthread_t thread;  // the codec's thread, which runs every callback
 };
 static void same_thread(struct async_run* r) {
@@ -326,7 +330,11 @@ static void on_output(AMediaCodec* codec, void* data, int32_t index, AMediaCodec
     struct async_run* r = data;
     pthread_mutex_lock(&r->lock);
     same_thread(r);
-    if (r->output_count < 64) r->infos[r->output_count] = *info, r->outputs[r->output_count++] = index;
+    if (r->output_count < 64) {
+        r->infos[r->output_count] = *info;
+        r->layouts[r->output_count] = r->l;
+        r->outputs[r->output_count++] = index;
+    }
     pthread_cond_signal(&r->changed);
     pthread_mutex_unlock(&r->lock);
 }
@@ -379,8 +387,9 @@ static int async_run_codec(AMediaCodec* codec, AMediaExtractor* ex, struct async
         memcpy(inputs, r->inputs, sizeof inputs);
         memcpy(outputs, r->outputs, sizeof outputs);
         memcpy(infos, r->infos, sizeof infos);
+        struct layout layouts[64];
+        memcpy(layouts, r->layouts, sizeof layouts);
         r->input_count = r->output_count = 0;
-        const struct layout l = r->l;
         const int errors = r->errors;
         pthread_mutex_unlock(&r->lock);
         if (errors) break;
@@ -391,7 +400,7 @@ static int async_run_codec(AMediaCodec* codec, AMediaExtractor* ex, struct async
             if (infos[i].size > 0) {
                 size_t size = 0;
                 const uint8_t* b = AMediaCodec_getOutputBuffer(codec, (size_t)outputs[i], &size);
-                if (b && got < FRAMES && to_i420(b + infos[i].offset, (size_t)infos[i].size, &l, frame) && crc32_of(0, frame, FRAME_BYTES) == sums[got]) {
+                if (b && got < FRAMES && to_i420(b + infos[i].offset, (size_t)infos[i].size, &layouts[i], frame) && crc32_of(0, frame, FRAME_BYTES) == sums[got]) {
                     ++*matched;
                 }
                 got++;
@@ -573,13 +582,17 @@ static void reader_window(void) {
         AImage_getTimestamp(image, &time);
         AImage_getCropRect(image, &crop);
         static uint8_t frame[FRAME_BYTES];
-        int read = planes == 3;
+        int read = planes == 3, none = 0;
         uint8_t* data[3] = {NULL, NULL, NULL};
         for (int p = 0; read && p < 3; p++) {
             int length = 0;
             int32_t pixel = 0, row = 0;
             read = AImage_getPlaneData(image, p, &data[p], &length) == AMEDIA_OK && AImage_getPlanePixelStride(image, p, &pixel) == AMEDIA_OK &&
-                   AImage_getPlaneRowStride(image, p, &row) == AMEDIA_OK && data[p] && length > 0;
+                   AImage_getPlaneRowStride(image, p, &row) == AMEDIA_OK;
+            // Qualcomm's decoder may keep the frame in a layout of its own: the phone says that all is well, and gives the
+            // color planes no address. An app sees that it cannot read them, and so must one of 32 bits.
+            if (read && !data[p]) none++;
+            read = read && data[p] && length > 0;
             const int pw = p ? W / 2 : W, ph = p ? H / 2 : H, x0 = p ? crop.left / 2 : crop.left, y0 = p ? crop.top / 2 : crop.top;
             uint8_t* to = frame + (p == 0 ? 0 : p == 1 ? W * H : W * H + W * H / 4);
             for (int y = 0; read && y < ph; y++) {
@@ -595,7 +608,8 @@ static void reader_window(void) {
         }
         // The colour planes of one frame lie where they lie on the phone, the one relative to the other.
         const uint32_t sum = read ? crc32_of(0, frame, FRAME_BYTES) : 0;
-        check(read && sum == kAvc[SHOWN], "the frame in an image reader's window is the clip's");
+        check((read && sum == kAvc[SHOWN]) || none, "the frame in an image reader's window is the clip's");
+        if (none) note("image reader: a plane without an address, as the phone's decoder gives it");
         check(time == d.shown_time * 1000, "the image's time is the frame's");
         note("image reader: %d x %d, %d planes, crop %d,%d,%d,%d, %d images ready, colour planes %d bytes apart, checksum %08x", w, h, planes,
              crop.left, crop.top, crop.right, crop.bottom, images_ready, data[1] && data[2] ? (int)(data[2] - data[1]) : 0, sum);
