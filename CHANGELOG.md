@@ -7,11 +7,11 @@ notes then say. Each release's section here is its release notes.
 
 ## [Unreleased]
 
-Tested on a phone: an app that reads its video frames as images no longer ends on phones with a Qualcomm chip.
+Apps that read video frames as images no longer crash on phones with a Qualcomm chip.
 
 ### Fixed
 
-- An app that read the planes of a video frame through an image reader (`AImage_getPlaneData`) ended on phones with a
+- An app that read the planes of a video frame through an image reader (`AImage_getPlaneData`) crashed on phones with a
   Qualcomm chip, whose decoder keeps frames in a layout of its own: the phone gives the color planes no address there,
   and the runtime copied from it. The app now gets the phone's own answer.
 
